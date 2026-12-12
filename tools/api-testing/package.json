@@ -1,0 +1,13 @@
+{
+  "name": "rollingstone-scm-api-testing",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Runs the Postman collections of every Rollingstone SCM microservice via newman",
+  "scripts": {
+    "newman": "newman"
+  },
+  "devDependencies": {
+    "newman": "^6.2.3",
+    "newman-reporter-htmlextra": "^1.23.1"
+  }
+}
