@@ -1,0 +1,179 @@
+# API Gateway - http://localhost:7100
+# Secrets are never written here. Locally they come from infrastructure/.env (imported below, git-ignored);
+# in Kubernetes they are injected as environment variables from Vault / cloud secrets.
+server:
+  port: 7100
+  shutdown: graceful
+  error:
+    include-stacktrace: never
+    include-message: never
+  servlet:
+    session:
+      timeout: 30m
+      cookie:
+        name: SCM_GATEWAY_SESSION
+        http-only: true
+        same-site: lax
+
+spring:
+  application:
+    name: api-gateway
+  config:
+    import: optional:file:${SCM_ENV_FILE:../../infrastructure/.env}[.properties]
+  profiles:
+    default: local
+  threads:
+    virtual:
+      enabled: true
+  lifecycle:
+    timeout-per-shutdown-phase: 20s
+
+  datasource:
+    url: jdbc:mysql://${SCM_MYSQL_HOST:localhost}:${SCM_MYSQL_PORT:3306}/scm_gateway_db?sslMode=REQUIRED&connectionTimeZone=UTC&forceConnectionTimeZoneToSession=true&rewriteBatchedStatements=true
+    username: scm_gateway_app
+    password: ${SCM_GATEWAY_DB_APP_PASSWORD}
+    hikari:
+      pool-name: gateway-hikari
+      maximum-pool-size: 20
+      minimum-idle: 2
+      connection-timeout: 5000
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate          # Flyway owns the schema; Hibernate only verifies the entities match it.
+    properties:
+      hibernate:
+        jdbc:
+          time_zone: UTC
+  flyway:
+    user: scm_gateway_owner
+    password: ${SCM_GATEWAY_DB_OWNER_PASSWORD}
+    locations: classpath:db/migration
+    validate-migration-naming: true
+    placeholder-replacement: false   # route filter configs contain ${...} (path rewrite replacements)
+
+  # ---- Keycloak. The gateway's OWN management API (/gateway/api/**) accepts tokens for audience scm-api-gateway
+  #      from the platform realm. Proxied traffic (/api/**) is validated against the per-tenant trusted issuers
+  #      instead (see TrustedIssuerAuthentication).
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          issuer-uri: ${SCM_KEYCLOAK_ISSUER:http://localhost:8080/realms/rollingstone-scm}
+          jwk-set-uri: ${SCM_KEYCLOAK_ISSUER:http://localhost:8080/realms/rollingstone-scm}/protocol/openid-connect/certs
+          audiences: scm-api-gateway
+      client:
+        registration:
+          keycloak:
+            client-id: scm-gateway-web
+            client-secret: ${SCM_GATEWAY_WEB_CLIENT_SECRET}
+            client-authentication-method: client_secret_basic
+            authorization-grant-type: authorization_code
+            redirect-uri: "{baseUrl}/login/oauth2/code/{registrationId}"
+            scope: openid,profile,email
+        provider:
+          keycloak:
+            issuer-uri: ${SCM_KEYCLOAK_ISSUER:http://localhost:8080/realms/rollingstone-scm}
+            user-name-attribute: preferred_username
+
+  # ---- Kafka: consumes tenant lifecycle events (tenant status), publishes audit events from the outbox.
+  kafka:
+    bootstrap-servers: ${SCM_KAFKA_BOOTSTRAP:localhost:9094}
+    consumer:
+      group-id: scm-api-gateway
+      auto-offset-reset: earliest
+      enable-auto-commit: false
+      isolation-level: read_committed
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+    producer:
+      acks: all
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.apache.kafka.common.serialization.StringSerializer
+      properties:
+        enable.idempotence: true
+        max.block.ms: 5000
+        request.timeout.ms: 10000
+        delivery.timeout.ms: 15000     # must be >= linger.ms + request.timeout.ms
+        linger.ms: 5
+    listener:
+      ack-mode: record
+      missing-topics-fatal: false
+    admin:
+      fail-fast: false
+
+  cloud:
+    circuitbreaker:
+      resilience4j:
+        disable-time-limiter: true     # breakers run on the request thread; upstream timeouts bound each call
+
+  thymeleaf:
+    cache: true
+
+scm:
+  service-name: api-gateway
+  environment: ${SCM_ENVIRONMENT:local}
+  outbox:
+    relay-enabled: true
+    topic: scm.audit.events.v1          # every gateway outbox event is an audit envelope for audit-service
+  tenant-sync:
+    enabled: true
+    topic: scm.platform.events.v1
+  runtime:
+    refresh-interval: 5s
+  ui:
+    keycloak-admin-url: http://localhost:8080/admin/rollingstone-scm/console/
+    keycloak-account-url: http://localhost:8080/realms/rollingstone-scm/account
+    platform-ui-url: http://localhost:7101/ui/dashboard
+    audit-ui-url: http://localhost:7102/ui/dashboard
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus,metrics
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      show-details: when-authorized
+      roles: PLATFORM_ADMIN
+  info:
+    env:
+      enabled: true
+
+info:
+  service: api-gateway
+  spec: "INT-001, SaaS-004, SEC-010"
+
+springdoc:
+  swagger-ui:
+    path: /swagger-ui.html
+    operations-sorter: alpha
+  api-docs:
+    path: /v3/api-docs
+  paths-to-match: /gateway/api/**
+
+logging:
+  pattern:
+    correlation: "[${spring.application.name:},%X{correlationId:-}] "
+  level:
+    org.apache.kafka: WARN
+
+---
+# Local developer profile: your own MySQL login (SCM_LOCAL_DB_USER / SCM_LOCAL_DB_PASSWORD in infrastructure/.env)
+# creates scm_gateway_db on first start and loads the demo configuration. Nothing outside scm_gateway_db is touched.
+spring:
+  config:
+    activate:
+      on-profile: local
+  datasource:
+    url: jdbc:mysql://${SCM_MYSQL_HOST:localhost}:${SCM_MYSQL_PORT:3306}/scm_gateway_db?createDatabaseIfNotExist=true&sslMode=REQUIRED&connectionTimeZone=UTC&forceConnectionTimeZoneToSession=true&rewriteBatchedStatements=true
+    username: ${SCM_LOCAL_DB_USER:scm_gateway_app}
+    password: ${SCM_LOCAL_DB_PASSWORD:${SCM_GATEWAY_DB_APP_PASSWORD}}
+  flyway:
+    user: ${SCM_LOCAL_DB_USER:scm_gateway_owner}
+    password: ${SCM_LOCAL_DB_PASSWORD:${SCM_GATEWAY_DB_OWNER_PASSWORD}}
+    locations: classpath:db/migration,classpath:db/seed-dev
+  thymeleaf:
+    cache: false

@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org" xmlns:layout="http://www.ultraq.net.nz/thymeleaf/layout"
+      xmlns:sec="http://www.thymeleaf.org/extras/spring-security" layout:decorate="~{layout/main}">
+<head><title>Dashboard</title></head>
+<body>
+<div layout:fragment="content">
+    <section class="tc-hero mb-4">
+        <div class="row g-3 align-items-center">
+            <div class="col-xl-5">
+                <div class="tc-eyebrow tc-eyebrow-light">Audit trail · last 24 hours</div>
+                <h1 class="mb-1">Welcome, <span th:text="${actor != null ? actor.displayName() : 'user'}">user</span></h1>
+                <div class="tc-hero-small" th:if="${actor != null and actor.tenantId() == null}">Platform scope - events of every tenant.</div>
+                <div class="tc-hero-small" th:if="${actor != null and actor.tenantId() != null}">Tenant scope - only your tenant's events.</div>
+            </div>
+            <div class="col-xl-7" th:if="${stats != null}">
+                <div class="row g-2">
+                    <div class="col-6 col-md-4">
+                        <a class="text-reset text-decoration-none" th:href="@{/ui/events}" title="All events of the last 24 hours">
+                            <div class="tc-hero-stat scm-hero-stat"><b th:text="${stats.total()}">0</b><span>EVENTS</span></div></a>
+                    </div>
+                    <div class="col-6 col-md-4">
+                        <a class="text-reset text-decoration-none" th:href="@{/ui/events(outcome='DENIED')}" title="Denied requests">
+                            <div class="tc-hero-stat scm-hero-stat"><b th:text="${stats.deniedOrFailed()}">0</b><span>DENIED / FAILED</span></div></a>
+                    </div>
+                    <div class="col-6 col-md-4" th:each="c, it : ${stats.byCategory()}" th:if="${it.index < 4}">
+                        <a class="text-reset text-decoration-none" th:href="@{/ui/events(category=${c.key()})}" th:title="|Show ${c.key()} events|">
+                            <div class="tc-hero-stat scm-hero-stat"><b th:text="${c.count()}">0</b><span th:text="${c.key()}">CAT</span></div></a>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <div class="row g-3 mb-4">
+        <div class="col-md-6 col-xl-3" sec:authorize="hasAnyRole('AUDITOR','SECURITY_ADMIN','PLATFORM_ADMIN','TENANT_ADMIN')">
+            <a class="card tc-tile" th:href="@{/ui/events}"><div class="card-body d-flex gap-3">
+                <span class="tc-tile-icon"><i class="bi bi-search"></i></span>
+                <div><div class="fw-bold">Search the trail</div><div class="small text-secondary">Filter, open, verify integrity</div></div>
+            </div></a>
+        </div>
+        <div class="col-md-6 col-xl-3" sec:authorize="hasAnyRole('AUDITOR','SECURITY_ADMIN','PLATFORM_ADMIN','TENANT_ADMIN')">
+            <a class="card tc-tile" th:href="@{/ui/events(category='AUTHENTICATION')}"><div class="card-body d-flex gap-3">
+                <span class="tc-tile-icon"><i class="bi bi-door-open"></i></span>
+                <div><div class="fw-bold">Sign-ins</div><div class="small text-secondary">Keycloak logins and failures</div></div>
+            </div></a>
+        </div>
+        <div class="col-md-6 col-xl-3" sec:authorize="hasAnyRole('AUDITOR','SECURITY_ADMIN','PLATFORM_ADMIN')">
+            <a class="card tc-tile" th:href="@{/ui/exports}"><div class="card-body d-flex gap-3">
+                <span class="tc-tile-icon"><i class="bi bi-file-earmark-zip"></i></span>
+                <div><div class="fw-bold">Evidence exports</div><div class="small text-secondary">JSONL.gz with SHA-256</div></div>
+            </div></a>
+        </div>
+        <div class="col-md-6 col-xl-3" sec:authorize="hasAnyRole('AUDITOR','SECURITY_ADMIN','PLATFORM_ADMIN','TENANT_ADMIN')">
+            <a class="card tc-tile" th:href="@{/ui/governance}"><div class="card-body d-flex gap-3">
+                <span class="tc-tile-icon"><i class="bi bi-bank"></i></span>
+                <div><div class="fw-bold">Retention &amp; holds</div><div class="small text-secondary">Policies, legal holds, preview</div></div>
+            </div></a>
+        </div>
+        <div class="col-md-6 col-xl-3" sec:authorize="hasAnyRole('SECURITY_ADMIN','PLATFORM_ADMIN','PLATFORM_SUPPORT')">
+            <a class="card tc-tile" th:href="@{/ui/ingestion}"><div class="card-body d-flex gap-3">
+                <span class="tc-tile-icon"><i class="bi bi-inboxes"></i></span>
+                <div><div class="fw-bold">Ingestion</div>
+                    <div class="small text-secondary" th:if="${lag != null}">
+                        lag <span th:text="${lag.available() ? lag.totalLag() : 'n/a'}">0</span> ·
+                        <span th:text="${lag.failuresByStatus()['OPEN']}">0</span> parked</div></div>
+            </div></a>
+        </div>
+        <div class="col-md-6 col-xl-3">
+            <a class="card tc-tile" th:href="@{/ui/me}"><div class="card-body d-flex gap-3">
+                <span class="tc-tile-icon"><i class="bi bi-person-vcard"></i></span>
+                <div><div class="fw-bold">My access</div><div class="small text-secondary">Roles, scope and token claims</div></div>
+            </div></a>
+        </div>
+    </div>
+
+    <div class="row g-3" th:if="${stats != null}">
+        <div th:replace="~{:: counts('By category', ${stats.byCategory()}, 'category')}"></div>
+        <div th:replace="~{:: counts('By outcome', ${stats.byOutcome()}, 'outcome')}"></div>
+        <div th:replace="~{:: counts('By source service', ${stats.bySource()}, 'sourceService')}"></div>
+    </div>
+    <th:block th:if="false">
+        <div th:fragment="counts(title, rows, param)" class="col-lg-4">
+            <div class="card h-100">
+                <div class="card-header" th:text="${title}">By</div>
+                <ul class="list-group list-group-flush">
+                    <li class="list-group-item d-flex justify-content-between" th:each="r : ${rows}">
+                        <a th:href="${'/ui/events?' + param + '=' + r.key()}" th:text="${r.key()}">KEY</a>
+                        <span class="tc-num fw-semibold" th:text="${r.count()}">0</span>
+                    </li>
+                    <li class="list-group-item scm-empty" th:if="${#lists.isEmpty(rows)}">No events in the last 24 hours.</li>
+                </ul>
+            </div>
+        </div>
+    </th:block>
+    <div class="alert alert-info" th:if="${stats == null}">
+        Your roles do not include reading the audit trail. Your capabilities here:
+        <code th:each="c : ${capabilities}" th:text="${c + ' '}">CAP</code><span th:if="${#lists.isEmpty(capabilities)}">none</span>.
+    </div>
+</div>
+</body>
+</html>

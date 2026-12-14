@@ -1,0 +1,692 @@
+{
+  "realm": "rollingstone-scm",
+  "ifResourceExists": "SKIP",
+  "clients": [
+    {
+      "clientId": "scm-enterprise-service",
+      "name": "Enterprise Service",
+      "description": "Enterprise service: audience of its API, and its own identity when it calls reference-data-service (client credentials)",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "${SCM_ENTERPRISE_SERVICE_CLIENT_SECRET}",
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true,
+      "frontchannelLogout": false,
+      "fullScopeAllowed": true,
+      "attributes": {
+        "access.token.lifespan": "300",
+        "client_credentials.use_refresh_token": "false"
+      },
+      "protocolMappers": [
+        {
+          "name": "audience scm-reference-service",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.client.audience": "scm-reference-service",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
+        }
+      ],
+      "defaultClientScopes": [
+        "basic",
+        "acr",
+        "service_account",
+        "scm-claims"
+      ],
+      "optionalClientScopes": []
+    },
+    {
+      "clientId": "scm-enterprise-web",
+      "name": "Enterprise - Thymeleaf UI",
+      "description": "Confidential OIDC client for the enterprise UI (authorization code + PKCE S256). 17104 is the spare port used for smoke tests.",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "${SCM_ENTERPRISE_WEB_CLIENT_SECRET}",
+      "standardFlowEnabled": true,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
+      "frontchannelLogout": false,
+      "rootUrl": "http://localhost:7104",
+      "baseUrl": "/",
+      "redirectUris": [
+        "http://localhost:7104/login/oauth2/code/keycloak",
+        "http://localhost:17104/login/oauth2/code/keycloak"
+      ],
+      "webOrigins": [
+        "http://localhost:7104",
+        "http://localhost:17104"
+      ],
+      "attributes": {
+        "pkce.code.challenge.method": "S256",
+        "post.logout.redirect.uris": "http://localhost:7104/##http://localhost:17104/",
+        "use.refresh.tokens": "true",
+        "backchannel.logout.session.required": "true"
+      },
+      "fullScopeAllowed": true,
+      "protocolMappers": [
+        {
+          "name": "audience scm-enterprise-service",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.client.audience": "scm-enterprise-service",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
+        }
+      ],
+      "defaultClientScopes": [
+        "basic",
+        "acr",
+        "web-origins",
+        "profile",
+        "email",
+        "scm-claims"
+      ],
+      "optionalClientScopes": []
+    },
+    {
+      "clientId": "scm-test-ent-platform-steward",
+      "name": "scm-test-ent-platform-steward",
+      "description": "NON-PRODUCTION API test identity: platform data steward (template vocabularies, no tenant)",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "${SCM_TEST_ENT_PLATFORM_STEWARD_SECRET}",
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true,
+      "frontchannelLogout": false,
+      "fullScopeAllowed": true,
+      "attributes": {
+        "access.token.lifespan": "300",
+        "client_credentials.use_refresh_token": "false"
+      },
+      "protocolMappers": [
+        {
+          "name": "audience scm-enterprise-service",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.client.audience": "scm-enterprise-service",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
+        }
+      ],
+      "defaultClientScopes": [
+        "basic",
+        "acr",
+        "service_account",
+        "scm-claims"
+      ],
+      "optionalClientScopes": []
+    },
+    {
+      "clientId": "scm-test-ent-platform-approver",
+      "name": "scm-test-ent-platform-approver",
+      "description": "NON-PRODUCTION API test identity: platform data approver (template, no tenant)",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "${SCM_TEST_ENT_PLATFORM_APPROVER_SECRET}",
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true,
+      "frontchannelLogout": false,
+      "fullScopeAllowed": true,
+      "attributes": {
+        "access.token.lifespan": "300",
+        "client_credentials.use_refresh_token": "false"
+      },
+      "protocolMappers": [
+        {
+          "name": "audience scm-enterprise-service",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.client.audience": "scm-enterprise-service",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
+        }
+      ],
+      "defaultClientScopes": [
+        "basic",
+        "acr",
+        "service_account",
+        "scm-claims"
+      ],
+      "optionalClientScopes": []
+    },
+    {
+      "clientId": "scm-test-ent-platform-admin",
+      "name": "scm-test-ent-platform-admin",
+      "description": "NON-PRODUCTION API test identity: platform-admin on enterprise data",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "${SCM_TEST_ENT_PLATFORM_ADMIN_SECRET}",
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true,
+      "frontchannelLogout": false,
+      "fullScopeAllowed": true,
+      "attributes": {
+        "access.token.lifespan": "300",
+        "client_credentials.use_refresh_token": "false"
+      },
+      "protocolMappers": [
+        {
+          "name": "audience scm-enterprise-service",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.client.audience": "scm-enterprise-service",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
+        }
+      ],
+      "defaultClientScopes": [
+        "basic",
+        "acr",
+        "service_account",
+        "scm-claims"
+      ],
+      "optionalClientScopes": []
+    },
+    {
+      "clientId": "scm-test-ent-platform-support",
+      "name": "scm-test-ent-platform-support",
+      "description": "NON-PRODUCTION API test identity: platform-support on enterprise data",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "${SCM_TEST_ENT_PLATFORM_SUPPORT_SECRET}",
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true,
+      "frontchannelLogout": false,
+      "fullScopeAllowed": true,
+      "attributes": {
+        "access.token.lifespan": "300",
+        "client_credentials.use_refresh_token": "false"
+      },
+      "protocolMappers": [
+        {
+          "name": "audience scm-enterprise-service",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.client.audience": "scm-enterprise-service",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
+        }
+      ],
+      "defaultClientScopes": [
+        "basic",
+        "acr",
+        "service_account",
+        "scm-claims"
+      ],
+      "optionalClientScopes": []
+    },
+    {
+      "clientId": "scm-test-ent-acme-steward",
+      "name": "scm-test-ent-acme-steward",
+      "description": "NON-PRODUCTION API test identity: ACME data steward",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "${SCM_TEST_ENT_ACME_STEWARD_SECRET}",
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true,
+      "frontchannelLogout": false,
+      "fullScopeAllowed": true,
+      "attributes": {
+        "access.token.lifespan": "300",
+        "client_credentials.use_refresh_token": "false"
+      },
+      "protocolMappers": [
+        {
+          "name": "audience scm-enterprise-service",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.client.audience": "scm-enterprise-service",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
+        },
+        {
+          "name": "hardcoded tenant id",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-hardcoded-claim-mapper",
+          "consentRequired": false,
+          "config": {
+            "claim.name": "tenant_id",
+            "claim.value": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+            "jsonType.label": "String",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "userinfo.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
+        }
+      ],
+      "defaultClientScopes": [
+        "basic",
+        "acr",
+        "service_account",
+        "scm-claims"
+      ],
+      "optionalClientScopes": []
+    },
+    {
+      "clientId": "scm-test-ent-acme-approver",
+      "name": "scm-test-ent-acme-approver",
+      "description": "NON-PRODUCTION API test identity: ACME data approver",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "${SCM_TEST_ENT_ACME_APPROVER_SECRET}",
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true,
+      "frontchannelLogout": false,
+      "fullScopeAllowed": true,
+      "attributes": {
+        "access.token.lifespan": "300",
+        "client_credentials.use_refresh_token": "false"
+      },
+      "protocolMappers": [
+        {
+          "name": "audience scm-enterprise-service",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.client.audience": "scm-enterprise-service",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
+        },
+        {
+          "name": "hardcoded tenant id",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-hardcoded-claim-mapper",
+          "consentRequired": false,
+          "config": {
+            "claim.name": "tenant_id",
+            "claim.value": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+            "jsonType.label": "String",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "userinfo.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
+        }
+      ],
+      "defaultClientScopes": [
+        "basic",
+        "acr",
+        "service_account",
+        "scm-claims"
+      ],
+      "optionalClientScopes": []
+    },
+    {
+      "clientId": "scm-test-ent-acme-admin",
+      "name": "scm-test-ent-acme-admin",
+      "description": "NON-PRODUCTION API test identity: ACME tenant-admin (may edit and approve, never both on one change)",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "${SCM_TEST_ENT_ACME_ADMIN_SECRET}",
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true,
+      "frontchannelLogout": false,
+      "fullScopeAllowed": true,
+      "attributes": {
+        "access.token.lifespan": "300",
+        "client_credentials.use_refresh_token": "false"
+      },
+      "protocolMappers": [
+        {
+          "name": "audience scm-enterprise-service",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.client.audience": "scm-enterprise-service",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
+        },
+        {
+          "name": "hardcoded tenant id",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-hardcoded-claim-mapper",
+          "consentRequired": false,
+          "config": {
+            "claim.name": "tenant_id",
+            "claim.value": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+            "jsonType.label": "String",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "userinfo.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
+        }
+      ],
+      "defaultClientScopes": [
+        "basic",
+        "acr",
+        "service_account",
+        "scm-claims"
+      ],
+      "optionalClientScopes": []
+    },
+    {
+      "clientId": "scm-test-ent-acme-viewer",
+      "name": "scm-test-ent-acme-viewer",
+      "description": "NON-PRODUCTION API test identity: ACME tenant-viewer (read only)",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "${SCM_TEST_ENT_ACME_VIEWER_SECRET}",
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true,
+      "frontchannelLogout": false,
+      "fullScopeAllowed": true,
+      "attributes": {
+        "access.token.lifespan": "300",
+        "client_credentials.use_refresh_token": "false"
+      },
+      "protocolMappers": [
+        {
+          "name": "audience scm-enterprise-service",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.client.audience": "scm-enterprise-service",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
+        },
+        {
+          "name": "hardcoded tenant id",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-hardcoded-claim-mapper",
+          "consentRequired": false,
+          "config": {
+            "claim.name": "tenant_id",
+            "claim.value": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+            "jsonType.label": "String",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "userinfo.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
+        }
+      ],
+      "defaultClientScopes": [
+        "basic",
+        "acr",
+        "service_account",
+        "scm-claims"
+      ],
+      "optionalClientScopes": []
+    },
+    {
+      "clientId": "scm-test-ent-globex-steward",
+      "name": "scm-test-ent-globex-steward",
+      "description": "NON-PRODUCTION API test identity: GLOBEX data steward",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "${SCM_TEST_ENT_GLOBEX_STEWARD_SECRET}",
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true,
+      "frontchannelLogout": false,
+      "fullScopeAllowed": true,
+      "attributes": {
+        "access.token.lifespan": "300",
+        "client_credentials.use_refresh_token": "false"
+      },
+      "protocolMappers": [
+        {
+          "name": "audience scm-enterprise-service",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.client.audience": "scm-enterprise-service",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
+        },
+        {
+          "name": "hardcoded tenant id",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-hardcoded-claim-mapper",
+          "consentRequired": false,
+          "config": {
+            "claim.name": "tenant_id",
+            "claim.value": "3f2b8e1a-5d4c-4b9a-8e7f-1a2b3c4d5e6f",
+            "jsonType.label": "String",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "userinfo.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
+        }
+      ],
+      "defaultClientScopes": [
+        "basic",
+        "acr",
+        "service_account",
+        "scm-claims"
+      ],
+      "optionalClientScopes": []
+    },
+    {
+      "clientId": "scm-test-ent-initech-viewer",
+      "name": "scm-test-ent-initech-viewer",
+      "description": "NON-PRODUCTION API test identity: INITECH user (tenant still PENDING on the platform)",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "${SCM_TEST_ENT_INITECH_VIEWER_SECRET}",
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true,
+      "frontchannelLogout": false,
+      "fullScopeAllowed": true,
+      "attributes": {
+        "access.token.lifespan": "300",
+        "client_credentials.use_refresh_token": "false"
+      },
+      "protocolMappers": [
+        {
+          "name": "audience scm-enterprise-service",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.client.audience": "scm-enterprise-service",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
+        },
+        {
+          "name": "hardcoded tenant id",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-hardcoded-claim-mapper",
+          "consentRequired": false,
+          "config": {
+            "claim.name": "tenant_id",
+            "claim.value": "9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6d",
+            "jsonType.label": "String",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "userinfo.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
+        }
+      ],
+      "defaultClientScopes": [
+        "basic",
+        "acr",
+        "service_account",
+        "scm-claims"
+      ],
+      "optionalClientScopes": []
+    }
+  ],
+  "users": [
+    {
+      "username": "service-account-scm-enterprise-service",
+      "enabled": true,
+      "serviceAccountClientId": "scm-enterprise-service",
+      "realmRoles": [
+        "platform-support"
+      ]
+    },
+    {
+      "username": "service-account-scm-test-ent-platform-steward",
+      "enabled": true,
+      "serviceAccountClientId": "scm-test-ent-platform-steward",
+      "realmRoles": [
+        "mdm-data-steward"
+      ]
+    },
+    {
+      "username": "service-account-scm-test-ent-platform-approver",
+      "enabled": true,
+      "serviceAccountClientId": "scm-test-ent-platform-approver",
+      "realmRoles": [
+        "mdm-approver"
+      ]
+    },
+    {
+      "username": "service-account-scm-test-ent-platform-admin",
+      "enabled": true,
+      "serviceAccountClientId": "scm-test-ent-platform-admin",
+      "realmRoles": [
+        "platform-admin"
+      ]
+    },
+    {
+      "username": "service-account-scm-test-ent-platform-support",
+      "enabled": true,
+      "serviceAccountClientId": "scm-test-ent-platform-support",
+      "realmRoles": [
+        "platform-support"
+      ]
+    },
+    {
+      "username": "service-account-scm-test-ent-acme-steward",
+      "enabled": true,
+      "serviceAccountClientId": "scm-test-ent-acme-steward",
+      "realmRoles": [
+        "mdm-data-steward"
+      ]
+    },
+    {
+      "username": "service-account-scm-test-ent-acme-approver",
+      "enabled": true,
+      "serviceAccountClientId": "scm-test-ent-acme-approver",
+      "realmRoles": [
+        "mdm-approver"
+      ]
+    },
+    {
+      "username": "service-account-scm-test-ent-acme-admin",
+      "enabled": true,
+      "serviceAccountClientId": "scm-test-ent-acme-admin",
+      "realmRoles": [
+        "tenant-admin"
+      ]
+    },
+    {
+      "username": "service-account-scm-test-ent-acme-viewer",
+      "enabled": true,
+      "serviceAccountClientId": "scm-test-ent-acme-viewer",
+      "realmRoles": [
+        "tenant-viewer"
+      ]
+    },
+    {
+      "username": "service-account-scm-test-ent-globex-steward",
+      "enabled": true,
+      "serviceAccountClientId": "scm-test-ent-globex-steward",
+      "realmRoles": [
+        "mdm-data-steward"
+      ]
+    },
+    {
+      "username": "service-account-scm-test-ent-initech-viewer",
+      "enabled": true,
+      "serviceAccountClientId": "scm-test-ent-initech-viewer",
+      "realmRoles": [
+        "tenant-viewer"
+      ]
+    }
+  ]
+}

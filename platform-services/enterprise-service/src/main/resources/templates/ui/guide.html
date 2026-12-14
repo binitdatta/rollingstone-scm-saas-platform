@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org" xmlns:layout="http://www.ultraq.net.nz/thymeleaf/layout"
+      layout:decorate="~{layout/main}">
+<head><title>Intern guide</title></head>
+<body>
+<header layout:fragment="band" class="ai-hero">
+    <div class="container-xxl">
+        <div class="ai-kicker">Intern demo guide · enterprise-service</div>
+        <h1>Who the customer is, and where it operates</h1>
+        <p>Six short exercises on the enterprise master: hierarchies that must stay trees, facilities with hours and
+            capabilities, flows between sites, codes checked with another service, four-eyes approval and events for every change.</p>
+        <div class="d-flex flex-wrap gap-2">
+            <span class="hero-pill"><i class="bi bi-book"></i>18 master data types, one REST contract</span>
+            <span class="hero-pill"><i class="bi bi-diagram-3"></i>Keycloak · Kafka · MySQL</span>
+            <span class="hero-pill"><i class="bi bi-braces"></i>Postman collection in <code>postman/enterprise-service</code></span>
+        </div>
+    </div>
+</header>
+
+<div layout:fragment="content">
+    <div class="dg-card">
+        <div class="dg-card-head"><span><i class="bi bi-arrow-repeat"></i>Life cycle of every record</span></div>
+        <ol class="scm-pipeline">
+            <li><span><b>Create</b> → <code>DRAFT</code> (steward). <code>Idempotency-Key</code> required: a retried POST returns the same record with <code>Idempotent-Replayed: true</code>.</span></li>
+            <li><span><b>Approve</b> → <code>ACTIVE</code> (approver, <em>not</em> the last editor: <code>403 SECOND_PERSON_REQUIRED</code>). <b>Reject</b> keeps it a draft and needs a comment.</span></li>
+            <li><span><b>Edit</b> needs <code>If-Match</code> with the version you read (<code>428</code> without, <code>412</code> if someone saved first). Fields other services rely on are <code>422 FIELD_LOCKED_WHEN_ACTIVE</code>.</span></li>
+            <li><span><b>Deactivate</b> → <code>INACTIVE</code>, refused with <code>409 IN_USE</code> while ACTIVE records depend on it (a facility in a network). <b>Reactivate</b> needs an approver.</span></li>
+            <li><span><b>Archive</b> (from DRAFT or INACTIVE) → <code>ARCHIVED</code>, final. Nothing is ever deleted; every step is in the history and on Kafka.</span></li>
+        </ol>
+    </div>
+
+    <div class="dg-card">
+        <div class="dg-card-head"><span><i class="bi bi-people"></i>Who to sign in as</span>
+            <small>password: <code>SCM_DEMO_USER_PASSWORD</code> in <code>infrastructure/.env</code></small></div>
+        <table class="dg-table">
+            <thead><tr><th>User</th><th>Realm role</th><th>Tenant claim</th><th>Expect here</th></tr></thead>
+            <tbody>
+            <tr><td><span class="dg-user">acme.steward</span></td><td><code>mdm-data-steward</code></td><td>ACME</td><td>Creates and edits ACME's data. Cannot approve.</td></tr>
+            <tr><td><span class="dg-user">acme.approver</span></td><td><code>mdm-approver</code></td><td>ACME</td><td>Approves, rejects and reactivates ACME's drafts.</td></tr>
+            <tr><td><span class="dg-user">acme.admin</span></td><td><code>tenant-admin</code></td><td>ACME</td><td>Both - but never approves a change they made last.</td></tr>
+            <tr><td><span class="dg-user">mdm.steward</span> / <span class="dg-user">mdm.approver</span></td><td><code>mdm-data-steward</code> / <code>mdm-approver</code></td><td>-</td><td>Maintain the template vocabularies (organization types, facility types, capabilities); read every tenant, change none.</td></tr>
+            <tr><td><span class="dg-user">platform.admin</span></td><td><code>platform-admin</code></td><td>-</td><td>Template, all tenants read-only, "Apply template".</td></tr>
+            <tr><td><span class="dg-user">platform.support</span></td><td><code>platform-support</code></td><td>-</td><td>Read-only, all tenants.</td></tr>
+            </tbody>
+        </table>
+    </div>
+
+    <div class="dg-card">
+        <div class="dg-card-head"><span><i class="bi bi-list-ol"></i>Exercises</span></div>
+
+        <div class="dg-step"><span class="dg-step-no">1</span><div>
+            <h3>Read the structure</h3>
+            <ol><li>As <span class="dg-user">acme.steward</span>, open <em>Structure</em>: ACME, its two legal entities (US, DE), the organization tree
+                    with business units, cost centers and six facilities, and two networks.</li>
+                <li>Open <code>DC-NJ</code>: three shifts Monday to Friday, the night shift 22:00-06:00 runs into the next day. "Open now" is computed in
+                    <code>America/New_York</code>, whatever your own time zone.</li></ol>
+            <div class="dg-label">Why</div>
+            <p>Warehouse, inventory, order and transport services store the facility <em>code</em>. They ask this service where it is, who runs it, when it is open.</p>
+        </div></div>
+
+        <div class="dg-step"><span class="dg-step-no">2</span><div>
+            <h3>Add a site, in the right order</h3>
+            <ol><li>As <span class="dg-user">acme.steward</span>: <em>Geographic regions → New</em> <code>US-SOUTH</code>, parent <code>US</code>, country <code>US</code>.
+                    Then <em>Facilities → New</em> <code>DC-DAL</code>, organization <code>ACME-NA-OPS</code>, type <code>DC</code>, region <code>US-SOUTH</code>,
+                    time zone <code>America/Chicago</code>. Both are DRAFTs.</li>
+                <li>As <span class="dg-user">acme.approver</span>, approve <code>DC-DAL</code> first: <code>PARENT_NOT_ACTIVE</code> - its region is still a draft.
+                    Approve the region, then the facility.</li>
+                <li>Try time zone <code>+06:00</code> or <code>CST</code>: <code>INVALID_TIME_ZONE</code> - fixed offsets ignore daylight saving time.</li></ol>
+        </div></div>
+
+        <div class="dg-step"><span class="dg-step-no">3</span><div>
+            <h3>Opening hours that make sense</h3>
+            <ol><li>Add Monday 22:00 - 06:00 to <code>DC-DAL</code> with <em>Closes the next day</em> ticked. Without the tick: <code>INVALID_HOURS</code>.</li>
+                <li>Add Tuesday 05:00 - 07:00: <code>HOURS_OVERLAP</code> - Monday night is still running then.</li>
+                <li><em>Find facilities → Is it open?</em> for <code>DC-NJ</code> at a Saturday: closed, with the next opening on Monday morning, local time.</li></ol>
+        </div></div>
+
+        <div class="dg-step"><span class="dg-step-no">4</span><div>
+            <h3>Trees must stay trees</h3>
+            <ol><li>Edit <code>ACME-NA</code> and set its parent to <code>ACME-NA-OPS</code> (its own child): <code>HIERARCHY_CYCLE</code>.</li>
+                <li>Create the flow <code>DC-CHI SUPPLIES DC-NJ</code>: <code>SUPPLY_CYCLE</code> - DC-NJ already supplies DC-CHI; replenishment would chase its own tail.</li>
+                <li>Deactivate <code>DC-CHI</code>: <code>IN_USE</code> - it is a network member and has flows. Its own addresses and hours do not block it.</li></ol>
+        </div></div>
+
+        <div class="dg-step"><span class="dg-step-no">5</span><div>
+            <h3>Codes owned by another service</h3>
+            <ol><li>Create an enterprise with base currency <code>XXX</code>: <code>INVALID_REFERENCE</code>. The check is a call to reference-data-service
+                    (<code>POST /api/v1/validate</code>) made with this service's own token (client credentials), not yours.</li>
+                <li>Deactivate a currency in reference data and use it here: refused as <code>NOT_ACTIVE</code>. Stop reference-data-service: the
+                    change is refused with <code>503 REFERENCE_SERVICE_UNAVAILABLE</code> - fail closed, nothing unchecked is stored.</li></ol>
+        </div></div>
+
+        <div class="dg-step"><span class="dg-step-no">6</span><div>
+            <h3>What other services do with it</h3>
+            <ol><li><em>Find facilities</em>: <code>COLD_STORAGE</code> in region <code>US</code> finds <code>DC-CHI</code> with its temperature range
+                    (sub-regions count).</li>
+                <li>Swagger: <code>POST /api/v1/validate</code> with <code>[{type: FACILITY, code: DC-CHI}, {type: FACILITY, code: DC-XYZ}]</code> - the warehouse
+                    service calls this before it stores a facility_ref.</li>
+                <li>Every change is on <code>scm.enterprise.events.v1</code> and in the audit UI.</li></ol>
+        </div></div>
+    </div>
+</div>
+</body>
+</html>

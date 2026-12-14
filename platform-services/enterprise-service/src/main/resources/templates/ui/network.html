@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org" xmlns:layout="http://www.ultraq.net.nz/thymeleaf/layout"
+      layout:decorate="~{layout/main}">
+<head><title>Network</title></head>
+<body>
+<header layout:fragment="band" th:replace="~{fragments/components :: band('Distribution network', 'bi-share', 'The member sites of a network with their roles, and the flows between members (supplies, returns, backup).')}"></header>
+<div layout:fragment="content">
+    <div th:replace="~{fragments/components :: scope}"></div>
+    <div class="card mb-3">
+        <div class="card-body d-flex flex-wrap gap-4 align-items-center">
+            <div class="h5 fw-bold mb-0"><span th:text="|${n['code']} - ${n['name']}|">NET-US</span>
+                <span th:replace="~{fragments/components :: status(${n['status']})}"></span></div>
+            <div class="small text-secondary">enterprise <a th:href="@{/ui/structure(enterprise=${n['enterpriseCode']})}" th:text="${n['enterpriseCode']}">ACME</a></div>
+            <div class="small text-secondary">REST: <code th:text="|GET /api/v1/distribution-networks/${n['code']}/graph|">GET</code></div>
+            <a class="btn btn-sm btn-outline-primary ms-auto" th:href="@{/ui/ref/network-facilities/new(networkCode=${n['code']})}"><i class="bi bi-node-plus me-1"></i>Add a member</a>
+        </div>
+    </div>
+    <div class="row g-3">
+        <div class="col-lg-7">
+            <div class="card h-100">
+                <div class="card-header"><i class="bi bi-node-plus me-1"></i>Members</div>
+                <div class="tc-table-wrap">
+                    <table class="table table-tc align-middle mb-0">
+                        <thead><tr><th>Facility</th><th>Type</th><th>Role</th><th>Membership</th><th>Site</th></tr></thead>
+                        <tbody>
+                        <tr th:each="m : ${n['members']}">
+                            <td><a class="fw-semibold" th:href="@{/ui/facilities/{k}(k=${m['facilityCode']})}" th:text="${m['facilityCode']}">DC</a>
+                                <div class="small text-secondary" th:text="${m['facilityName']}">name</div></td>
+                            <td><span class="scm-filter-chip" th:text="${m['facilityTypeCode']}">DC</span></td>
+                            <td><a th:href="@{/ui/ref/network-facilities/{k}(k=${m['key']})}" th:text="${m['networkRole']}">HUB</a></td>
+                            <td><span th:replace="~{fragments/components :: status(${m['status']})}"></span></td>
+                            <td><span th:replace="~{fragments/components :: status(${m['facilityStatus']})}"></span></td>
+                        </tr>
+                        <tr th:if="${#lists.isEmpty(n['members'])}"><td colspan="5" class="scm-empty">No members yet.</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+        <div class="col-lg-5">
+            <div class="card h-100">
+                <div class="card-header"><i class="bi bi-arrow-left-right me-1"></i>Flows between members</div>
+                <ul class="list-group list-group-flush">
+                    <li class="list-group-item d-flex align-items-center gap-2" th:each="l : ${n['links']}">
+                        <a th:href="@{/ui/facilities/{k}(k=${l['sourceFacilityCode']})}" th:text="${l['sourceFacilityCode']}">S</a>
+                        <i class="bi bi-arrow-right"></i><span class="scm-filter-chip" th:text="${l['relationshipType']}">SUPPLIES</span><i class="bi bi-arrow-right"></i>
+                        <a th:href="@{/ui/facilities/{k}(k=${l['targetFacilityCode']})}" th:text="${l['targetFacilityCode']}">T</a>
+                        <span class="ms-auto" th:insert="~{fragments/components :: status(${l['status']})}"></span>
+                    </li>
+                    <li class="list-group-item scm-empty" th:if="${#lists.isEmpty(n['links'])}">No flows between members.</li>
+                </ul>
+            </div>
+        </div>
+    </div>
+</div>
+</body>
+</html>

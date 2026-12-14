@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org" xmlns:layout="http://www.ultraq.net.nz/thymeleaf/layout"
+      layout:decorate="~{layout/main}">
+<head><title>Approvals</title></head>
+<body>
+<header layout:fragment="band" th:replace="~{fragments/components :: band('Approvals', 'bi-check2-square', 'Every draft in this tenant, oldest first. The person who made the last change cannot approve it.')}"></header>
+<div layout:fragment="content">
+    <div th:replace="~{fragments/components :: scope}"></div>
+    <div class="card">
+        <div class="tc-table-wrap">
+            <table class="table table-tc align-middle">
+                <thead><tr><th>Type</th><th>Record</th><th>Last change</th><th>By</th><th class="w-50">Decision</th></tr></thead>
+                <tbody>
+                <tr th:each="d : ${drafts}">
+                    <td class="small" th:text="${d['label']}">Currencies</td>
+                    <td><a class="fw-semibold" th:href="@{/ui/ref/{p}/{k}(p=${d['collection']},k=${d['key']})}" th:text="${d['summary']}">XTS - Test</a></td>
+                    <td class="small"><span th:replace="~{fragments/components :: ts(${d['updatedAt']})}"></span></td>
+                    <td class="small"><span th:text="${d['updatedBy']}">who</span> <span th:if="${d['mine']}" class="badge text-bg-warning">you</span></td>
+                    <td>
+                        <span th:if="${d['mine']}" class="small text-secondary">Waiting for someone else (four-eyes rule).</span>
+                        <span th:if="${!d['mine'] and !canApprove}" class="small text-secondary">Needs the approver role in this tenant.</span>
+                        <div th:if="${!d['mine'] and canApprove}" class="d-flex gap-2">
+                            <form th:action="@{/ui/ref/{p}/{k}/approve(p=${d['collection']},k=${d['key']})}" method="post">
+                                <input type="hidden" name="version" th:value="${d['version']}"><input type="hidden" name="back" value="/ui/approvals">
+                                <button class="btn btn-sm btn-success" type="submit">Approve</button></form>
+                            <form th:action="@{/ui/ref/{p}/{k}/reject(p=${d['collection']},k=${d['key']})}" method="post" class="d-flex gap-2 flex-grow-1">
+                                <input type="hidden" name="version" th:value="${d['version']}"><input type="hidden" name="back" value="/ui/approvals">
+                                <input class="form-control form-control-sm" name="comment" placeholder="Why reject? (required)" maxlength="1000" required>
+                                <button class="btn btn-sm btn-outline-danger" type="submit">Reject</button></form>
+                        </div>
+                    </td>
+                </tr>
+                <tr th:if="${#lists.isEmpty(drafts)}"><td colspan="5" class="scm-empty">Nothing waits for approval.</td></tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+</body>
+</html>

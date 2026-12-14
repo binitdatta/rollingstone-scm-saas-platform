@@ -1,0 +1,386 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org" xmlns:layout="http://www.ultraq.net.nz/thymeleaf/layout"
+      layout:decorate="~{layout/main}">
+<head><title th:text="${tenant.tenantName}">Tenant</title></head>
+<body>
+<header layout:fragment="band" class="tc-page-band">
+    <div class="container-xxl">
+        <nav aria-label="breadcrumb">
+            <ol class="breadcrumb tc-breadcrumb">
+                <li class="breadcrumb-item"><a th:href="@{/ui/dashboard}">Platform</a></li>
+                <li class="breadcrumb-item"><a th:href="@{/ui/tenants}">Tenants</a></li>
+                <li class="breadcrumb-item active" aria-current="page" th:text="${tenant.tenantCode}">ACME</li>
+            </ol>
+        </nav>
+        <div class="d-flex flex-wrap justify-content-between align-items-end gap-3">
+            <div>
+                <h1><i class="bi bi-building"></i><span th:text="${tenant.tenantName}">ACME Retail</span>
+                    <span th:replace="~{fragments/components :: status(${tenant.status})}"></span></h1>
+                <div class="tc-hero-small"><code class="text-white-50" th:text="${tenant.publicId}">uuid</code>
+                    · <span th:text="${tenant.isolationMode}">SHARED</span> · version <span th:text="${tenant.rowVersion}">0</span></div>
+            </div>
+            <div class="d-flex flex-wrap gap-2 scm-actions" th:if="${canAdmin}">
+                <a class="btn btn-sm tc-nav-btn" th:href="@{/ui/tenants/{id}/edit(id=${tenant.publicId})}"
+                   th:if="${tenant.status.name() != 'DECOMMISSIONED'}"><i class="bi bi-pencil me-1"></i>Edit profile</a>
+                <form th:each="op : ${operations}" th:action="@{/ui/tenants/{id}/lifecycle(id=${tenant.publicId})}" method="post">
+                    <input type="hidden" name="operation" th:value="${op}">
+                    <input type="hidden" name="idempotencyKey" th:value="${newIdempotencyKey + '-' + op}">
+                    <button type="submit" class="btn btn-sm"
+                            th:classappend="${op.name() == 'DECOMMISSION'} ? 'btn-danger' : 'tc-nav-btn'">
+                        <i class="bi" th:classappend="${op.name() == 'PROVISION'} ? 'bi-rocket-takeoff' : (${op.name() == 'SUSPEND'} ? 'bi-pause-circle' : (${op.name() == 'RESUME'} ? 'bi-play-circle' : 'bi-trash3'))"></i>
+                        <span th:text="${op}">PROVISION</span></button>
+                </form>
+            </div>
+        </div>
+    </div>
+</header>
+
+<div layout:fragment="content">
+    <ul class="nav scm-tabs mb-4">
+        <li class="nav-item"><a class="nav-link" th:classappend="${tab == 'overview'} ? 'active'" th:href="@{/ui/tenants/{id}(id=${tenant.publicId}, tab='overview')}"><i class="bi bi-info-circle me-1"></i>Overview</a></li>
+        <li class="nav-item"><a class="nav-link" th:classappend="${tab == 'organizations'} ? 'active'" th:href="@{/ui/tenants/{id}(id=${tenant.publicId}, tab='organizations')}"><i class="bi bi-diagram-3 me-1"></i>Organizations</a></li>
+        <li class="nav-item"><a class="nav-link" th:classappend="${tab == 'subscriptions'} ? 'active'" th:href="@{/ui/tenants/{id}(id=${tenant.publicId}, tab='subscriptions')}"><i class="bi bi-receipt me-1"></i>Subscription &amp; entitlements</a></li>
+        <li class="nav-item"><a class="nav-link" th:classappend="${tab == 'settings'} ? 'active'" th:href="@{/ui/tenants/{id}(id=${tenant.publicId}, tab='settings')}"><i class="bi bi-sliders me-1"></i>Settings &amp; flags</a></li>
+        <li class="nav-item"><a class="nav-link" th:classappend="${tab == 'identity'} ? 'active'" th:href="@{/ui/tenants/{id}(id=${tenant.publicId}, tab='identity')}"><i class="bi bi-person-badge me-1"></i>Identity</a></li>
+        <li class="nav-item" th:if="${isStaff}"><a class="nav-link" th:classappend="${tab == 'placement'} ? 'active'" th:href="@{/ui/tenants/{id}(id=${tenant.publicId}, tab='placement')}"><i class="bi bi-database me-1"></i>Data placement</a></li>
+        <li class="nav-item"><a class="nav-link" th:classappend="${tab == 'jobs'} ? 'active'" th:href="@{/ui/tenants/{id}(id=${tenant.publicId}, tab='jobs')}"><i class="bi bi-list-check me-1"></i>Lifecycle jobs</a></li>
+    </ul>
+
+    <!--/* ============================================================== overview */-->
+    <div th:if="${tab == 'overview'}" class="row g-3">
+        <div class="col-lg-5">
+            <div class="card h-100">
+                <div class="card-header"><i class="bi bi-card-text me-1"></i>Profile</div>
+                <div class="card-body">
+                    <dl class="scm-kv">
+                        <dt>Code</dt><dd><code th:text="${tenant.tenantCode}">ACME</code></dd>
+                        <dt>Status</dt><dd><span th:replace="~{fragments/components :: status(${tenant.status})}"></span></dd>
+                        <dt>Isolation</dt><dd th:text="${tenant.isolationMode}">SHARED</dd>
+                        <dt>Locale</dt><dd th:text="${tenant.defaultLocale}">en-US</dd>
+                        <dt>Currency</dt><dd th:text="${tenant.defaultCurrency}">USD</dd>
+                        <dt>Time zone</dt><dd th:text="${tenant.timeZone}">UTC</dd>
+                        <dt>Created</dt><dd th:text="|${#temporals.format(tenant.createdAt, 'yyyy-MM-dd HH:mm', 'UTC')} UTC by ${tenant.createdBy}|">-</dd>
+                        <dt>Updated</dt><dd th:text="|${#temporals.format(tenant.updatedAt, 'yyyy-MM-dd HH:mm', 'UTC')} UTC by ${tenant.updatedBy ?: '-'}|">-</dd>
+                        <dt>Next steps</dt><dd><span th:each="op : ${operations}" class="badge text-bg-light border me-1" th:text="${op}">OP</span>
+                            <span th:if="${#lists.isEmpty(operations)}" class="text-secondary">none in this status</span></dd>
+                    </dl>
+                </div>
+            </div>
+        </div>
+        <div class="col-lg-7">
+            <div class="row g-3 mb-3">
+                <div class="col-4"><div class="card"><div class="card-body"><div class="tc-eyebrow">Organizations</div><div class="fs-3 fw-bold tc-num" th:text="${organizationCount}">0</div></div></div></div>
+                <div class="col-4"><div class="card"><div class="card-body"><div class="tc-eyebrow">Entitled modules</div><div class="fs-3 fw-bold tc-num" th:text="${entitlementCount}">0</div></div></div></div>
+                <div class="col-4"><div class="card"><div class="card-body"><div class="tc-eyebrow">Subscriptions</div><div class="fs-3 fw-bold tc-num" th:text="${#lists.size(subscriptions)}">0</div></div></div></div>
+            </div>
+            <div class="alert alert-warning d-flex gap-2" th:if="${#lists.isEmpty(subscriptions) and tenant.status.name() != 'DECOMMISSIONED'}">
+                <i class="bi bi-exclamation-triangle-fill"></i>
+                <div>No subscription yet: <strong>PROVISION will fail</strong> in its first step (VALIDATE_TENANT).
+                    Add one on the <a th:href="@{/ui/tenants/{id}(id=${tenant.publicId}, tab='subscriptions')}">Subscription tab</a> first.</div>
+            </div>
+            <div class="card">
+                <div class="card-header"><i class="bi bi-clock-history me-1"></i>Recent lifecycle jobs</div>
+                <div class="tc-table-wrap">
+                    <table class="table table-tc align-middle">
+                        <thead><tr><th>Operation</th><th>Status</th><th>Requested</th><th>Error</th></tr></thead>
+                        <tbody>
+                        <tr th:each="job : ${recentJobs}">
+                            <td><code th:text="${job.operation}">PROVISION</code></td>
+                            <td><span th:replace="~{fragments/components :: status(${job.status})}"></span></td>
+                            <td class="tc-num small" th:text="${#temporals.format(job.requestedAt, 'yyyy-MM-dd HH:mm:ss', 'UTC')}">t</td>
+                            <td class="small text-danger" th:text="${job.errorSummary}">-</td>
+                        </tr>
+                        <tr th:if="${#lists.isEmpty(recentJobs)}"><td colspan="4" class="scm-empty">No lifecycle jobs yet.</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!--/* ============================================================== organizations */-->
+    <div th:if="${tab == 'organizations'}" class="row g-3">
+        <div class="col-xl-8">
+            <div class="card mb-3">
+                <div class="card-header"><i class="bi bi-diagram-3 me-1"></i>Hierarchy</div>
+                <div class="tc-table-wrap">
+                    <table class="table table-tc table-hover align-middle">
+                        <thead><tr><th>Organization</th><th>Type</th><th>Country</th><th>Status</th><th>Version</th></tr></thead>
+                        <tbody>
+                        <tr th:each="row : ${orgTree}">
+                            <td th:classappend="${row.depth() > 0} ? ${'scm-tree-indent-' + row.depth()}">
+                                <i class="bi text-primary me-1" th:classappend="${row.depth() == 0} ? 'bi-building' : 'bi-arrow-return-right'"></i>
+                                <strong th:text="${row.org().organizationName()}">ACME</strong>
+                                <code class="ms-1 small" th:text="${row.org().organizationCode()}">CODE</code></td>
+                            <td class="small" th:text="${row.org().organizationType()}">ENTERPRISE</td>
+                            <td th:text="${row.org().countryCode() ?: '-'}">US</td>
+                            <td><span th:replace="~{fragments/components :: status(${row.org().status()})}"></span></td>
+                            <td class="tc-num" th:text="${row.org().version()}">0</td>
+                        </tr>
+                        <tr th:if="${#lists.isEmpty(orgTree)}"><td colspan="5" class="scm-empty">No organizations yet - start with an ENTERPRISE.</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+            <div class="card">
+                <div class="card-header"><i class="bi bi-briefcase me-1"></i>Business units</div>
+                <div class="tc-table-wrap">
+                    <table class="table table-tc align-middle">
+                        <thead><tr><th>Unit</th><th>Name</th><th>Organization</th><th>Status</th></tr></thead>
+                        <tbody>
+                        <tr th:each="bu : ${businessUnits}">
+                            <td><code th:text="${bu.unitCode()}">CODE</code></td>
+                            <td th:text="${bu.unitName()}">name</td>
+                            <td><code th:text="${orgNames[bu.organizationId()]}">ORG</code></td>
+                            <td><span th:replace="~{fragments/components :: status(${bu.status()})}"></span></td>
+                        </tr>
+                        <tr th:if="${#lists.isEmpty(businessUnits)}"><td colspan="4" class="scm-empty">No business units.</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+        <div class="col-xl-4" th:if="${canManageData and tenant.status.name() != 'DECOMMISSIONED'}">
+            <form class="card" th:object="${orgForm}" method="post" th:action="@{/ui/tenants/{id}/organizations(id=${tenant.publicId})}">
+                <div class="card-header"><i class="bi bi-plus-square me-1"></i>Add organization</div>
+                <div class="card-body d-grid gap-2">
+                    <div><label class="form-label small" for="organizationCode">Code</label>
+                        <input class="form-control form-control-sm" th:field="*{organizationCode}" placeholder="ACME-MX" required></div>
+                    <div><label class="form-label small" for="organizationName">Name</label>
+                        <input class="form-control form-control-sm" th:field="*{organizationName}" required></div>
+                    <div><label class="form-label small" for="organizationType">Type</label>
+                        <select class="form-select form-select-sm" th:field="*{organizationType}">
+                            <option th:each="t : ${orgTypes}" th:value="${t}" th:text="${t}">LEGAL_ENTITY</option>
+                        </select></div>
+                    <div><label class="form-label small" for="parentOrganizationId">Parent</label>
+                        <select class="form-select form-select-sm" th:field="*{parentOrganizationId}">
+                            <option value="">(none - root)</option>
+                            <option th:each="row : ${orgTree}" th:value="${row.org().organizationId()}"
+                                    th:text="${row.org().organizationCode() + ' - ' + row.org().organizationType()}">ORG</option>
+                        </select></div>
+                    <div><label class="form-label small" for="countryCode">Country</label>
+                        <input class="form-control form-control-sm" th:field="*{countryCode}" maxlength="2" placeholder="US"></div>
+                    <div class="form-text">Rules enforced by the service: ENTERPRISE is always a root; LEGAL_ENTITY sits under an
+                        ENTERPRISE or LEGAL_ENTITY; no cycles.</div>
+                </div>
+                <div class="card-footer bg-white"><button class="btn btn-sm btn-primary" type="submit">Create</button></div>
+            </form>
+        </div>
+    </div>
+
+    <!--/* ============================================================== subscriptions */-->
+    <div th:if="${tab == 'subscriptions'}" class="row g-3">
+        <div class="col-xl-8">
+            <div class="card mb-3">
+                <div class="card-header"><i class="bi bi-receipt me-1"></i>Subscriptions</div>
+                <div class="tc-table-wrap">
+                    <table class="table table-tc align-middle">
+                        <thead><tr><th>Plan</th><th>Status</th><th>Starts</th><th>Ends</th><th>Contract</th><th>In force</th></tr></thead>
+                        <tbody>
+                        <tr th:each="s : ${subscriptions}">
+                            <td><code th:text="${s.planCode()}">PLAN</code></td>
+                            <td><span th:replace="~{fragments/components :: status(${s.status()})}"></span></td>
+                            <td class="tc-num small" th:text="${s.startsAt()}">-</td>
+                            <td class="tc-num small" th:text="${s.endsAt() ?: 'open-ended'}">-</td>
+                            <td class="small" th:text="${s.externalContractRef() ?: '-'}">-</td>
+                            <td><span th:replace="~{fragments/components :: status(${s.inForce()})}"></span></td>
+                        </tr>
+                        <tr th:if="${#lists.isEmpty(subscriptions)}"><td colspan="6" class="scm-empty">No subscription - provisioning will fail until one is added.</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+            <div class="card">
+                <div class="card-header"><i class="bi bi-unlock me-1"></i>Entitlements (what the tenant may use)</div>
+                <div class="tc-table-wrap">
+                    <table class="table table-tc align-middle">
+                        <thead><tr><th>Module</th><th>Enabled</th><th>Effective now</th><th>Valid</th><th>Limits</th></tr></thead>
+                        <tbody>
+                        <tr th:each="e : ${entitlements}">
+                            <td><code th:text="${e.moduleCode()}">WMS</code></td>
+                            <td><span th:replace="~{fragments/components :: status(${e.enabled()})}"></span></td>
+                            <td><span th:replace="~{fragments/components :: status(${e.effective()})}"></span></td>
+                            <td class="small tc-num" th:text="|${#strings.substring(e.validFrom().toString(), 0, 10)} → ${e.validUntil() == null ? 'open' : #strings.substring(e.validUntil().toString(), 0, 10)}|">-</td>
+                            <td class="small"><code th:text="${e.limits() ?: '-'}">{}</code></td>
+                        </tr>
+                        <tr th:if="${#lists.isEmpty(entitlements)}"><td colspan="5" class="scm-empty">No entitlements - they are created from the plan when PROVISION runs.</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+        <div class="col-xl-4" th:if="${canAdmin and tenant.status.name() != 'DECOMMISSIONED'}">
+            <form class="card" th:object="${subscriptionForm}" method="post" th:action="@{/ui/tenants/{id}/subscriptions(id=${tenant.publicId})}">
+                <div class="card-header"><i class="bi bi-plus-square me-1"></i>Add subscription</div>
+                <div class="card-body d-grid gap-2">
+                    <div><label class="form-label small" for="planCode">Plan</label>
+                        <select class="form-select form-select-sm" th:field="*{planCode}">
+                            <option th:each="p : ${plans}" th:value="${p.planCode()}" th:text="|${p.planCode()} (${#lists.size(p.modules())} modules)|">PLAN</option>
+                        </select></div>
+                    <div><label class="form-label small" for="status">Status</label>
+                        <select class="form-select form-select-sm" th:field="*{status}">
+                            <option th:each="s : ${subscriptionStatuses}" th:value="${s}" th:text="${s}">TRIAL</option>
+                        </select></div>
+                    <div class="row g-2">
+                        <div class="col"><label class="form-label small" for="startsOn">Starts (UTC)</label>
+                            <input class="form-control form-control-sm" type="date" th:field="*{startsOn}" required></div>
+                        <div class="col"><label class="form-label small" for="endsOn">Ends (optional)</label>
+                            <input class="form-control form-control-sm" type="date" th:field="*{endsOn}"></div>
+                    </div>
+                    <div><label class="form-label small" for="externalContractRef">CRM contract reference</label>
+                        <input class="form-control form-control-sm" th:field="*{externalContractRef}" placeholder="CRM-2026-0042"></div>
+                </div>
+                <div class="card-footer bg-white"><button class="btn btn-sm btn-primary" type="submit">Add subscription</button></div>
+            </form>
+        </div>
+    </div>
+
+    <!--/* ============================================================== settings */-->
+    <div th:if="${tab == 'settings'}" class="row g-3">
+        <div class="col-xl-7">
+            <div class="card">
+                <div class="card-header"><i class="bi bi-sliders me-1"></i>Configuration</div>
+                <div class="tc-table-wrap">
+                    <table class="table table-tc align-middle">
+                        <thead><tr><th>Key</th><th>Value</th><th>Description</th><th>Updated</th></tr></thead>
+                        <tbody>
+                        <tr th:each="c : ${configurations}">
+                            <td><code th:text="${c.key()}">key</code></td>
+                            <td><code th:text="${c.value()}">value</code></td>
+                            <td class="small" th:text="${c.description() ?: '-'}">-</td>
+                            <td class="small text-secondary" th:text="|v${c.version()} · ${c.updatedBy()}|">-</td>
+                        </tr>
+                        <tr th:if="${#lists.isEmpty(configurations)}"><td colspan="4" class="scm-empty">No configuration - PROVISION seeds the defaults.</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+        <div class="col-xl-5">
+            <div class="card">
+                <div class="card-header"><i class="bi bi-toggles me-1"></i>Feature flags</div>
+                <div class="tc-table-wrap">
+                    <table class="table table-tc align-middle">
+                        <thead><tr><th>Feature</th><th>State</th><th></th></tr></thead>
+                        <tbody>
+                        <tr th:each="f : ${flags}">
+                            <td><code th:text="${f.featureCode()}">flag</code>
+                                <div class="small text-secondary" th:if="${f.configuration() != null}" th:text="${f.configuration()}">{}</div></td>
+                            <td><span th:replace="~{fragments/components :: status(${f.enabled()})}"></span></td>
+                            <td class="text-end">
+                                <form th:if="${canManageData and tenant.status.name() != 'DECOMMISSIONED'}" method="post"
+                                      th:action="@{/ui/tenants/{id}/feature-flags/{code}(id=${tenant.publicId}, code=${f.featureCode()})}">
+                                    <input type="hidden" name="enabled" th:value="${!f.enabled()}">
+                                    <input type="hidden" name="version" th:value="${f.version()}">
+                                    <button class="btn btn-sm" th:classappend="${f.enabled()} ? 'btn-outline-secondary' : 'btn-outline-primary'"
+                                            th:text="${f.enabled()} ? 'Disable' : 'Enable'">Toggle</button>
+                                </form>
+                            </td>
+                        </tr>
+                        <tr th:if="${#lists.isEmpty(flags)}"><td colspan="3" class="scm-empty">No feature flags.</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!--/* ============================================================== identity */-->
+    <div th:if="${tab == 'identity'}" class="row g-3">
+        <div class="col-12">
+            <div class="card">
+                <div class="card-header"><i class="bi bi-shield-lock me-1"></i>Trusted identity providers</div>
+                <div class="tc-table-wrap">
+                    <table class="table table-tc align-middle">
+                        <thead><tr><th>Issuer</th><th>Type</th><th>Audience</th><th>Tenant claim</th><th>Enabled</th></tr></thead>
+                        <tbody>
+                        <tr th:each="p : ${providers}">
+                            <td><code th:text="${p.issuerUri()}">issuer</code></td>
+                            <td th:text="${p.providerType()}">KEYCLOAK</td>
+                            <td><code th:text="${p.expectedAudience()}">aud</code></td>
+                            <td><code th:text="${p.tenantClaimName()}">tenant_id</code></td>
+                            <td><span th:replace="~{fragments/components :: status(${p.enabled()})}"></span></td>
+                        </tr>
+                        <tr th:if="${#lists.isEmpty(providers)}"><td colspan="5" class="scm-empty">No trusted issuer.</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+        <div class="col-12">
+            <div class="card">
+                <div class="card-header"><i class="bi bi-people me-1"></i>Principals and organization access</div>
+                <div class="tc-table-wrap">
+                    <table class="table table-tc align-middle">
+                        <thead><tr><th>Display name</th><th>Type</th><th>Subject</th><th>Enabled</th><th>Organizations</th></tr></thead>
+                        <tbody>
+                        <tr th:each="p : ${principals}">
+                            <td class="fw-semibold" th:text="${p.displayName() ?: '-'}">name</td>
+                            <td th:text="${p.principalType()}">USER</td>
+                            <td><code class="small" th:text="${p.subjectId()}">sub</code></td>
+                            <td><span th:replace="~{fragments/components :: status(${p.enabled()})}"></span></td>
+                            <td><span th:each="a : ${p.organizationAccess()}" class="badge text-bg-light border me-1"
+                                      th:text="${a.organizationCode() + (a.active() ? '' : ' (expired)')}">ORG</span></td>
+                        </tr>
+                        <tr th:if="${#lists.isEmpty(principals)}"><td colspan="5" class="scm-empty">No principals registered (use the API: POST /principals).</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!--/* ============================================================== placement (platform staff) */-->
+    <div th:if="${tab == 'placement'}" class="card">
+        <div class="card-header"><i class="bi bi-database me-1"></i>Data placement per service</div>
+        <div class="tc-table-wrap">
+            <table class="table table-tc align-middle">
+                <thead><tr><th>Service</th><th>Host</th><th>Database</th><th>Credentials (reference only)</th><th>Region</th><th>Status</th></tr></thead>
+                <tbody>
+                <tr th:each="p : ${placements}">
+                    <td><code th:text="${p.serviceCode()}">WMS</code></td>
+                    <td class="small" th:text="${p.databaseHost()}">host</td>
+                    <td><code th:text="${p.databaseName()}">db</code></td>
+                    <td><code class="small" th:text="${p.credentialSecretRef()}">vault://</code></td>
+                    <td class="small" th:text="${p.regionCode() ?: '-'}">us-east-1</td>
+                    <td><span th:replace="~{fragments/components :: status(${p.status()})}"></span></td>
+                </tr>
+                <tr th:if="${#lists.isEmpty(placements)}"><td colspan="6" class="scm-empty">No placements - REGISTER_DATA_PLACEMENTS creates them during PROVISION.</td></tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <!--/* ============================================================== jobs */-->
+    <div th:if="${tab == 'jobs'}">
+        <div class="card mb-3" th:each="view : ${jobs}">
+            <div class="card-header d-flex flex-wrap justify-content-between gap-2">
+                <span><i class="bi bi-gear-wide-connected me-1"></i><code th:text="${view.job().operation}">PROVISION</code>
+                    job #<span th:text="${view.job().id}">1</span>
+                    <span th:replace="~{fragments/components :: status(${view.job().status})}"></span></span>
+                <span class="small text-secondary"
+                      th:text="|requested ${#temporals.format(view.job().requestedAt, 'yyyy-MM-dd HH:mm:ss', 'UTC')} UTC by ${view.job().requestedBy}|">-</span>
+            </div>
+            <div class="alert alert-danger m-3 mb-0 small" th:if="${view.job().errorSummary != null}" th:text="${view.job().errorSummary}">error</div>
+            <div class="tc-table-wrap">
+                <table class="table table-tc align-middle">
+                    <thead><tr><th>#</th><th>Step</th><th>Status</th><th>Attempts</th><th>Started</th><th>Completed</th><th>Error</th></tr></thead>
+                    <tbody>
+                    <tr th:each="step : ${view.steps()}">
+                        <td class="tc-num" th:text="${step.sequenceNo}">10</td>
+                        <td><code th:text="${step.stepCode}">STEP</code></td>
+                        <td><span th:replace="~{fragments/components :: status(${step.status})}"></span></td>
+                        <td class="tc-num" th:text="${step.attemptCount}">0</td>
+                        <td class="small tc-num" th:text="${step.startedAt == null ? '-' : #temporals.format(step.startedAt, 'HH:mm:ss.SSS', 'UTC')}">-</td>
+                        <td class="small tc-num" th:text="${step.completedAt == null ? '-' : #temporals.format(step.completedAt, 'HH:mm:ss.SSS', 'UTC')}">-</td>
+                        <td class="small text-danger" th:text="${step.errorSummary}">-</td>
+                    </tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+        <div class="card" th:if="${#lists.isEmpty(jobs)}"><div class="card-body scm-empty">No lifecycle jobs yet.</div></div>
+    </div>
+</div>
+</body>
+</html>

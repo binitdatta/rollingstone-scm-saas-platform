@@ -1,0 +1,3125 @@
+{
+  "info": {
+    "name": "audit-service",
+    "description": "Rollingstone SCM audit-service API tests. Run with tools/api-testing/run-audit-service.sh (secrets come from infrastructure/.env).",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "00 Authentication (Keycloak client_credentials)",
+      "item": [
+        {
+          "name": "Token: security admin",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/x-www-form-urlencoded"
+              }
+            ],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "grant_type",
+                  "value": "client_credentials"
+                },
+                {
+                  "key": "client_id",
+                  "value": "scm-test-security-admin"
+                },
+                {
+                  "key": "client_secret",
+                  "value": "{{securityAdminSecret}}"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{tokenUrl}}",
+              "host": [
+                "{{tokenUrl}}"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "description": "client_credentials token for `scm-test-security-admin`. The secret is injected from infrastructure/.env by tools/api-testing/run-audit-service.sh."
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// One run id per collection run: every event this run writes shares it as correlationId, so later requests find exactly them.",
+                  "pm.collectionVariables.set('runId', 'pm-' + Date.now());",
+                  "pm.collectionVariables.set('runSuffix', String(Date.now()).slice(-8));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "const t = pm.response.json().access_token;",
+                  "pm.collectionVariables.set(\"tokenSecurityAdmin\", t);",
+                  "const claims = JSON.parse(Buffer.from(t.split('.')[1], 'base64').toString());",
+                  "pm.collectionVariables.set(\"tokenSecurityAdminSub\", claims.sub);",
+                  "pm.test(\"audience includes scm-audit-service\", () => pm.expect([].concat(claims.aud)).to.include(\"scm-audit-service\"));",
+                  "pm.test(\"roles include security-admin\", () => pm.expect(claims.roles).to.include(\"security-admin\"));",
+                  "pm.test(\"no tenant_id claim (platform scope)\", () => pm.expect(claims.tenant_id).to.be.undefined);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Token: auditor (all tenants)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/x-www-form-urlencoded"
+              }
+            ],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "grant_type",
+                  "value": "client_credentials"
+                },
+                {
+                  "key": "client_id",
+                  "value": "scm-test-auditor"
+                },
+                {
+                  "key": "client_secret",
+                  "value": "{{auditorSecret}}"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{tokenUrl}}",
+              "host": [
+                "{{tokenUrl}}"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "description": "client_credentials token for `scm-test-auditor`. The secret is injected from infrastructure/.env by tools/api-testing/run-audit-service.sh."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "const t = pm.response.json().access_token;",
+                  "pm.collectionVariables.set(\"tokenAuditor\", t);",
+                  "const claims = JSON.parse(Buffer.from(t.split('.')[1], 'base64').toString());",
+                  "pm.collectionVariables.set(\"tokenAuditorSub\", claims.sub);",
+                  "pm.test(\"audience includes scm-audit-service\", () => pm.expect([].concat(claims.aud)).to.include(\"scm-audit-service\"));",
+                  "pm.test(\"roles include auditor\", () => pm.expect(claims.roles).to.include(\"auditor\"));",
+                  "pm.test(\"no tenant_id claim (platform scope)\", () => pm.expect(claims.tenant_id).to.be.undefined);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Token: ACME auditor",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/x-www-form-urlencoded"
+              }
+            ],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "grant_type",
+                  "value": "client_credentials"
+                },
+                {
+                  "key": "client_id",
+                  "value": "scm-test-acme-auditor"
+                },
+                {
+                  "key": "client_secret",
+                  "value": "{{acmeAuditorSecret}}"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{tokenUrl}}",
+              "host": [
+                "{{tokenUrl}}"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "description": "client_credentials token for `scm-test-acme-auditor`. The secret is injected from infrastructure/.env by tools/api-testing/run-audit-service.sh."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "const t = pm.response.json().access_token;",
+                  "pm.collectionVariables.set(\"tokenAcmeAuditor\", t);",
+                  "const claims = JSON.parse(Buffer.from(t.split('.')[1], 'base64').toString());",
+                  "pm.collectionVariables.set(\"tokenAcmeAuditorSub\", claims.sub);",
+                  "pm.test(\"audience includes scm-audit-service\", () => pm.expect([].concat(claims.aud)).to.include(\"scm-audit-service\"));",
+                  "pm.test(\"roles include auditor\", () => pm.expect(claims.roles).to.include(\"auditor\"));",
+                  "pm.test(\"tenant_id claim\", () => pm.expect(claims.tenant_id).to.eql(\"7c9e6679-7425-40de-944b-e07fc1f90ae7\" ?? undefined));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Token: platform admin",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/x-www-form-urlencoded"
+              }
+            ],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "grant_type",
+                  "value": "client_credentials"
+                },
+                {
+                  "key": "client_id",
+                  "value": "scm-test-audit-platform-admin"
+                },
+                {
+                  "key": "client_secret",
+                  "value": "{{platformAdminSecret}}"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{tokenUrl}}",
+              "host": [
+                "{{tokenUrl}}"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "description": "client_credentials token for `scm-test-audit-platform-admin`. The secret is injected from infrastructure/.env by tools/api-testing/run-audit-service.sh."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "const t = pm.response.json().access_token;",
+                  "pm.collectionVariables.set(\"tokenPlatformAdmin\", t);",
+                  "const claims = JSON.parse(Buffer.from(t.split('.')[1], 'base64').toString());",
+                  "pm.collectionVariables.set(\"tokenPlatformAdminSub\", claims.sub);",
+                  "pm.test(\"audience includes scm-audit-service\", () => pm.expect([].concat(claims.aud)).to.include(\"scm-audit-service\"));",
+                  "pm.test(\"roles include platform-admin\", () => pm.expect(claims.roles).to.include(\"platform-admin\"));",
+                  "pm.test(\"no tenant_id claim (platform scope)\", () => pm.expect(claims.tenant_id).to.be.undefined);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Token: platform support",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/x-www-form-urlencoded"
+              }
+            ],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "grant_type",
+                  "value": "client_credentials"
+                },
+                {
+                  "key": "client_id",
+                  "value": "scm-test-audit-platform-support"
+                },
+                {
+                  "key": "client_secret",
+                  "value": "{{platformSupportSecret}}"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{tokenUrl}}",
+              "host": [
+                "{{tokenUrl}}"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "description": "client_credentials token for `scm-test-audit-platform-support`. The secret is injected from infrastructure/.env by tools/api-testing/run-audit-service.sh."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "const t = pm.response.json().access_token;",
+                  "pm.collectionVariables.set(\"tokenSupport\", t);",
+                  "const claims = JSON.parse(Buffer.from(t.split('.')[1], 'base64').toString());",
+                  "pm.collectionVariables.set(\"tokenSupportSub\", claims.sub);",
+                  "pm.test(\"audience includes scm-audit-service\", () => pm.expect([].concat(claims.aud)).to.include(\"scm-audit-service\"));",
+                  "pm.test(\"roles include platform-support\", () => pm.expect(claims.roles).to.include(\"platform-support\"));",
+                  "pm.test(\"no tenant_id claim (platform scope)\", () => pm.expect(claims.tenant_id).to.be.undefined);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Token: ACME tenant admin",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/x-www-form-urlencoded"
+              }
+            ],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "grant_type",
+                  "value": "client_credentials"
+                },
+                {
+                  "key": "client_id",
+                  "value": "scm-test-audit-acme-tenant-admin"
+                },
+                {
+                  "key": "client_secret",
+                  "value": "{{acmeAdminSecret}}"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{tokenUrl}}",
+              "host": [
+                "{{tokenUrl}}"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "description": "client_credentials token for `scm-test-audit-acme-tenant-admin`. The secret is injected from infrastructure/.env by tools/api-testing/run-audit-service.sh."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "const t = pm.response.json().access_token;",
+                  "pm.collectionVariables.set(\"tokenAcmeAdmin\", t);",
+                  "const claims = JSON.parse(Buffer.from(t.split('.')[1], 'base64').toString());",
+                  "pm.collectionVariables.set(\"tokenAcmeAdminSub\", claims.sub);",
+                  "pm.test(\"audience includes scm-audit-service\", () => pm.expect([].concat(claims.aud)).to.include(\"scm-audit-service\"));",
+                  "pm.test(\"roles include tenant-admin\", () => pm.expect(claims.roles).to.include(\"tenant-admin\"));",
+                  "pm.test(\"tenant_id claim\", () => pm.expect(claims.tenant_id).to.eql(\"7c9e6679-7425-40de-944b-e07fc1f90ae7\" ?? undefined));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Token: ACME tenant viewer",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/x-www-form-urlencoded"
+              }
+            ],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "grant_type",
+                  "value": "client_credentials"
+                },
+                {
+                  "key": "client_id",
+                  "value": "scm-test-audit-acme-viewer"
+                },
+                {
+                  "key": "client_secret",
+                  "value": "{{acmeViewerSecret}}"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{tokenUrl}}",
+              "host": [
+                "{{tokenUrl}}"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "description": "client_credentials token for `scm-test-audit-acme-viewer`. The secret is injected from infrastructure/.env by tools/api-testing/run-audit-service.sh."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "const t = pm.response.json().access_token;",
+                  "pm.collectionVariables.set(\"tokenAcmeViewer\", t);",
+                  "const claims = JSON.parse(Buffer.from(t.split('.')[1], 'base64').toString());",
+                  "pm.collectionVariables.set(\"tokenAcmeViewerSub\", claims.sub);",
+                  "pm.test(\"audience includes scm-audit-service\", () => pm.expect([].concat(claims.aud)).to.include(\"scm-audit-service\"));",
+                  "pm.test(\"roles include tenant-viewer\", () => pm.expect(claims.roles).to.include(\"tenant-viewer\"));",
+                  "pm.test(\"tenant_id claim\", () => pm.expect(claims.tenant_id).to.eql(\"7c9e6679-7425-40de-944b-e07fc1f90ae7\" ?? undefined));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Token: audit writer",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/x-www-form-urlencoded"
+              }
+            ],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "grant_type",
+                  "value": "client_credentials"
+                },
+                {
+                  "key": "client_id",
+                  "value": "scm-test-audit-writer"
+                },
+                {
+                  "key": "client_secret",
+                  "value": "{{writerSecret}}"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{tokenUrl}}",
+              "host": [
+                "{{tokenUrl}}"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "description": "client_credentials token for `scm-test-audit-writer`. The secret is injected from infrastructure/.env by tools/api-testing/run-audit-service.sh."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "const t = pm.response.json().access_token;",
+                  "pm.collectionVariables.set(\"tokenWriter\", t);",
+                  "const claims = JSON.parse(Buffer.from(t.split('.')[1], 'base64').toString());",
+                  "pm.collectionVariables.set(\"tokenWriterSub\", claims.sub);",
+                  "pm.test(\"audience includes scm-audit-service\", () => pm.expect([].concat(claims.aud)).to.include(\"scm-audit-service\"));",
+                  "pm.test(\"roles include audit-writer\", () => pm.expect(claims.roles).to.include(\"audit-writer\"));",
+                  "pm.test(\"no tenant_id claim (platform scope)\", () => pm.expect(claims.tenant_id).to.be.undefined);"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "01 Security - roles, audience, least privilege",
+      "item": [
+        {
+          "name": "NEG No token",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/audit-events",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "audit-events"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 401\", () => pm.response.to.have.status(401));",
+                  "pm.test(\"errorCode AUTHENTICATION_REQUIRED\", () => pm.expect(pm.response.json().errorCode).to.eql(\"AUTHENTICATION_REQUIRED\"));",
+                  "pm.test(\"RFC 9457 problem+json\", () => pm.expect(pm.response.headers.get(\"Content-Type\")).to.include(\"application/problem+json\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Me: ACME auditor",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/me",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "me"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenAcmeAuditor}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "const b = pm.response.json();",
+                  "pm.test(\"tenant ACME, not global\", () => { pm.expect(b.tenantId).to.eql(\"7c9e6679-7425-40de-944b-e07fc1f90ae7\"); pm.expect(b.globalScope).to.eql(false); });",
+                  "pm.test(\"may read RESTRICTED and export\", () => pm.expect(b.capabilities).to.include.members([\"READ_OWN_TENANT\",\"READ_RESTRICTED\",\"EXPORT_EVIDENCE\"]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Me: security admin",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/me",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "me"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenSecurityAdmin}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"global with governance\", () => { const b = pm.response.json(); pm.expect(b.globalScope).to.eql(true); pm.expect(b.capabilities).to.include.members([\"READ_ALL_TENANTS\",\"MANAGE_LEGAL_HOLDS\",\"OPERATE_INGESTION\"]); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "NEG tenant-viewer cannot read the trail (403, and it is audited)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/audit-events",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "audit-events"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenAcmeViewer}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 403\", () => pm.response.to.have.status(403));",
+                  "pm.test(\"errorCode ACCESS_DENIED\", () => pm.expect(pm.response.json().errorCode).to.eql(\"ACCESS_DENIED\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "NEG platform-support cannot read the trail",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/audit-events",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "audit-events"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenSupport}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 403\", () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "platform-support CAN see the ingestion monitor",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/ingestion/lag",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "ingestion",
+                "lag"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenSupport}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "NEG audit-writer cannot read",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/audit-events",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "audit-events"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenWriter}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 403\", () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "NEG auditor cannot write events",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/audit-events",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "audit-events"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenAuditor}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 403\", () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "NEG tenant-admin cannot export",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/exports",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "exports"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenAcmeAdmin}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"purpose\": \"x\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 403\", () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "NEG auditor cannot change retention",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/retention-policies",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "retention-policies"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenAuditor}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 403\", () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "02 Ingestion over REST - contract and idempotency",
+      "item": [
+        {
+          "name": "Write ACME event (201 created)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/audit-events",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "audit-events"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenWriter}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"eventId\": \"{{eventAcme}}\",\n  \"schemaVersion\": 1,\n  \"tenantId\": \"7c9e6679-7425-40de-944b-e07fc1f90ae7\",\n  \"category\": \"BUSINESS\",\n  \"eventType\": \"PurchaseOrderApproved\",\n  \"source\": {\n    \"service\": \"postman-tests\",\n    \"instance\": \"newman\",\n    \"environment\": \"local\"\n  },\n  \"actor\": {\n    \"type\": \"USER\",\n    \"issuer\": \"http://localhost:8080/realms/rollingstone-scm\",\n    \"subject\": \"buyer-42\",\n    \"clientId\": \"scm-procurement-web\"\n  },\n  \"action\": \"purchase-order.approve\",\n  \"resource\": {\n    \"type\": \"PurchaseOrder\",\n    \"id\": \"PO-{{runSuffix}}\"\n  },\n  \"outcome\": \"SUCCESS\",\n  \"correlationId\": \"{{runId}}\",\n  \"occurredAt\": \"{{now}}\",\n  \"metadata\": {\n    \"amount\": 1250.5,\n    \"currency\": \"USD\",\n    \"apiToken\": \"must-not-be-stored\"\n  }\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set('now', new Date().toISOString());",
+                  "pm.collectionVariables.set('eventAcme', require('uuid').v4());"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 201\", () => pm.response.to.have.status(201));",
+                  "pm.test(\"created=true\", () => pm.expect(pm.response.json().created).to.eql(true));",
+                  "pm.test(\"Location header\", () => pm.expect(pm.response.headers.get(\"Location\")).to.include(pm.collectionVariables.get(\"eventAcme\")));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Same event id again (200, stored once)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/audit-events",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "audit-events"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenWriter}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"eventId\": \"{{eventAcme}}\",\n  \"schemaVersion\": 1,\n  \"tenantId\": \"7c9e6679-7425-40de-944b-e07fc1f90ae7\",\n  \"category\": \"BUSINESS\",\n  \"eventType\": \"PurchaseOrderApproved\",\n  \"source\": {\n    \"service\": \"postman-tests\",\n    \"instance\": \"newman\",\n    \"environment\": \"local\"\n  },\n  \"actor\": {\n    \"type\": \"USER\",\n    \"issuer\": \"http://localhost:8080/realms/rollingstone-scm\",\n    \"subject\": \"buyer-42\",\n    \"clientId\": \"scm-procurement-web\"\n  },\n  \"action\": \"purchase-order.approve\",\n  \"resource\": {\n    \"type\": \"PurchaseOrder\",\n    \"id\": \"PO-{{runSuffix}}\"\n  },\n  \"outcome\": \"SUCCESS\",\n  \"correlationId\": \"{{runId}}\",\n  \"occurredAt\": \"{{now}}\",\n  \"metadata\": {\n    \"amount\": 1250.5,\n    \"currency\": \"USD\",\n    \"apiToken\": \"must-not-be-stored\"\n  }\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"created=false - idempotent on eventId\", () => pm.expect(pm.response.json().created).to.eql(false));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Write RESTRICTED ACME event",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/audit-events",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "audit-events"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenWriter}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"eventId\": \"{{eventRestricted}}\",\n  \"schemaVersion\": 1,\n  \"tenantId\": \"7c9e6679-7425-40de-944b-e07fc1f90ae7\",\n  \"category\": \"BUSINESS\",\n  \"eventType\": \"PayrollExported\",\n  \"source\": {\n    \"service\": \"postman-tests\",\n    \"instance\": \"newman\",\n    \"environment\": \"local\"\n  },\n  \"actor\": {\n    \"type\": \"USER\",\n    \"issuer\": \"http://localhost:8080/realms/rollingstone-scm\",\n    \"subject\": \"buyer-42\",\n    \"clientId\": \"scm-procurement-web\"\n  },\n  \"action\": \"purchase-order.approve\",\n  \"resource\": {\n    \"type\": \"PurchaseOrder\",\n    \"id\": \"PO-{{runSuffix}}\"\n  },\n  \"outcome\": \"SUCCESS\",\n  \"correlationId\": \"{{runId}}\",\n  \"occurredAt\": \"{{now}}\",\n  \"metadata\": {\n    \"amount\": 1250.5,\n    \"currency\": \"USD\",\n    \"apiToken\": \"must-not-be-stored\"\n  },\n  \"classification\": \"RESTRICTED\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set('now', new Date().toISOString());",
+                  "pm.collectionVariables.set('eventRestricted', require('uuid').v4());"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 201\", () => pm.response.to.have.status(201));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Write GLOBEX event",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/audit-events",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "audit-events"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenWriter}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"eventId\": \"{{eventGlobex}}\",\n  \"schemaVersion\": 1,\n  \"tenantId\": \"3f2b8e1a-5d4c-4b9a-8e7f-1a2b3c4d5e6f\",\n  \"category\": \"BUSINESS\",\n  \"eventType\": \"PurchaseOrderApproved\",\n  \"source\": {\n    \"service\": \"postman-tests\",\n    \"instance\": \"newman\",\n    \"environment\": \"local\"\n  },\n  \"actor\": {\n    \"type\": \"USER\",\n    \"issuer\": \"http://localhost:8080/realms/rollingstone-scm\",\n    \"subject\": \"buyer-42\",\n    \"clientId\": \"scm-procurement-web\"\n  },\n  \"action\": \"purchase-order.approve\",\n  \"resource\": {\n    \"type\": \"PurchaseOrder\",\n    \"id\": \"PO-{{runSuffix}}\"\n  },\n  \"outcome\": \"SUCCESS\",\n  \"correlationId\": \"{{runId}}\",\n  \"occurredAt\": \"{{now}}\",\n  \"metadata\": {\n    \"amount\": 1250.5,\n    \"currency\": \"USD\",\n    \"apiToken\": \"must-not-be-stored\"\n  }\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set('now', new Date().toISOString());",
+                  "pm.collectionVariables.set('eventGlobex', require('uuid').v4());"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 201\", () => pm.response.to.have.status(201));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "NEG contract violations are all listed",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/audit-events",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "audit-events"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenWriter}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"eventId\": \"{{eventBad}}\",\n  \"schemaVersion\": 1,\n  \"tenantId\": \"not-a-uuid\",\n  \"category\": null,\n  \"eventType\": \"PurchaseOrderApproved\",\n  \"source\": {\n    \"service\": \"postman-tests\",\n    \"instance\": \"newman\",\n    \"environment\": \"local\"\n  },\n  \"actor\": {\n    \"type\": \"USER\",\n    \"issuer\": \"http://localhost:8080/realms/rollingstone-scm\",\n    \"subject\": \"buyer-42\",\n    \"clientId\": \"scm-procurement-web\"\n  },\n  \"action\": \"purchase-order.approve\",\n  \"resource\": {\n    \"type\": \"PurchaseOrder\",\n    \"id\": \"PO-{{runSuffix}}\"\n  },\n  \"outcome\": \"SUCCESS\",\n  \"correlationId\": \"{{runId}}\",\n  \"occurredAt\": \"{{now}}\",\n  \"metadata\": {\n    \"amount\": 1250.5,\n    \"currency\": \"USD\",\n    \"apiToken\": \"must-not-be-stored\"\n  },\n  \"traceId\": \"xyz\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set('eventBad', require('uuid').v4());"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 400\", () => pm.response.to.have.status(400));",
+                  "pm.test(\"errorCode INVALID_AUDIT_EVENT\", () => pm.expect(pm.response.json().errorCode).to.eql(\"INVALID_AUDIT_EVENT\"));",
+                  "pm.test(\"several violations\", () => pm.expect(pm.response.json().violations.length).to.be.at.least(3));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "NEG event from the future",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/audit-events",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "audit-events"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenWriter}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"eventId\": \"{{eventBad}}\",\n  \"schemaVersion\": 1,\n  \"tenantId\": \"7c9e6679-7425-40de-944b-e07fc1f90ae7\",\n  \"category\": \"BUSINESS\",\n  \"eventType\": \"PurchaseOrderApproved\",\n  \"source\": {\n    \"service\": \"postman-tests\",\n    \"instance\": \"newman\",\n    \"environment\": \"local\"\n  },\n  \"actor\": {\n    \"type\": \"USER\",\n    \"issuer\": \"http://localhost:8080/realms/rollingstone-scm\",\n    \"subject\": \"buyer-42\",\n    \"clientId\": \"scm-procurement-web\"\n  },\n  \"action\": \"purchase-order.approve\",\n  \"resource\": {\n    \"type\": \"PurchaseOrder\",\n    \"id\": \"PO-{{runSuffix}}\"\n  },\n  \"outcome\": \"SUCCESS\",\n  \"correlationId\": \"{{runId}}\",\n  \"occurredAt\": \"2099-01-01T00:00:00Z\",\n  \"metadata\": {\n    \"amount\": 1250.5,\n    \"currency\": \"USD\",\n    \"apiToken\": \"must-not-be-stored\"\n  }\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 400\", () => pm.response.to.have.status(400));",
+                  "pm.test(\"occurredAt violation\", () => pm.expect(pm.response.json().violations.map(v => v.field)).to.include(\"occurredAt\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "NEG malformed JSON is not echoed",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/audit-events",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "audit-events"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenWriter}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"eventId\": \"x\", password=hunter2"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 400\", () => pm.response.to.have.status(400));",
+                  "pm.test(\"errorCode MALFORMED_EVENT\", () => pm.expect(pm.response.json().errorCode).to.eql(\"MALFORMED_EVENT\"));",
+                  "pm.test(\"payload not echoed\", () => pm.expect(pm.response.text()).to.not.include(\"hunter2\"));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "03 Query - tenant scope, RESTRICTED, keyset paging, self-audit",
+      "item": [
+        {
+          "name": "Read ACME event as security admin: integrity verified, secret redacted",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/audit-events/{{eventAcme}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "audit-events",
+                "{{eventAcme}}"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenSecurityAdmin}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "const b = pm.response.json();",
+                  "pm.test(\"integrity valid\", () => pm.expect(b.integrity.valid).to.eql(true));",
+                  "pm.test(\"stored hash = computed hash\", () => pm.expect(b.integrity.storedSha256).to.eql(b.integrity.computedSha256));",
+                  "pm.test(\"apiToken redacted\", () => pm.expect(b.metadata.apiToken).to.eql(\"[REDACTED]\"));",
+                  "pm.test(\"no Kafka receipt (REST writer)\", () => pm.expect(b.receipts).to.have.length(0));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "ACME auditor reads ACME event",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/audit-events/{{eventAcme}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "audit-events",
+                "{{eventAcme}}"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenAcmeAuditor}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "NEG ACME auditor reads GLOBEX event: 404, not 403",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/audit-events/{{eventGlobex}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "audit-events",
+                "{{eventGlobex}}"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenAcmeAuditor}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 404\", () => pm.response.to.have.status(404));",
+                  "pm.test(\"errorCode RESOURCE_NOT_FOUND\", () => pm.expect(pm.response.json().errorCode).to.eql(\"RESOURCE_NOT_FOUND\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "ACME auditor reads RESTRICTED event",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/audit-events/{{eventRestricted}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "audit-events",
+                "{{eventRestricted}}"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenAcmeAuditor}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "NEG ACME tenant-admin cannot see RESTRICTED (404)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/audit-events/{{eventRestricted}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "audit-events",
+                "{{eventRestricted}}"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenAcmeAdmin}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 404\", () => pm.response.to.have.status(404));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "NEG platform-admin cannot see RESTRICTED (404)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/audit-events/{{eventRestricted}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "audit-events",
+                "{{eventRestricted}}"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenPlatformAdmin}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 404\", () => pm.response.to.have.status(404));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "NEG tenant-admin asks for another tenant (404)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/audit-events?tenantId=3f2b8e1a-5d4c-4b9a-8e7f-1a2b3c4d5e6f",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "audit-events"
+              ],
+              "query": [
+                {
+                  "key": "tenantId",
+                  "value": "3f2b8e1a-5d4c-4b9a-8e7f-1a2b3c4d5e6f"
+                }
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenAcmeAdmin}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 404\", () => pm.response.to.have.status(404));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Search page 1 (size 1) by correlation id",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/audit-events?correlationId={{runId}}&size=1",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "audit-events"
+              ],
+              "query": [
+                {
+                  "key": "correlationId",
+                  "value": "{{runId}}"
+                },
+                {
+                  "key": "size",
+                  "value": "1"
+                }
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenSecurityAdmin}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "const b = pm.response.json();",
+                  "pm.test(\"one row and a cursor\", () => { pm.expect(b.content).to.have.length(1); pm.expect(b.nextCursor).to.be.a(\"string\"); });",
+                  "pm.collectionVariables.set(\"cursor\", b.nextCursor); pm.collectionVariables.set(\"firstId\", b.content[0].eventId);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Search page 2 continues after page 1 (keyset)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/audit-events?correlationId={{runId}}&size=1&cursor={{cursor}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "audit-events"
+              ],
+              "query": [
+                {
+                  "key": "correlationId",
+                  "value": "{{runId}}"
+                },
+                {
+                  "key": "size",
+                  "value": "1"
+                },
+                {
+                  "key": "cursor",
+                  "value": "{{cursor}}"
+                }
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenSecurityAdmin}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"a different, older event\", () => pm.expect(pm.response.json().content[0].eventId).to.not.eql(pm.collectionVariables.get(\"firstId\")));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "ACME admin sees only ACME events of this run",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/audit-events?correlationId={{runId}}&size=50",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "audit-events"
+              ],
+              "query": [
+                {
+                  "key": "correlationId",
+                  "value": "{{runId}}"
+                },
+                {
+                  "key": "size",
+                  "value": "50"
+                }
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenAcmeAdmin}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "const rows = pm.response.json().content;",
+                  "pm.test(\"only ACME, no RESTRICTED\", () => rows.forEach(r => { pm.expect(r.tenantId).to.eql(\"7c9e6679-7425-40de-944b-e07fc1f90ae7\"); pm.expect(r.classification).to.not.eql(\"RESTRICTED\"); }));",
+                  "pm.test(\"exactly 1 (the RESTRICTED one is hidden)\", () => pm.expect(rows).to.have.length(1));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "NEG window larger than 92 days",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/audit-events?from=2026-01-01T00:00:00Z&to=2026-12-01T00:00:00Z",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "audit-events"
+              ],
+              "query": [
+                {
+                  "key": "from",
+                  "value": "2026-01-01T00:00:00Z"
+                },
+                {
+                  "key": "to",
+                  "value": "2026-12-01T00:00:00Z"
+                }
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenAuditor}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 400\", () => pm.response.to.have.status(400));",
+                  "pm.test(\"errorCode WINDOW_TOO_LARGE\", () => pm.expect(pm.response.json().errorCode).to.eql(\"WINDOW_TOO_LARGE\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "NEG forged cursor",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/audit-events?cursor=Zm9vYmFy",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "audit-events"
+              ],
+              "query": [
+                {
+                  "key": "cursor",
+                  "value": "Zm9vYmFy"
+                }
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenAuditor}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 400\", () => pm.response.to.have.status(400));",
+                  "pm.test(\"errorCode INVALID_CURSOR\", () => pm.expect(pm.response.json().errorCode).to.eql(\"INVALID_CURSOR\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Stats (24h)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/audit-events/stats",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "audit-events",
+                "stats"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenAuditor}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"counts\", () => pm.expect(pm.response.json().total).to.be.at.least(3));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Self-audit: the ACME auditor's reads are in the trail",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/audit-events?category=DATA_ACCESS&actorSubject={{tokenAcmeAuditorSub}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "audit-events"
+              ],
+              "query": [
+                {
+                  "key": "category",
+                  "value": "DATA_ACCESS"
+                },
+                {
+                  "key": "actorSubject",
+                  "value": "{{tokenAcmeAuditorSub}}"
+                }
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenSecurityAdmin}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"DATA_ACCESS events by the ACME auditor\", () => pm.expect(pm.response.json().content.length).to.be.at.least(1));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Self-audit: the viewer's refusal is in the trail",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/audit-events?category=AUTHORIZATION&outcome=DENIED&actorSubject={{tokenAcmeViewerSub}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "audit-events"
+              ],
+              "query": [
+                {
+                  "key": "category",
+                  "value": "AUTHORIZATION"
+                },
+                {
+                  "key": "outcome",
+                  "value": "DENIED"
+                },
+                {
+                  "key": "actorSubject",
+                  "value": "{{tokenAcmeViewerSub}}"
+                }
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenSecurityAdmin}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"AccessDenied recorded\", () => pm.expect(pm.response.json().content.map(e => e.eventType)).to.include(\"AccessDenied\"));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "04 Retention policies and legal holds",
+      "item": [
+        {
+          "name": "Tenant admin lists policies (platform defaults visible)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/retention-policies",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "retention-policies"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenAcmeAdmin}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"GLOBAL-BUSINESS present\", () => pm.expect(pm.response.json().map(p => p.policyCode)).to.include(\"GLOBAL-BUSINESS\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Create ACME BUSINESS policy",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/retention-policies",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "retention-policies"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenSecurityAdmin}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"policyCode\": \"ACME-BIZ-{{runSuffix}}\",\n  \"tenantId\": \"7c9e6679-7425-40de-944b-e07fc1f90ae7\",\n  \"eventCategory\": \"BUSINESS\",\n  \"onlineRetentionDays\": 365,\n  \"archiveRetentionDays\": 3650\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 201\", () => pm.response.to.have.status(201));",
+                  "pm.test(\"approved by the caller\", () => pm.expect(pm.response.json().approvedBy).to.include(\"scm-test-security-admin\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "NEG second enabled policy for the same scope",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/retention-policies",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "retention-policies"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenSecurityAdmin}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"policyCode\": \"ACME-BIZ2-{{runSuffix}}\",\n  \"tenantId\": \"7c9e6679-7425-40de-944b-e07fc1f90ae7\",\n  \"eventCategory\": \"BUSINESS\",\n  \"onlineRetentionDays\": 30,\n  \"archiveRetentionDays\": 30\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 409\", () => pm.response.to.have.status(409));",
+                  "pm.test(\"errorCode POLICY_ALREADY_DEFINED\", () => pm.expect(pm.response.json().errorCode).to.eql(\"POLICY_ALREADY_DEFINED\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "NEG archive shorter than online",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/retention-policies",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "retention-policies"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenSecurityAdmin}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"policyCode\": \"BAD-{{runSuffix}}\",\n  \"tenantId\": \"7c9e6679-7425-40de-944b-e07fc1f90ae7\",\n  \"eventCategory\": \"AI\",\n  \"onlineRetentionDays\": 100,\n  \"archiveRetentionDays\": 10\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 422\", () => pm.response.to.have.status(422));",
+                  "pm.test(\"errorCode INVALID_RETENTION_PERIOD\", () => pm.expect(pm.response.json().errorCode).to.eql(\"INVALID_RETENTION_PERIOD\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "NEG invalid fields",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/retention-policies",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "retention-policies"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenSecurityAdmin}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"policyCode\": \"x\",\n  \"eventCategory\": \"BUSINESS\",\n  \"onlineRetentionDays\": 0\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 400\", () => pm.response.to.have.status(400));",
+                  "pm.test(\"errorCode VALIDATION_FAILED\", () => pm.expect(pm.response.json().errorCode).to.eql(\"VALIDATION_FAILED\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Retention preview (dry run)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/retention-policies/preview",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "retention-policies",
+                "preview"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenSecurityAdmin}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"one row per enabled policy\", () => pm.expect(pm.response.json().length).to.be.at.least(9));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Place legal hold on ACME",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/legal-holds",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "legal-holds"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenSecurityAdmin}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"holdCode\": \"CASE-{{runSuffix}}\",\n  \"tenantId\": \"7c9e6679-7425-40de-944b-e07fc1f90ae7\",\n  \"fromTime\": \"2026-01-01T00:00:00Z\",\n  \"reason\": \"Postman: supplier dispute investigation\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 201\", () => pm.response.to.have.status(201));",
+                  "pm.test(\"active\", () => pm.expect(pm.response.json().active).to.eql(true));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "NEG same person releases the hold",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/legal-holds/CASE-{{runSuffix}}/release",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "legal-holds",
+                "CASE-{{runSuffix}}",
+                "release"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenSecurityAdmin}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 422\", () => pm.response.to.have.status(422));",
+                  "pm.test(\"errorCode SECOND_PERSON_REQUIRED\", () => pm.expect(pm.response.json().errorCode).to.eql(\"SECOND_PERSON_REQUIRED\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "A second person releases the hold",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/legal-holds/CASE-{{runSuffix}}/release",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "legal-holds",
+                "CASE-{{runSuffix}}",
+                "release"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenPlatformAdmin}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"released\", () => pm.expect(pm.response.json().active).to.eql(false));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "NEG release twice",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/legal-holds/CASE-{{runSuffix}}/release",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "legal-holds",
+                "CASE-{{runSuffix}}",
+                "release"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenPlatformAdmin}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 409\", () => pm.response.to.have.status(409));",
+                  "pm.test(\"errorCode HOLD_ALREADY_RELEASED\", () => pm.expect(pm.response.json().errorCode).to.eql(\"HOLD_ALREADY_RELEASED\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Disable the ACME policy again",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/retention-policies/ACME-BIZ-{{runSuffix}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "retention-policies",
+                "ACME-BIZ-{{runSuffix}}"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenSecurityAdmin}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"enabled\": false\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"disabled\", () => pm.expect(pm.response.json().enabled).to.eql(false));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Governance changes are ADMINISTRATION events",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/audit-events?category=ADMINISTRATION&resourceId=CASE-{{runSuffix}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "audit-events"
+              ],
+              "query": [
+                {
+                  "key": "category",
+                  "value": "ADMINISTRATION"
+                },
+                {
+                  "key": "resourceId",
+                  "value": "CASE-{{runSuffix}}"
+                }
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenSecurityAdmin}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"placed + released\", () => pm.expect(pm.response.json().content.map(e => e.eventType)).to.include.members([\"LegalHoldPlaced\",\"LegalHoldReleased\"]));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "05 Evidence exports",
+      "item": [
+        {
+          "name": "ACME auditor requests an export (202)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/exports",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "exports"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenAcmeAuditor}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"purpose\": \"Postman: SOC 2 evidence sample for ACME\",\n  \"from\": \"{{exportFrom}}\",\n  \"to\": \"{{exportTo}}\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set('exportFrom', new Date(Date.now() - 3600e3).toISOString());",
+                  "pm.collectionVariables.set('exportTo', new Date(Date.now() + 60e3).toISOString());",
+                  "pm.collectionVariables.set('exportPolls', 0);"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 202\", () => pm.response.to.have.status(202));",
+                  "const b = pm.response.json();",
+                  "pm.test(\"scoped to ACME automatically\", () => pm.expect(b.tenantId).to.eql(\"7c9e6679-7425-40de-944b-e07fc1f90ae7\"));",
+                  "pm.collectionVariables.set(\"exportId\", b.exportId);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "NEG export without a real purpose",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/exports",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "exports"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenAcmeAuditor}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"purpose\": \"because\",\n  \"from\": \"{{exportFrom}}\",\n  \"to\": \"{{exportTo}}\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 400\", () => pm.response.to.have.status(400));",
+                  "pm.test(\"errorCode VALIDATION_FAILED\", () => pm.expect(pm.response.json().errorCode).to.eql(\"VALIDATION_FAILED\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Poll the export until COMPLETED",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/exports/{{exportId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "exports",
+                "{{exportId}}"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenAcmeAuditor}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// The worker runs in the background: wait 1 s between polls (up to 20 polls).",
+                  "if (Number(pm.collectionVariables.get('exportPolls')) > 0) { const t = Date.now(); while (Date.now() - t < 1000) {} }"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const b = pm.response.json(); const n = Number(pm.collectionVariables.get('exportPolls')) + 1;",
+                  "pm.collectionVariables.set('exportPolls', n);",
+                  "if (b.status !== 'COMPLETED' && b.status !== 'FAILED' && n < 20) { pm.execution.setNextRequest(pm.info.requestName); }",
+                  "else { pm.test('COMPLETED', () => pm.expect(b.status).to.eql('COMPLETED')); pm.test('contains the ACME events of this run', () => pm.expect(b.resultCount).to.be.at.least(2)); pm.test('file hash', () => pm.expect(b.sha256).to.match(/^[0-9a-f]{64}$/)); }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Download the export",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/exports/{{exportId}}/download",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "exports",
+                "{{exportId}}",
+                "download"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenAcmeAuditor}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"gzip\", () => pm.expect(pm.response.headers.get(\"Content-Type\")).to.include(\"application/gzip\"));",
+                  "pm.test(\"X-Content-SHA256\", () => pm.expect(pm.response.headers.get(\"X-Content-SHA256\")).to.match(/^[0-9a-f]{64}$/));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "NEG tenant admin cannot list exports",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/exports",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "exports"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenAcmeAdmin}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 403\", () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "06 Ingestion operations",
+      "item": [
+        {
+          "name": "Consumer lag",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/ingestion/lag",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "ingestion",
+                "lag"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenSecurityAdmin}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Kafka reachable\", () => pm.expect(pm.response.json().available).to.eql(true));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Parked messages (support may look)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/ingestion/failures",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "ingestion",
+                "failures"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenSupport}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "NEG support cannot retry",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/ingestion/failures/1/retry",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "ingestion",
+                "failures",
+                "1",
+                "retry"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenSupport}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 403\", () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "NEG retry an unknown failure",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/ingestion/failures/999999999/retry",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "ingestion",
+                "failures",
+                "999999999",
+                "retry"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenSecurityAdmin}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 404\", () => pm.response.to.have.status(404));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Pull Keycloak events now",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/ingestion/keycloak/poll",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "ingestion",
+                "keycloak",
+                "poll"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenSecurityAdmin}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"poll result\", () => pm.expect(pm.response.json()).to.have.property(\"userEventsStored\"));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "variable": [
+    {
+      "key": "runId",
+      "value": ""
+    },
+    {
+      "key": "runSuffix",
+      "value": ""
+    },
+    {
+      "key": "now",
+      "value": ""
+    },
+    {
+      "key": "eventAcme",
+      "value": ""
+    },
+    {
+      "key": "eventRestricted",
+      "value": ""
+    },
+    {
+      "key": "eventGlobex",
+      "value": ""
+    },
+    {
+      "key": "eventBad",
+      "value": ""
+    },
+    {
+      "key": "cursor",
+      "value": ""
+    },
+    {
+      "key": "firstId",
+      "value": ""
+    },
+    {
+      "key": "exportId",
+      "value": ""
+    },
+    {
+      "key": "exportFrom",
+      "value": ""
+    },
+    {
+      "key": "exportTo",
+      "value": ""
+    },
+    {
+      "key": "exportPolls",
+      "value": ""
+    },
+    {
+      "key": "tokenSecurityAdmin",
+      "value": ""
+    },
+    {
+      "key": "tokenAuditor",
+      "value": ""
+    },
+    {
+      "key": "tokenAcmeAuditor",
+      "value": ""
+    },
+    {
+      "key": "tokenPlatformAdmin",
+      "value": ""
+    },
+    {
+      "key": "tokenSupport",
+      "value": ""
+    },
+    {
+      "key": "tokenAcmeAdmin",
+      "value": ""
+    },
+    {
+      "key": "tokenAcmeViewer",
+      "value": ""
+    },
+    {
+      "key": "tokenWriter",
+      "value": ""
+    },
+    {
+      "key": "tokenSecurityAdminSub",
+      "value": ""
+    },
+    {
+      "key": "tokenAuditorSub",
+      "value": ""
+    },
+    {
+      "key": "tokenAcmeAuditorSub",
+      "value": ""
+    },
+    {
+      "key": "tokenPlatformAdminSub",
+      "value": ""
+    },
+    {
+      "key": "tokenSupportSub",
+      "value": ""
+    },
+    {
+      "key": "tokenAcmeAdminSub",
+      "value": ""
+    },
+    {
+      "key": "tokenAcmeViewerSub",
+      "value": ""
+    },
+    {
+      "key": "tokenWriterSub",
+      "value": ""
+    }
+  ]
+}

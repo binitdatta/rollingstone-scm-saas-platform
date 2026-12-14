@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org" xmlns:layout="http://www.ultraq.net.nz/thymeleaf/layout"
+      layout:decorate="~{layout/main}">
+<head><title>Overview</title></head>
+<body>
+<header layout:fragment="band" th:replace="~{fragments/components :: band('Overview', 'bi-speedometer2', 'Every master data type of the tenant you are looking at: how many records are live, what waits for approval, and what changed last.')}"></header>
+<div layout:fragment="content">
+    <div th:replace="~{fragments/components :: scope}"></div>
+
+    <div class="alert alert-warning d-flex gap-2 align-items-center" th:if="${drafts > 0}">
+        <i class="bi bi-hourglass-split"></i>
+        <div><strong th:text="${drafts}">3</strong> draft(s) wait for a second person's approval.
+            <a th:href="@{/ui/approvals}">Open approvals</a></div>
+    </div>
+
+    <div th:each="g : ${groups}" class="mb-4">
+        <h2 class="h6 text-uppercase text-secondary fw-bold mb-2" th:text="${g.key}">Group</h2>
+        <div class="row g-2">
+            <div class="col-6 col-md-4 col-xl-3" th:each="c : ${counts}" th:if="${c.type().group() == g.key}">
+                <a class="scm-type-tile" th:href="@{/ui/ref/{p}(p=${c.type().path()})}">
+                    <div class="d-flex justify-content-between align-items-start">
+                        <span class="small fw-semibold"><i class="bi me-1" th:classappend="${c.type().icon()}"></i><span th:text="${c.type().label()}">Countries</span></span>
+                        <span th:if="${c.draft() > 0}" class="scm-status scm-status-DRAFT" th:text="${c.draft() + ' draft'}">1 draft</span>
+                    </div>
+                    <div class="scm-count tc-num mt-1" th:text="${c.active()}">249</div>
+                    <div class="small text-secondary" th:text="|active · ${c.total()} in total|">active</div>
+                </a>
+            </div>
+        </div>
+    </div>
+
+    <div class="row g-3">
+        <div class="col-lg-8">
+            <div class="card h-100">
+                <div class="card-header"><i class="bi bi-clock-history me-1"></i>Recent changes
+                    <span class="small text-secondary">- business_audit of this tenant; each one is also an event on Kafka</span></div>
+                <div class="tc-table-wrap">
+                    <table class="table table-tc align-middle">
+                        <thead><tr><th>When (UTC)</th><th>Type</th><th>Record id</th><th>Change</th><th>By</th></tr></thead>
+                        <tbody>
+                        <tr th:each="a : ${recent}">
+                            <td class="small"><span th:replace="~{fragments/components :: ts(${a.occurredAt})}"></span></td>
+                            <td class="small" th:text="${a.entityType}">Currency</td>
+                            <td class="tc-num small" th:text="${a.entityId}">1</td>
+                            <td><span th:replace="~{fragments/components :: status(${a.operation.name()})}"></span></td>
+                            <td class="small" th:text="${a.actorSubject}">who</td>
+                        </tr>
+                        <tr th:if="${#lists.isEmpty(recent)}"><td colspan="5" class="scm-empty">No changes recorded yet.</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+        <div class="col-lg-4">
+            <div class="card h-100" th:if="${outbox != null}">
+                <div class="card-header"><i class="bi bi-send me-1"></i>Outbox <span class="small text-secondary">- all tenants</span></div>
+                <div class="card-body">
+                    <p class="small text-secondary">Each change is written to <code>outbox_event</code> in the same transaction,
+                        then relayed to <code>scm.item.events.v1</code> and, as an audit envelope, to <code>scm.audit.events.v1</code>.</p>
+                    <div class="d-flex justify-content-between border-bottom py-1" th:each="e : ${outbox}">
+                        <span th:replace="~{fragments/components :: status(${e.key})}"></span>
+                        <span class="tc-num fw-semibold" th:text="${e.value}">0</span>
+                    </div>
+                </div>
+            </div>
+            <div class="card h-100" th:if="${outbox == null}">
+                <div class="card-header"><i class="bi bi-info-circle me-1"></i>Your access</div>
+                <div class="card-body small">
+                    <div class="d-flex flex-wrap gap-1 mb-2"><span th:each="c : ${caps}" class="badge text-bg-light border" th:text="${c}">CAP</span></div>
+                    <a th:href="@{/ui/me}">See your token and roles</a>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+</body>
+</html>

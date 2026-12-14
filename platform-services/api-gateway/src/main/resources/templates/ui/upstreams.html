@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org" xmlns:layout="http://www.ultraq.net.nz/thymeleaf/layout"
+      layout:decorate="~{layout/main}">
+<head><title>Upstream services</title></head>
+<body>
+<header layout:fragment="band" th:replace="~{fragments/components :: band('Upstream services', 'bi-hdd-network', 'Where each backend service lives. Shared by all tenants; changed by platform admins only, effective within seconds, audited.')}"></header>
+<div layout:fragment="content" th:with="manage=${#lists.contains(caps, 'MANAGE_UPSTREAMS')}">
+    <div class="card mb-4">
+        <div class="tc-table-wrap">
+            <table class="table table-tc align-middle">
+                <thead><tr><th>Code</th><th>Name</th><th>Target</th><th>Connect timeout</th><th>Response timeout</th><th>State</th><th>Version</th></tr></thead>
+                <tbody>
+                <tr th:each="u : ${upstreams}">
+                    <td><code th:text="${u.code()}">code</code></td><td th:text="${u.name()}">name</td>
+                    <td><code th:text="${u.targetUri()}">http://</code></td>
+                    <td class="tc-num" th:text="${u.connectTimeoutMs() + ' ms'}">2000</td>
+                    <td class="tc-num" th:text="${u.responseTimeoutMs() + ' ms'}">15000</td>
+                    <td><span th:replace="~{fragments/components :: status(${u.enabled()})}"></span></td>
+                    <td class="tc-num" th:text="${u.rowVersion()}">0</td>
+                </tr>
+                </tbody>
+            </table>
+        </div>
+        <form th:if="${manage}" class="card-body border-top row g-2 align-items-end scm-filter" method="post" th:action="@{/ui/upstreams}">
+            <div class="col-md-2"><label class="form-label" for="code">Code (new or existing)</label>
+                <input class="form-control form-control-sm" id="code" name="code" required pattern="[a-z0-9][a-z0-9-]{1,62}[a-z0-9]"></div>
+            <div class="col-md-3"><label class="form-label" for="name">Name</label>
+                <input class="form-control form-control-sm" id="name" name="name" required></div>
+            <div class="col-md-3"><label class="form-label" for="targetUri">Target (scheme://host:port)</label>
+                <input class="form-control form-control-sm" id="targetUri" name="targetUri" required placeholder="http://localhost:7103"></div>
+            <div class="col-md-1"><label class="form-label" for="connect">Connect ms</label>
+                <input class="form-control form-control-sm" type="number" min="100" id="connect" name="connectTimeoutMs" value="2000" required></div>
+            <div class="col-md-1"><label class="form-label" for="response">Response ms</label>
+                <input class="form-control form-control-sm" type="number" min="100" id="response" name="responseTimeoutMs" value="15000" required></div>
+            <div class="col-md-1"><div class="form-check"><input class="form-check-input" type="checkbox" id="uEnabled" name="enabled" value="true" checked>
+                <label class="form-check-label" for="uEnabled">On</label></div></div>
+            <div class="col-md-1"><button class="btn btn-primary btn-sm w-100" type="submit">Save</button></div>
+        </form>
+    </div>
+</div>
+</body>
+</html>

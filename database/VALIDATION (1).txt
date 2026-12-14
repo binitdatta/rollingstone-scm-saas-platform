@@ -1,0 +1,14 @@
+Static validation: table definitions, foreign key target existence, exact referenced unique/primary keys, column type compatibility.
+Not executed on MySQL; no server binary available.
+
+14: scm_supplier_portal_db: 32 tables, 51 foreign keys
+15: scm_asn_db: 26 tables, 57 foreign keys
+16: scm_yard_db: 26 tables, 56 foreign keys
+17: scm_inventory_db: 33 tables, 79 foreign keys
+18: scm_inbound_db: 30 tables, 67 foreign keys
+19: scm_order_management_db: 32 tables, 70 foreign keys
+20: scm_warehouse_outbound_order_db: 29 tables, 64 foreign keys
+21: scm_warehouse_task_db: 29 tables, 74 foreign keys
+22: scm_warehouse_replenishment_db: 26 tables, 53 foreign keys
+23: scm_wave_db: 36 tables, 99 foreign keys
+TOTAL: 299 tables, 670 foreign keys

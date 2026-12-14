@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org" xmlns:layout="http://www.ultraq.net.nz/thymeleaf/layout"
+      xmlns:sec="http://www.thymeleaf.org/extras/spring-security" layout:decorate="~{layout/main}">
+<head><title>Outbox monitor</title></head>
+<body>
+<header layout:fragment="band" th:replace="~{fragments/components :: band('Outbox monitor', 'bi-send', 'Events committed with business changes, and their journey to Kafka topic scm.platform.events.v1.')}"></header>
+<div layout:fragment="content">
+    <div class="row g-3 mb-3">
+        <div class="col-6 col-md" th:each="entry : ${stats.byStatus()}">
+            <a class="card tc-tile" th:href="@{/ui/operations/outbox(status=${entry.key})}"><div class="card-body">
+                <div class="tc-eyebrow" th:text="${entry.key}">PENDING</div>
+                <div class="fs-3 fw-bold tc-num" th:text="${entry.value}">0</div>
+            </div></a>
+        </div>
+        <div class="col-12 col-md-4">
+            <div class="card h-100"><div class="card-body">
+                <div class="tc-eyebrow">Oldest pending event</div>
+                <div class="fw-semibold" th:text="${stats.oldestPendingAt() ?: 'none - the relay is keeping up'}">-</div>
+                <div class="small text-secondary">If this grows, Kafka is unreachable or the relay is stopped.</div>
+            </div></div>
+        </div>
+    </div>
+
+    <div class="d-flex flex-wrap gap-2 mb-2">
+        <a class="btn btn-sm" th:classappend="${status == null} ? 'btn-primary' : 'btn-outline-primary'" th:href="@{/ui/operations/outbox}">All</a>
+        <a th:each="s : ${statuses}" class="btn btn-sm" th:classappend="${s == status} ? 'btn-primary' : 'btn-outline-primary'"
+           th:href="@{/ui/operations/outbox(status=${s})}" th:text="${s}">PENDING</a>
+    </div>
+
+    <div class="card">
+        <div class="tc-table-wrap">
+            <table class="table table-tc table-hover align-middle">
+                <thead><tr><th>Occurred (UTC)</th><th>Event</th><th>Aggregate</th><th>Tenant</th><th>Status</th><th>Attempts</th><th>Payload</th><th></th></tr></thead>
+                <tbody>
+                <tr th:each="e : ${page.content}">
+                    <td class="small tc-num" th:text="${#strings.replace(#strings.substring(e.occurredAt().toString(), 0, 19), 'T', ' ')}">t</td>
+                    <td><code th:text="${e.eventType()}">TenantCreated</code><div class="small text-secondary"><code th:text="${e.eventId()}">id</code></div></td>
+                    <td class="small"><span th:text="${e.aggregateType()}">Tenant</span> v<span th:text="${e.aggregateVersion()}">0</span>
+                        <div class="text-secondary text-truncate scm-w-14" th:text="${e.aggregateId()}">id</div></td>
+                    <td class="small"><code th:text="${e.tenantId() ?: 'platform'}">tenant</code></td>
+                    <td><span th:replace="~{fragments/components :: status(${e.status()})}"></span></td>
+                    <td class="tc-num" th:text="${e.attemptCount()}">0</td>
+                    <td class="scm-minw-18"><details><summary class="small">payload</summary>
+                        <pre class="scm-json" th:text="${e.payload()}">{}</pre></details></td>
+                    <td>
+                        <form sec:authorize="hasRole('PLATFORM_ADMIN')" th:if="${e.status().name() == 'FAILED'}" method="post"
+                              th:action="@{/ui/operations/outbox/{id}/retry(id=${e.eventId()})}">
+                            <button class="btn btn-sm btn-outline-danger" type="submit"><i class="bi bi-arrow-repeat me-1"></i>Retry</button>
+                        </form>
+                    </td>
+                </tr>
+                <tr th:if="${page.empty}"><td colspan="8" class="scm-empty">No events.</td></tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+    <div th:replace="~{fragments/components :: pager(${page}, ${'/ui/operations/outbox?status=' + (status ?: '')})}"></div>
+</div>
+</body>
+</html>

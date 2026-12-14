@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org" xmlns:layout="http://www.ultraq.net.nz/thymeleaf/layout"
+      layout:decorate="~{layout/main}">
+<head><title>Audit event</title></head>
+<body>
+<header layout:fragment="band" th:replace="~{fragments/components :: band(${e.summary().eventType()}, 'bi-journal-text', ${e.summary().action()})}"></header>
+<div layout:fragment="content" th:with="s=${e.summary()}">
+    <div class="alert d-flex gap-2 align-items-start" th:classappend="${e.integrity().valid()} ? 'alert-success' : 'alert-danger'">
+        <i class="bi" th:classappend="${e.integrity().valid()} ? 'bi-patch-check-fill' : 'bi-exclamation-octagon-fill'"></i>
+        <div>
+            <strong th:text="${e.integrity().valid()} ? 'Integrity verified' : 'Integrity check FAILED'">Integrity</strong> -
+            the <span th:text="${e.integrity().algorithm()}">SHA-256</span> hash was recomputed from the stored rows just now
+            and <span th:text="${e.integrity().valid()} ? 'matches' : 'does NOT match'">matches</span> the hash stored at ingestion.
+            <div class="scm-hash mt-1">stored&nbsp;&nbsp;&nbsp;<span th:text="${e.integrity().storedSha256()}">h</span></div>
+            <div class="scm-hash">computed <span th:text="${e.integrity().computedSha256()}">h</span></div>
+        </div>
+    </div>
+
+    <div class="row g-3">
+        <div class="col-lg-6">
+            <div class="card mb-3">
+                <div class="card-header"><i class="bi bi-info-circle me-1"></i>What happened</div>
+                <div class="card-body">
+                    <dl class="scm-kv">
+                        <dt>Event id</dt><dd><code th:text="${s.eventId()}">id</code></dd>
+                        <dt>Category</dt><dd th:text="${s.category()}">CAT</dd>
+                        <dt>Event type</dt><dd><code th:text="${s.eventType()}">T</code> <span class="small text-secondary">schema v<span th:text="${e.schemaVersion()}">1</span></span></dd>
+                        <dt>Action</dt><dd><code th:text="${s.action()}">a</code></dd>
+                        <dt>Outcome</dt><dd><span th:replace="~{fragments/components :: status(${s.outcome()})}"></span>
+                            <span th:replace="~{fragments/components :: status(${s.severity()})}"></span>
+                            <code th:if="${e.reasonCode() != null}" th:text="${e.reasonCode()}">reason</code></dd>
+                        <dt>Resource</dt><dd><span th:text="${s.resourceType() ?: '-'}">T</span> <code class="scm-anywhere" th:text="${s.resourceId()}">id</code></dd>
+                        <dt>Tenant</dt><dd><code th:text="${s.tenantId() ?: 'platform-level'}">t</code></dd>
+                        <dt>Classification</dt><dd><span th:replace="~{fragments/components :: status(${s.classification()})}"></span></dd>
+                        <dt>Occurred (UTC)</dt><dd th:text="${s.occurredAt()}">t</dd>
+                        <dt>Received (UTC)</dt><dd th:text="${s.receivedAt()}">t</dd>
+                    </dl>
+                </div>
+            </div>
+            <div class="card mb-3">
+                <div class="card-header"><i class="bi bi-person-badge me-1"></i>Who and where</div>
+                <div class="card-body">
+                    <dl class="scm-kv">
+                        <dt>Actor type</dt><dd th:text="${s.actorType()}">USER</dd>
+                        <dt>Subject</dt><dd><code class="scm-anywhere" th:text="${s.actorSubject() ?: '-'}">sub</code></dd>
+                        <dt>Issuer</dt><dd><code class="scm-anywhere" th:text="${e.actorIssuer() ?: '-'}">iss</code></dd>
+                        <dt>Client</dt><dd><code th:text="${s.actorClientId() ?: '-'}">client</code></dd>
+                        <dt>Source</dt><dd><code th:text="${s.sourceService()}">svc</code> <span class="small text-secondary" th:text="${e.sourceInstance()}"></span>
+                            · <span th:text="${e.environment()}">local</span></dd>
+                        <dt>Correlation id</dt><dd>
+                            <a th:if="${s.correlationId() != null}" th:href="@{/ui/events(correlationId=${s.correlationId()}, from=${#strings.substring(s.occurredAt().minusSeconds(86400).toString(), 0, 19)}, to=${#strings.substring(s.occurredAt().plusSeconds(86400).toString(), 0, 19)})}"
+                               title="All events of this request"><code th:text="${s.correlationId()}">c</code></a><span th:if="${s.correlationId() == null}">-</span></dd>
+                        <dt>Trace / span</dt><dd><code th:text="${(e.traceId() ?: '-') + ' / ' + (e.spanId() ?: '-')}">t</code></dd>
+                    </dl>
+                </div>
+            </div>
+            <div class="card mb-3" th:if="${e.http() != null}">
+                <div class="card-header"><i class="bi bi-globe me-1"></i>HTTP</div>
+                <div class="card-body"><dl class="scm-kv">
+                    <dt>Request</dt><dd><code th:text="${(e.http().httpMethod() ?: '') + ' ' + (e.http().routeTemplate() ?: '')}">GET /</code></dd>
+                    <dt>Status</dt><dd th:text="${e.http().statusCode() ?: '-'}">200</dd>
+                    <dt>Source IP</dt><dd><code th:text="${e.http().sourceIp() ?: '-'}">ip</code></dd>
+                    <dt>User agent</dt><dd class="small scm-anywhere" th:text="${e.http().userAgent() ?: '-'}">ua</dd>
+                    <dt>Duration</dt><dd th:text="${e.http().durationMs() != null ? e.http().durationMs() + ' ms' : '-'}">ms</dd>
+                </dl></div>
+            </div>
+            <div class="card mb-3" th:if="${e.security() != null}">
+                <div class="card-header"><i class="bi bi-shield-lock me-1"></i>Security decision</div>
+                <div class="card-body"><dl class="scm-kv">
+                    <dt>Decision</dt><dd><span th:replace="~{fragments/components :: status(${e.security().decision()})}"></span></dd>
+                    <dt>Authentication</dt><dd th:text="${e.security().authenticationMethod() ?: '-'}">m</dd>
+                    <dt>Policy</dt><dd th:text="${e.security().authorizationPolicy() ?: '-'}">p</dd>
+                    <dt>Failure code</dt><dd><code th:text="${e.security().failureCode() ?: '-'}">f</code></dd>
+                    <dt>Session hash</dt><dd class="scm-hash" th:text="${e.security().sessionIdHash() ?: '-'}">h</dd>
+                </dl></div>
+            </div>
+        </div>
+        <div class="col-lg-6">
+            <div class="card mb-3" th:if="${!#lists.isEmpty(e.dataChanges())}">
+                <div class="card-header"><i class="bi bi-pencil-square me-1"></i>Data changes (redacted)</div>
+                <div class="card-body" th:each="c : ${e.dataChanges()}">
+                    <div class="mb-1"><span class="badge text-bg-primary" th:text="${c.operation()}">UPDATE</span>
+                        <span th:text="${c.entityType()}">Entity</span> <code th:text="${c.entityId()}">id</code></div>
+                    <div class="small text-secondary mb-1">Changed fields: <code th:text="${c.changedFields()}">[]</code></div>
+                    <details th:if="${c.beforeRedacted() != null}"><summary class="small">before</summary><pre th:replace="~{fragments/components :: json(${c.beforeRedacted()})}"></pre></details>
+                    <details th:if="${c.afterRedacted() != null}" open><summary class="small">after</summary><pre th:replace="~{fragments/components :: json(${c.afterRedacted()})}"></pre></details>
+                </div>
+            </div>
+            <div class="card mb-3" th:if="${e.ai() != null}">
+                <div class="card-header"><i class="bi bi-robot me-1"></i>AI execution</div>
+                <div class="card-body"><dl class="scm-kv">
+                    <dt>Agent</dt><dd><code th:text="${e.ai().agentId()}">a</code></dd>
+                    <dt>Execution</dt><dd><code th:text="${e.ai().executionId()}">x</code></dd>
+                    <dt>Model</dt><dd th:text="${(e.ai().modelProvider() ?: '') + ' ' + (e.ai().modelName() ?: '') + ' ' + (e.ai().modelVersion() ?: '')}">m</dd>
+                    <dt>Tool</dt><dd th:text="${e.ai().toolName() ?: '-'}">t</dd>
+                    <dt>Tokens in / out</dt><dd th:text="${(e.ai().inputTokens() ?: '-') + ' / ' + (e.ai().outputTokens() ?: '-')}">0</dd>
+                    <dt>Cost</dt><dd th:text="${e.ai().estimatedCost() != null ? e.ai().estimatedCost() + ' ' + e.ai().currency() : '-'}">0</dd>
+                    <dt>Approval</dt><dd th:text="${e.ai().approvalStatus()}">NOT_REQUIRED</dd>
+                    <dt>Prompt hash</dt><dd class="scm-hash" th:text="${e.ai().promptHash() ?: '-'}">h</dd>
+                    <dt>Response hash</dt><dd class="scm-hash" th:text="${e.ai().responseHash() ?: '-'}">h</dd>
+                </dl></div>
+            </div>
+            <div class="card mb-3">
+                <div class="card-header"><i class="bi bi-braces me-1"></i>Metadata (redacted at ingestion)</div>
+                <div class="card-body"><pre th:replace="~{fragments/components :: json(${e.metadata()})}"></pre></div>
+            </div>
+            <div class="card">
+                <div class="card-header"><i class="bi bi-receipt me-1"></i>Kafka receipts</div>
+                <ul class="list-group list-group-flush">
+                    <li class="list-group-item small" th:each="r : ${e.receipts()}">
+                        <code th:text="${r.topic() + '-' + r.partition() + '@' + r.offset()}">t-0@1</code>
+                        <span class="text-secondary" th:text="${'(' + r.brokerCluster() + ') at ' + r.ingestedAt()}">at</span></li>
+                    <li class="list-group-item small text-secondary" th:if="${#lists.isEmpty(e.receipts())}">
+                        None - this event did not come from Kafka (REST writer, Keycloak collector or self-audit).</li>
+                </ul>
+            </div>
+        </div>
+    </div>
+    <a class="btn btn-outline-primary mt-3" th:href="@{/ui/events}"><i class="bi bi-arrow-left me-1"></i>Back to the trail</a>
+</div>
+</body>
+</html>

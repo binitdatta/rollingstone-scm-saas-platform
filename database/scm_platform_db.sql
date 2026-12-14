@@ -25,8 +25,11 @@ CREATE TABLE organization (
  status ENUM('ACTIVE','INACTIVE') NOT NULL DEFAULT 'ACTIVE', tax_identifier VARCHAR(100), country_code CHAR(2),
  created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6), updated_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6) ON UPDATE CURRENT_TIMESTAMP(6), row_version BIGINT NOT NULL DEFAULT 0,
  UNIQUE(tenant_id,organization_id), UNIQUE(tenant_id,organization_code),
- FOREIGN KEY(tenant_id) REFERENCES tenant(tenant_id), FOREIGN KEY(tenant_id,parent_organization_id) REFERENCES organization(tenant_id,organization_id),
- CHECK(parent_organization_id IS NULL OR parent_organization_id <> organization_id)
+ FOREIGN KEY(tenant_id) REFERENCES tenant(tenant_id), FOREIGN KEY(tenant_id,parent_organization_id) REFERENCES organization(tenant_id,organization_id)
+ -- FIX 2026-12-12: removed CHECK(parent_organization_id IS NULL OR parent_organization_id <> organization_id).
+ -- MySQL 8.0.16+ rejects it with error 3818 "Check constraint cannot refer to an auto-increment column".
+ -- The self-parent rule (and full cycle detection, which no CHECK can express) is enforced in OrganizationService
+ -- of platform-management-service and covered by TenantDataApiIT.
 ) ENGINE=InnoDB;
 CREATE TABLE business_unit (
  business_unit_id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY, tenant_id BIGINT UNSIGNED NOT NULL, organization_id BIGINT UNSIGNED NOT NULL,

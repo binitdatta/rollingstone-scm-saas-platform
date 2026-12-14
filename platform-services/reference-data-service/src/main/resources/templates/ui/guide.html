@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org" xmlns:layout="http://www.ultraq.net.nz/thymeleaf/layout"
+      layout:decorate="~{layout/main}">
+<head><title>Intern guide</title></head>
+<body>
+<header layout:fragment="band" class="ai-hero">
+    <div class="container-xxl">
+        <div class="ai-kicker">Intern demo guide · reference-data-service</div>
+        <h1>Master data everyone else depends on</h1>
+        <p>Six short exercises on the production patterns of a master data service: a governed template copied per tenant,
+            four-eyes approval, fields locked while in use, exact conversions, calendar arithmetic and events for every change.</p>
+        <div class="d-flex flex-wrap gap-2">
+            <span class="hero-pill"><i class="bi bi-book"></i>15 reference types, one REST contract</span>
+            <span class="hero-pill"><i class="bi bi-diagram-3"></i>Keycloak · Kafka · MySQL</span>
+            <span class="hero-pill"><i class="bi bi-braces"></i>Postman collection in <code>postman/reference-data-service</code></span>
+        </div>
+    </div>
+</header>
+
+<div layout:fragment="content">
+    <div class="dg-card">
+        <div class="dg-card-head"><span><i class="bi bi-arrow-repeat"></i>Life cycle of every record</span></div>
+        <ol class="scm-pipeline">
+            <li><span><b>Create</b> → <code>DRAFT</code> (steward). <code>Idempotency-Key</code> required: a retried POST returns the same record with <code>Idempotent-Replayed: true</code>.</span></li>
+            <li><span><b>Approve</b> → <code>ACTIVE</code> (approver, <em>not</em> the last editor: <code>403 SECOND_PERSON_REQUIRED</code>). <b>Reject</b> keeps it a draft and needs a comment.</span></li>
+            <li><span><b>Edit</b> needs <code>If-Match</code> with the version you read (<code>428</code> without, <code>412</code> if someone saved first). Fields other services rely on are <code>422 FIELD_LOCKED_WHEN_ACTIVE</code>.</span></li>
+            <li><span><b>Deactivate</b> → <code>INACTIVE</code>, refused with <code>409 IN_USE</code> while ACTIVE records depend on it (a country with active states). <b>Reactivate</b> needs an approver.</span></li>
+            <li><span><b>Archive</b> (from DRAFT or INACTIVE) → <code>ARCHIVED</code>, final. Nothing is ever deleted; every step is in the history and on Kafka.</span></li>
+        </ol>
+    </div>
+
+    <div class="dg-card">
+        <div class="dg-card-head"><span><i class="bi bi-people"></i>Who to sign in as</span>
+            <small>password: <code>SCM_DEMO_USER_PASSWORD</code> in <code>infrastructure/.env</code></small></div>
+        <table class="dg-table">
+            <thead><tr><th>User</th><th>Realm role</th><th>Tenant claim</th><th>Expect here</th></tr></thead>
+            <tbody>
+            <tr><td><span class="dg-user">acme.steward</span></td><td><code>mdm-data-steward</code></td><td>ACME</td><td>Creates and edits ACME's data. Cannot approve.</td></tr>
+            <tr><td><span class="dg-user">acme.approver</span></td><td><code>mdm-approver</code></td><td>ACME</td><td>Approves, rejects and reactivates ACME's drafts.</td></tr>
+            <tr><td><span class="dg-user">acme.admin</span></td><td><code>tenant-admin</code></td><td>ACME</td><td>Both - but never approves a change they made last.</td></tr>
+            <tr><td><span class="dg-user">mdm.steward</span> / <span class="dg-user">mdm.approver</span></td><td><code>mdm-data-steward</code> / <code>mdm-approver</code></td><td>-</td><td>Maintain the platform template; can read every tenant, change none.</td></tr>
+            <tr><td><span class="dg-user">platform.admin</span></td><td><code>platform-admin</code></td><td>-</td><td>Template, all tenants read-only, "Apply template".</td></tr>
+            <tr><td><span class="dg-user">platform.support</span></td><td><code>platform-support</code></td><td>-</td><td>Read-only, all tenants.</td></tr>
+            </tbody>
+        </table>
+    </div>
+
+    <div class="dg-card">
+        <div class="dg-card-head"><span><i class="bi bi-list-ol"></i>Exercises</span></div>
+
+        <div class="dg-step"><span class="dg-step-no">1</span><div>
+            <h3>See where a tenant's data comes from</h3>
+            <ol><li>As <span class="dg-user">platform.admin</span>, open <em>Tenants</em>: the PLATFORM template and ACME, GLOBEX with the same counts.</li>
+                <li>Activate INITECH in the platform UI, then reload: INITECH appears with its own full copy.</li></ol>
+            <div class="dg-label">Why</div>
+            <p>platform-management-service publishes <code>TenantActivated</code>; this service consumes it, registers the tenant and copies the
+                template in the same transaction (<code>ReferenceTemplateApplied</code> in the audit UI). Ids differ per tenant; codes do not.</p>
+        </div></div>
+
+        <div class="dg-step"><span class="dg-step-no">2</span><div>
+            <h3>Four-eyes: create and approve a currency</h3>
+            <ol><li>As <span class="dg-user">acme.steward</span>: <em>Currencies → New</em>, code <code>XAU</code>, ISO <code>XAU</code>, minor units 0. It is a DRAFT.</li>
+                <li>As <span class="dg-user">acme.admin</span> try to approve something <em>you</em> edited: refused. As <span class="dg-user">acme.approver</span>: approve.</li></ol>
+            <div class="dg-label">Expect</div>
+            <p>History shows CREATE then APPROVE with both people. GLOBEX never sees it: each tenant owns its copy.</p>
+        </div></div>
+
+        <div class="dg-step"><span class="dg-step-no">3</span><div>
+            <h3>Locked fields and "in use"</h3>
+            <ol><li>Edit ACTIVE currency <code>USD</code>: the name can change, minor units cannot (<code>FIELD_LOCKED_WHEN_ACTIVE</code>) - every stored amount was rounded with it.</li>
+                <li>Deactivate <code>US</code> (United States): refused <code>IN_USE</code> - its states and tax classes are ACTIVE.</li></ol>
+        </div></div>
+
+        <div class="dg-step"><span class="dg-step-no">4</span><div>
+            <h3>Exact conversions</h3>
+            <ol><li><em>Converters</em>: 5 LB → KG gives <code>2.268</code> (factor 0.45359237, exact by definition).</li>
+                <li>OZ → G has no direct row: the path goes OZ → LB → KG → G, multiplied as fractions, rounded once.</li>
+                <li>KG → EA: <code>DIMENSION_MISMATCH</code> - a case of 12 is item master data, not reference data.</li></ol>
+        </div></div>
+
+        <div class="dg-step"><span class="dg-step-no">5</span><div>
+            <h3>Money and time</h3>
+            <ol><li>100 EUR → GBP: no EUR/GBP rate exists, so it is <em>triangulated</em> via USD (inverse of USD/EUR × USD/GBP).</li>
+                <li>Add 3 working days to 2026-12-23 on <code>US-FEDERAL</code> and on <code>US-WAREHOUSE-6D</code>: the warehouse works Saturdays.</li>
+                <li>Invoice of 1000 USD on <code>2_10_NET30</code>: pay 980.00 by the discount date, due date rolled past a weekend or holiday.</li></ol>
+        </div></div>
+
+        <div class="dg-step"><span class="dg-step-no">6</span><div>
+            <h3>What other services do with it</h3>
+            <ol><li>Swagger: <code>POST /api/v1/validate</code> with <code>[{type: CURRENCY, code: USD}, {type: UNIT_OF_MEASURE, code: XYZ}]</code> - one call before storing references.</li>
+                <li>Link <code>KG</code> to <code>SAP_S4</code> id <code>KGM</code>, then <code>GET /api/v1/external-identifiers/resolve</code> - inbound files speak the ERP's codes.</li>
+                <li>Every change is on <code>scm.reference.events.v1</code> (for caches in other services) and in the audit UI.</li></ol>
+        </div></div>
+    </div>
+</div>
+</body>
+</html>

@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org" xmlns:layout="http://www.ultraq.net.nz/thymeleaf/layout"
+      layout:decorate="~{layout/main}">
+<head><title th:text="${d.tenant().tenantCode()}">Tenant</title></head>
+<body>
+<header layout:fragment="band" th:replace="~{fragments/components :: band(${'Tenant ' + d.tenant().tenantCode()}, 'bi-building-gear', 'The working copy below is editable. Traffic follows only the live (published) revision.')}"></header>
+<div layout:fragment="content" th:with="edit=${#lists.contains(caps, 'EDIT_WORKING_COPY')}, tid=${d.tenant().tenantId()}">
+
+    <div class="card mb-4">
+        <div class="card-body d-flex flex-wrap gap-4 align-items-center">
+            <div><div class="small text-secondary">Tenant id</div><code th:text="${tid}">id</code></div>
+            <div><div class="small text-secondary">Status (from platform)</div><span th:replace="~{fragments/components :: status(${d.tenant().status().name()})}"></span></div>
+            <div><div class="small text-secondary">Live revision</div>
+                <span class="fw-semibold tc-num" th:text="${d.tenant().liveRevision() > 0 ? '#' + d.tenant().liveRevision() : 'none - not onboarded'}">#1</span></div>
+            <div><div class="small text-secondary">Working copy</div>
+                <span th:if="${d.workingCopyDiffersFromLive()}" class="scm-status scm-status-DRAFT">differs from live</span>
+                <span th:unless="${d.workingCopyDiffersFromLive()}" class="scm-status scm-status-LIVE">same as live</span></div>
+            <form th:if="${edit}" class="ms-auto" method="post" th:action="@{/ui/tenants/{t}/revisions(t=${tid})}">
+                <input type="hidden" name="formKey" th:value="${formKey}">
+                <button class="btn btn-primary" type="submit" th:disabled="${!d.workingCopyDiffersFromLive()}">
+                    <i class="bi bi-send me-1"></i>Propose revision from working copy</button>
+            </form>
+        </div>
+    </div>
+
+    <div class="card mb-4">
+        <div class="card-header"><i class="bi bi-layers me-1"></i>Revisions
+            <span class="small text-secondary">- proposed by one person, approved by another, then published</span></div>
+        <div class="tc-table-wrap">
+            <table class="table table-tc align-middle">
+                <thead><tr><th>#</th><th>Status</th><th>Proposed by</th><th>Approved / rejected by</th><th>Published</th><th></th></tr></thead>
+                <tbody>
+                <tr th:each="r : ${revisions}">
+                    <td class="tc-num fw-semibold" th:text="${r.revisionNo()}">1</td>
+                    <td><span th:replace="~{fragments/components :: status(${r.status()})}"></span>
+                        <span th:if="${r.live()}" class="scm-status scm-status-LIVE ms-1">LIVE</span></td>
+                    <td class="small"><span th:text="${r.createdBy()}">who</span><div class="text-secondary"><span th:replace="~{fragments/components :: ts(${r.createdAt()})}"></span></div></td>
+                    <td class="small" th:text="${r.approvedBy() ?: '-'}">who</td>
+                    <td class="small"><span th:replace="~{fragments/components :: ts(${r.publishedAt()})}"></span></td>
+                    <td><a class="btn btn-sm btn-outline-primary" th:href="@{/ui/tenants/{t}/revisions/{n}(t=${tid},n=${r.revisionNo()})}">Open</a></td>
+                </tr>
+                <tr th:if="${#lists.isEmpty(revisions)}"><td colspan="6" class="scm-empty">No revisions yet - this tenant is not onboarded.</td></tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <div class="card mb-4">
+        <div class="card-header d-flex align-items-center"><span><i class="bi bi-signpost-2 me-1"></i>Routes
+            <span class="small text-secondary">- first match by order; JWT routes under /api/, browser-session routes under /bff/</span></span>
+            <a th:if="${edit}" class="btn btn-sm btn-primary ms-auto" th:href="@{/ui/tenants/{t}/routes/new(t=${tid})}"><i class="bi bi-plus-lg me-1"></i>New route</a></div>
+        <div class="tc-table-wrap">
+            <table class="table table-tc align-middle">
+                <thead><tr><th>Order</th><th>Route</th><th>Methods · path</th><th>Upstream</th><th>Auth</th><th>Scopes</th><th>Rate limit</th><th>Filters</th><th>State</th><th></th></tr></thead>
+                <tbody>
+                <tr th:each="r : ${d.routes()}">
+                    <td class="tc-num" th:text="${r.order()}">10</td>
+                    <td><code th:text="${r.code()}">code</code></td>
+                    <td class="small"><span class="fw-semibold" th:text="${#lists.isEmpty(r.methods()) ? 'ANY' : #strings.listJoin(r.methods(), ',')}">GET</span>
+                        <code th:text="${r.pathPattern()}">/api/**</code>
+                        <div class="text-secondary" th:if="${r.hostPattern() != null}" th:text="${'host ' + r.hostPattern()}">host</div></td>
+                    <td class="small" th:text="${r.serviceCode()}">svc</td>
+                    <td><span th:replace="~{fragments/components :: status(${r.authMode().name()})}"></span>
+                        <div class="small text-secondary" th:if="${r.tokenRelay()}">token relay</div></td>
+                    <td class="small"><code th:each="s : ${r.requiredScopes()}" th:text="${s + ' '}">scope</code><span th:if="${#lists.isEmpty(r.requiredScopes())}">-</span></td>
+                    <td class="small" th:text="${r.rateLimitPolicyCode() ?: 'none'}">STANDARD</td>
+                    <td><span th:each="f : ${r.filters()}" class="scm-filter-chip" th:text="${f.type()}">F</span></td>
+                    <td><span th:replace="~{fragments/components :: status(${r.enabled()})}"></span></td>
+                    <td class="text-nowrap"><a class="btn btn-sm btn-outline-primary" th:href="@{/ui/tenants/{t}/routes/{c}(t=${tid},c=${r.code()})}" th:text="${edit ? 'Edit' : 'View'}">Edit</a></td>
+                </tr>
+                <tr th:if="${#lists.isEmpty(d.routes())}"><td colspan="10" class="scm-empty">No routes.</td></tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <div class="card mb-4">
+        <div class="card-header"><i class="bi bi-plug me-1"></i>API consumers and route grants
+            <span class="small text-secondary">- the token's <code>azp</code> must be an enabled consumer here, granted the route</span></div>
+        <div class="tc-table-wrap">
+            <table class="table table-tc align-middle">
+                <thead><tr><th>Client (azp)</th><th>Name · type</th><th>Issuer</th><th>Granted routes</th><th>State</th><th th:if="${edit}"></th></tr></thead>
+                <tbody>
+                <tr th:each="c : ${d.consumers()}">
+                    <td><code th:text="${c.clientId()}">client</code><div class="small text-secondary" th:if="${c.credentialSecretRef() != null}" th:text="${'secret: ' + c.credentialSecretRef()}">ref</div></td>
+                    <td class="small"><span th:text="${c.name()}">name</span><div class="text-secondary" th:text="${c.type()}">TYPE</div></td>
+                    <td class="tc-num" th:text="${c.issuerId()}">1</td>
+                    <td class="small scm-minw-18">
+                        <form th:if="${edit}" method="post" th:action="@{/ui/tenants/{t}/consumers/{c}/grants(t=${tid},c=${c.id()})}">
+                            <div class="d-flex flex-wrap gap-2 mb-1">
+                                <label class="form-check-label" th:each="r : ${d.routes()}">
+                                    <input class="form-check-input" type="checkbox" name="routeCodes" th:value="${r.code()}"
+                                           th:checked="${#lists.contains(c.grants().![routeCode()], r.code())}"> <span th:text="${r.code()}">r</span></label>
+                            </div>
+                            <button class="btn btn-sm btn-outline-primary" type="submit">Save grants</button>
+                        </form>
+                        <span th:unless="${edit}"><code th:each="g : ${c.grants()}" th:text="${g.routeCode() + ' '}">r</code></span>
+                    </td>
+                    <td><span th:replace="~{fragments/components :: status(${c.enabled()})}"></span></td>
+                    <td th:if="${edit}">
+                        <form method="post" th:action="@{/ui/tenants/{t}/consumers/{c}/state(t=${tid},c=${c.id()})}">
+                            <input type="hidden" name="name" th:value="${c.name()}"><input type="hidden" name="type" th:value="${c.type()}">
+                            <input type="hidden" name="credentialSecretRef" th:value="${c.credentialSecretRef()}">
+                            <input type="hidden" name="enabled" th:value="${!c.enabled()}">
+                            <button class="btn btn-sm" th:classappend="${c.enabled()} ? 'btn-outline-secondary' : 'btn-outline-primary'" type="submit"
+                                    th:text="${c.enabled()} ? 'Disable' : 'Enable'">Disable</button>
+                        </form>
+                    </td>
+                </tr>
+                </tbody>
+            </table>
+        </div>
+        <form th:if="${edit}" class="card-body border-top row g-2 align-items-end scm-filter" method="post" th:action="@{/ui/tenants/{t}/consumers(t=${tid})}">
+            <div class="col-md-3"><label class="form-label" for="clientId">OAuth client id</label>
+                <input class="form-control form-control-sm" id="clientId" name="clientId" required maxlength="255"></div>
+            <div class="col-md-3"><label class="form-label" for="cName">Name</label>
+                <input class="form-control form-control-sm" id="cName" name="name" required maxlength="200"></div>
+            <div class="col-md-2"><label class="form-label" for="cType">Type</label>
+                <select class="form-select form-select-sm" id="cType" name="type"><option th:each="t : ${consumerTypes}" th:value="${t}" th:text="${t}">T</option></select></div>
+            <div class="col-md-1"><label class="form-label" for="cIssuer">Issuer</label>
+                <select class="form-select form-select-sm" id="cIssuer" name="issuerId"><option th:each="i : ${d.issuers()}" th:value="${i.id()}" th:text="${i.id()}">1</option></select></div>
+            <div class="col-md-2"><label class="form-label" for="cRef">Secret reference</label>
+                <input class="form-control form-control-sm" id="cRef" name="credentialSecretRef" placeholder="vault:kv/scm/..."></div>
+            <div class="col-md-1"><div class="form-check"><input class="form-check-input" type="checkbox" id="cEnabled" name="enabled" value="true">
+                <label class="form-check-label" for="cEnabled">Enabled</label></div></div>
+            <div class="col-12"><button class="btn btn-primary btn-sm" type="submit"><i class="bi bi-plus-lg me-1"></i>Register consumer</button></div>
+        </form>
+    </div>
+
+    <div class="row g-3 mb-4">
+        <div class="col-lg-6">
+            <div class="card h-100">
+                <div class="card-header"><i class="bi bi-patch-check me-1"></i>Trusted issuers
+                    <span class="small text-secondary">- token <code>iss</code> + required <code>aud</code></span></div>
+                <div class="tc-table-wrap">
+                    <table class="table table-tc align-middle">
+                        <thead><tr><th>Id</th><th>Issuer</th><th>Audience</th><th>State</th><th th:if="${edit}"></th></tr></thead>
+                        <tbody>
+                        <tr th:each="i : ${d.issuers()}">
+                            <td class="tc-num" th:text="${i.id()}">1</td>
+                            <td class="small scm-anywhere"><code th:text="${i.issuerUri()}">iss</code></td>
+                            <td><code th:text="${i.audience()}">aud</code></td>
+                            <td><span th:replace="~{fragments/components :: status(${i.enabled()})}"></span></td>
+                            <td th:if="${edit}"><form method="post" th:action="@{/ui/tenants/{t}/issuers/{i}/state(t=${tid},i=${i.id()})}">
+                                <input type="hidden" name="enabled" th:value="${!i.enabled()}">
+                                <button class="btn btn-sm btn-outline-secondary" type="submit" th:text="${i.enabled()} ? 'Disable' : 'Enable'">Disable</button></form></td>
+                        </tr>
+                        </tbody>
+                    </table>
+                </div>
+                <form th:if="${edit}" class="card-body border-top row g-2 align-items-end scm-filter" method="post" th:action="@{/ui/tenants/{t}/issuers(t=${tid})}">
+                    <div class="col-md-7"><label class="form-label" for="issuerUri">Issuer URI</label>
+                        <input class="form-control form-control-sm" id="issuerUri" name="issuerUri" required placeholder="https://login.customer.example/realms/x"></div>
+                    <div class="col-md-3"><label class="form-label" for="audience">Audience</label>
+                        <input class="form-control form-control-sm" id="audience" name="audience" required value="scm-api-gateway"></div>
+                    <div class="col-md-2"><button class="btn btn-primary btn-sm w-100" type="submit">Add</button></div>
+                </form>
+            </div>
+        </div>
+        <div class="col-lg-6">
+            <div class="card h-100">
+                <div class="card-header"><i class="bi bi-speedometer me-1"></i>Rate limit policies
+                    <span class="small text-secondary">- token bucket per key, in memory per instance</span></div>
+                <div class="tc-table-wrap">
+                    <table class="table table-tc align-middle">
+                        <thead><tr><th>Code</th><th>Key</th><th>Per second</th><th>Burst</th><th>State</th></tr></thead>
+                        <tbody>
+                        <tr th:each="p : ${d.rateLimitPolicies()}">
+                            <td><code th:text="${p.code()}">STD</code></td><td th:text="${p.keyStrategy()}">CLIENT</td>
+                            <td class="tc-num" th:text="${p.requestsPerSecond()}">20</td><td class="tc-num" th:text="${p.burstCapacity()}">40</td>
+                            <td><span th:replace="~{fragments/components :: status(${p.enabled()})}"></span></td>
+                        </tr>
+                        </tbody>
+                    </table>
+                </div>
+                <form th:if="${edit}" class="card-body border-top row g-2 align-items-end scm-filter" method="post" th:action="@{/ui/tenants/{t}/rate-limit-policies(t=${tid})}">
+                    <div class="col-md-3"><label class="form-label" for="pCode">Code (new or existing)</label>
+                        <input class="form-control form-control-sm" id="pCode" name="code" required placeholder="STANDARD"></div>
+                    <div class="col-md-2"><label class="form-label" for="pKey">Key</label>
+                        <select class="form-select form-select-sm" id="pKey" name="keyStrategy"><option th:each="k : ${keyStrategies}" th:value="${k}" th:text="${k}">K</option></select></div>
+                    <div class="col-md-2"><label class="form-label" for="pRps">Per second</label>
+                        <input class="form-control form-control-sm" type="number" min="1" id="pRps" name="requestsPerSecond" value="10" required></div>
+                    <div class="col-md-2"><label class="form-label" for="pBurst">Burst</label>
+                        <input class="form-control form-control-sm" type="number" min="1" id="pBurst" name="burstCapacity" value="20" required></div>
+                    <div class="col-md-1"><div class="form-check"><input class="form-check-input" type="checkbox" id="pEnabled" name="enabled" value="true" checked>
+                        <label class="form-check-label" for="pEnabled">On</label></div></div>
+                    <div class="col-md-2"><button class="btn btn-primary btn-sm w-100" type="submit">Save</button></div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <div class="row g-3">
+        <div class="col-lg-6">
+            <div class="card h-100">
+                <div class="card-header"><i class="bi bi-diagram-2 me-1"></i>Network rules
+                    <span class="small text-secondary">- highest priority first; first match wins; ALLOW rules make an allow-list</span></div>
+                <div class="tc-table-wrap">
+                    <table class="table table-tc align-middle">
+                        <thead><tr><th>Priority</th><th>CIDR</th><th>Action</th><th>Applies to</th><th th:if="${edit}"></th></tr></thead>
+                        <tbody>
+                        <tr th:each="n : ${d.networkRules()}">
+                            <td class="tc-num" th:text="${n.priority()}">100</td><td><code th:text="${n.cidr()}">cidr</code></td>
+                            <td><span th:replace="~{fragments/components :: status(${n.action().name()})}"></span></td>
+                            <td class="small" th:text="${n.consumerId() == null ? 'whole tenant' : 'consumer ' + n.consumerId()}">who</td>
+                            <td th:if="${edit}"><form method="post" th:action="@{/ui/tenants/{t}/network-rules/{n}/delete(t=${tid},n=${n.id()})}">
+                                <button class="btn btn-sm btn-outline-danger" type="submit">Delete</button></form></td>
+                        </tr>
+                        <tr th:if="${#lists.isEmpty(d.networkRules())}"><td colspan="5" class="scm-empty">No rules - every network is allowed.</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+                <form th:if="${edit}" class="card-body border-top row g-2 align-items-end scm-filter" method="post" th:action="@{/ui/tenants/{t}/network-rules(t=${tid})}">
+                    <div class="col-md-4"><label class="form-label" for="cidr">CIDR</label>
+                        <input class="form-control form-control-sm" id="cidr" name="cidr" required placeholder="10.20.0.0/16"></div>
+                    <div class="col-md-2"><label class="form-label" for="nAction">Action</label>
+                        <select class="form-select form-select-sm" id="nAction" name="action"><option th:each="a : ${ruleActions}" th:value="${a}" th:text="${a}">A</option></select></div>
+                    <div class="col-md-2"><label class="form-label" for="nPrio">Priority</label>
+                        <input class="form-control form-control-sm" type="number" id="nPrio" name="priority" value="100" required></div>
+                    <div class="col-md-2"><label class="form-label" for="nConsumer">Consumer</label>
+                        <select class="form-select form-select-sm" id="nConsumer" name="consumerId"><option value="">whole tenant</option>
+                            <option th:each="c : ${d.consumers()}" th:value="${c.id()}" th:text="${c.clientId()}">c</option></select></div>
+                    <div class="col-md-2"><button class="btn btn-primary btn-sm w-100" type="submit">Add</button></div>
+                </form>
+            </div>
+        </div>
+        <div class="col-lg-6">
+            <div class="card h-100">
+                <div class="card-header"><i class="bi bi-globe me-1"></i>CORS origins
+                    <span class="small text-secondary">- browser apps allowed to call this tenant's APIs</span></div>
+                <div class="tc-table-wrap">
+                    <table class="table table-tc align-middle">
+                        <thead><tr><th>Origin</th><th>Methods</th><th>Headers</th><th>Credentials</th><th th:if="${edit}"></th></tr></thead>
+                        <tbody>
+                        <tr th:each="c : ${d.corsPolicies()}">
+                            <td><code th:text="${c.origin()}">origin</code></td>
+                            <td class="small" th:text="${#strings.listJoin(c.methods(), ', ')}">GET</td>
+                            <td class="small scm-anywhere" th:text="${#strings.listJoin(c.headers(), ', ')}">h</td>
+                            <td th:text="${c.allowCredentials()} ? 'yes' : 'no'">no</td>
+                            <td th:if="${edit}"><form method="post" th:action="@{/ui/tenants/{t}/cors-policies/{c}/delete(t=${tid},c=${c.id()})}">
+                                <button class="btn btn-sm btn-outline-danger" type="submit">Remove</button></form></td>
+                        </tr>
+                        <tr th:if="${#lists.isEmpty(d.corsPolicies())}"><td colspan="5" class="scm-empty">No browser origins.</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+                <form th:if="${edit}" class="card-body border-top row g-2 align-items-end scm-filter" method="post" th:action="@{/ui/tenants/{t}/cors-policies(t=${tid})}">
+                    <div class="col-md-4"><label class="form-label" for="origin">Origin</label>
+                        <input class="form-control form-control-sm" id="origin" name="origin" required placeholder="https://portal.acme.example"></div>
+                    <div class="col-md-3"><label class="form-label" for="cMethods">Methods</label>
+                        <select class="form-select form-select-sm" id="cMethods" name="methods" multiple size="2">
+                            <option value="GET" selected>GET</option><option value="POST">POST</option><option value="PUT">PUT</option>
+                            <option value="PATCH">PATCH</option><option value="DELETE">DELETE</option></select></div>
+                    <div class="col-md-3"><label class="form-label" for="cHeaders">Headers</label>
+                        <input class="form-control form-control-sm" id="cHeaders" name="headers" value="Authorization, Content-Type"></div>
+                    <input type="hidden" name="maxAgeSeconds" value="600">
+                    <div class="col-md-2"><button class="btn btn-primary btn-sm w-100" type="submit">Add</button></div>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+</body>
+</html>

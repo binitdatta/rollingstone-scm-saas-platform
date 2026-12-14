@@ -1,0 +1,12 @@
+34: scm_transportation_planning_db: 31 tables, 67 FKs, 720 lines — structural checks passed
+35: scm_transportation_execution_db: 32 tables, 63 FKs, 730 lines — structural checks passed
+36: scm_fleet_db: 32 tables, 64 FKs, 710 lines — structural checks passed
+37: scm_last_mile_db: 32 tables, 65 FKs, 697 lines — structural checks passed
+38: scm_store_inventory_db: 32 tables, 60 FKs, 718 lines — structural checks passed
+39: scm_store_operations_db: 33 tables, 60 FKs, 710 lines — structural checks passed
+40: scm_returns_db: 34 tables, 64 FKs, 748 lines — structural checks passed
+41: scm_quality_db: 33 tables, 56 FKs, 746 lines — structural checks passed
+42: scm_demand_planning_db: 32 tables, 71 FKs, 718 lines — structural checks passed
+43: scm_store_replenishment_db: 31 tables, 63 FKs, 712 lines — structural checks passed
+
+Static checks: table count, FK target declaration order, referenced unique/primary keys, column type compatibility, index column existence. No live MySQL server available; syntax execution and runtime behavior not verified.

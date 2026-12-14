@@ -1,0 +1,174 @@
+# Platform Management Service - http://localhost:7101
+# Secrets are never written here. Locally they come from infrastructure/.env (imported below, git-ignored);
+# in Kubernetes they are injected as environment variables from Vault / cloud secrets.
+server:
+  port: 7101
+  shutdown: graceful
+  error:
+    include-stacktrace: never
+    include-message: never
+  servlet:
+    session:
+      timeout: 30m
+      cookie:
+        name: SCM_PLATFORM_SESSION
+        http-only: true
+        same-site: lax
+
+spring:
+  application:
+    name: platform-management-service
+  config:
+    import: optional:file:${SCM_ENV_FILE:../../infrastructure/.env}[.properties]
+  profiles:
+    default: local
+  threads:
+    virtual:
+      enabled: true
+  lifecycle:
+    timeout-per-shutdown-phase: 20s
+
+  # ---- MySQL: the application connects as the DML-only account; TLS is mandatory; the session runs in UTC.
+  datasource:
+    url: jdbc:mysql://${SCM_MYSQL_HOST:localhost}:${SCM_MYSQL_PORT:3306}/scm_platform_db?sslMode=REQUIRED&connectionTimeZone=UTC&forceConnectionTimeZoneToSession=true&rewriteBatchedStatements=true
+    username: scm_platform_app
+    password: ${SCM_PLATFORM_DB_APP_PASSWORD}
+    hikari:
+      pool-name: platform-hikari
+      maximum-pool-size: 20
+      minimum-idle: 2
+      connection-timeout: 5000
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate          # Flyway owns the schema; Hibernate only verifies the entities match it.
+    properties:
+      hibernate:
+        jdbc:
+          time_zone: UTC
+          batch_size: 50
+        order_inserts: true
+        order_updates: true
+  # ---- Flyway migrates with the DDL owner account, never with the application account.
+  flyway:
+    user: scm_platform_owner
+    password: ${SCM_PLATFORM_DB_OWNER_PASSWORD}
+    locations: classpath:db/migration
+    validate-migration-naming: true
+
+  # ---- Keycloak: bearer tokens for /api/**, OIDC login for the UI
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          issuer-uri: ${SCM_KEYCLOAK_ISSUER:http://localhost:8080/realms/rollingstone-scm}
+          jwk-set-uri: ${SCM_KEYCLOAK_ISSUER:http://localhost:8080/realms/rollingstone-scm}/protocol/openid-connect/certs
+          audiences: scm-platform-service
+      client:
+        registration:
+          keycloak:
+            client-id: scm-platform-web
+            client-secret: ${SCM_PLATFORM_WEB_CLIENT_SECRET}
+            client-authentication-method: client_secret_basic
+            authorization-grant-type: authorization_code
+            redirect-uri: "{baseUrl}/login/oauth2/code/{registrationId}"
+            scope: openid,profile,email
+        provider:
+          keycloak:
+            issuer-uri: ${SCM_KEYCLOAK_ISSUER:http://localhost:8080/realms/rollingstone-scm}
+            user-name-attribute: preferred_username
+
+  # ---- Kafka: producer only (outbox relay). acks=all + idempotence = no loss, no broker-side duplicates.
+  kafka:
+    bootstrap-servers: ${SCM_KAFKA_BOOTSTRAP:localhost:9094}
+    producer:
+      acks: all
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.apache.kafka.common.serialization.StringSerializer
+      properties:
+        enable.idempotence: true
+        max.block.ms: 5000
+        request.timeout.ms: 10000
+        delivery.timeout.ms: 15000
+        linger.ms: 5
+    admin:
+      fail-fast: false
+
+  thymeleaf:
+    cache: true
+
+scm:
+  service-name: platform-management-service
+  environment: ${SCM_ENVIRONMENT:local}
+  outbox:
+    relay-enabled: true
+    topic: scm.platform.events.v1
+    topic-partitions: 6
+    topic-replicas: 1
+    batch-size: 50
+    max-attempts: 10
+    lease: 30s
+    send-timeout: 10s
+  provisioning:
+    worker-enabled: true
+    max-step-attempts: 3
+    stale-after: 10m
+    default-database-host: localhost:3306
+    default-region: us-east-1
+  ui:
+    keycloak-admin-url: http://localhost:8080/admin/rollingstone-scm/console/
+    keycloak-account-url: http://localhost:8080/realms/rollingstone-scm/account
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus,metrics
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      show-details: when-authorized
+      roles: PLATFORM_ADMIN
+  info:
+    env:
+      enabled: true
+
+info:
+  service: platform-management-service
+  spec: "SaaS-001..018, MDM-001..005"
+
+springdoc:
+  swagger-ui:
+    path: /swagger-ui.html
+    operations-sorter: alpha
+  api-docs:
+    path: /v3/api-docs
+
+logging:
+  pattern:
+    correlation: "[${spring.application.name:},%X{correlationId:-}] "
+  level:
+    org.apache.kafka: WARN
+
+---
+# Local developer profile: loads demo tenants, plans and modules (repeatable seed migration).
+#
+# SCM_LOCAL_DB_USER / SCM_LOCAL_DB_PASSWORD (optional, in infrastructure/.env): use your own existing MySQL login for
+# everything, instead of the separate scm_platform_owner / scm_platform_app accounts. On first start the service then
+# creates the database scm_platform_db itself (createDatabaseIfNotExist), builds the tables and loads the demo data.
+# Nothing outside scm_platform_db is touched.
+spring:
+  config:
+    activate:
+      on-profile: local
+  datasource:
+    url: jdbc:mysql://${SCM_MYSQL_HOST:localhost}:${SCM_MYSQL_PORT:3306}/scm_platform_db?createDatabaseIfNotExist=true&sslMode=REQUIRED&connectionTimeZone=UTC&forceConnectionTimeZoneToSession=true&rewriteBatchedStatements=true
+    username: ${SCM_LOCAL_DB_USER:scm_platform_app}
+    password: ${SCM_LOCAL_DB_PASSWORD:${SCM_PLATFORM_DB_APP_PASSWORD}}
+  flyway:
+    user: ${SCM_LOCAL_DB_USER:scm_platform_owner}
+    password: ${SCM_LOCAL_DB_PASSWORD:${SCM_PLATFORM_DB_OWNER_PASSWORD}}
+    locations: classpath:db/migration,classpath:db/seed-dev
+  thymeleaf:
+    cache: false

@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org" xmlns:layout="http://www.ultraq.net.nz/thymeleaf/layout"
+      layout:decorate="~{layout/main}">
+<head><title>Catalog</title></head>
+<body>
+<header layout:fragment="band" th:replace="~{fragments/components :: band('Catalog', 'bi-grid-3x3-gap', 'Sellable modules and the plans that bundle them. Changing it is a platform-admin API call.')}"></header>
+<div layout:fragment="content">
+    <section class="tc-section mt-0">
+        <h2 class="tc-section-title">Plan × module matrix</h2>
+        <p class="tc-section-intro">A plan's modules become a tenant's entitlements when PROVISION runs. Limits shown are the plan defaults;
+            a tenant can be given different limits per entitlement.</p>
+        <div class="card">
+            <div class="tc-table-wrap table-responsive">
+                <table class="table table-tc table-hover align-middle scm-matrix">
+                    <thead>
+                    <tr><th>Module</th><th th:each="p : ${plans}" th:text="${p.planCode()}">PLAN</th></tr>
+                    </thead>
+                    <tbody>
+                    <tr th:each="m : ${modules}">
+                        <td><strong th:text="${m.moduleName()}">Module</strong> <code class="small ms-1" th:text="${m.moduleCode()}">CODE</code>
+                            <div class="small text-secondary" th:text="${m.description()}">desc</div></td>
+                        <td th:each="p : ${plans}"
+                            th:with="pm=${p.modules().?[moduleCode() == '__${m.moduleCode()}__']}">
+                            <th:block th:if="${!#lists.isEmpty(pm)}">
+                                <span class="scm-yes"><i class="bi bi-check-circle-fill"></i></span>
+                                <div class="small text-secondary" th:if="${pm[0].limits() != null}" th:text="${pm[0].limits()}">{}</div>
+                            </th:block>
+                            <span th:if="${#lists.isEmpty(pm)}" class="scm-no"><i class="bi bi-dash-lg"></i></span>
+                        </td>
+                    </tr>
+                    </tbody>
+                    <tfoot>
+                    <tr><th>Modules included</th><th th:each="p : ${plans}" th:text="${#lists.size(p.modules())}">0</th></tr>
+                    </tfoot>
+                </table>
+            </div>
+        </div>
+    </section>
+</div>
+</body>
+</html>

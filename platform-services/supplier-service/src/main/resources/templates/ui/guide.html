@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org" xmlns:layout="http://www.ultraq.net.nz/thymeleaf/layout"
+      layout:decorate="~{layout/main}">
+<head><title>Intern guide</title></head>
+<body>
+<header layout:fragment="band" class="ai-hero">
+    <div class="container-xxl">
+        <div class="ai-kicker">Intern demo guide · supplier-service</div>
+        <h1>Who the customer buys from</h1>
+        <p>Six short exercises on the supplier master: onboarding a supplier, qualifying it, contracts and bank details
+            under four eyes, sources checked against the item master, the sourcing question purchasing asks, and a risk
+            finding that stops orders.</p>
+        <div class="d-flex flex-wrap gap-2">
+            <span class="hero-pill"><i class="bi bi-truck"></i>17 supplier data types, one REST contract</span>
+            <span class="hero-pill"><i class="bi bi-diagram-3"></i>Keycloak · Kafka · MySQL</span>
+            <span class="hero-pill"><i class="bi bi-braces"></i>Postman collection in <code>postman/supplier-service</code></span>
+        </div>
+    </div>
+</header>
+
+<div layout:fragment="content">
+    <div class="dg-card">
+        <div class="dg-card-head"><span><i class="bi bi-arrow-repeat"></i>Life cycle of every record</span></div>
+        <ol class="scm-pipeline">
+            <li><span><b>Create</b> → <code>DRAFT</code> (steward). <code>Idempotency-Key</code> required: a retried POST returns the same record with <code>Idempotent-Replayed: true</code>.</span></li>
+            <li><span><b>Approve</b> → <code>ACTIVE</code> (approver, <em>not</em> the last editor: <code>403 SECOND_PERSON_REQUIRED</code>). <b>Reject</b> keeps it a draft and needs a comment.</span></li>
+            <li><span><b>Edit</b> needs <code>If-Match</code> with the version you read (<code>428</code> without, <code>412</code> if someone saved first). Fields other services rely on are <code>422 FIELD_LOCKED_WHEN_ACTIVE</code>.</span></li>
+            <li><span><b>Deactivate</b> → <code>INACTIVE</code>, refused with <code>409 IN_USE</code> while ACTIVE records depend on it (a supplier with ACTIVE contracts or sources). <b>Reactivate</b> needs an approver.</span></li>
+            <li><span><b>Archive</b> (from DRAFT or INACTIVE) → <code>ARCHIVED</code>, final. Nothing is ever deleted; every step is in the history and on Kafka.</span></li>
+        </ol>
+    </div>
+
+    <div class="dg-card">
+        <div class="dg-card-head"><span><i class="bi bi-people"></i>Who to sign in as</span>
+            <small>password: <code>SCM_DEMO_USER_PASSWORD</code> in <code>infrastructure/.env</code></small></div>
+        <table class="dg-table">
+            <thead><tr><th>User</th><th>Realm role</th><th>Tenant claim</th><th>Expect here</th></tr></thead>
+            <tbody>
+            <tr><td><span class="dg-user">acme.steward</span></td><td><code>mdm-data-steward</code></td><td>ACME</td><td>Creates and edits ACME's data. Cannot approve.</td></tr>
+            <tr><td><span class="dg-user">acme.approver</span></td><td><code>mdm-approver</code></td><td>ACME</td><td>Approves, rejects and reactivates ACME's drafts.</td></tr>
+            <tr><td><span class="dg-user">acme.admin</span></td><td><code>tenant-admin</code></td><td>ACME</td><td>Both - but never approves a change they made last.</td></tr>
+            <tr><td><span class="dg-user">mdm.steward</span> / <span class="dg-user">mdm.approver</span></td><td><code>mdm-data-steward</code> / <code>mdm-approver</code></td><td>-</td><td>Maintain the template supplier categories; read every tenant, change none.</td></tr>
+            <tr><td><span class="dg-user">platform.admin</span></td><td><code>platform-admin</code></td><td>-</td><td>Template, all tenants read-only, "Apply template".</td></tr>
+            <tr><td><span class="dg-user">platform.support</span></td><td><code>platform-support</code></td><td>-</td><td>Read-only, all tenants.</td></tr>
+            </tbody>
+        </table>
+    </div>
+
+    <div class="dg-card">
+        <div class="dg-card-head"><span><i class="bi bi-list-ol"></i>Exercises</span></div>
+
+        <div class="dg-step"><span class="dg-step-no">1</span><div>
+            <h3>Onboard a supplier</h3>
+            <ol><li>As <span class="dg-user">acme.steward</span> create a supplier in category <code>PACKAGING</code>. Put a tax number such as <code>36-4412987</code> in the
+                    tax id: <code>SECRET_NOT_REFERENCE</code> - the number lives in the vault; store <code>vault://scm/acme/suppliers/&lt;you&gt;/tax-id</code>.</li>
+                <li>As <span class="dg-user">acme.approver</span> approve it: <code>422 SUPPLIER_NOT_READY</code> - it needs a REGISTERED address and a contact.</li>
+                <li>Add a site, a REGISTERED address (try subdivision <code>CA-ON</code> with country US: <code>SUBDIVISION_COUNTRY_MISMATCH</code>) and a contact without
+                    e-mail or phone (<code>CONTACT_CHANNEL_REQUIRED</code>), then a proper one. Approve the supplier, then its details.</li>
+                <li>Open the contact's history: e-mail and phone show as <code>[redacted]</code>. The API returns them; the audit trail and Kafka never carry personal data.</li></ol>
+        </div></div>
+
+        <div class="dg-step"><span class="dg-step-no">2</span><div>
+            <h3>Qualification: active is not the same as approved to buy from</h3>
+            <ol><li>Open <code>SUP-COASTAL</code>: ACTIVE, but qualification <code>PENDING</code>; its sourced item and contract are drafts. Approving the source:
+                    <code>SUPPLIER_NOT_QUALIFIED</code>.</li>
+                <li>As the approver approve its qualification request (<em>Compliance &amp; risk → Qualifications</em>). It works because it has a valid ISO 9001
+                    certificate and its latest risk assessment is not CRITICAL - otherwise <code>QUALIFICATION_INCOMPLETE</code>. The supplier becomes <code>QUALIFIED</code>.</li>
+                <li>Now approve its contract, sourced item and payment term. Its bank details: approve = <code>VERIFIED</code>.</li>
+                <li>Record a risk assessment with level LOW and score 80: <code>SCORE_LEVEL_MISMATCH</code> (under 25 LOW, under 50 MEDIUM, under 75 HIGH).</li></ol>
+        </div></div>
+
+        <div class="dg-step"><span class="dg-step-no">3</span><div>
+            <h3>Money: contracts, payment terms, bank details</h3>
+            <ol><li>A contract for buyer <code>ACME-FR</code>: <code>INVALID_REFERENCE</code> from enterprise-service. Revision 2 before revision 1: <code>REVISION_NOT_NEXT</code>.</li>
+                <li>Bank details with a full IBAN: <code>ACCOUNT_NOT_MASKED</code>. Only a payment provider token and <code>****4242</code> are stored.</li>
+                <li>Give <code>SUP-CANCO</code> new USD bank details and try to approve them: <code>BANK_DETAILS_ACTIVE_EXISTS</code>. Changing where money goes is the
+                    classic invoice fraud: the approver rejects (<code>REJECTED</code>) until the old account is deactivated after a call-back.</li>
+                <li>An EDI profile with <code>https://user:pw@host</code> as endpoint: <code>CREDENTIALS_IN_ENDPOINT</code>.</li></ol>
+        </div></div>
+
+        <div class="dg-step"><span class="dg-step-no">4</span><div>
+            <h3>Sources checked against the item master</h3>
+            <ol><li>Add a sourced item <code>COLA-330-CAN</code> per <code>CS24</code> holding 12: <code>PURCHASE_UNIT_MISMATCH</code> - item-service says a CS24 holds 24 EA.</li>
+                <li>Item <code>NOPE</code>: <code>INVALID_REFERENCE</code> from item-service. A purchase unit <code>KG</code> works for bolts (GLOBEX <code>FST-M840-KG</code>): it is
+                    a unit in reference data, not a packaging level.</li>
+                <li>Minimum order 55 with order multiple 10: <code>MOQ_NOT_MULTIPLE</code>. A price from 10 when the minimum order is 50: <code>BELOW_MINIMUM_ORDER</code>.</li>
+                <li>A lane to <code>DC-XYZ</code>: <code>INVALID_REFERENCE</code> (enterprise-service). Goods from an OFFICE site: <code>SITE_CANNOT_SHIP</code>.</li></ol>
+        </div></div>
+
+        <div class="dg-step"><span class="dg-step-no">5</span><div>
+            <h3>The sourcing question</h3>
+            <ol><li><em>Sourcing</em>: 5000 cans of <code>COLA-330-CAN</code> to <code>DC-CHI</code>. Great Lakes rounds to 210 cases (multiple 10) at 9.60 in 8 days;
+                    Atlantic sends 3 pallets of 2400 in 7 days. Which is cheaper per can? Try 50000 cans: other price breaks apply.</li>
+                <li>6000 litres of <code>MILK-WHOLE-1L</code>: not eligible - only 400 cases of capacity are free in December.</li>
+                <li><code>CLEANER-500ML</code>: the only source, <code>SUP-MIDCHEM</code>, is SUSPENDED after a CRITICAL assessment.</li>
+                <li>Price of 600 cases of <code>CC-330-24</code>: the 500+ break. Below the minimum order there is no price.</li></ol>
+        </div></div>
+
+        <div class="dg-step"><span class="dg-step-no">6</span><div>
+            <h3>When things go wrong</h3>
+            <ol><li>Record a CRITICAL assessment (score 90) for <code>SUP-PRAIRIE</code> and approve it: the supplier is <code>SUSPENDED</code>, the milk source drops out of the
+                    sourcing answer, the profile says "no purchase orders today".</li>
+                <li>Deactivate <code>SUP-CANCO</code>: <code>409 IN_USE</code> - it has ACTIVE contracts and sources.</li>
+                <li>Stop item-service and add a sourced item: <code>503 ITEM_SERVICE_UNAVAILABLE</code> - fail closed. Editing a minimum order still works: only changed codes are checked.</li>
+                <li>Every change is on <code>scm.supplier.events.v1</code> and in the audit UI; <code>POST /api/v1/validate</code> is what purchasing calls before storing a supplier code.
+                    Certifications expiring within 90 days are on the <em>Sourcing</em> page.</li></ol>
+        </div></div>
+    </div>
+</div>
+</body>
+</html>

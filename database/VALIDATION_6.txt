@@ -1,0 +1,15 @@
+Static structural validation (not MySQL execution)
+No. Database Tables Foreign_keys SQL_lines
+54 scm_scheduler_db 31 61 639
+55 scm_search_db 31 57 629
+56 scm_exception_management_db 31 56 626
+57 scm_control_tower_db 32 65 656
+58 scm_analytics_db 31 58 624
+59 scm_data_governance_db 31 58 617
+60 scm_reporting_db 32 62 654
+61 scm_subscription_db 33 67 686
+62 scm_access_governance_db 31 66 642
+63 scm_compliance_db 32 60 652
+TOTAL 315 610 6425
+PASS: FK target order, referenced primary keys and column type compatibility; declared index/unique columns checked during generation; common definitions copied verbatim.
+NOT RUN: live MySQL syntax, migration and constraint execution, concurrency or security tests.

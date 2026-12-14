@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org" xmlns:layout="http://www.ultraq.net.nz/thymeleaf/layout"
+      layout:decorate="~{layout/main}">
+<head><title th:text="${route == null ? 'New route' : 'Route ' + route.code()}">Route</title></head>
+<body>
+<header layout:fragment="band" th:replace="~{fragments/components :: band(${route == null ? 'New route · ' + d.tenant().tenantCode() : 'Route ' + route.code() + ' · ' + d.tenant().tenantCode()}, 'bi-signpost-2', 'Saving changes the working copy only. Propose a revision to put it live.')}"></header>
+<div layout:fragment="content" th:with="edit=${#lists.contains(caps, 'EDIT_WORKING_COPY')}, tid=${d.tenant().tenantId()}">
+    <div class="row g-3">
+        <div class="col-lg-8">
+            <form class="card" method="post" th:action="@{/ui/tenants/{t}/routes(t=${tid})}">
+                <div class="card-body row g-3">
+                    <input type="hidden" name="rowVersion" th:if="${route != null}" th:value="${route.rowVersion()}">
+                    <div class="col-md-4"><label class="form-label" for="routeCode">Route code</label>
+                        <input class="form-control" id="routeCode" name="routeCode" required pattern="[a-z0-9][a-z0-9-]{1,62}[a-z0-9]"
+                               th:value="${route?.code()}" th:readonly="${route != null}"></div>
+                    <div class="col-md-4"><label class="form-label" for="serviceCode">Upstream service</label>
+                        <select class="form-select" id="serviceCode" name="serviceCode">
+                            <option th:each="u : ${upstreams}" th:value="${u.code()}" th:text="|${u.code()} (${u.targetUri()})|"
+                                    th:selected="${route != null and route.serviceCode() == u.code()}">svc</option></select></div>
+                    <div class="col-md-2"><label class="form-label" for="order">Order</label>
+                        <input class="form-control" type="number" min="0" id="order" name="order" required th:value="${route?.order() ?: 100}"></div>
+                    <div class="col-md-2"><label class="form-label" for="authMode">Auth</label>
+                        <select class="form-select" id="authMode" name="authMode">
+                            <option th:each="a : ${authModes}" th:value="${a}" th:text="${a}" th:selected="${route != null and route.authMode() == a}">A</option></select></div>
+                    <div class="col-md-8"><label class="form-label" for="pathPattern">Path pattern</label>
+                        <input class="form-control font-monospace" id="pathPattern" name="pathPattern" required th:value="${route?.pathPattern() ?: '/api/'}">
+                        <div class="form-text">Spring PathPattern: <code>/api/orders/**</code>, <code>/api/orders/{id}</code>. JWT routes start with /api/, session routes with /bff/.</div></div>
+                    <div class="col-md-4"><label class="form-label" for="hostPattern">Host (optional)</label>
+                        <input class="form-control" id="hostPattern" name="hostPattern" th:value="${route?.hostPattern()}" placeholder="*.acme.example"></div>
+                    <div class="col-md-8"><label class="form-label">HTTP methods (none = any)</label>
+                        <div class="d-flex flex-wrap gap-3">
+                            <label class="form-check-label" th:each="m : ${methods}">
+                                <input class="form-check-input" type="checkbox" name="methods" th:value="${m}"
+                                       th:checked="${route != null and #lists.contains(route.methods(), m.name())}"> <span th:text="${m}">GET</span></label>
+                        </div></div>
+                    <div class="col-md-4"><label class="form-label" for="rateLimitPolicyCode">Rate limit policy</label>
+                        <select class="form-select" id="rateLimitPolicyCode" name="rateLimitPolicyCode"><option value="">none</option>
+                            <option th:each="p : ${d.rateLimitPolicies()}" th:value="${p.code()}" th:text="|${p.code()} (${p.requestsPerSecond()}/s)|"
+                                    th:selected="${route != null and route.rateLimitPolicyCode() == p.code()}">P</option></select></div>
+                    <div class="col-md-8"><label class="form-label" for="requiredScopes">Required OAuth scopes (space separated)</label>
+                        <input class="form-control font-monospace" id="requiredScopes" name="requiredScopes"
+                               th:value="${route == null ? '' : #strings.listJoin(route.requiredScopes(), ' ')}"></div>
+                    <div class="col-md-4 d-flex align-items-end gap-3">
+                        <div class="form-check"><input class="form-check-input" type="checkbox" id="tokenRelay" name="tokenRelay" value="true" th:checked="${route?.tokenRelay()}">
+                            <label class="form-check-label" for="tokenRelay">Token relay (session routes)</label></div>
+                        <div class="form-check"><input class="form-check-input" type="checkbox" id="enabled" name="enabled" value="true" th:checked="${route?.enabled()}">
+                            <label class="form-check-label" for="enabled">Enabled</label></div></div>
+                    <div class="col-12"><label class="form-label" for="filters">Filters (JSON, applied in this order)</label>
+                        <textarea class="form-control scm-textarea-code" id="filters" name="filters" rows="9" th:text="${filtersJson}">[]</textarea></div>
+                </div>
+                <div class="card-footer d-flex gap-2" th:if="${edit}">
+                    <button class="btn btn-primary" type="submit"><i class="bi bi-save me-1"></i>Save to working copy</button>
+                    <a class="btn btn-outline-secondary" th:href="@{/ui/tenants/{t}(t=${tid})}">Cancel</a>
+                </div>
+            </form>
+            <form th:if="${edit and route != null}" class="mt-2" method="post" th:action="@{/ui/tenants/{t}/routes/{c}/delete(t=${tid},c=${route.code()})}">
+                <button class="btn btn-sm btn-outline-danger" type="submit"><i class="bi bi-trash me-1"></i>Delete route (and its grants) from the working copy</button>
+            </form>
+        </div>
+        <div class="col-lg-4">
+            <div class="card">
+                <div class="card-header"><i class="bi bi-funnel me-1"></i>Filter types</div>
+                <div class="card-body small">
+                    <dl class="mb-0">
+                        <dt><code>STRIP_PREFIX</code></dt><dd><code>{"parts": 2}</code> drops the first path segments.</dd>
+                        <dt><code>REWRITE_PATH</code></dt><dd><code>{"regexp": "/api/x/(?&lt;s&gt;.*)", "replacement": "/api/${s}"}</code></dd>
+                        <dt><code>REMOVE_HEADER</code></dt><dd><code>{"name": "Cookie"}</code></dd>
+                        <dt><code>REQUEST_SIZE</code></dt><dd><code>{"maxSize": "256KB"}</code> - 413 above it (by Content-Length).</dd>
+                        <dt><code>CIRCUIT_BREAKER</code></dt><dd><code>{"id": "audit"}</code> - opens at 50% failures of the last 10 calls; 503 for 30 s.</dd>
+                        <dt><code>RETRY</code></dt><dd><code>{"retries": 2}</code> - GET only, on 5xx.</dd>
+                    </dl>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+</body>
+</html>

@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org" xmlns:layout="http://www.ultraq.net.nz/thymeleaf/layout"
+      layout:decorate="~{layout/main}">
+<head><title>Intern guide</title></head>
+<body>
+<header layout:fragment="band" class="ai-hero">
+    <div class="container-xxl">
+        <div class="ai-kicker">Intern demo guide · platform-management-service</div>
+        <h1>Run a tenant through its whole life - and watch every safety net catch you</h1>
+        <p>Seven short exercises. Each one shows a production pattern you will meet in every service of this platform:
+            token-based tenant isolation, idempotent commands, optimistic locking, durable jobs and the transactional outbox.</p>
+        <div class="d-flex flex-wrap gap-2">
+            <span class="hero-pill"><i class="bi bi-person"></i>5 demo users</span>
+            <span class="hero-pill"><i class="bi bi-building"></i>3 seeded tenants</span>
+            <span class="hero-pill"><i class="bi bi-braces"></i>Postman collection in <code>postman/</code></span>
+        </div>
+    </div>
+</header>
+
+<div layout:fragment="content">
+    <div class="dg-card">
+        <div class="dg-card-head"><span><i class="bi bi-people"></i>Who to sign in as</span>
+            <small>password: <code>SCM_DEMO_USER_PASSWORD</code> in <code>infrastructure/.env</code></small></div>
+        <div class="dg-intro">Use a private browser window per user, so you can compare what each one sees side by side.</div>
+        <table class="dg-table">
+            <thead><tr><th>User</th><th>Realm role</th><th>Tenant claim</th><th>Expect</th></tr></thead>
+            <tbody>
+            <tr><td><span class="dg-user">platform.admin</span></td><td><code>platform-admin</code></td><td>-</td><td>Everything, every tenant.</td></tr>
+            <tr><td><span class="dg-user">platform.support</span></td><td><code>platform-support</code></td><td>-</td><td>Reads every tenant, changes nothing.</td></tr>
+            <tr><td><span class="dg-user">acme.admin</span></td><td><code>tenant-admin</code></td><td>ACME</td><td>Manages ACME's organizations and settings only.</td></tr>
+            <tr><td><span class="dg-user">acme.viewer</span></td><td><code>tenant-viewer</code></td><td>ACME</td><td>Reads ACME only.</td></tr>
+            <tr><td><span class="dg-user">globex.admin</span></td><td><code>tenant-admin</code></td><td>GLOBEX</td><td>Cannot see that ACME exists.</td></tr>
+            </tbody>
+        </table>
+    </div>
+
+    <div class="dg-card">
+        <div class="dg-card-head"><span><i class="bi bi-list-ol"></i>Exercises</span></div>
+
+        <div class="dg-step">
+            <span class="dg-step-no">1</span>
+            <div>
+                <h3>Tenant isolation is a 404, not a 403</h3>
+                <div class="dg-label">Do</div>
+                <ol><li>Sign in as <span class="dg-user">globex.admin</span> and open <em>My tenant</em>: one row.</li>
+                    <li>Paste an ACME URL: <code>/ui/tenants/7c9e6679-7425-40de-944b-e07fc1f90ae7</code>.</li></ol>
+                <div class="dg-say"><i class="bi bi-chat-quote"></i><span>A 403 would confirm that ACME exists. The tenant id comes
+                    from the token (<code>tenant_id</code> claim), never from the URL, and a foreign tenant simply is not there.</span></div>
+            </div>
+        </div>
+
+        <div class="dg-step">
+            <span class="dg-step-no">2</span>
+            <div>
+                <h3>Provisioning that fails - on purpose</h3>
+                <div class="dg-label">Do</div>
+                <ol><li>As <span class="dg-user">platform.admin</span> open <strong>INITECH</strong> (PENDING, no subscription).</li>
+                    <li>Click <strong>PROVISION</strong>, then open <em>Lifecycle jobs</em> and refresh.</li></ol>
+                <div class="dg-label">Expect</div>
+                <ul><li>Job FAILED at <code>VALIDATE_TENANT</code> with a human-readable reason; later steps never ran.</li>
+                    <li>Tenant status <code>FAILED</code> - which allows PROVISION again.</li></ul>
+            </div>
+        </div>
+
+        <div class="dg-step">
+            <span class="dg-step-no">3</span>
+            <div>
+                <h3>Fix the cause, retry, succeed</h3>
+                <ol><li><em>Subscription</em> tab → add an ESSENTIALS TRIAL.</li>
+                    <li>PROVISION again. Five steps succeed: entitlements from the plan, default configuration, data placements, activation.</li></ol>
+                <div class="dg-say"><i class="bi bi-chat-quote"></i><span>Each step is idempotent and commits with its own status,
+                    so a crash mid-job resumes where it stopped instead of starting over or half-applying.</span></div>
+            </div>
+        </div>
+
+        <div class="dg-step">
+            <span class="dg-step-no">4</span>
+            <div>
+                <h3>Double submit without double tenants</h3>
+                <ol><li><em>Register tenant</em>, fill the form, click Save; press the browser Back button and Save again.</li></ol>
+                <div class="dg-label">Expect</div>
+                <ul><li>"This form was already submitted" - the hidden idempotency key replayed the first result.</li>
+                    <li>In Postman: same <code>Idempotency-Key</code> with a different body → <code>422 IDEMPOTENCY_KEY_REUSED</code>.</li></ul>
+            </div>
+        </div>
+
+        <div class="dg-step">
+            <span class="dg-step-no">5</span>
+            <div>
+                <h3>Two editors, one winner, no lost update</h3>
+                <ol><li>Open <em>Edit profile</em> for the same tenant in two windows.</li>
+                    <li>Save in the first, then save in the second.</li></ol>
+                <div class="dg-label">Expect</div>
+                <ul><li>The second save is refused (HTTP 412 <code>VERSION_MISMATCH</code> in the API) - nobody's change is silently overwritten.</li></ul>
+            </div>
+        </div>
+
+        <div class="dg-step">
+            <span class="dg-step-no">6</span>
+            <div>
+                <h3>Follow an event to Kafka</h3>
+                <ol><li>Toggle a feature flag on ACME, then open <em>Operations → Outbox monitor</em>.</li>
+                    <li>Watch <code>TenantFeatureFlagChanged</code> go PENDING → PUBLISHED.</li></ol>
+                <div class="dg-cmd"><span>docker exec scm-kafka /opt/kafka/bin/kafka-console-consumer.sh --bootstrap-server localhost:9092 --topic scm.platform.events.v1 --from-beginning --property print.key=true</span></div>
+                <div class="dg-say"><i class="bi bi-chat-quote"></i><span>The flag row and the event row commit in one MySQL transaction.
+                    Kafka being down delays the event; it can never lose it or publish one for a rolled-back change.</span></div>
+            </div>
+        </div>
+
+        <div class="dg-step">
+            <span class="dg-step-no">7</span>
+            <div>
+                <h3>Organization rules a database cannot express</h3>
+                <ol><li>As <span class="dg-user">acme.admin</span>, try to create an ENTERPRISE under ACME-GROUP.</li>
+                    <li>In Postman, try to move ACME-US under one of its own descendants.</li></ol>
+                <div class="dg-label">Expect</div>
+                <ul><li><code>ENTERPRISE_MUST_BE_ROOT</code> and <code>ORGANIZATION_CYCLE</code> (422) with the reason in plain English.</li></ul>
+            </div>
+        </div>
+    </div>
+</div>
+</body>
+</html>

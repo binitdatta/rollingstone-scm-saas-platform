@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org" xmlns:layout="http://www.ultraq.net.nz/thymeleaf/layout"
+      layout:decorate="~{layout/main}">
+<head><title>Merchandise hierarchy</title></head>
+<body>
+<header layout:fragment="band" th:replace="~{fragments/components :: band('Merchandise hierarchy', 'bi-diagram-3', 'Departments, categories and classes (at most four levels). Products hang on the lowest level only. GET /api/v1/merchandise-categories/tree')}"></header>
+<div layout:fragment="content">
+    <div th:replace="~{fragments/components :: scope}"></div>
+    <div class="card">
+        <div class="card-header d-flex justify-content-between">
+            <span><i class="bi bi-diagram-3 me-1"></i><span th:text="|${tree['categories']} categories, ${tree['products']} products|">n</span></span>
+            <a class="small" th:href="@{/ui/ref/merchandise-categories/new}">+ category</a></div>
+        <div class="card-body">
+            <ul class="scm-tree" th:if="${!#lists.isEmpty(tree['roots'])}">
+                <th:block th:each="n : ${tree['roots']}"><li th:replace="~{ui/categories :: catNode(${n})}"></li></th:block>
+            </ul>
+            <div class="scm-empty" th:if="${#lists.isEmpty(tree['roots'])}">No categories yet. The platform template holds only profiles; every customer builds its own hierarchy.</div>
+        </div>
+    </div>
+</div>
+<!--/* One node and, recursively, its children. */-->
+<li th:fragment="catNode(n)">
+    <div class="scm-tree-node">
+        <i class="bi" th:classappend="${#lists.isEmpty(n['children'])} ? 'bi-tag text-primary' : 'bi-folder2-open text-secondary'"></i>
+        <a class="fw-semibold" th:href="@{/ui/ref/merchandise-categories/{k}(k=${n['code']})}" th:text="${n['code']}">CODE</a>
+        <span th:text="${n['name']}">name</span>
+        <span class="scm-filter-chip" th:text="|level ${n['level']}|">level</span>
+        <a class="small" th:if="${n['products'] > 0}" th:href="@{/ui/ref/products}" th:text="|${n['products']} product(s)|">p</a>
+        <a class="small" th:if="${#lists.isEmpty(n['children'])}" th:href="@{/ui/ref/products/new(categoryCode=${n['code']})}">+ product</a>
+        <a class="small" th:if="${n['products'] == 0 and n['level'] < 4}" th:href="@{/ui/ref/merchandise-categories/new(parentCode=${n['code']})}">+ sub-category</a>
+        <span th:replace="~{fragments/components :: status(${n['status']})}"></span>
+    </div>
+    <ul class="scm-tree" th:if="${!#lists.isEmpty(n['children'])}">
+        <th:block th:each="c : ${n['children']}"><li th:replace="~{ui/categories :: catNode(${c})}"></li></th:block>
+    </ul>
+</li>
+</body>
+</html>

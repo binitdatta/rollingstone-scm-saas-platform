@@ -1,0 +1,12 @@
+Static generator checks: local FK target/order, local FK types, unique-key column references, duplicate table names. No live MySQL or independent SQL parser validation.
+Sequence | Database | Tables | FK declarations | Lines
+114 | scm_slotting_db | 26 | 47 | 532
+115 | scm_putaway_db | 26 | 45 | 524
+116 | scm_inventory_adjustment_db | 26 | 45 | 517
+117 | scm_reservation_strategy_db | 26 | 46 | 518
+118 | scm_freight_rating_db | 26 | 44 | 526
+119 | scm_parcel_carrier_db | 26 | 48 | 518
+120 | scm_returnable_equipment_db | 26 | 49 | 526
+121 | scm_purchase_requisition_db | 26 | 45 | 521
+122 | scm_procurement_catalog_db | 26 | 46 | 525
+123 | scm_spend_analysis_db | 26 | 53 | 536

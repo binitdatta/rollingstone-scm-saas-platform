@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org" xmlns:layout="http://www.ultraq.net.nz/thymeleaf/layout"
+      xmlns:sec="http://www.thymeleaf.org/extras/spring-security" layout:decorate="~{layout/main}">
+<head><title>Tenants</title></head>
+<body>
+<header layout:fragment="band" th:replace="~{fragments/components :: band('Tenants', 'bi-buildings', 'Every customer of the SaaS platform. Tenant users only ever see their own.')}"></header>
+<div layout:fragment="content">
+    <div class="d-flex flex-wrap gap-2 align-items-end justify-content-between mb-3">
+        <form class="d-flex flex-wrap gap-2 align-items-end" th:action="@{/ui/tenants}" method="get">
+            <div>
+                <label class="form-label small mb-1" for="q">Search code or name</label>
+                <input class="form-control form-control-sm" id="q" name="q" th:value="${q}" placeholder="ACME">
+            </div>
+            <div>
+                <label class="form-label small mb-1" for="status">Status</label>
+                <select class="form-select form-select-sm" id="status" name="status">
+                    <option value="">Any</option>
+                    <option th:each="s : ${statuses}" th:value="${s}" th:text="|${s} (${counts.get(s)})|" th:selected="${s == status}">ACTIVE</option>
+                </select>
+            </div>
+            <button class="btn btn-sm btn-primary" type="submit"><i class="bi bi-search me-1"></i>Filter</button>
+            <a class="btn btn-sm btn-outline-secondary" th:href="@{/ui/tenants}">Reset</a>
+        </form>
+        <a sec:authorize="hasRole('PLATFORM_ADMIN')" class="btn btn-primary" th:href="@{/ui/tenants/new}">
+            <i class="bi bi-plus-lg me-1"></i>Register tenant</a>
+    </div>
+
+    <div class="card">
+        <div class="tc-table-wrap">
+            <table class="table table-tc table-hover align-middle">
+                <thead>
+                <tr><th>Code</th><th>Name</th><th>Status</th><th>Isolation</th><th>Locale · currency · zone</th><th>Created</th><th></th></tr>
+                </thead>
+                <tbody>
+                <tr th:each="t : ${page.content}">
+                    <td><code th:text="${t.tenantCode}">ACME</code></td>
+                    <td class="fw-semibold" th:text="${t.tenantName}">ACME Retail</td>
+                    <td><span th:replace="~{fragments/components :: status(${t.status})}"></span></td>
+                    <td class="small" th:text="${t.isolationMode}">SHARED</td>
+                    <td class="small" th:text="|${t.defaultLocale} · ${t.defaultCurrency} · ${t.timeZone}|">en-US</td>
+                    <td class="small tc-num" th:text="${#temporals.format(t.createdAt, 'yyyy-MM-dd', 'UTC')}">2026-01-01</td>
+                    <td class="text-end"><a class="btn btn-sm btn-outline-primary" th:href="@{/ui/tenants/{id}(id=${t.publicId})}">Open</a></td>
+                </tr>
+                <tr th:if="${page.empty}"><td colspan="7" class="scm-empty">No tenants match.</td></tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+    <div th:replace="~{fragments/components :: pager(${page}, ${'/ui/tenants?q=' + (q ?: '') + '&status=' + (status ?: '')})}"></div>
+</div>
+</body>
+</html>

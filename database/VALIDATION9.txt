@@ -1,0 +1,15 @@
+Static structural validation (not MySQL execution)
+No. Database Tables Foreign_keys SQL_lines
+84 scm_strategic_sourcing_db 33 66 684
+85 scm_contract_management_db 31 60 639
+86 scm_supplier_risk_db 31 58 633
+87 scm_global_trade_db 31 57 646
+88 scm_import_export_db 31 58 638
+89 scm_multi_echelon_db 31 66 649
+90 scm_drp_db 31 68 654
+91 scm_sop_db 31 71 653
+92 scm_sustainability_db 31 56 658
+93 scm_digital_twin_db 31 65 658
+TOTAL 312 625 6512
+PASS: FK target order, referenced primary keys and column type compatibility; declared index/unique columns checked during generation; common definitions copied verbatim.
+NOT RUN: live MySQL syntax, migration and constraint execution, concurrency or security tests.

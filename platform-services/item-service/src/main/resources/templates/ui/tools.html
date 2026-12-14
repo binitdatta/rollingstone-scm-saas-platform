@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org" xmlns:layout="http://www.ultraq.net.nz/thymeleaf/layout"
+      layout:decorate="~{layout/main}">
+<head><title>Scan &amp; convert</title></head>
+<body>
+<header layout:fragment="band" th:replace="~{fragments/components :: band('Scan & convert', 'bi-upc-scan', 'The questions warehouses, stores and order systems ask about items. Each form shows the REST call behind it.')}"></header>
+<div layout:fragment="content">
+    <div th:replace="~{fragments/components :: scope}"></div>
+    <datalist id="items"><option th:each="c : ${itemCodes}" th:value="${c}"></option></datalist>
+    <datalist id="assortments"><option th:each="c : ${assortmentCodes}" th:value="${c}"></option></datalist>
+
+    <div class="card mb-3" th:if="${tool != null}">
+        <div class="card-header"><i class="bi bi-lightbulb me-1"></i>Result</div>
+        <div class="card-body">
+            <div th:if="${toolError != null}" class="alert alert-danger mb-0" th:text="${toolError}">error</div>
+            <th:block th:if="${result != null}">
+                <div class="scm-result mb-3" th:switch="${tool}">
+                    <div th:case="'scan'">
+                        <span class="scm-big" th:text="${result.usable() ? 'OK to use' : 'Do not use'}">OK</span>
+                        <div><a th:href="@{/ui/items/{k}(k=${result.itemCode()})}" th:text="${result.itemCode()}">SKU</a>
+                            <span th:text="|${result.itemName()} · ${result.packageCode()} (${result.packageLevel()}) = ${result.baseQuantity()} ${result.baseUom()}|">x</span></div>
+                        <div class="small text-secondary" th:text="${result.note()}">note</div>
+                    </div>
+                    <div th:case="'convert'">
+                        <span class="scm-big tc-num" th:text="${result.explanation()}">100 EA = 8 CS12 + 4 EA</span>
+                        <div class="small text-secondary" th:text="${result.exact() ? 'Exact: no units left over' : 'Not a whole number of packages: the rest stays in base units'}">x</div>
+                    </div>
+                    <div th:case="'assortment'">
+                        <span class="scm-big tc-num" th:text="|${result['itemCount']} item(s) on ${result['on']}|">3</span>
+                        <ul class="mt-2 mb-0"><li th:each="x : ${result['items']}">
+                            <a th:href="@{/ui/items/{k}(k=${x['itemCode']})}" th:text="${x['itemCode']}">SKU</a>
+                            <span th:text="|${x['name']} · listed from ${x['validFrom']}${x['validTo'] != null ? ' until ' + x['validTo'] : ''}|">x</span></li></ul>
+                    </div>
+                    <div th:case="'tariff'">
+                        <span class="scm-big tc-num font-monospace" th:text="${result['tariffCode']}">HS</span>
+                        <div class="small text-secondary" th:text="|${result['itemCode']} into ${result['countryCode']} on ${result['on']} · heading ${result['hsHeading']}, subheading ${result['hsSubheading']}|">x</div>
+                    </div>
+                    <div th:case="'substitutes'">
+                        <span class="scm-big tc-num" th:text="|${result.size()} substitute(s)|">1</span>
+                        <ol class="mt-2 mb-0"><li th:each="x : ${result}"><a th:href="@{/ui/items/{k}(k=${x['itemCode']})}" th:text="${x['itemCode']}">SKU</a>
+                            <span th:text="|${x['quantityNeeded']} ${x['uom']} needed|">q</span></li></ol>
+                    </div>
+                </div>
+                <pre class="scm-json mb-0" th:text="${resultJson}">{}</pre>
+            </th:block>
+        </div>
+    </div>
+
+    <div class="row g-3">
+        <div class="col-lg-6">
+            <div class="card h-100"><div class="card-header"><i class="bi bi-upc-scan me-1"></i>Scan a barcode
+                <code class="small ms-1">GET /api/v1/barcodes/{barcode}</code></div>
+                <div class="card-body">
+                    <form th:action="@{/ui/tools}" method="get" class="row g-2 align-items-end">
+                        <input type="hidden" name="tool" value="scan">
+                        <div class="col-sm-9"><label class="form-label small fw-semibold" for="bc">Barcode</label>
+                            <input class="form-control font-monospace" id="bc" name="barcode" required th:value="${p['barcode'] != null ? p['barcode'] : '10614141002013'}"></div>
+                        <div class="col-sm-3"><button class="btn btn-primary w-100" type="submit">Look up</button></div>
+                    </form>
+                    <div class="small text-secondary mt-2">What an RF gun asks: which item and package is this, and how many base units. "OK to use" only when item, package and barcode are all ACTIVE. A not-found GTIN with a wrong check digit was probably mis-read.</div>
+                </div></div>
+        </div>
+        <div class="col-lg-6">
+            <div class="card h-100"><div class="card-header"><i class="bi bi-arrow-left-right me-1"></i>Convert quantities
+                <code class="small ms-1">GET /api/v1/items/{code}/convert</code></div>
+                <div class="card-body">
+                    <form th:action="@{/ui/tools}" method="get" class="row g-2 align-items-end">
+                        <input type="hidden" name="tool" value="convert">
+                        <div class="col-sm-4"><label class="form-label small fw-semibold" for="ci">Item</label>
+                            <input class="form-control" id="ci" name="item" list="items" required th:value="${p['item'] != null ? p['item'] : 'COLA-330-CAN'}"></div>
+                        <div class="col-sm-2"><label class="form-label small fw-semibold" for="cq">Quantity</label>
+                            <input class="form-control" id="cq" name="quantity" required th:value="${p['quantity'] != null ? p['quantity'] : '100'}"></div>
+                        <div class="col-sm-2"><label class="form-label small fw-semibold" for="cf">From</label>
+                            <input class="form-control" id="cf" name="from" required th:value="${p['from'] != null ? p['from'] : 'EA'}"></div>
+                        <div class="col-sm-2"><label class="form-label small fw-semibold" for="ct">To</label>
+                            <input class="form-control" id="ct" name="to" required th:value="${p['to'] != null ? p['to'] : 'CASE'}"></div>
+                        <div class="col-sm-2"><button class="btn btn-primary w-100" type="submit">Convert</button></div>
+                    </form>
+                    <div class="small text-secondary mt-2">From and to: a package code (CS24), a level (CASE, PALLET) or the base unit (EA).</div>
+                </div></div>
+        </div>
+        <div class="col-lg-4">
+            <div class="card h-100"><div class="card-header"><i class="bi bi-grid-3x3-gap me-1"></i>Assortment on a day
+                <code class="small ms-1 d-block">GET /api/v1/assortments/{code}/items?on=</code></div>
+                <div class="card-body">
+                    <form th:action="@{/ui/tools}" method="get" class="row g-2 align-items-end">
+                        <input type="hidden" name="tool" value="assortment">
+                        <div class="col-7"><label class="form-label small fw-semibold" for="aa">Assortment</label>
+                            <input class="form-control" id="aa" name="assortment" list="assortments" required th:value="${p['assortment'] != null ? p['assortment'] : 'STORE-CORE-2026'}"></div>
+                        <div class="col-5"><label class="form-label small fw-semibold" for="ao">On</label>
+                            <input class="form-control" id="ao" name="on" type="date" th:value="${p['on']}"></div>
+                        <div class="col-12"><button class="btn btn-primary w-100" type="submit">List</button></div>
+                    </form>
+                </div></div>
+        </div>
+        <div class="col-lg-4">
+            <div class="card h-100"><div class="card-header"><i class="bi bi-globe me-1"></i>Tariff code on a day
+                <code class="small ms-1 d-block">GET /api/v1/items/{code}/tariff?country=&amp;on=</code></div>
+                <div class="card-body">
+                    <form th:action="@{/ui/tools}" method="get" class="row g-2 align-items-end">
+                        <input type="hidden" name="tool" value="tariff">
+                        <div class="col-6"><label class="form-label small fw-semibold" for="ti">Item</label>
+                            <input class="form-control" id="ti" name="item" list="items" required th:value="${p['item'] != null ? p['item'] : 'POWERBANK-10K'}"></div>
+                        <div class="col-6"><label class="form-label small fw-semibold" for="tc">Country</label>
+                            <input class="form-control" id="tc" name="country" required th:value="${p['country'] != null ? p['country'] : 'US'}"></div>
+                        <div class="col-6"><label class="form-label small fw-semibold" for="to">On</label>
+                            <input class="form-control" id="to" name="on" type="date" th:value="${p['on']}"></div>
+                        <div class="col-6"><button class="btn btn-primary w-100" type="submit">Look up</button></div>
+                    </form>
+                </div></div>
+        </div>
+        <div class="col-lg-4">
+            <div class="card h-100"><div class="card-header"><i class="bi bi-arrow-repeat me-1"></i>Out of stock: substitutes
+                <code class="small ms-1 d-block">GET /api/v1/items/{code}/substitutes</code></div>
+                <div class="card-body">
+                    <form th:action="@{/ui/tools}" method="get" class="row g-2 align-items-end">
+                        <input type="hidden" name="tool" value="substitutes">
+                        <div class="col-7"><label class="form-label small fw-semibold" for="si">Item</label>
+                            <input class="form-control" id="si" name="item" list="items" required th:value="${p['item'] != null ? p['item'] : 'MILK-WHOLE-2L'}"></div>
+                        <div class="col-5"><label class="form-label small fw-semibold" for="sq">Quantity</label>
+                            <input class="form-control" id="sq" name="quantity" th:value="${p['quantity'] != null ? p['quantity'] : '3'}"></div>
+                        <div class="col-12"><button class="btn btn-primary w-100" type="submit">Find</button></div>
+                    </form>
+                </div></div>
+        </div>
+    </div>
+
+    <div class="card mt-3">
+        <div class="card-header"><i class="bi bi-hourglass-split me-1"></i>Documents expiring within 90 days
+            <code class="small ms-1">GET /api/v1/item-documents/expiring?days=90</code></div>
+        <div class="tc-table-wrap">
+            <table class="table table-tc table-sm align-middle mb-0">
+                <thead><tr><th>Item</th><th>Type</th><th>Object key</th><th>Expires</th><th class="text-end">Days left</th></tr></thead>
+                <tbody>
+                <tr th:each="d : ${expiring}">
+                    <td><a th:href="@{/ui/items/{k}(k=${d['itemCode']})}" th:text="${d['itemCode']}">SKU</a></td>
+                    <td><span class="scm-filter-chip" th:text="${d['documentType']}">SDS</span></td>
+                    <td class="font-monospace small" th:text="${d['objectKey']}">key</td>
+                    <td th:text="${d['expiresOn']}">date</td>
+                    <td class="text-end tc-num" th:classappend="${d['daysLeft'] <= 30} ? 'text-danger fw-bold'" th:text="${d['daysLeft']}">30</td>
+                </tr>
+                <tr th:if="${#lists.isEmpty(expiring)}"><td colspan="5" class="scm-empty">Nothing expires in the next 90 days.</td></tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <div class="card mt-3">
+        <div class="card-header"><i class="bi bi-patch-check me-1"></i>Codes checked with the services that own them</div>
+        <div class="card-body small">
+            Units of measure, countries and document types are checked with reference-data-service (<code th:text="${ownerCheck['referenceUrl']}">url</code>),
+            facilities and stock owners (legal entities) with enterprise-service (<code th:text="${ownerCheck['enterpriseUrl']}">url</code>),
+            as client <code th:text="${ownerCheck['clientId']}">client</code>, before they are stored. Check is <b th:text="${ownerCheck['enabled'] ? 'ON' : 'OFF'}">ON</b>.
+            If an owner cannot answer, changes that need it are refused with 503 <code>REFERENCE_SERVICE_UNAVAILABLE</code> or <code>ENTERPRISE_SERVICE_UNAVAILABLE</code>.
+        </div>
+    </div>
+</div>
+</body>
+</html>

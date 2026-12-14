@@ -1,0 +1,13 @@
+Static generator checks: local FK targets declared earlier, tenant and target ID types fixed, unique-key column references checked. Shared tables copied from prior schema. No live DDL execution or SQL parser validation.
+
+No | File | Tables | Foreign keys | Lines
+74 | scm_ai_procurement_db.sql | 31 | 58 | 683
+75 | scm_ai_supplier_db.sql | 31 | 56 | 681
+76 | scm_ai_inventory_db.sql | 31 | 58 | 682
+77 | scm_ai_warehouse_replenishment_db.sql | 31 | 59 | 682
+78 | scm_ai_wave_db.sql | 31 | 59 | 681
+79 | scm_ai_fulfillment_db.sql | 31 | 59 | 674
+80 | scm_ai_transportation_db.sql | 31 | 58 | 678
+81 | scm_ai_store_replenishment_db.sql | 31 | 58 | 684
+82 | scm_ai_financial_db.sql | 31 | 58 | 668
+83 | scm_ai_control_tower_db.sql | 31 | 58 | 673

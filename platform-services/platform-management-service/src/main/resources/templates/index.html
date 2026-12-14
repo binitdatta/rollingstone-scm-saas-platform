@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org" xmlns:layout="http://www.ultraq.net.nz/thymeleaf/layout"
+      xmlns:sec="http://www.thymeleaf.org/extras/spring-security" layout:decorate="~{layout/main}">
+<head><title>Welcome</title></head>
+<body>
+<div layout:fragment="content">
+    <section class="tc-hero mb-4">
+        <div class="row g-4 align-items-center">
+            <div class="col-lg-8">
+                <div class="tc-eyebrow tc-eyebrow-light">Rollingstone SCM · SaaS control plane</div>
+                <h1>Platform Management Service</h1>
+                <p class="lead mb-3">Tenants and their lifecycle, the organization hierarchy, plans, subscriptions,
+                    entitlements, configuration, feature flags, trusted identity providers and data placement -
+                    the records every other SCM service keys its data on.</p>
+                <a sec:authorize="!isAuthenticated()" class="btn btn-light btn-lg" th:href="@{/oauth2/authorization/keycloak}">
+                    <i class="bi bi-shield-lock me-1"></i>Sign in with Keycloak</a>
+                <a sec:authorize="isAuthenticated()" class="btn btn-light btn-lg" th:href="@{/ui/dashboard}">
+                    <i class="bi bi-speedometer2 me-1"></i>Open the dashboard</a>
+                <a class="btn btn-outline-light btn-lg ms-2" th:href="@{/swagger-ui.html}"><i class="bi bi-braces me-1"></i>API docs</a>
+            </div>
+            <div class="col-lg-4">
+                <div class="row g-2">
+                    <div class="col-6"><div class="tc-hero-stat"><b>REST</b><span>/api/v1 · JWT · ProblemDetail</span></div></div>
+                    <div class="col-6"><div class="tc-hero-stat"><b>Kafka</b><span>outbox → scm.platform.events.v1</span></div></div>
+                    <div class="col-6"><div class="tc-hero-stat"><b>MySQL</b><span>Flyway-owned schema</span></div></div>
+                    <div class="col-6"><div class="tc-hero-stat"><b>OIDC</b><span>Keycloak 26 · PKCE</span></div></div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <div class="row g-3">
+        <div class="col-md-4">
+            <div class="card h-100"><div class="card-body">
+                <div class="d-flex gap-3"><span class="tc-tile-icon"><i class="bi bi-diagram-3"></i></span>
+                    <div><h2 class="h6 fw-bold mb-1">Durable tenant lifecycle</h2>
+                        <p class="text-secondary small mb-0">Provision, suspend, resume and decommission run as idempotent,
+                            step-by-step jobs that survive a crash and explain every failure.</p></div></div>
+            </div></div>
+        </div>
+        <div class="col-md-4">
+            <div class="card h-100"><div class="card-body">
+                <div class="d-flex gap-3"><span class="tc-tile-icon"><i class="bi bi-shield-check"></i></span>
+                    <div><h2 class="h6 fw-bold mb-1">Tenant isolation by design</h2>
+                        <p class="text-secondary small mb-0">The tenant comes from the token, never from the request. Other
+                            tenants' data is not forbidden - it does not exist (404).</p></div></div>
+            </div></div>
+        </div>
+        <div class="col-md-4">
+            <div class="card h-100"><div class="card-body">
+                <div class="d-flex gap-3"><span class="tc-tile-icon"><i class="bi bi-arrow-repeat"></i></span>
+                    <div><h2 class="h6 fw-bold mb-1">Safe retries everywhere</h2>
+                        <p class="text-secondary small mb-0">Idempotency keys on commands, ETag / If-Match on updates,
+                            and at-least-once event publication through a transactional outbox.</p></div></div>
+            </div></div>
+        </div>
+    </div>
+</div>
+</body>
+</html>

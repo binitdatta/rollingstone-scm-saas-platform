@@ -1,0 +1,575 @@
+-- Rollingstone SCM SaaS | 16 | scm_yard_db
+-- Appointment capacity, trailer visits, dock and yard occupancy; warehouse master data referenced externally.
+-- MySQL 8.0.16+ / 8.4; run once on empty schema. UTC; external references are logical.
+CREATE DATABASE IF NOT EXISTS `scm_yard_db` CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;
+USE `scm_yard_db`;
+SET SESSION time_zone = '+00:00';
+
+-- Local projection of authorized platform tenants; populated by provisioning/events.
+CREATE TABLE tenant_registry (
+  tenant_id VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  tenant_code VARCHAR(100) NOT NULL,
+  status ENUM('ACTIVE','SUSPENDED','OFFBOARDED') NOT NULL,
+  source_version BIGINT UNSIGNED NOT NULL,
+  synchronized_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+  PRIMARY KEY (tenant_id), UNIQUE KEY (tenant_code)
+) ENGINE=InnoDB;
+
+CREATE TABLE `dock_resource` (
+  tenant_id VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `facility_ref` BIGINT UNSIGNED NOT NULL,
+  `dock_ref` BIGINT UNSIGNED NOT NULL,
+  `resource_code` VARCHAR(64) NOT NULL,
+  `direction` VARCHAR(64) NOT NULL,
+  `enabled` TINYINT UNSIGNED NOT NULL,
+  lifecycle_status ENUM('ACTIVE','INACTIVE','DRAFT','ARCHIVED') NOT NULL DEFAULT 'ACTIVE',
+  row_version BIGINT UNSIGNED NOT NULL DEFAULT 0,
+  created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+  created_by VARCHAR(255) NOT NULL,
+  updated_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6) ON UPDATE CURRENT_TIMESTAMP(6),
+  updated_by VARCHAR(255) NOT NULL,
+  PRIMARY KEY (tenant_id, id),
+  UNIQUE KEY (id),
+  KEY ix_tenant_lifecycle (tenant_id, lifecycle_status, id),
+  FOREIGN KEY (tenant_id) REFERENCES tenant_registry(tenant_id),
+  UNIQUE KEY (tenant_id, `facility_ref`, `dock_ref`),
+  UNIQUE KEY (tenant_id, `facility_ref`, `id`),
+  CHECK (enabled IN (0,1))
+) ENGINE=InnoDB;
+
+CREATE TABLE `yard_position_projection` (
+  tenant_id VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `facility_ref` BIGINT UNSIGNED NOT NULL,
+  `position_ref` BIGINT UNSIGNED NOT NULL,
+  `position_code` VARCHAR(64) NOT NULL,
+  `enabled` TINYINT UNSIGNED NOT NULL,
+  lifecycle_status ENUM('ACTIVE','INACTIVE','DRAFT','ARCHIVED') NOT NULL DEFAULT 'ACTIVE',
+  row_version BIGINT UNSIGNED NOT NULL DEFAULT 0,
+  created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+  created_by VARCHAR(255) NOT NULL,
+  updated_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6) ON UPDATE CURRENT_TIMESTAMP(6),
+  updated_by VARCHAR(255) NOT NULL,
+  PRIMARY KEY (tenant_id, id),
+  UNIQUE KEY (id),
+  KEY ix_tenant_lifecycle (tenant_id, lifecycle_status, id),
+  FOREIGN KEY (tenant_id) REFERENCES tenant_registry(tenant_id),
+  UNIQUE KEY (tenant_id, `facility_ref`, `position_ref`),
+  UNIQUE KEY (tenant_id, `facility_ref`, `id`),
+  CHECK (enabled IN (0,1))
+) ENGINE=InnoDB;
+
+CREATE TABLE `appointment_slot` (
+  tenant_id VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `facility_ref` BIGINT UNSIGNED NOT NULL,
+  `dock_id` BIGINT UNSIGNED NULL,
+  `starts_at` DATETIME(6) NOT NULL,
+  `ends_at` DATETIME(6) NOT NULL,
+  `capacity` INT UNSIGNED NOT NULL,
+  `booked_count` INT UNSIGNED NOT NULL,
+  lifecycle_status ENUM('ACTIVE','INACTIVE','DRAFT','ARCHIVED') NOT NULL DEFAULT 'ACTIVE',
+  row_version BIGINT UNSIGNED NOT NULL DEFAULT 0,
+  created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+  created_by VARCHAR(255) NOT NULL,
+  updated_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6) ON UPDATE CURRENT_TIMESTAMP(6),
+  updated_by VARCHAR(255) NOT NULL,
+  PRIMARY KEY (tenant_id, id),
+  UNIQUE KEY (id),
+  KEY ix_tenant_lifecycle (tenant_id, lifecycle_status, id),
+  FOREIGN KEY (tenant_id) REFERENCES tenant_registry(tenant_id),
+  FOREIGN KEY (tenant_id, `dock_id`) REFERENCES `dock_resource` (tenant_id, id),
+  UNIQUE KEY (tenant_id, `facility_ref`, `dock_id`, `starts_at`),
+  UNIQUE KEY (tenant_id, `facility_ref`, `id`),
+  FOREIGN KEY (tenant_id, facility_ref,dock_id) REFERENCES `dock_resource` (tenant_id, facility_ref,id),
+  CHECK (ends_at > starts_at AND capacity > 0 AND booked_count <= capacity)
+) ENGINE=InnoDB;
+
+CREATE TABLE `appointment` (
+  tenant_id VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `facility_ref` BIGINT UNSIGNED NOT NULL,
+  `appointment_number` VARCHAR(64) NOT NULL,
+  `supplier_ref` BIGINT UNSIGNED NULL,
+  `carrier_ref` BIGINT UNSIGNED NULL,
+  `direction` VARCHAR(64) NOT NULL,
+  `status` VARCHAR(64) NOT NULL,
+  `planned_start` DATETIME(6) NOT NULL,
+  `planned_end` DATETIME(6) NOT NULL,
+  `actual_arrival` DATETIME(6) NULL,
+  lifecycle_status ENUM('ACTIVE','INACTIVE','DRAFT','ARCHIVED') NOT NULL DEFAULT 'ACTIVE',
+  row_version BIGINT UNSIGNED NOT NULL DEFAULT 0,
+  created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+  created_by VARCHAR(255) NOT NULL,
+  updated_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6) ON UPDATE CURRENT_TIMESTAMP(6),
+  updated_by VARCHAR(255) NOT NULL,
+  PRIMARY KEY (tenant_id, id),
+  UNIQUE KEY (id),
+  KEY ix_tenant_lifecycle (tenant_id, lifecycle_status, id),
+  FOREIGN KEY (tenant_id) REFERENCES tenant_registry(tenant_id),
+  UNIQUE KEY (tenant_id, `appointment_number`),
+  UNIQUE KEY (tenant_id, `facility_ref`, `id`),
+  KEY (tenant_id, `facility_ref`, `status`, `planned_start`),
+  CHECK (planned_end > planned_start)
+) ENGINE=InnoDB;
+
+CREATE TABLE `appointment_booking` (
+  tenant_id VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `facility_ref` BIGINT UNSIGNED NOT NULL,
+  `appointment_id` BIGINT UNSIGNED NOT NULL,
+  `slot_id` BIGINT UNSIGNED NOT NULL,
+  `status` VARCHAR(64) NOT NULL,
+  `reserved_at` DATETIME(6) NOT NULL,
+  `released_at` DATETIME(6) NULL,
+  lifecycle_status ENUM('ACTIVE','INACTIVE','DRAFT','ARCHIVED') NOT NULL DEFAULT 'ACTIVE',
+  row_version BIGINT UNSIGNED NOT NULL DEFAULT 0,
+  created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+  created_by VARCHAR(255) NOT NULL,
+  updated_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6) ON UPDATE CURRENT_TIMESTAMP(6),
+  updated_by VARCHAR(255) NOT NULL,
+  PRIMARY KEY (tenant_id, id),
+  UNIQUE KEY (id),
+  KEY ix_tenant_lifecycle (tenant_id, lifecycle_status, id),
+  FOREIGN KEY (tenant_id) REFERENCES tenant_registry(tenant_id),
+  FOREIGN KEY (tenant_id, `appointment_id`) REFERENCES `appointment` (tenant_id, id),
+  FOREIGN KEY (tenant_id, `slot_id`) REFERENCES `appointment_slot` (tenant_id, id),
+  UNIQUE KEY (tenant_id, `appointment_id`, `slot_id`),
+  FOREIGN KEY (tenant_id, facility_ref,appointment_id) REFERENCES `appointment` (tenant_id, facility_ref,id),
+  FOREIGN KEY (tenant_id, facility_ref,slot_id) REFERENCES `appointment_slot` (tenant_id, facility_ref,id)
+) ENGINE=InnoDB;
+
+CREATE TABLE `appointment_shipment` (
+  tenant_id VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `appointment_id` BIGINT UNSIGNED NOT NULL,
+  `source_type` VARCHAR(64) NOT NULL,
+  `shipment_ref` BIGINT UNSIGNED NOT NULL,
+  lifecycle_status ENUM('ACTIVE','INACTIVE','DRAFT','ARCHIVED') NOT NULL DEFAULT 'ACTIVE',
+  row_version BIGINT UNSIGNED NOT NULL DEFAULT 0,
+  created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+  created_by VARCHAR(255) NOT NULL,
+  updated_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6) ON UPDATE CURRENT_TIMESTAMP(6),
+  updated_by VARCHAR(255) NOT NULL,
+  PRIMARY KEY (tenant_id, id),
+  UNIQUE KEY (id),
+  KEY ix_tenant_lifecycle (tenant_id, lifecycle_status, id),
+  FOREIGN KEY (tenant_id) REFERENCES tenant_registry(tenant_id),
+  FOREIGN KEY (tenant_id, `appointment_id`) REFERENCES `appointment` (tenant_id, id),
+  UNIQUE KEY (tenant_id, `appointment_id`, `source_type`, `shipment_ref`)
+) ENGINE=InnoDB;
+
+CREATE TABLE `appointment_history` (
+  tenant_id VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `appointment_id` BIGINT UNSIGNED NOT NULL,
+  `previous_status` VARCHAR(64) NULL,
+  `new_status` VARCHAR(64) NOT NULL,
+  `changed_at` DATETIME(6) NOT NULL,
+  `reason_code` VARCHAR(64) NULL,
+  lifecycle_status ENUM('ACTIVE','INACTIVE','DRAFT','ARCHIVED') NOT NULL DEFAULT 'ACTIVE',
+  row_version BIGINT UNSIGNED NOT NULL DEFAULT 0,
+  created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+  created_by VARCHAR(255) NOT NULL,
+  updated_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6) ON UPDATE CURRENT_TIMESTAMP(6),
+  updated_by VARCHAR(255) NOT NULL,
+  PRIMARY KEY (tenant_id, id),
+  UNIQUE KEY (id),
+  KEY ix_tenant_lifecycle (tenant_id, lifecycle_status, id),
+  FOREIGN KEY (tenant_id) REFERENCES tenant_registry(tenant_id),
+  FOREIGN KEY (tenant_id, `appointment_id`) REFERENCES `appointment` (tenant_id, id)
+) ENGINE=InnoDB;
+
+CREATE TABLE `trailer_visit` (
+  tenant_id VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `facility_ref` BIGINT UNSIGNED NOT NULL,
+  `visit_number` VARCHAR(64) NOT NULL,
+  `appointment_id` BIGINT UNSIGNED NULL,
+  `carrier_ref` BIGINT UNSIGNED NULL,
+  `trailer_number` VARCHAR(64) NOT NULL,
+  `tractor_number` VARCHAR(64) NULL,
+  `driver_reference` VARCHAR(200) NULL,
+  `direction` VARCHAR(64) NOT NULL,
+  `status` VARCHAR(64) NOT NULL,
+  `checked_in_at` DATETIME(6) NOT NULL,
+  `checked_out_at` DATETIME(6) NULL,
+  lifecycle_status ENUM('ACTIVE','INACTIVE','DRAFT','ARCHIVED') NOT NULL DEFAULT 'ACTIVE',
+  row_version BIGINT UNSIGNED NOT NULL DEFAULT 0,
+  created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+  created_by VARCHAR(255) NOT NULL,
+  updated_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6) ON UPDATE CURRENT_TIMESTAMP(6),
+  updated_by VARCHAR(255) NOT NULL,
+  PRIMARY KEY (tenant_id, id),
+  UNIQUE KEY (id),
+  KEY ix_tenant_lifecycle (tenant_id, lifecycle_status, id),
+  FOREIGN KEY (tenant_id) REFERENCES tenant_registry(tenant_id),
+  FOREIGN KEY (tenant_id, `appointment_id`) REFERENCES `appointment` (tenant_id, id),
+  UNIQUE KEY (tenant_id, `visit_number`),
+  UNIQUE KEY (tenant_id, `facility_ref`, `id`),
+  FOREIGN KEY (tenant_id, facility_ref,appointment_id) REFERENCES `appointment` (tenant_id, facility_ref,id),
+  CHECK (checked_out_at IS NULL OR checked_out_at >= checked_in_at)
+) ENGINE=InnoDB;
+
+CREATE TABLE `active_trailer_visit` (
+  tenant_id VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `facility_ref` BIGINT UNSIGNED NOT NULL,
+  `trailer_number` VARCHAR(64) NOT NULL,
+  `visit_id` BIGINT UNSIGNED NOT NULL,
+  lifecycle_status ENUM('ACTIVE','INACTIVE','DRAFT','ARCHIVED') NOT NULL DEFAULT 'ACTIVE',
+  row_version BIGINT UNSIGNED NOT NULL DEFAULT 0,
+  created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+  created_by VARCHAR(255) NOT NULL,
+  updated_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6) ON UPDATE CURRENT_TIMESTAMP(6),
+  updated_by VARCHAR(255) NOT NULL,
+  PRIMARY KEY (tenant_id, id),
+  UNIQUE KEY (id),
+  KEY ix_tenant_lifecycle (tenant_id, lifecycle_status, id),
+  FOREIGN KEY (tenant_id) REFERENCES tenant_registry(tenant_id),
+  FOREIGN KEY (tenant_id, `visit_id`) REFERENCES `trailer_visit` (tenant_id, id),
+  UNIQUE KEY (tenant_id, `facility_ref`, `trailer_number`),
+  UNIQUE KEY (tenant_id, `visit_id`),
+  FOREIGN KEY (tenant_id, facility_ref,visit_id) REFERENCES `trailer_visit` (tenant_id, facility_ref,id)
+) ENGINE=InnoDB;
+
+CREATE TABLE `gate_event` (
+  tenant_id VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `visit_id` BIGINT UNSIGNED NOT NULL,
+  `event_type` VARCHAR(64) NOT NULL,
+  `occurred_at` DATETIME(6) NOT NULL,
+  `gate_code` VARCHAR(64) NOT NULL,
+  `operator_subject` VARCHAR(200) NOT NULL,
+  lifecycle_status ENUM('ACTIVE','INACTIVE','DRAFT','ARCHIVED') NOT NULL DEFAULT 'ACTIVE',
+  row_version BIGINT UNSIGNED NOT NULL DEFAULT 0,
+  created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+  created_by VARCHAR(255) NOT NULL,
+  updated_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6) ON UPDATE CURRENT_TIMESTAMP(6),
+  updated_by VARCHAR(255) NOT NULL,
+  PRIMARY KEY (tenant_id, id),
+  UNIQUE KEY (id),
+  KEY ix_tenant_lifecycle (tenant_id, lifecycle_status, id),
+  FOREIGN KEY (tenant_id) REFERENCES tenant_registry(tenant_id),
+  FOREIGN KEY (tenant_id, `visit_id`) REFERENCES `trailer_visit` (tenant_id, id)
+) ENGINE=InnoDB;
+
+CREATE TABLE `trailer_inspection` (
+  tenant_id VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `visit_id` BIGINT UNSIGNED NOT NULL,
+  `inspection_type` VARCHAR(64) NOT NULL,
+  `result` VARCHAR(64) NOT NULL,
+  `inspected_at` DATETIME(6) NOT NULL,
+  `notes` VARCHAR(1000) NULL,
+  lifecycle_status ENUM('ACTIVE','INACTIVE','DRAFT','ARCHIVED') NOT NULL DEFAULT 'ACTIVE',
+  row_version BIGINT UNSIGNED NOT NULL DEFAULT 0,
+  created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+  created_by VARCHAR(255) NOT NULL,
+  updated_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6) ON UPDATE CURRENT_TIMESTAMP(6),
+  updated_by VARCHAR(255) NOT NULL,
+  PRIMARY KEY (tenant_id, id),
+  UNIQUE KEY (id),
+  KEY ix_tenant_lifecycle (tenant_id, lifecycle_status, id),
+  FOREIGN KEY (tenant_id) REFERENCES tenant_registry(tenant_id),
+  FOREIGN KEY (tenant_id, `visit_id`) REFERENCES `trailer_visit` (tenant_id, id)
+) ENGINE=InnoDB;
+
+CREATE TABLE `inspection_check` (
+  tenant_id VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `inspection_id` BIGINT UNSIGNED NOT NULL,
+  `check_code` VARCHAR(64) NOT NULL,
+  `result` VARCHAR(64) NOT NULL,
+  `evidence_key` VARCHAR(200) NULL,
+  lifecycle_status ENUM('ACTIVE','INACTIVE','DRAFT','ARCHIVED') NOT NULL DEFAULT 'ACTIVE',
+  row_version BIGINT UNSIGNED NOT NULL DEFAULT 0,
+  created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+  created_by VARCHAR(255) NOT NULL,
+  updated_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6) ON UPDATE CURRENT_TIMESTAMP(6),
+  updated_by VARCHAR(255) NOT NULL,
+  PRIMARY KEY (tenant_id, id),
+  UNIQUE KEY (id),
+  KEY ix_tenant_lifecycle (tenant_id, lifecycle_status, id),
+  FOREIGN KEY (tenant_id) REFERENCES tenant_registry(tenant_id),
+  FOREIGN KEY (tenant_id, `inspection_id`) REFERENCES `trailer_inspection` (tenant_id, id),
+  UNIQUE KEY (tenant_id, `inspection_id`, `check_code`)
+) ENGINE=InnoDB;
+
+CREATE TABLE `trailer_seal` (
+  tenant_id VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `visit_id` BIGINT UNSIGNED NOT NULL,
+  `seal_number` VARCHAR(64) NOT NULL,
+  `applied_at` DATETIME(6) NULL,
+  `removed_at` DATETIME(6) NULL,
+  `verified_by` VARCHAR(200) NULL,
+  lifecycle_status ENUM('ACTIVE','INACTIVE','DRAFT','ARCHIVED') NOT NULL DEFAULT 'ACTIVE',
+  row_version BIGINT UNSIGNED NOT NULL DEFAULT 0,
+  created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+  created_by VARCHAR(255) NOT NULL,
+  updated_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6) ON UPDATE CURRENT_TIMESTAMP(6),
+  updated_by VARCHAR(255) NOT NULL,
+  PRIMARY KEY (tenant_id, id),
+  UNIQUE KEY (id),
+  KEY ix_tenant_lifecycle (tenant_id, lifecycle_status, id),
+  FOREIGN KEY (tenant_id) REFERENCES tenant_registry(tenant_id),
+  FOREIGN KEY (tenant_id, `visit_id`) REFERENCES `trailer_visit` (tenant_id, id),
+  UNIQUE KEY (tenant_id, `visit_id`, `seal_number`)
+) ENGINE=InnoDB;
+
+CREATE TABLE `current_position_occupancy` (
+  tenant_id VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `facility_ref` BIGINT UNSIGNED NOT NULL,
+  `position_id` BIGINT UNSIGNED NOT NULL,
+  `visit_id` BIGINT UNSIGNED NOT NULL,
+  `occupied_at` DATETIME(6) NOT NULL,
+  lifecycle_status ENUM('ACTIVE','INACTIVE','DRAFT','ARCHIVED') NOT NULL DEFAULT 'ACTIVE',
+  row_version BIGINT UNSIGNED NOT NULL DEFAULT 0,
+  created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+  created_by VARCHAR(255) NOT NULL,
+  updated_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6) ON UPDATE CURRENT_TIMESTAMP(6),
+  updated_by VARCHAR(255) NOT NULL,
+  PRIMARY KEY (tenant_id, id),
+  UNIQUE KEY (id),
+  KEY ix_tenant_lifecycle (tenant_id, lifecycle_status, id),
+  FOREIGN KEY (tenant_id) REFERENCES tenant_registry(tenant_id),
+  FOREIGN KEY (tenant_id, `position_id`) REFERENCES `yard_position_projection` (tenant_id, id),
+  FOREIGN KEY (tenant_id, `visit_id`) REFERENCES `trailer_visit` (tenant_id, id),
+  UNIQUE KEY (tenant_id, `position_id`),
+  UNIQUE KEY (tenant_id, `visit_id`),
+  FOREIGN KEY (tenant_id, facility_ref,position_id) REFERENCES `yard_position_projection` (tenant_id, facility_ref,id),
+  FOREIGN KEY (tenant_id, facility_ref,visit_id) REFERENCES `trailer_visit` (tenant_id, facility_ref,id)
+) ENGINE=InnoDB;
+
+CREATE TABLE `current_dock_occupancy` (
+  tenant_id VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `facility_ref` BIGINT UNSIGNED NOT NULL,
+  `dock_id` BIGINT UNSIGNED NOT NULL,
+  `visit_id` BIGINT UNSIGNED NOT NULL,
+  `occupied_at` DATETIME(6) NOT NULL,
+  lifecycle_status ENUM('ACTIVE','INACTIVE','DRAFT','ARCHIVED') NOT NULL DEFAULT 'ACTIVE',
+  row_version BIGINT UNSIGNED NOT NULL DEFAULT 0,
+  created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+  created_by VARCHAR(255) NOT NULL,
+  updated_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6) ON UPDATE CURRENT_TIMESTAMP(6),
+  updated_by VARCHAR(255) NOT NULL,
+  PRIMARY KEY (tenant_id, id),
+  UNIQUE KEY (id),
+  KEY ix_tenant_lifecycle (tenant_id, lifecycle_status, id),
+  FOREIGN KEY (tenant_id) REFERENCES tenant_registry(tenant_id),
+  FOREIGN KEY (tenant_id, `dock_id`) REFERENCES `dock_resource` (tenant_id, id),
+  FOREIGN KEY (tenant_id, `visit_id`) REFERENCES `trailer_visit` (tenant_id, id),
+  UNIQUE KEY (tenant_id, `dock_id`),
+  UNIQUE KEY (tenant_id, `visit_id`),
+  FOREIGN KEY (tenant_id, facility_ref,dock_id) REFERENCES `dock_resource` (tenant_id, facility_ref,id),
+  FOREIGN KEY (tenant_id, facility_ref,visit_id) REFERENCES `trailer_visit` (tenant_id, facility_ref,id)
+) ENGINE=InnoDB;
+
+CREATE TABLE `yard_move` (
+  tenant_id VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `facility_ref` BIGINT UNSIGNED NOT NULL,
+  `visit_id` BIGINT UNSIGNED NOT NULL,
+  `move_number` VARCHAR(64) NOT NULL,
+  `source_type` VARCHAR(64) NOT NULL,
+  `source_ref` BIGINT UNSIGNED NULL,
+  `destination_type` VARCHAR(64) NOT NULL,
+  `destination_ref` BIGINT UNSIGNED NOT NULL,
+  `status` VARCHAR(64) NOT NULL,
+  `priority` INT UNSIGNED NOT NULL,
+  `assigned_subject` VARCHAR(200) NULL,
+  `started_at` DATETIME(6) NULL,
+  `completed_at` DATETIME(6) NULL,
+  lifecycle_status ENUM('ACTIVE','INACTIVE','DRAFT','ARCHIVED') NOT NULL DEFAULT 'ACTIVE',
+  row_version BIGINT UNSIGNED NOT NULL DEFAULT 0,
+  created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+  created_by VARCHAR(255) NOT NULL,
+  updated_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6) ON UPDATE CURRENT_TIMESTAMP(6),
+  updated_by VARCHAR(255) NOT NULL,
+  PRIMARY KEY (tenant_id, id),
+  UNIQUE KEY (id),
+  KEY ix_tenant_lifecycle (tenant_id, lifecycle_status, id),
+  FOREIGN KEY (tenant_id) REFERENCES tenant_registry(tenant_id),
+  FOREIGN KEY (tenant_id, `visit_id`) REFERENCES `trailer_visit` (tenant_id, id),
+  UNIQUE KEY (tenant_id, `move_number`),
+  FOREIGN KEY (tenant_id, facility_ref,visit_id) REFERENCES `trailer_visit` (tenant_id, facility_ref,id),
+  KEY (tenant_id, `facility_ref`, `status`, `priority`),
+  CHECK (completed_at IS NULL OR started_at IS NOT NULL AND completed_at >= started_at)
+) ENGINE=InnoDB;
+
+CREATE TABLE `yard_move_history` (
+  tenant_id VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `move_id` BIGINT UNSIGNED NOT NULL,
+  `status` VARCHAR(64) NOT NULL,
+  `occurred_at` DATETIME(6) NOT NULL,
+  `actor_subject` VARCHAR(200) NOT NULL,
+  lifecycle_status ENUM('ACTIVE','INACTIVE','DRAFT','ARCHIVED') NOT NULL DEFAULT 'ACTIVE',
+  row_version BIGINT UNSIGNED NOT NULL DEFAULT 0,
+  created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+  created_by VARCHAR(255) NOT NULL,
+  updated_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6) ON UPDATE CURRENT_TIMESTAMP(6),
+  updated_by VARCHAR(255) NOT NULL,
+  PRIMARY KEY (tenant_id, id),
+  UNIQUE KEY (id),
+  KEY ix_tenant_lifecycle (tenant_id, lifecycle_status, id),
+  FOREIGN KEY (tenant_id) REFERENCES tenant_registry(tenant_id),
+  FOREIGN KEY (tenant_id, `move_id`) REFERENCES `yard_move` (tenant_id, id)
+) ENGINE=InnoDB;
+
+CREATE TABLE `occupancy_history` (
+  tenant_id VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `visit_id` BIGINT UNSIGNED NOT NULL,
+  `resource_type` VARCHAR(64) NOT NULL,
+  `resource_ref` BIGINT UNSIGNED NOT NULL,
+  `occupied_at` DATETIME(6) NOT NULL,
+  `released_at` DATETIME(6) NULL,
+  lifecycle_status ENUM('ACTIVE','INACTIVE','DRAFT','ARCHIVED') NOT NULL DEFAULT 'ACTIVE',
+  row_version BIGINT UNSIGNED NOT NULL DEFAULT 0,
+  created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+  created_by VARCHAR(255) NOT NULL,
+  updated_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6) ON UPDATE CURRENT_TIMESTAMP(6),
+  updated_by VARCHAR(255) NOT NULL,
+  PRIMARY KEY (tenant_id, id),
+  UNIQUE KEY (id),
+  KEY ix_tenant_lifecycle (tenant_id, lifecycle_status, id),
+  FOREIGN KEY (tenant_id) REFERENCES tenant_registry(tenant_id),
+  FOREIGN KEY (tenant_id, `visit_id`) REFERENCES `trailer_visit` (tenant_id, id),
+  CHECK (released_at IS NULL OR released_at >= occupied_at)
+) ENGINE=InnoDB;
+
+CREATE TABLE `detention_record` (
+  tenant_id VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `visit_id` BIGINT UNSIGNED NOT NULL,
+  `free_until` DATETIME(6) NOT NULL,
+  `charge_start` DATETIME(6) NULL,
+  `charge_end` DATETIME(6) NULL,
+  `status` VARCHAR(64) NOT NULL,
+  `estimated_charge` DECIMAL(20,6) NULL,
+  `currency_code` CHAR(3) NULL,
+  lifecycle_status ENUM('ACTIVE','INACTIVE','DRAFT','ARCHIVED') NOT NULL DEFAULT 'ACTIVE',
+  row_version BIGINT UNSIGNED NOT NULL DEFAULT 0,
+  created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+  created_by VARCHAR(255) NOT NULL,
+  updated_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6) ON UPDATE CURRENT_TIMESTAMP(6),
+  updated_by VARCHAR(255) NOT NULL,
+  PRIMARY KEY (tenant_id, id),
+  UNIQUE KEY (id),
+  KEY ix_tenant_lifecycle (tenant_id, lifecycle_status, id),
+  FOREIGN KEY (tenant_id) REFERENCES tenant_registry(tenant_id),
+  FOREIGN KEY (tenant_id, `visit_id`) REFERENCES `trailer_visit` (tenant_id, id),
+  CHECK (estimated_charge IS NULL OR estimated_charge >= 0)
+) ENGINE=InnoDB;
+
+CREATE TABLE `yard_exception` (
+  tenant_id VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `visit_id` BIGINT UNSIGNED NULL,
+  `move_id` BIGINT UNSIGNED NULL,
+  `exception_code` VARCHAR(64) NOT NULL,
+  `severity` VARCHAR(64) NOT NULL,
+  `status` VARCHAR(64) NOT NULL,
+  `reported_at` DATETIME(6) NOT NULL,
+  `resolved_at` DATETIME(6) NULL,
+  lifecycle_status ENUM('ACTIVE','INACTIVE','DRAFT','ARCHIVED') NOT NULL DEFAULT 'ACTIVE',
+  row_version BIGINT UNSIGNED NOT NULL DEFAULT 0,
+  created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+  created_by VARCHAR(255) NOT NULL,
+  updated_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6) ON UPDATE CURRENT_TIMESTAMP(6),
+  updated_by VARCHAR(255) NOT NULL,
+  PRIMARY KEY (tenant_id, id),
+  UNIQUE KEY (id),
+  KEY ix_tenant_lifecycle (tenant_id, lifecycle_status, id),
+  FOREIGN KEY (tenant_id) REFERENCES tenant_registry(tenant_id),
+  FOREIGN KEY (tenant_id, `visit_id`) REFERENCES `trailer_visit` (tenant_id, id),
+  FOREIGN KEY (tenant_id, `move_id`) REFERENCES `yard_move` (tenant_id, id),
+  CHECK (resolved_at IS NULL OR resolved_at >= reported_at)
+) ENGINE=InnoDB;
+
+-- External identifiers are owned by this domain; validate polymorphic entity references in service.
+CREATE TABLE external_identifier (
+  tenant_id VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  entity_type VARCHAR(64) NOT NULL,
+  entity_id BIGINT UNSIGNED NOT NULL,
+  source_system VARCHAR(64) NOT NULL,
+  external_id VARCHAR(191) NOT NULL,
+  created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+  PRIMARY KEY (tenant_id, entity_type, source_system, external_id),
+  KEY ix_entity (tenant_id, entity_type, entity_id),
+  FOREIGN KEY (tenant_id) REFERENCES tenant_registry(tenant_id)
+) ENGINE=InnoDB;
+
+-- Write audit and outbox records in the same transaction as the domain mutation.
+-- Never include credentials, unmasked banking details or unrestricted PII in JSON payloads.
+CREATE TABLE business_audit (
+  tenant_id VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  audit_id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  entity_type VARCHAR(64) NOT NULL,
+  entity_id BIGINT UNSIGNED NOT NULL,
+  operation ENUM('CREATE','UPDATE','DEACTIVATE','APPROVE','REJECT','DELETE') NOT NULL,
+  actor_subject VARCHAR(255) NOT NULL,
+  correlation_id VARCHAR(64) NOT NULL,
+  changed_fields JSON,
+  occurred_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+  PRIMARY KEY (audit_id),
+  KEY ix_entity_history (tenant_id, entity_type, entity_id, occurred_at),
+  KEY ix_correlation (tenant_id, correlation_id),
+  FOREIGN KEY (tenant_id) REFERENCES tenant_registry(tenant_id)
+) ENGINE=InnoDB;
+
+CREATE TABLE outbox_event (
+  event_id BINARY(16) NOT NULL,
+  tenant_id VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  aggregate_type VARCHAR(64) NOT NULL,
+  aggregate_id BIGINT UNSIGNED NOT NULL,
+  aggregate_version BIGINT UNSIGNED NOT NULL,
+  event_type VARCHAR(100) NOT NULL,
+  schema_version SMALLINT UNSIGNED NOT NULL DEFAULT 1,
+  payload JSON NOT NULL,
+  correlation_id VARCHAR(64) NOT NULL,
+  occurred_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+  available_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+  publish_status ENUM('PENDING','CLAIMED','PUBLISHED','FAILED') NOT NULL DEFAULT 'PENDING',
+  attempt_count INT UNSIGNED NOT NULL DEFAULT 0,
+  lease_owner VARCHAR(100),
+  lease_until DATETIME(6),
+  published_at DATETIME(6),
+  last_error VARCHAR(1000),
+  PRIMARY KEY (event_id),
+  UNIQUE KEY uq_aggregate_event (tenant_id, aggregate_type, aggregate_id, aggregate_version, event_type),
+  KEY ix_dispatch (publish_status, available_at, occurred_at),
+  KEY ix_lease (publish_status, lease_until),
+  FOREIGN KEY (tenant_id) REFERENCES tenant_registry(tenant_id)
+) ENGINE=InnoDB;
+
+CREATE TABLE inbox_event (
+  tenant_id VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  consumer_name VARCHAR(100) NOT NULL,
+  event_id BINARY(16) NOT NULL,
+  processed_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+  PRIMARY KEY (tenant_id, consumer_name, event_id),
+  FOREIGN KEY (tenant_id) REFERENCES tenant_registry(tenant_id)
+) ENGINE=InnoDB;
+
+CREATE TABLE idempotency_request (
+  tenant_id VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  client_subject_hash BINARY(32) NOT NULL,
+  operation_code VARCHAR(100) NOT NULL,
+  request_key VARCHAR(128) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  request_hash BINARY(32) NOT NULL,
+  state ENUM('IN_PROGRESS','COMPLETED') NOT NULL DEFAULT 'IN_PROGRESS',
+  response_status SMALLINT UNSIGNED,
+  response_resource_id BIGINT UNSIGNED,
+  created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+  expires_at DATETIME(6) NOT NULL,
+  PRIMARY KEY (tenant_id, client_subject_hash, operation_code, request_key),
+  KEY ix_expiration (expires_at),
+  CHECK (expires_at > created_at),
+  FOREIGN KEY (tenant_id) REFERENCES tenant_registry(tenant_id)
+) ENGINE=InnoDB;

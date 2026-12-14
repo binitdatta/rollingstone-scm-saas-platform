@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org" xmlns:layout="http://www.ultraq.net.nz/thymeleaf/layout"
+      layout:decorate="~{layout/main}">
+<head><title>Converters &amp; calculators</title></head>
+<body>
+<header layout:fragment="band" th:replace="~{fragments/components :: band('Converters & calculators', 'bi-calculator', 'The functions other services call, run on the data of the tenant you are looking at. Each form shows the REST call behind it.')}"></header>
+<div layout:fragment="content">
+    <div th:replace="~{fragments/components :: scope}"></div>
+
+    <datalist id="units"><option th:each="c : ${unitCodes}" th:value="${c}"></option></datalist>
+    <datalist id="currencies"><option th:each="c : ${currencyCodes}" th:value="${c}"></option></datalist>
+    <datalist id="calendars"><option th:each="c : ${calendarCodes}" th:value="${c}"></option></datalist>
+    <datalist id="terms"><option th:each="c : ${termCodes}" th:value="${c}"></option></datalist>
+
+    <div class="card mb-3" th:if="${tool != null}">
+        <div class="card-header"><i class="bi bi-lightbulb me-1"></i>Result</div>
+        <div class="card-body">
+            <div th:if="${toolError != null}" class="alert alert-danger mb-0" th:text="${toolError}">error</div>
+            <th:block th:if="${result != null}">
+                <div class="scm-result mb-3" th:switch="${tool}">
+                    <div th:case="'uom'"><span class="scm-big tc-num" th:text="|${result.converted()} ${result.toUom()}|">2.268 KG</span>
+                        <div class="small text-secondary" th:text="|${result.quantity()} ${result.fromUom()} × ${result.factor()} · path ${#strings.listJoin(result.path(), ' → ')} · rounded to ${result.decimalPlaces()} decimals (HALF_UP)|">x</div></div>
+                    <div th:case="'fx'"><span class="scm-big tc-num" th:text="|${result.converted()} ${result.to()}|">92.15 EUR</span>
+                        <div class="small text-secondary" th:text="|${result.amount()} ${result.from()} × ${result.rate()} · ${result.method()} · ${result.rateType()} at ${result.at()} (HALF_EVEN)|">x</div></div>
+                    <div th:case="'workingDays'"><span class="scm-big tc-num" th:text="|${result.workingDays()} working days|">20</span>
+                        <div class="small text-secondary" th:text="|of ${result.calendarDays()} calendar days, ${result.from()} to ${result.to()} inclusive, calendar ${result.calendar()}|">x</div>
+                        <div class="mt-2"><span th:each="d : ${result.days()}" class="scm-day" th:classappend="${d.working()} ? 'scm-day-on' : 'scm-day-off'"
+                              th:title="${d.reason()}" th:text="${#strings.substring(d.date().toString(), 5)}">12-24</span></div></div>
+                    <div th:case="'addDays'"><span class="scm-big tc-num" th:text="${result.result()}">2026-12-17</span>
+                        <span class="text-secondary" th:text="${result.result().getDayOfWeek()}">THURSDAY</span>
+                        <div class="small text-secondary" th:text="|${result.workingDays()} working day(s) from ${result.start()} on ${result.calendar()}; skipped ${result.skipped().size()} non-working day(s)|">x</div></div>
+                    <div th:case="'payment'"><span class="scm-big tc-num" th:text="|due ${result.dueDate()}|">due</span>
+                        <span th:if="${result.dueDateRolled()}" class="badge text-bg-light border">rolled to a working day</span>
+                        <div class="small text-secondary" th:if="${result.discountDate() != null}"
+                             th:text="|${result.discountPercent()}% discount if paid by ${result.discountDate()}${result.amountIfPaidByDiscountDate() != null ? ': pay ' + result.amountIfPaidByDiscountDate() + ' instead of ' + result.amount() : ''}|">x</div></div>
+                </div>
+                <pre class="scm-json mb-0" th:text="${resultJson}">{}</pre>
+            </th:block>
+        </div>
+    </div>
+
+    <div class="row g-3">
+        <div class="col-lg-6">
+            <div class="card h-100"><div class="card-header"><i class="bi bi-arrow-left-right me-1"></i>Convert a quantity
+                <code class="small ms-1">GET /api/v1/units-of-measure/convert</code></div>
+                <div class="card-body"><form method="get" th:action="@{/ui/tools}" class="row g-2 align-items-end scm-filter">
+                    <input type="hidden" name="tool" value="uom">
+                    <div class="col-4"><label class="form-label" for="uq">Quantity</label><input class="form-control form-control-sm" id="uq" name="quantity" th:value="${p['quantity'] ?: '5'}"></div>
+                    <div class="col-3"><label class="form-label" for="uf">From</label><input class="form-control form-control-sm" id="uf" name="from" list="units" th:value="${tool == 'uom' ? p['from'] : 'LB'}"></div>
+                    <div class="col-3"><label class="form-label" for="ut">To</label><input class="form-control form-control-sm" id="ut" name="to" list="units" th:value="${tool == 'uom' ? p['to'] : 'KG'}"></div>
+                    <div class="col-2"><button class="btn btn-sm btn-primary w-100" type="submit">Go</button></div>
+                </form><div class="form-text">Same dimension only; packaging (1 case = 12 each) belongs to the item master.</div></div></div>
+        </div>
+        <div class="col-lg-6">
+            <div class="card h-100"><div class="card-header"><i class="bi bi-currency-exchange me-1"></i>Convert money
+                <code class="small ms-1">GET /api/v1/exchange-rates/convert</code></div>
+                <div class="card-body"><form method="get" th:action="@{/ui/tools}" class="row g-2 align-items-end scm-filter">
+                    <input type="hidden" name="tool" value="fx">
+                    <div class="col-3"><label class="form-label" for="fa">Amount</label><input class="form-control form-control-sm" id="fa" name="amount" th:value="${tool == 'fx' ? p['amount'] : '100'}"></div>
+                    <div class="col-2"><label class="form-label" for="ff">From</label><input class="form-control form-control-sm" id="ff" name="from" list="currencies" th:value="${tool == 'fx' ? p['from'] : 'EUR'}"></div>
+                    <div class="col-2"><label class="form-label" for="ft">To</label><input class="form-control form-control-sm" id="ft" name="to" list="currencies" th:value="${tool == 'fx' ? p['to'] : 'GBP'}"></div>
+                    <div class="col-3"><label class="form-label" for="fat">At (UTC, optional)</label><input class="form-control form-control-sm" id="fat" name="at" type="datetime-local" th:value="${tool == 'fx' ? p['at'] : ''}"></div>
+                    <div class="col-2"><button class="btn btn-sm btn-primary w-100" type="submit">Go</button></div>
+                </form><div class="form-text">Direct rate, else the inverse, else through USD or EUR. Demo rates only.</div></div></div>
+        </div>
+        <div class="col-lg-6">
+            <div class="card h-100"><div class="card-header"><i class="bi bi-calendar-range me-1"></i>Working days between dates
+                <code class="small ms-1">GET /api/v1/business-calendars/{code}/working-days</code></div>
+                <div class="card-body"><form method="get" th:action="@{/ui/tools}" class="row g-2 align-items-end scm-filter">
+                    <input type="hidden" name="tool" value="workingDays">
+                    <div class="col-4"><label class="form-label" for="wc">Calendar</label><input class="form-control form-control-sm" id="wc" name="calendar" list="calendars" th:value="${tool == 'workingDays' ? p['calendar'] : 'US-FEDERAL'}"></div>
+                    <div class="col-3"><label class="form-label" for="wf">From</label><input class="form-control form-control-sm" id="wf" name="from" type="date" th:value="${tool == 'workingDays' ? p['from'] : '2026-12-21'}"></div>
+                    <div class="col-3"><label class="form-label" for="wt">To</label><input class="form-control form-control-sm" id="wt" name="to" type="date" th:value="${tool == 'workingDays' ? p['to'] : '2027-01-03'}"></div>
+                    <div class="col-2"><button class="btn btn-sm btn-primary w-100" type="submit">Go</button></div>
+                </form></div></div>
+        </div>
+        <div class="col-lg-6">
+            <div class="card h-100"><div class="card-header"><i class="bi bi-calendar-plus me-1"></i>Add working days
+                <code class="small ms-1">GET /api/v1/business-calendars/{code}/add-working-days</code></div>
+                <div class="card-body"><form method="get" th:action="@{/ui/tools}" class="row g-2 align-items-end scm-filter">
+                    <input type="hidden" name="tool" value="addDays">
+                    <div class="col-4"><label class="form-label" for="ac">Calendar</label><input class="form-control form-control-sm" id="ac" name="calendar" list="calendars" th:value="${tool == 'addDays' ? p['calendar'] : 'US-WAREHOUSE-6D'}"></div>
+                    <div class="col-3"><label class="form-label" for="ad">Start</label><input class="form-control form-control-sm" id="ad" name="date" type="date" th:value="${tool == 'addDays' ? p['date'] : '2026-12-23'}"></div>
+                    <div class="col-3"><label class="form-label" for="an">Working days</label><input class="form-control form-control-sm" id="an" name="days" type="number" th:value="${tool == 'addDays' ? p['days'] : '3'}"></div>
+                    <div class="col-2"><button class="btn btn-sm btn-primary w-100" type="submit">Go</button></div>
+                </form><div class="form-text">Negative goes back in time ("order by" dates).</div></div></div>
+        </div>
+        <div class="col-12">
+            <div class="card"><div class="card-header"><i class="bi bi-receipt-cutoff me-1"></i>Invoice due date &amp; early-payment discount
+                <code class="small ms-1">GET /api/v1/payment-terms/{code}/schedule</code></div>
+                <div class="card-body"><form method="get" th:action="@{/ui/tools}" class="row g-2 align-items-end scm-filter">
+                    <input type="hidden" name="tool" value="payment">
+                    <div class="col-md-2"><label class="form-label" for="pt">Payment term</label><input class="form-control form-control-sm" id="pt" name="term" list="terms" th:value="${tool == 'payment' ? p['term'] : '2_10_NET30'}"></div>
+                    <div class="col-md-2"><label class="form-label" for="pi">Invoice date</label><input class="form-control form-control-sm" id="pi" name="invoiceDate" type="date" th:value="${tool == 'payment' ? p['invoiceDate'] : '2026-12-15'}"></div>
+                    <div class="col-md-2"><label class="form-label" for="pa">Amount (optional)</label><input class="form-control form-control-sm" id="pa" name="amount" th:value="${tool == 'payment' ? p['amount'] : '1000'}"></div>
+                    <div class="col-md-2"><label class="form-label" for="pc">Currency</label><input class="form-control form-control-sm" id="pc" name="currency" list="currencies" th:value="${tool == 'payment' ? p['currency'] : 'USD'}"></div>
+                    <div class="col-md-2"><label class="form-label" for="pk">Calendar (optional)</label><input class="form-control form-control-sm" id="pk" name="calendar" list="calendars" th:value="${tool == 'payment' ? p['calendar'] : 'US-FEDERAL'}"></div>
+                    <div class="col-md-2"><button class="btn btn-sm btn-primary w-100" type="submit">Go</button></div>
+                </form></div></div>
+        </div>
+    </div>
+</div>
+</body>
+</html>

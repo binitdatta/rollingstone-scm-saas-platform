@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org" xmlns:layout="http://www.ultraq.net.nz/thymeleaf/layout"
+      layout:decorate="~{layout/main}">
+<head><title th:text="${type.label() + ' ' + r['key']}">Record</title></head>
+<body>
+<header layout:fragment="band" class="tc-page-band">
+    <div class="container-xxl">
+        <nav aria-label="breadcrumb">
+            <ol class="breadcrumb tc-breadcrumb">
+                <li class="breadcrumb-item"><a th:href="@{/ui/dashboard}">Item data</a></li>
+                <li class="breadcrumb-item"><a th:href="@{/ui/ref/{p}(p=${type.path()})}" th:text="${type.label()}">Type</a></li>
+                <li class="breadcrumb-item active" aria-current="page" th:text="${r['key']}">key</li>
+            </ol>
+        </nav>
+        <h1><i class="bi" th:classappend="${type.icon()}"></i><span th:text="${r['name'] != null ? r['key'] + ' · ' + r['name'] : type.label() + ' #' + r['key']}">USD</span></h1>
+        <div class="tc-hero-small d-flex gap-2 align-items-center">
+            <span th:replace="~{fragments/components :: status(${r['status']})}"></span>
+            <span th:text="|version ${r['version']} · REST: /api/v1/${type.path()}/${r['key']}|">version</span>
+        </div>
+    </div>
+</header>
+<div layout:fragment="content">
+    <div th:replace="~{fragments/components :: scope}"></div>
+
+    <div class="row g-3">
+        <div class="col-lg-7">
+            <div class="card mb-3">
+                <div class="card-header d-flex align-items-center"><span><i class="bi bi-card-text me-1"></i>Record</span>
+                    <a th:if="${canEdit and handler.updatable() and r['status'] != 'ARCHIVED'}" class="btn btn-sm btn-outline-primary ms-auto"
+                       th:href="@{/ui/ref/{p}/{k}/edit(p=${type.path()},k=${r['key']})}"><i class="bi bi-pencil me-1"></i>Edit</a></div>
+                <div class="tc-table-wrap">
+                    <table class="table table-tc align-middle mb-0">
+                        <tbody>
+                        <tr th:each="f : ${fields}">
+                            <th class="w-25" th:text="${f.label()}">Field</th>
+                            <td>
+                                <a th:if="${f.ref() != null and r[f.name()] != null}" th:href="@{/ui/ref/{p}/{k}(p=${f.ref().path()},k=${r[f.name()]})}" th:text="${r[f.name()]}">ref</a>
+                                <span th:if="${f.ref() == null}" th:text="${r[f.name()] == null ? '-' : r[f.name()]}">v</span>
+                                <span class="scm-locked ms-1" th:if="${f.immutable()}"><i class="bi bi-lock"></i> fixed once recorded</span>
+                                <span class="scm-locked ms-1" th:if="${f.lockedWhenActive() and !f.immutable()}"><i class="bi bi-lock"></i> locked while ACTIVE</span>
+                            </td>
+                        </tr>
+                        <tr><th>Created</th><td class="small"><span th:replace="~{fragments/components :: ts(${r['createdAt']})}"></span> UTC by <span th:text="${r['createdBy']}">who</span></td></tr>
+                        <tr><th>Last change</th><td class="small"><span th:replace="~{fragments/components :: ts(${r['updatedAt']})}"></span> UTC by <span th:text="${r['updatedBy']}">who</span>
+                            <span th:if="${mine}" class="badge text-bg-warning ms-1">you</span></td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!--/* Shortcuts to the read models built on this record */-->
+            <div class="alert alert-light border d-flex flex-wrap gap-3 align-items-center"
+                 th:if="${type.name() == 'ITEM' or type.name() == 'MERCHANDISE_CATEGORY' or type.name() == 'ASSORTMENT' or r['itemCode'] != null or r['kitItemCode'] != null}">
+                <i class="bi bi-lightning-charge text-primary"></i>
+                <a th:if="${type.name() == 'ITEM'}" th:href="@{/ui/items/{k}(k=${r['key']})}">Open the item profile (packaging ladder, barcodes, kit, settings, readiness)</a>
+                <th:block th:if="${type.name() == 'ITEM'}">
+                    <a th:href="@{/ui/ref/item-packagings/new(itemCode=${r['key']})}">+ packaging level</a>
+                    <a th:href="@{/ui/ref/item-documents/new(itemCode=${r['key']})}">+ document</a>
+                    <a th:href="@{/ui/ref/item-facility-profiles/new(itemCode=${r['key']})}">+ facility settings</a>
+                </th:block>
+                <a th:if="${r['itemCode'] != null}" th:href="@{/ui/items/{k}(k=${r['itemCode']})}" th:text="|Open the profile of item ${r['itemCode']}|">item</a>
+                <a th:if="${r['kitItemCode'] != null}" th:href="@{/ui/items/{k}(k=${r['kitItemCode']})}" th:text="|Open kit ${r['kitItemCode']} and its explosion|">kit</a>
+                <a th:if="${type.name() == 'MERCHANDISE_CATEGORY'}" th:href="@{/ui/categories}">Open the merchandise hierarchy</a>
+                <a th:if="${type.name() == 'ASSORTMENT'}" th:href="@{/ui/tools(tool='assortment',assortment=${r['key']})}">What does this assortment list today?</a>
+            </div>
+
+            <div class="card">
+                <div class="card-header"><i class="bi bi-clock-history me-1"></i>History <span class="small text-secondary">- newest first</span></div>
+                <div class="tc-table-wrap">
+                    <table class="table table-tc align-middle">
+                        <thead><tr><th>When (UTC)</th><th>Change</th><th>By</th><th>What changed</th></tr></thead>
+                        <tbody>
+                        <tr th:each="h : ${history}">
+                            <td class="small"><span th:replace="~{fragments/components :: ts(${h.at()})}"></span></td>
+                            <td><span th:replace="~{fragments/components :: status(${h.operation()})}"></span></td>
+                            <td class="small" th:text="${h.actor()}">who</td>
+                            <td><pre class="scm-json mb-0" th:text="${h.changes() == null ? '' : h.changes().toPrettyString()}">{}</pre></td>
+                        </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-lg-5">
+            <div class="card mb-3">
+                <div class="card-header"><i class="bi bi-signpost me-1"></i>Life cycle</div>
+                <div class="card-body small">
+                    <p class="text-secondary" th:switch="${r['status']}">
+                        <span th:case="'DRAFT'">Not usable yet. Another person with the approver role must approve it; a rejection keeps it as a draft with a comment.</span>
+                        <span th:case="'ACTIVE'">Live: other services may use it. Deactivate it to stop new use (blocked while ACTIVE records depend on it).</span>
+                        <span th:case="'INACTIVE'">Not offered for new use; existing references stay valid. An approver can reactivate it.</span>
+                        <span th:case="'ARCHIVED'">Final and read-only. Kept for history.</span>
+                    </p>
+                    <div th:if="${mine and (r['status'] == 'DRAFT' or r['status'] == 'INACTIVE')}" class="alert alert-info py-2 small">
+                        You made the last change: approval must come from someone else (four-eyes rule).</div>
+
+                    <form th:each="a : ${ {'approve','reject','deactivate','reactivate','archive'} }"
+                          th:if="${(a == 'approve' and r['status'] == 'DRAFT' and canApprove)
+                                or (a == 'reject' and r['status'] == 'DRAFT' and canApprove)
+                                or (a == 'deactivate' and r['status'] == 'ACTIVE' and canEdit)
+                                or (a == 'reactivate' and r['status'] == 'INACTIVE' and canApprove)
+                                or (a == 'archive' and (r['status'] == 'DRAFT' or r['status'] == 'INACTIVE') and canEdit)}"
+                          th:action="@{/ui/ref/{p}/{k}/{a}(p=${type.path()},k=${r['key']},a=${a})}" method="post" class="border rounded p-2 mb-2">
+                        <input type="hidden" name="version" th:value="${r['version']}">
+                        <div class="d-flex gap-2 align-items-center">
+                            <input class="form-control form-control-sm" name="comment" maxlength="1000"
+                                   th:placeholder="${a == 'reject' ? 'Why? (required)' : 'Comment (optional)'}" th:required="${a == 'reject'}">
+                            <button type="submit" class="btn btn-sm text-nowrap"
+                                    th:classappend="${a == 'approve' or a == 'reactivate'} ? 'btn-success' : (${a == 'reject' or a == 'archive'} ? 'btn-outline-danger' : 'btn-outline-secondary')"
+                                    th:text="${#strings.capitalize(a)}">Approve</button>
+                        </div>
+                    </form>
+                    <div th:if="${!canEdit and !canApprove}" class="text-secondary">You can read this record; changing it needs the steward or approver role in this tenant.</div>
+                </div>
+            </div>
+
+            <div class="card" th:if="${links != null}">
+                <div class="card-header"><i class="bi bi-link-45deg me-1"></i>External identifiers
+                    <span class="small text-secondary">- how ERPs, carriers or customs systems call it</span></div>
+                <div class="tc-table-wrap">
+                    <table class="table table-tc align-middle">
+                        <thead><tr><th>System</th><th>Their id</th><th></th></tr></thead>
+                        <tbody>
+                        <tr th:each="l : ${links}">
+                            <td><code th:text="${l.sourceSystem()}">SAP_S4</code></td>
+                            <td th:text="${l.externalId()}">X</td>
+                            <td class="text-end"><form th:if="${canEdit}" th:action="@{/ui/ref/{p}/{k}/external-identifiers/remove(p=${type.path()},k=${r['key']})}" method="post">
+                                <input type="hidden" name="sourceSystem" th:value="${l.sourceSystem()}"><input type="hidden" name="externalId" th:value="${l.externalId()}">
+                                <button class="btn btn-sm btn-outline-danger" type="submit">Remove</button></form></td>
+                        </tr>
+                        <tr th:if="${#lists.isEmpty(links)}"><td colspan="3" class="scm-empty">No links.</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+                <div class="card-body border-top" th:if="${canEdit}">
+                    <form th:action="@{/ui/ref/{p}/{k}/external-identifiers(p=${type.path()},k=${r['key']})}" method="post" class="row g-2 align-items-end scm-filter">
+                        <div class="col-5"><label class="form-label" for="ss">System</label><input class="form-control form-control-sm" id="ss" name="sourceSystem" placeholder="SAP_S4" required></div>
+                        <div class="col-5"><label class="form-label" for="xid">Their id</label><input class="form-control form-control-sm" id="xid" name="externalId" required></div>
+                        <div class="col-2"><button class="btn btn-sm btn-primary w-100" type="submit">Link</button></div>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+</body>
+</html>

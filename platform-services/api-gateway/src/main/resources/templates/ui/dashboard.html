@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org" xmlns:layout="http://www.ultraq.net.nz/thymeleaf/layout"
+      layout:decorate="~{layout/main}">
+<head><title>Tenants &amp; runtime</title></head>
+<body>
+<header layout:fragment="band" th:replace="~{fragments/components :: band('Tenants & runtime', 'bi-speedometer2', 'Which configuration each tenant has live, what is waiting for approval, and what this gateway instance enforces right now.')}"></header>
+<div layout:fragment="content">
+    <div class="card mb-4">
+        <div class="card-header"><i class="bi bi-buildings me-1"></i>Tenants
+            <span class="small text-secondary">- status follows platform-management-service (Kafka); "live" is the published revision traffic follows</span></div>
+        <div class="tc-table-wrap">
+            <table class="table table-tc align-middle">
+                <thead><tr><th>Tenant</th><th>Tenant id</th><th>Status</th><th>Live revision</th><th>Latest revision</th><th>Updated</th><th></th></tr></thead>
+                <tbody>
+                <tr th:each="t : ${tenants}">
+                    <td class="fw-semibold"><span th:text="${t.tenantCode()}">ACME</span>
+                        <span th:if="${t.platformScope()}" class="badge text-bg-light border ms-1">platform staff tokens</span></td>
+                    <td class="small"><code th:text="${t.tenantId()}">id</code></td>
+                    <td><span th:replace="~{fragments/components :: status(${t.status().name()})}"></span></td>
+                    <td><span th:if="${t.liveRevision() > 0}" class="tc-num" th:text="${'#' + t.liveRevision()}">#1</span>
+                        <span th:if="${t.liveRevision() == 0}" th:replace="~{fragments/components :: status('NOT_ONBOARDED')}"></span></td>
+                    <td><span th:if="${t.latestRevision() > 0}"><span class="tc-num" th:text="${'#' + t.latestRevision()}">#2</span>
+                        <span th:replace="~{fragments/components :: status(${t.latestRevisionStatus()})}"></span></span></td>
+                    <td class="small"><span th:replace="~{fragments/components :: ts(${t.updatedAt()})}"></span></td>
+                    <td><a class="btn btn-sm btn-outline-primary" th:href="@{/ui/tenants/{id}(id=${t.tenantId()})}">Open</a></td>
+                </tr>
+                <tr th:if="${#lists.isEmpty(tenants)}"><td colspan="7" class="scm-empty">No tenants visible to you.</td></tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <div class="row g-3">
+        <div class="col-lg-6">
+            <div class="card h-100">
+                <div class="card-header"><i class="bi bi-cpu me-1"></i>This instance enforces
+                    <span class="small text-secondary">- refreshed <span th:replace="~{fragments/components :: ts(${runtime.lastRefresh()})}"></span> UTC</span></div>
+                <div class="tc-table-wrap">
+                    <table class="table table-tc align-middle">
+                        <thead><tr><th>Tenant</th><th>Status</th><th>Revision</th><th>Routes</th><th>Consumers</th></tr></thead>
+                        <tbody>
+                        <tr th:each="t : ${runtime.tenants()}">
+                            <td th:text="${t.tenantCode()}">ACME</td>
+                            <td><span th:replace="~{fragments/components :: status(${t.status()})}"></span></td>
+                            <td class="tc-num" th:text="${t.onboarded() ? '#' + t.revisionNo() : '-'}">#1</td>
+                            <td class="tc-num" th:text="${t.routes()}">3</td>
+                            <td class="tc-num" th:text="${t.consumers()}">2</td>
+                        </tr>
+                        </tbody>
+                    </table>
+                </div>
+                <div class="card-body border-top small" th:unless="${#maps.isEmpty(runtime.loadErrors())}">
+                    <div class="text-danger fw-semibold mb-1">Revisions this instance could not load (it keeps the previous one):</div>
+                    <div th:each="e : ${runtime.loadErrors()}"><code th:text="${e.key}">T</code> #<span th:text="${e.value.revisionNo()}">1</span>: <span th:text="${e.value.message()}">msg</span></div>
+                </div>
+            </div>
+        </div>
+        <div class="col-lg-6">
+            <div class="card h-100">
+                <div class="card-header"><i class="bi bi-lightning me-1"></i>Circuit breakers
+                    <span class="small text-secondary">- in memory, per instance; rate-limit buckets: <span class="tc-num" th:text="${runtime.rateLimitBuckets()}">0</span></span></div>
+                <div class="tc-table-wrap">
+                    <table class="table table-tc align-middle">
+                        <thead><tr><th>Breaker</th><th>State</th><th>Failure rate</th><th>Calls (failed)</th><th>Refused</th></tr></thead>
+                        <tbody>
+                        <tr th:each="b : ${runtime.circuitBreakers()}">
+                            <td><code th:text="${b.id()}">id</code></td>
+                            <td><span th:replace="~{fragments/components :: status(${b.state()})}"></span></td>
+                            <td class="tc-num" th:text="${b.failureRate() < 0 ? '-' : #numbers.formatDecimal(b.failureRate(), 1, 0) + '%'}">0%</td>
+                            <td class="tc-num" th:text="|${b.bufferedCalls()} (${b.failedCalls()})|">0</td>
+                            <td class="tc-num" th:text="${b.notPermittedCalls()}">0</td>
+                        </tr>
+                        <tr th:if="${#lists.isEmpty(runtime.circuitBreakers())}"><td colspan="5" class="scm-empty">No breaker has been used since this instance started.</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+</body>
+</html>

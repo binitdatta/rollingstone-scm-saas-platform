@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org" xmlns:layout="http://www.ultraq.net.nz/thymeleaf/layout"
+      layout:decorate="~{layout/main}">
+<head><title>Evidence exports</title></head>
+<body>
+<header layout:fragment="band" th:replace="~{fragments/components :: band('Evidence exports', 'bi-file-earmark-zip', 'Gzip JSON Lines with a SHA-256 of the file. A stated purpose is required and recorded; files expire after 24 hours.')}"></header>
+<div layout:fragment="content">
+    <form class="card mb-4 scm-filter" method="post" th:action="@{/ui/exports}">
+        <div class="card-header"><i class="bi bi-plus-square me-1"></i>Request an export</div>
+        <div class="card-body row g-2 align-items-end">
+            <div class="col-md-6"><label class="form-label" for="purpose">Purpose (15-500 characters)</label>
+                <input class="form-control form-control-sm" id="purpose" name="purpose" required minlength="15" maxlength="500"
+                       placeholder="SOC 2 evidence request Q4 - access reviews"></div>
+            <div class="col-6 col-md-3"><label class="form-label" for="from">From (UTC)</label>
+                <input class="form-control form-control-sm" type="datetime-local" step="1" id="from" name="from" th:value="${defaultFrom}" required></div>
+            <div class="col-6 col-md-3"><label class="form-label" for="to">To (UTC)</label>
+                <input class="form-control form-control-sm" type="datetime-local" step="1" id="to" name="to" th:value="${defaultTo}" required></div>
+            <div class="col-6 col-md-3" th:if="${actor != null and actor.tenantId() == null}"><label class="form-label" for="tenantId">Tenant id</label>
+                <input class="form-control form-control-sm" id="tenantId" name="tenantId" placeholder="all tenants"></div>
+            <div class="col-6 col-md-2"><label class="form-label" for="category">Category</label>
+                <select class="form-select form-select-sm" id="category" name="category"><option value="">any</option>
+                    <option th:each="c : ${categories}" th:value="${c}" th:text="${c}">C</option></select></div>
+            <div class="col-6 col-md-2"><label class="form-label" for="outcome">Outcome</label>
+                <select class="form-select form-select-sm" id="outcome" name="outcome"><option value="">any</option>
+                    <option th:each="o : ${outcomes}" th:value="${o}" th:text="${o}">O</option></select></div>
+            <div class="col-6 col-md-2"><label class="form-label" for="eventType">Event type</label>
+                <input class="form-control form-control-sm" id="eventType" name="eventType"></div>
+            <div class="col-6 col-md-2"><label class="form-label" for="actorSubject">Actor subject</label>
+                <input class="form-control form-control-sm" id="actorSubject" name="actorSubject"></div>
+            <div class="col-md-1"><button class="btn btn-primary btn-sm w-100" type="submit">Export</button></div>
+        </div>
+    </form>
+
+    <div class="d-flex justify-content-end mb-2"><a class="btn btn-sm btn-outline-primary" th:href="@{/ui/exports}"><i class="bi bi-arrow-clockwise me-1"></i>Refresh</a></div>
+    <div class="card">
+        <div class="tc-table-wrap">
+            <table class="table table-tc align-middle">
+                <thead><tr><th>Requested (UTC)</th><th>Requested by</th><th>Purpose</th><th>Tenant</th><th>Status</th><th>Events</th><th>File SHA-256</th><th></th></tr></thead>
+                <tbody>
+                <tr th:each="x : ${exports}">
+                    <td class="small"><span th:replace="~{fragments/components :: ts(${x.requestedAt()})}"></span></td>
+                    <td class="small" th:text="${x.requestedBy()}">who</td>
+                    <td class="small scm-minw-18" th:text="${x.purpose()}">purpose</td>
+                    <td class="small"><code th:text="${x.tenantId() ?: 'all'}">t</code></td>
+                    <td><span th:replace="~{fragments/components :: status(${x.status()})}"></span>
+                        <div class="small text-secondary" th:if="${x.expiresAt() != null}">expires <span th:replace="~{fragments/components :: ts(${x.expiresAt()})}"></span></div></td>
+                    <td class="tc-num" th:text="${x.resultCount() ?: '-'}">0</td>
+                    <td class="scm-hash scm-w-14" th:text="${x.sha256() ?: '-'}">h</td>
+                    <td><a th:if="${x.downloadUrl() != null}" class="btn btn-sm btn-outline-primary"
+                           th:href="@{/ui/exports/{id}/download(id=${x.exportId()})}"><i class="bi bi-download me-1"></i>Download</a></td>
+                </tr>
+                <tr th:if="${#lists.isEmpty(exports)}"><td colspan="8" class="scm-empty">No exports yet.</td></tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+</body>
+</html>

@@ -1,0 +1,13 @@
+# Integration-test profile: real MySQL + Kafka from Testcontainers, no Keycloak (tokens are simulated with
+# spring-security-test's jwt() / oidcLogin()), background workers driven explicitly by the tests.
+spring:
+  flyway:
+    locations: classpath:db/migration,classpath:db/seed-dev
+  thymeleaf:
+    cache: false
+
+scm:
+  outbox:
+    relay-enabled: false
+  provisioning:
+    worker-enabled: false

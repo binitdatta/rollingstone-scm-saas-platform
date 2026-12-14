@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org" xmlns:layout="http://www.ultraq.net.nz/thymeleaf/layout"
+      layout:decorate="~{layout/main}">
+<head><title>Sourcing</title></head>
+<body>
+<header layout:fragment="band" th:replace="~{fragments/components :: band('Sourcing', 'bi-search', 'The questions purchasing and replenishment ask before an order: who can supply, how fast, at what price. Each form shows the REST call behind it.')}"></header>
+<div layout:fragment="content">
+    <div th:replace="~{fragments/components :: scope}"></div>
+    <datalist id="items"><option th:each="c : ${itemCodes}" th:value="${c}"></option></datalist>
+    <datalist id="suppliers"><option th:each="c : ${supplierCodes}" th:value="${c}"></option></datalist>
+
+    <div class="card mb-3" th:if="${tool != null}">
+        <div class="card-header"><i class="bi bi-lightbulb me-1"></i>Result</div>
+        <div class="card-body">
+            <div th:if="${toolError != null}" class="alert alert-danger mb-0" th:text="${toolError}">error</div>
+            <th:block th:if="${result != null}">
+                <div class="scm-result mb-3" th:switch="${tool}">
+                    <div th:case="'sources'">
+                        <span class="scm-big" th:if="${result['best'] != null}"
+                              th:text="|Best: ${result['best']['supplierCode']} · ${result['best']['orderQuantity']} ${result['best']['purchaseUomCode']}${result['best']['leadDays'] != null ? ' · ' + result['best']['leadDays'] + ' days' : ''} · ${result['best']['totalPrice']} ${result['best']['currencyCode']}|">best</span>
+                        <span class="scm-big text-danger" th:if="${result['best'] == null}">No eligible source</span>
+                        <div class="small text-secondary" th:text="|${result['quantityBaseUnits']} base units of ${result['itemCode']}${result['destinationFacilityCode'] != null ? ' to ' + result['destinationFacilityCode'] : ''}, ordered on ${result['on']}|">x</div>
+                        <div class="tc-table-wrap mt-2">
+                            <table class="table table-tc table-sm align-middle mb-0">
+                                <thead><tr><th>Supplier</th><th>SKU</th><th class="text-end">Order</th><th class="text-end">Unit price</th><th class="text-end">Total</th>
+                                    <th>Site</th><th class="text-end">Lead days</th><th>Arrives</th><th class="text-end">Free capacity</th><th>Eligible</th></tr></thead>
+                                <tbody>
+                                <tr th:each="o : ${result['options']}">
+                                    <td><a th:href="@{/ui/suppliers/{k}(k=${o['supplierCode']})}" th:text="${o['supplierCode']}">S</a>
+                                        <span class="small text-secondary d-block" th:text="${o['qualificationStatus']}">Q</span></td>
+                                    <td class="font-monospace small" th:text="${o['supplierSku']}">sku</td>
+                                    <td class="text-end tc-num" th:text="|${o['orderQuantity']} ${o['purchaseUomCode']}|">1</td>
+                                    <td class="text-end tc-num" th:text="${o['unitPrice'] != null ? o['unitPrice'] + ' (' + o['priceFromQuantity'] + '+)' : '-'}">p</td>
+                                    <td class="text-end tc-num" th:text="${o['totalPrice'] != null ? o['totalPrice'] + ' ' + o['currencyCode'] : '-'}">t</td>
+                                    <td class="small" th:text="${o['site'] != null ? o['site']['siteCode'] + (o['site']['incotermCode'] != null ? ' · ' + o['site']['incotermCode'] : '') : '-'}">site</td>
+                                    <td class="text-end tc-num" th:text="${o['leadDays'] != null ? o['leadDays'] : '-'}">d</td>
+                                    <td class="small" th:text="${o['arrivesOn'] != null ? o['arrivesOn'] : '-'}">date</td>
+                                    <td class="text-end tc-num" th:text="${o['site'] != null and o['site']['freeCapacity'] != null ? o['site']['freeCapacity'] : '-'}">c</td>
+                                    <td><span th:replace="~{fragments/components :: status(${o['eligible']})}"></span>
+                                        <div class="small text-danger" th:each="why : ${o['reasons']}" th:text="${why}">why</div></td>
+                                </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                    <div th:case="'price'">
+                        <span class="scm-big tc-num" th:if="${result['found']}"
+                              th:text="|${result['unitPrice']} ${result['currencyCode']} per ${result['purchaseUomCode']} · total ${result['totalPrice']}|">price</span>
+                        <span class="scm-big text-danger" th:unless="${result['found']}">No price on that day</span>
+                        <div class="small text-secondary" th:text="|${result['quantity']} ${result['purchaseUomCode']} of ${result['supplierSku']} (${result['itemCode']}) on ${result['on']}${result['contract'] != null ? ' · contract ' + result['contract'] + ', break from ' + result['fromQuantity'] : ''}|">x</div>
+                        <div class="small text-danger" th:if="${result['belowMinimumOrder']}">Below the supplier's minimum order.</div>
+                        <div class="small text-danger" th:if="${result['notAnOrderMultiple']}">Not a whole number of order multiples.</div>
+                        <div class="d-flex flex-wrap gap-2 mt-2">
+                            <span class="scm-filter-chip" th:each="b : ${result['breaks']}" th:text="|${b['fromQuantity']}+ at ${b['unitPrice']} ${b['currencyCode']}|">break</span>
+                        </div>
+                    </div>
+                </div>
+                <pre class="scm-json mb-0" th:text="${resultJson}">{}</pre>
+            </th:block>
+        </div>
+    </div>
+
+    <div class="row g-3">
+        <div class="col-lg-7">
+            <div class="card h-100"><div class="card-header"><i class="bi bi-search me-1"></i>Who can supply an item?
+                <code class="small ms-1 d-block">GET /api/v1/items/{itemCode}/sources?quantity=&amp;destination=&amp;on=</code></div>
+                <div class="card-body">
+                    <form th:action="@{/ui/sourcing}" method="get" class="row g-2 align-items-end">
+                        <input type="hidden" name="tool" value="sources">
+                        <div class="col-sm-4"><label class="form-label small fw-semibold" for="si">Item</label>
+                            <input class="form-control" id="si" name="item" list="items" required th:value="${p['item'] != null ? p['item'] : 'COLA-330-CAN'}"></div>
+                        <div class="col-sm-2"><label class="form-label small fw-semibold" for="sq">Base units</label>
+                            <input class="form-control" id="sq" name="quantity" th:value="${p['quantity'] != null ? p['quantity'] : '5000'}"></div>
+                        <div class="col-sm-2"><label class="form-label small fw-semibold" for="sd">To facility</label>
+                            <input class="form-control" id="sd" name="destination" th:value="${p['destination'] != null ? p['destination'] : 'DC-CHI'}"></div>
+                        <div class="col-sm-2"><label class="form-label small fw-semibold" for="so">Order on</label>
+                            <input class="form-control" id="so" name="on" type="date" th:value="${p['on']}"></div>
+                        <div class="col-sm-2"><button class="btn btn-primary w-100" type="submit">Find</button></div>
+                    </form>
+                    <div class="small text-secondary mt-2">The quantity is in the item's base unit (cans, not cases); each source rounds it up to its purchase unit,
+                        order multiple and minimum. Eligible = ACTIVE and QUALIFIED supplier, approved source, a price under a contract in force,
+                        a site with a lane to the facility, and enough free capacity. Lead days = production + handling + transit.</div>
+                </div></div>
+        </div>
+        <div class="col-lg-5">
+            <div class="card h-100"><div class="card-header"><i class="bi bi-currency-dollar me-1"></i>Price for a quantity
+                <code class="small ms-1 d-block">GET /api/v1/suppliers/{code}/items/{sku}/price?quantity=&amp;on=</code></div>
+                <div class="card-body">
+                    <form th:action="@{/ui/sourcing}" method="get" class="row g-2 align-items-end">
+                        <input type="hidden" name="tool" value="price">
+                        <div class="col-6"><label class="form-label small fw-semibold" for="ps">Supplier</label>
+                            <input class="form-control" id="ps" name="supplier" list="suppliers" required th:value="${p['supplier'] != null ? p['supplier'] : 'SUP-CANCO'}"></div>
+                        <div class="col-6"><label class="form-label small fw-semibold" for="pk">Supplier's SKU</label>
+                            <input class="form-control" id="pk" name="sku" required th:value="${p['sku'] != null ? p['sku'] : 'CC-330-24'}"></div>
+                        <div class="col-4"><label class="form-label small fw-semibold" for="pq">Quantity</label>
+                            <input class="form-control" id="pq" name="quantity" th:value="${p['quantity'] != null ? p['quantity'] : '200'}"></div>
+                        <div class="col-4"><label class="form-label small fw-semibold" for="po">On</label>
+                            <input class="form-control" id="po" name="on" type="date" th:value="${p['on']}"></div>
+                        <div class="col-4"><button class="btn btn-primary w-100" type="submit">Price</button></div>
+                    </form>
+                    <div class="small text-secondary mt-2">Quantity in purchase units. The highest quantity break not above it applies.</div>
+                </div></div>
+        </div>
+    </div>
+
+    <div class="card mt-3">
+        <div class="card-header"><i class="bi bi-hourglass-split me-1"></i>Certifications expiring within 90 days
+            <code class="small ms-1">GET /api/v1/supplier-certifications/expiring?days=90</code></div>
+        <div class="tc-table-wrap">
+            <table class="table table-tc table-sm align-middle mb-0">
+                <thead><tr><th>Supplier</th><th>Qualification</th><th>Certificate</th><th>Number</th><th>Expires</th><th class="text-end">Days left</th></tr></thead>
+                <tbody>
+                <tr th:each="d : ${expiring}">
+                    <td><a th:href="@{/ui/suppliers/{k}(k=${d['supplierCode']})}" th:text="${d['supplierCode']}">S</a></td>
+                    <td><span th:replace="~{fragments/components :: status(${d['qualificationStatus']})}"></span></td>
+                    <td><span class="scm-filter-chip" th:text="${d['certificateType']}">ISO</span></td>
+                    <td class="font-monospace small" th:text="${d['certificateNumber']}">n</td>
+                    <td th:text="${d['expiresOn']}">date</td>
+                    <td class="text-end tc-num" th:classappend="${d['daysLeft'] <= 30} ? 'text-danger fw-bold'" th:text="${d['daysLeft']}">30</td>
+                </tr>
+                <tr th:if="${#lists.isEmpty(expiring)}"><td colspan="6" class="scm-empty">Nothing expires in the next 90 days.</td></tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <div class="card mt-3">
+        <div class="card-header"><i class="bi bi-patch-check me-1"></i>Codes checked with the services that own them</div>
+        <div class="card-body small">
+            Countries, currencies, payment terms, incoterms and units are checked with reference-data-service (<code th:text="${ownerCheck['referenceUrl']}">url</code>),
+            legal entities and facilities with enterprise-service (<code th:text="${ownerCheck['enterpriseUrl']}">url</code>),
+            items and their packaging with item-service (<code th:text="${ownerCheck['itemUrl']}">url</code>),
+            as client <code th:text="${ownerCheck['clientId']}">client</code>, before they are stored. Check is <b th:text="${ownerCheck['enabled'] ? 'ON' : 'OFF'}">ON</b>.
+            If an owner cannot answer, changes that need it are refused with 503 (<code>REFERENCE_SERVICE_UNAVAILABLE</code>,
+            <code>ENTERPRISE_SERVICE_UNAVAILABLE</code>, <code>ITEM_SERVICE_UNAVAILABLE</code>).
+        </div>
+    </div>
+</div>
+</body>
+</html>

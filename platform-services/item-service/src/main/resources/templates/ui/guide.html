@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org" xmlns:layout="http://www.ultraq.net.nz/thymeleaf/layout"
+      layout:decorate="~{layout/main}">
+<head><title>Intern guide</title></head>
+<body>
+<header layout:fragment="band" class="ai-hero">
+    <div class="container-xxl">
+        <div class="ai-kicker">Intern demo guide · item-service</div>
+        <h1>What the customer sells and stores</h1>
+        <p>Six short exercises on the item master: a SKU that is not ready yet, packaging that must add up, barcodes
+            with check digits, kits without loops, codes checked with two other services, and the questions warehouses ask.</p>
+        <div class="d-flex flex-wrap gap-2">
+            <span class="hero-pill"><i class="bi bi-box-seam"></i>17 item data types, one REST contract</span>
+            <span class="hero-pill"><i class="bi bi-diagram-3"></i>Keycloak · Kafka · MySQL</span>
+            <span class="hero-pill"><i class="bi bi-braces"></i>Postman collection in <code>postman/item-service</code></span>
+        </div>
+    </div>
+</header>
+
+<div layout:fragment="content">
+    <div class="dg-card">
+        <div class="dg-card-head"><span><i class="bi bi-arrow-repeat"></i>Life cycle of every record</span></div>
+        <ol class="scm-pipeline">
+            <li><span><b>Create</b> → <code>DRAFT</code> (steward). <code>Idempotency-Key</code> required: a retried POST returns the same record with <code>Idempotent-Replayed: true</code>.</span></li>
+            <li><span><b>Approve</b> → <code>ACTIVE</code> (approver, <em>not</em> the last editor: <code>403 SECOND_PERSON_REQUIRED</code>). <b>Reject</b> keeps it a draft and needs a comment.</span></li>
+            <li><span><b>Edit</b> needs <code>If-Match</code> with the version you read (<code>428</code> without, <code>412</code> if someone saved first). Fields other services rely on are <code>422 FIELD_LOCKED_WHEN_ACTIVE</code>.</span></li>
+            <li><span><b>Deactivate</b> → <code>INACTIVE</code>, refused with <code>409 IN_USE</code> while ACTIVE records depend on it (an item in an ACTIVE kit or assortment). <b>Reactivate</b> needs an approver.</span></li>
+            <li><span><b>Archive</b> (from DRAFT or INACTIVE) → <code>ARCHIVED</code>, final. Nothing is ever deleted; every step is in the history and on Kafka.</span></li>
+        </ol>
+    </div>
+
+    <div class="dg-card">
+        <div class="dg-card-head"><span><i class="bi bi-people"></i>Who to sign in as</span>
+            <small>password: <code>SCM_DEMO_USER_PASSWORD</code> in <code>infrastructure/.env</code></small></div>
+        <table class="dg-table">
+            <thead><tr><th>User</th><th>Realm role</th><th>Tenant claim</th><th>Expect here</th></tr></thead>
+            <tbody>
+            <tr><td><span class="dg-user">acme.steward</span></td><td><code>mdm-data-steward</code></td><td>ACME</td><td>Creates and edits ACME's data. Cannot approve.</td></tr>
+            <tr><td><span class="dg-user">acme.approver</span></td><td><code>mdm-approver</code></td><td>ACME</td><td>Approves, rejects and reactivates ACME's drafts.</td></tr>
+            <tr><td><span class="dg-user">acme.admin</span></td><td><code>tenant-admin</code></td><td>ACME</td><td>Both - but never approves a change they made last.</td></tr>
+            <tr><td><span class="dg-user">mdm.steward</span> / <span class="dg-user">mdm.approver</span></td><td><code>mdm-data-steward</code> / <code>mdm-approver</code></td><td>-</td><td>Maintain the template vocabularies (organization types, facility types, capabilities); read every tenant, change none.</td></tr>
+            <tr><td><span class="dg-user">platform.admin</span></td><td><code>platform-admin</code></td><td>-</td><td>Template, all tenants read-only, "Apply template".</td></tr>
+            <tr><td><span class="dg-user">platform.support</span></td><td><code>platform-support</code></td><td>-</td><td>Read-only, all tenants.</td></tr>
+            </tbody>
+        </table>
+    </div>
+
+    <div class="dg-card">
+        <div class="dg-card-head"><span><i class="bi bi-list-ol"></i>Exercises</span></div>
+
+        <div class="dg-step"><span class="dg-step-no">1</span><div>
+            <h3>A SKU that is not ready yet</h3>
+            <ol><li>As <span class="dg-user">acme.approver</span> open <em>Approvals</em> and approve <code>MILK-OAT-1L</code>: <code>422 ITEM_NOT_READY</code> -
+                    it has no EACH packaging level, and a warehouse must be able to count one unit.</li>
+                <li>As <span class="dg-user">acme.steward</span> open its item profile, add the level <code>EA</code> (EACH, base quantity 1). The readiness box turns green.</li>
+                <li>As the approver: approve the item, then its EA level (a detail can only become ACTIVE after its item - <code>PARENT_NOT_ACTIVE</code>).</li>
+                <li>Approve <code>COLA-CHERRY-330-CAN</code> too. Then try to edit its base unit: <code>FIELD_LOCKED_WHEN_ACTIVE</code> - stock was counted in it.</li></ol>
+        </div></div>
+
+        <div class="dg-step"><span class="dg-step-no">2</span><div>
+            <h3>Packaging that adds up</h3>
+            <ol><li>On <code>COLA-330-CAN</code> add a CASE <code>CS36</code> of 36: <code>PACKAGING_LADDER</code> - the pallet of 2400 is not a whole number of 36-packs.</li>
+                <li>Add a CASE <code>CS48</code> of 48 weighing 5000 g: <code>PACKAGING_LIGHTER_THAN_CONTENTS</code> (48 cans of 350 g are 16.8 kg). Dimensions too
+                    small for the contents give <code>PACKAGING_SMALLER_THAN_CONTENTS</code>.</li>
+                <li>An EACH with base quantity 2: <code>EACH_QUANTITY_ONE</code>. Net above gross weight: <code>NET_ABOVE_GROSS</code>.</li>
+                <li><em>Scan &amp; convert</em>: 100 EA of COLA-330-CAN to CASE = 4 cases of 24 + 4 EA.</li></ol>
+        </div></div>
+
+        <div class="dg-step"><span class="dg-step-no">3</span><div>
+            <h3>Barcodes</h3>
+            <ol><li>Scan <code>10614141002013</code>: the COLA case of 24. Scan <code>10614141002014</code> (last digit changed): not found, and the answer says the
+                    GS1 check digit is wrong - a mis-read, not a missing item.</li>
+                <li>Add GTIN12 <code>614141002017</code> to an item: <code>INVALID_BARCODE</code> (check digit). Add the cola can's real UPC <code>614141002016</code>
+                    to another item: <code>409 BARCODE_IN_USE</code> - a barcode names exactly one package.</li>
+                <li>Try to edit a barcode: <code>NOT_UPDATABLE</code>. A barcode is a fact: deactivate it and record the right one.</li></ol>
+        </div></div>
+
+        <div class="dg-step"><span class="dg-step-no">4</span><div>
+            <h3>Kits, substitutes and the hierarchy</h3>
+            <ol><li>Open <code>KIT-MOVE-IN</code>: it contains <code>KIT-SPRING-CLEAN</code>, which contains cleaners and cloths. Explode 3 kits: what a picker needs.</li>
+                <li>Add <code>KIT-MOVE-IN</code> as a component of <code>KIT-SPRING-CLEAN</code>: <code>KIT_CYCLE</code>. 1.5 cleaners per kit: <code>FRACTIONAL_QUANTITY</code> (EA).</li>
+                <li>Deactivate <code>CLEANER-500ML</code>: <code>409 IN_USE</code> - an ACTIVE kit needs it. Its own packaging and barcodes do not block it.</li>
+                <li><em>Hierarchy</em>: add a sub-category under <code>MILK</code> (it holds products): <code>CATEGORY_HAS_PRODUCTS</code>. A product under <code>DAIRY</code>:
+                    <code>CATEGORY_NOT_LEAF</code>. A fifth level: <code>CATEGORY_TOO_DEEP</code>.</li></ol>
+        </div></div>
+
+        <div class="dg-step"><span class="dg-step-no">5</span><div>
+            <h3>Codes owned by two other services</h3>
+            <ol><li>Create an item with base unit <code>XX</code>: <code>INVALID_REFERENCE</code> from reference-data-service.</li>
+                <li>Facility settings for <code>DC-XYZ</code> or owner <code>ACME-FR</code>: <code>INVALID_REFERENCE</code> from enterprise-service. Both calls are made with
+                    this service's own token (client <code>scm-item-service</code>), not yours.</li>
+                <li>Stop enterprise-service and add facility settings: <code>503 ENTERPRISE_SERVICE_UNAVAILABLE</code> - fail closed. Editing a pick quantity still
+                    works: only changed codes are checked.</li>
+                <li>Settings for <code>ICECREAM-VANILLA-500ML</code> with storage class <code>AMBIENT</code>: <code>TEMPERATURE_STORAGE_MISMATCH</code> - it must be kept FROZEN.</li></ol>
+        </div></div>
+
+        <div class="dg-step"><span class="dg-step-no">6</span><div>
+            <h3>Dates, dangerous goods and what other services ask</h3>
+            <ol><li><code>PAINT-WHITE-1L</code> is a dangerous good (UN1263, class 3): it could only become ACTIVE with a current safety data sheet. A hazmat profile of class 3
+                    without packing group: <code>PACKING_GROUP_REQUIRED</code>; class 2.1 with one: <code>PACKING_GROUP_NOT_APPLICABLE</code>.</li>
+                <li><em>Scan &amp; convert</em>: the US tariff code of <code>POWERBANK-10K</code> on 2025-06-01 and today differ. Add an overlapping period: <code>PERIOD_OVERLAP</code>.</li>
+                <li>Assortment <code>SUMMER-2027</code> lists nothing today and two items on 2027-06-01. The SDS of <code>PAINT-WHITE-5L</code> shows in "expiring within 90 days".</li>
+                <li>Every change is on <code>scm.item.events.v1</code> and in the audit UI; <code>POST /api/v1/validate</code> is what order and warehouse services call before storing an item code.</li></ol>
+        </div></div>
+    </div>
+</div>
+</body>
+</html>

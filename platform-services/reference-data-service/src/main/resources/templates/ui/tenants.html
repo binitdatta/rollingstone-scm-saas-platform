@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org" xmlns:layout="http://www.ultraq.net.nz/thymeleaf/layout"
+      xmlns:sec="http://www.thymeleaf.org/extras/spring-security" layout:decorate="~{layout/main}">
+<head><title>Tenants</title></head>
+<body>
+<header layout:fragment="band" th:replace="~{fragments/components :: band('Tenants', 'bi-buildings', 'Kept in step with platform-management-service over Kafka. A tenant gets the template the moment it becomes ACTIVE.')}"></header>
+<div layout:fragment="content">
+    <div class="card">
+        <div class="tc-table-wrap">
+            <table class="table table-tc align-middle">
+                <thead><tr><th>Tenant</th><th>Tenant id</th><th>Status</th><th>Platform version</th><th>Synchronized</th><th>Active records</th><th></th></tr></thead>
+                <tbody>
+                <tr th:each="t : ${tenants}">
+                    <td class="fw-semibold" th:text="${t.template() ? 'PLATFORM (template)' : t.tenantCode()}">ACME</td>
+                    <td class="small"><code th:text="${t.tenantId()}">id</code></td>
+                    <td><span th:replace="~{fragments/components :: status(${t.template() ? 'TEMPLATE' : t.status().name()})}"></span></td>
+                    <td class="tc-num" th:text="${t.sourceVersion()}">3</td>
+                    <td class="small"><span th:replace="~{fragments/components :: ts(${t.synchronizedAt()})}"></span></td>
+                    <td class="small"><span th:each="c : ${t.activeCounts()}" class="scm-filter-chip" th:text="|${c.key}: ${c.value}|">countries: 249</span></td>
+                    <td class="text-end">
+                        <form sec:authorize="hasRole('PLATFORM_ADMIN')" th:if="${!t.template() and t.status().name() == 'ACTIVE'}"
+                              th:action="@{/ui/tenants/{id}/apply-template(id=${t.tenantId()})}" method="post">
+                            <button class="btn btn-sm btn-outline-primary text-nowrap" type="submit" title="Adds what the tenant is missing; never overwrites">
+                                <i class="bi bi-arrow-down-circle me-1"></i>Apply template</button></form>
+                    </td>
+                </tr>
+                </tbody>
+            </table>
+        </div>
+        <div class="card-body border-top small text-secondary">
+            Applying the template is additive and idempotent: it copies ACTIVE template rows whose code the tenant does not
+            have (in any status), so a tenant's own changes, deactivations and archives are never undone.
+        </div>
+    </div>
+</div>
+</body>
+</html>

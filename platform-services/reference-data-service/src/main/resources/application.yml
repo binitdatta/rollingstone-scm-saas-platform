@@ -1,0 +1,171 @@
+# Reference Data Service - http://localhost:7103
+# Secrets are never written here. Locally they come from infrastructure/.env (imported below, git-ignored);
+# in Kubernetes they are injected as environment variables from Vault / cloud secrets.
+server:
+  port: 7103
+  shutdown: graceful
+  error:
+    include-stacktrace: never
+    include-message: never
+  servlet:
+    session:
+      timeout: 30m
+      cookie:
+        name: SCM_REFERENCE_SESSION
+        http-only: true
+        same-site: lax
+
+spring:
+  application:
+    name: reference-data-service
+  config:
+    import: optional:file:${SCM_ENV_FILE:../../infrastructure/.env}[.properties]
+  profiles:
+    default: local
+  threads:
+    virtual:
+      enabled: true
+  lifecycle:
+    timeout-per-shutdown-phase: 20s
+
+  datasource:
+    url: jdbc:mysql://${SCM_MYSQL_HOST:localhost}:${SCM_MYSQL_PORT:3306}/scm_reference_db?sslMode=REQUIRED&connectionTimeZone=UTC&forceConnectionTimeZoneToSession=true&rewriteBatchedStatements=true
+    username: scm_reference_app
+    password: ${SCM_REFERENCE_DB_APP_PASSWORD}
+    hikari:
+      pool-name: reference-hikari
+      maximum-pool-size: 20
+      minimum-idle: 2
+      connection-timeout: 5000
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate          # Flyway owns the schema; Hibernate only verifies the entities match it.
+    properties:
+      hibernate:
+        jdbc:
+          time_zone: UTC
+  flyway:
+    user: scm_reference_owner
+    password: ${SCM_REFERENCE_DB_OWNER_PASSWORD}
+    locations: classpath:db/migration
+    validate-migration-naming: true
+
+  # ---- Keycloak: bearer tokens for audience scm-reference-service (REST), OIDC login for the UI.
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          issuer-uri: ${SCM_KEYCLOAK_ISSUER:http://localhost:8080/realms/rollingstone-scm}
+          jwk-set-uri: ${SCM_KEYCLOAK_ISSUER:http://localhost:8080/realms/rollingstone-scm}/protocol/openid-connect/certs
+          audiences: scm-reference-service
+      client:
+        registration:
+          keycloak:
+            client-id: scm-reference-web
+            client-secret: ${SCM_REFERENCE_WEB_CLIENT_SECRET}
+            client-authentication-method: client_secret_basic
+            authorization-grant-type: authorization_code
+            redirect-uri: "{baseUrl}/login/oauth2/code/{registrationId}"
+            scope: openid,profile,email
+        provider:
+          keycloak:
+            issuer-uri: ${SCM_KEYCLOAK_ISSUER:http://localhost:8080/realms/rollingstone-scm}
+            user-name-attribute: preferred_username
+
+  # ---- Kafka: consumes tenant lifecycle events, publishes reference data events and audit envelopes from the outbox.
+  kafka:
+    bootstrap-servers: ${SCM_KAFKA_BOOTSTRAP:localhost:9094}
+    consumer:
+      group-id: scm-reference-data-service
+      auto-offset-reset: earliest
+      enable-auto-commit: false
+      isolation-level: read_committed
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+    producer:
+      acks: all
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.apache.kafka.common.serialization.StringSerializer
+      properties:
+        enable.idempotence: true
+        max.block.ms: 5000
+        request.timeout.ms: 10000
+        delivery.timeout.ms: 15000     # must be >= linger.ms + request.timeout.ms
+        linger.ms: 5
+    listener:
+      ack-mode: record
+      missing-topics-fatal: false
+    admin:
+      fail-fast: false
+
+  thymeleaf:
+    cache: true
+
+scm:
+  service-name: reference-data-service
+  environment: ${SCM_ENVIRONMENT:local}
+  outbox:
+    relay-enabled: true
+    topic: scm.reference.events.v1      # domain events: other services refresh their caches / validations
+    audit-topic: scm.audit.events.v1    # the same change as an audit envelope for audit-service
+  tenant-sync:
+    enabled: true
+    topic: scm.platform.events.v1
+  ui:
+    keycloak-admin-url: http://localhost:8080/admin/rollingstone-scm/console/
+    keycloak-account-url: http://localhost:8080/realms/rollingstone-scm/account
+    platform-ui-url: http://localhost:7101/ui/dashboard
+    audit-ui-url: http://localhost:7102/ui/dashboard
+    gateway-ui-url: http://localhost:7100/ui/dashboard
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus,metrics
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      show-details: when-authorized
+      roles: PLATFORM_ADMIN
+  info:
+    env:
+      enabled: true
+
+info:
+  service: reference-data-service
+  spec: "MDM-009 .. MDM-015"
+
+springdoc:
+  swagger-ui:
+    path: /swagger-ui.html
+    operations-sorter: alpha
+  api-docs:
+    path: /v3/api-docs
+  paths-to-match: /api/**
+
+logging:
+  pattern:
+    correlation: "[${spring.application.name:},%X{correlationId:-}] "
+  level:
+    org.apache.kafka: WARN
+
+---
+# Local developer profile: your own MySQL login (SCM_LOCAL_DB_USER / SCM_LOCAL_DB_PASSWORD in infrastructure/.env)
+# creates scm_reference_db on first start and registers the demo tenants. Nothing outside scm_reference_db is touched.
+spring:
+  config:
+    activate:
+      on-profile: local
+  datasource:
+    url: jdbc:mysql://${SCM_MYSQL_HOST:localhost}:${SCM_MYSQL_PORT:3306}/scm_reference_db?createDatabaseIfNotExist=true&sslMode=REQUIRED&connectionTimeZone=UTC&forceConnectionTimeZoneToSession=true&rewriteBatchedStatements=true
+    username: ${SCM_LOCAL_DB_USER:scm_reference_app}
+    password: ${SCM_LOCAL_DB_PASSWORD:${SCM_REFERENCE_DB_APP_PASSWORD}}
+  flyway:
+    user: ${SCM_LOCAL_DB_USER:scm_reference_owner}
+    password: ${SCM_LOCAL_DB_PASSWORD:${SCM_REFERENCE_DB_OWNER_PASSWORD}}
+    locations: classpath:db/migration,classpath:db/seed-dev
+  thymeleaf:
+    cache: false

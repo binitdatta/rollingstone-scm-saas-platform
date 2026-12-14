@@ -1,0 +1,12 @@
+Static generator checks: domain FK declaration order, target existence, consistent local FK types, unique-key column references and duplicate table names. No independent SQL parser or live MySQL test.
+Sequence | Database | Tables | FK declarations | Lines
+104 | scm_handling_unit_db | 26 | 47 | 528
+105 | scm_lot_serial_db | 26 | 47 | 534
+106 | scm_cycle_count_db | 26 | 45 | 521
+107 | scm_allocation_strategy_db | 26 | 47 | 516
+108 | scm_dock_scheduling_db | 26 | 46 | 525
+109 | scm_label_printing_db | 26 | 44 | 521
+110 | scm_voice_picking_db | 26 | 48 | 518
+111 | scm_assortment_db | 26 | 46 | 514
+112 | scm_promotion_allocation_db | 26 | 51 | 531
+113 | scm_vmi_db | 26 | 47 | 539

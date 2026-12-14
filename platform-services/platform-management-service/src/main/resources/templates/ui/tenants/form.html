@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org" xmlns:layout="http://www.ultraq.net.nz/thymeleaf/layout"
+      layout:decorate="~{layout/main}">
+<head><title th:text="${tenant == null ? 'Register tenant' : 'Edit ' + tenant.tenantCode}">Tenant</title></head>
+<body>
+<header layout:fragment="band"
+        th:replace="~{fragments/components :: band(${tenant == null ? 'Register tenant' : 'Edit ' + tenant.tenantName}, 'bi-building-add',
+                     ${tenant == null ? 'Creates the tenant in PENDING. Nothing is provisioned until you run PROVISION.' : 'Profile changes are optimistic-locked: a concurrent edit is rejected, never overwritten.'})}"></header>
+<div layout:fragment="content">
+    <div class="row g-4">
+        <div class="col-lg-8">
+            <form class="card" th:object="${form}" method="post"
+                  th:action="${tenant == null} ? @{/ui/tenants/new} : @{/ui/tenants/{id}/edit(id=${tenant.publicId})}">
+                <div class="card-header"><i class="bi bi-pencil-square me-1"></i>Tenant profile</div>
+                <div class="card-body">
+                    <input type="hidden" th:field="*{idempotencyKey}">
+                    <input type="hidden" th:field="*{version}">
+                    <div class="alert alert-danger" th:if="${#fields.hasGlobalErrors()}" th:each="e : ${#fields.globalErrors()}" th:text="${e}">error</div>
+                    <div class="row g-3">
+                        <div class="col-md-4">
+                            <label class="form-label" for="tenantCode">Tenant code</label>
+                            <input class="form-control" th:field="*{tenantCode}" th:readonly="${tenant != null}"
+                                   th:classappend="${#fields.hasErrors('tenantCode')} ? 'is-invalid'" placeholder="WAYNE-LOGISTICS" maxlength="64">
+                            <div class="invalid-feedback" th:errors="*{tenantCode}">error</div>
+                            <div class="form-text">Permanent. Upper case; used in logs and data placement names.</div>
+                        </div>
+                        <div class="col-md-8">
+                            <label class="form-label" for="tenantName">Legal / display name</label>
+                            <input class="form-control" th:field="*{tenantName}" th:classappend="${#fields.hasErrors('tenantName')} ? 'is-invalid'" maxlength="200">
+                            <div class="invalid-feedback" th:errors="*{tenantName}">error</div>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label" for="isolationMode">Isolation mode</label>
+                            <select class="form-select" th:field="*{isolationMode}">
+                                <option th:each="m : ${isolationModes}" th:value="${m}" th:text="${m}">SHARED</option>
+                            </select>
+                            <div class="form-text">SHARED = row-level isolation in shared schemas. DEDICATED_* cost more and
+                                cannot be changed after provisioning (that is a data migration).</div>
+                        </div>
+                        <div class="col-md-2">
+                            <label class="form-label" for="defaultLocale">Locale</label>
+                            <input class="form-control" th:field="*{defaultLocale}" th:classappend="${#fields.hasErrors('defaultLocale')} ? 'is-invalid'">
+                            <div class="invalid-feedback" th:errors="*{defaultLocale}">error</div>
+                        </div>
+                        <div class="col-md-2">
+                            <label class="form-label" for="defaultCurrency">Currency</label>
+                            <input class="form-control" th:field="*{defaultCurrency}" th:classappend="${#fields.hasErrors('defaultCurrency')} ? 'is-invalid'" maxlength="3">
+                            <div class="invalid-feedback" th:errors="*{defaultCurrency}">error</div>
+                        </div>
+                        <div class="col-md-2">
+                            <label class="form-label" for="timeZone">Time zone</label>
+                            <input class="form-control" th:field="*{timeZone}" th:classappend="${#fields.hasErrors('timeZone')} ? 'is-invalid'" placeholder="America/Chicago">
+                            <div class="invalid-feedback" th:errors="*{timeZone}">error</div>
+                        </div>
+                    </div>
+                </div>
+                <div class="card-footer bg-white d-flex gap-2">
+                    <button class="btn btn-primary" type="submit"><i class="bi bi-check-lg me-1"></i>Save</button>
+                    <a class="btn btn-outline-secondary" th:href="${tenant == null} ? @{/ui/tenants} : @{/ui/tenants/{id}(id=${tenant.publicId})}">Cancel</a>
+                </div>
+            </form>
+        </div>
+        <div class="col-lg-4">
+            <div class="card">
+                <div class="card-header"><i class="bi bi-lightbulb me-1"></i>What happens on save</div>
+                <div class="card-body small">
+                    <ul class="tc-check mb-0" th:if="${tenant == null}">
+                        <li>A hidden <code>idempotencyKey</code> was generated with this form: double-clicking Save creates one tenant, not two.</li>
+                        <li>The tenant row and a <code>TenantCreated</code> outbox event commit in one transaction.</li>
+                        <li>The relay publishes the event to Kafka; other services learn about the tenant from it.</li>
+                    </ul>
+                    <ul class="tc-check mb-0" th:if="${tenant != null}">
+                        <li>The hidden <code>version</code> (<span th:text="${form.version}">0</span>) is the ETag you loaded.</li>
+                        <li>If someone saved in between, you get a clear conflict - reload and re-apply your change.</li>
+                        <li>A <code>TenantUpdated</code> event is published with the new snapshot.</li>
+                    </ul>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+</body>
+</html>

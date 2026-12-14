@@ -1,0 +1,80 @@
+#!/usr/bin/env python3
+"""Renders the importable Keycloak 26.2.5 realm file with real secrets.
+
+realm/rollingstone-scm-realm.json is the template under version control. Its ${SCM_*} placeholders are resolved by
+Keycloak only during the startup import (`--import-realm`). The admin console ("Create realm" -> Browse) and
+`POST /admin/realms` take values literally, so they need this rendered file instead.
+
+    python3 infrastructure/keycloak/render-realm.py
+    -> infrastructure/keycloak/generated/rollingstone-scm-realm.json            full realm (Create realm -> Browse)
+    -> infrastructure/keycloak/generated/rollingstone-scm-audit-additions.json  audit-service additions for an existing
+       realm (Realm settings -> Action -> Partial import; "If a resource exists: Skip")
+    -> infrastructure/keycloak/generated/rollingstone-scm-gateway-additions.json  api-gateway additions (same way)
+    -> infrastructure/keycloak/generated/rollingstone-scm-reference-additions.json  reference-data-service additions (same way)
+    -> infrastructure/keycloak/generated/rollingstone-scm-enterprise-additions.json enterprise-service additions (same way)
+    -> infrastructure/keycloak/generated/rollingstone-scm-item-additions.json  item-service additions (same way)
+    -> infrastructure/keycloak/generated/rollingstone-scm-supplier-additions.json  supplier-service additions (same way)
+    All are chmod 600 and git-ignored: they hold secrets.
+
+Only ${SCM_...} placeholders are replaced, and every one must exist in infrastructure/.env.
+Keycloak's own message keys such as ${profileScopeConsentText} are left untouched.
+"""
+import json
+import os
+import re
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+TEMPLATES = ["rollingstone-scm-realm.json", "rollingstone-scm-audit-additions.json", "rollingstone-scm-gateway-additions.json",
+             "rollingstone-scm-reference-additions.json", "rollingstone-scm-enterprise-additions.json",
+             "rollingstone-scm-item-additions.json",
+             "rollingstone-scm-supplier-additions.json"]
+ENV_FILE = os.path.join(HERE, "..", ".env")
+OUT_DIR = os.path.join(HERE, "generated")
+PLACEHOLDER = re.compile(r"\$\{(SCM_[A-Z0-9_]+)\}")
+
+
+def read_env(path):
+    values = {}
+    with open(path, encoding="utf-8") as f:
+        for line in f:
+            line = line.strip()
+            if line and not line.startswith("#") and "=" in line:
+                key, value = line.split("=", 1)
+                values[key.strip()] = value.strip().strip('"').strip("'")
+    return values
+
+
+def render(name, env):
+    with open(os.path.join(HERE, "realm", name), encoding="utf-8") as f:
+        template = f.read()
+
+    missing = sorted({key for key in PLACEHOLDER.findall(template) if not env.get(key)})
+    if missing:
+        sys.exit(f"{name}: missing or empty in infrastructure/.env: " + ", ".join(missing))
+
+    # json.dumps escapes the value so a secret containing quotes or backslashes cannot break the document.
+    rendered = PLACEHOLDER.sub(lambda m: json.dumps(env[m.group(1)])[1:-1], template)
+    document = json.loads(rendered)  # fails loudly if the result is not valid JSON
+
+    out = os.path.join(OUT_DIR, name)
+    os.makedirs(OUT_DIR, mode=0o700, exist_ok=True)
+    fd = os.open(out, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
+        json.dump(document, f, indent=2, ensure_ascii=False)
+        f.write("\n")
+    os.chmod(out, 0o600)
+
+    print(f"Wrote {os.path.relpath(out, os.path.join(HERE, '..', '..'))}: "
+          f"{len(document['clients'])} clients, {len(document['users'])} users, "
+          f"{len(PLACEHOLDER.findall(template))} secrets resolved (values not printed).")
+
+
+def main():
+    env = read_env(ENV_FILE)
+    for name in TEMPLATES:
+        render(name, env)
+
+
+if __name__ == "__main__":
+    main()

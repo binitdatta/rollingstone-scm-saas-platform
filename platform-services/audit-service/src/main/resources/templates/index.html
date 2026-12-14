@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org" xmlns:layout="http://www.ultraq.net.nz/thymeleaf/layout"
+      xmlns:sec="http://www.thymeleaf.org/extras/spring-security" layout:decorate="~{layout/main}">
+<head><title>Welcome</title></head>
+<body>
+<div layout:fragment="content">
+    <section class="tc-hero mb-4">
+        <div class="row g-4 align-items-center">
+            <div class="col-lg-8">
+                <div class="tc-eyebrow tc-eyebrow-light">Rollingstone SCM · shared platform service</div>
+                <h1>Audit Service</h1>
+                <p class="lead mb-3">The central, append-only audit trail of the SCM platform: who signed in, who was refused,
+                    who changed what in which tenant, and what every AI agent did - collected from Kafka, Keycloak and
+                    REST writers, provable with SHA-256, kept by retention policy and legal hold.</p>
+                <a sec:authorize="!isAuthenticated()" class="btn btn-light btn-lg" th:href="@{/oauth2/authorization/keycloak}">
+                    <i class="bi bi-shield-lock me-1"></i>Sign in with Keycloak</a>
+                <a sec:authorize="isAuthenticated()" class="btn btn-light btn-lg" th:href="@{/ui/dashboard}">
+                    <i class="bi bi-speedometer2 me-1"></i>Open the dashboard</a>
+                <a class="btn btn-outline-light btn-lg ms-2" th:href="@{/swagger-ui.html}"><i class="bi bi-braces me-1"></i>API docs</a>
+            </div>
+            <div class="col-lg-4">
+                <div class="row g-2">
+                    <div class="col-6"><div class="tc-hero-stat scm-hero-stat"><b>Kafka</b><span>scm.audit.events.v1</span></div></div>
+                    <div class="col-6"><div class="tc-hero-stat scm-hero-stat"><b>Keycloak</b><span>user + admin events</span></div></div>
+                    <div class="col-6"><div class="tc-hero-stat scm-hero-stat"><b>MySQL</b><span>append-only triggers</span></div></div>
+                    <div class="col-6"><div class="tc-hero-stat scm-hero-stat"><b>SHA-256</b><span>per-event integrity</span></div></div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <div class="row g-3">
+        <div class="col-md-4">
+            <div class="card h-100"><div class="card-body">
+                <div class="d-flex gap-3"><span class="tc-tile-icon"><i class="bi bi-lock"></i></span>
+                    <div><h2 class="h6 fw-bold mb-1">Evidence cannot be edited</h2>
+                        <p class="text-secondary small mb-0">Database triggers reject UPDATE and DELETE on every evidence table -
+                            even for the service's own login. A stored hash proves each event is unchanged.</p></div></div>
+            </div></div>
+        </div>
+        <div class="col-md-4">
+            <div class="card h-100"><div class="card-body">
+                <div class="d-flex gap-3"><span class="tc-tile-icon"><i class="bi bi-arrow-repeat"></i></span>
+                    <div><h2 class="h6 fw-bold mb-1">Exactly once from at-least-once</h2>
+                        <p class="text-secondary small mb-0">Kafka redelivers; producers retry. Receipts per offset and a unique
+                            event id store every fact once. A bad message is parked - it never blocks the partition.</p></div></div>
+            </div></div>
+        </div>
+        <div class="col-md-4">
+            <div class="card h-100"><div class="card-body">
+                <div class="d-flex gap-3"><span class="tc-tile-icon"><i class="bi bi-eye"></i></span>
+                    <div><h2 class="h6 fw-bold mb-1">Who watches the watchers</h2>
+                        <p class="text-secondary small mb-0">Every search, read, export and refusal in this service is itself
+                            an audit event. Tenants see only their own trail; RESTRICTED events only auditors.</p></div></div>
+            </div></div>
+        </div>
+    </div>
+</div>
+</body>
+</html>

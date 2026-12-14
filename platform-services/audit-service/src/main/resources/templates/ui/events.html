@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org" xmlns:layout="http://www.ultraq.net.nz/thymeleaf/layout"
+      xmlns:sec="http://www.thymeleaf.org/extras/spring-security" layout:decorate="~{layout/main}">
+<head><title>Audit trail</title></head>
+<body>
+<header layout:fragment="band" th:replace="~{fragments/components :: band('Audit trail', 'bi-search', 'Newest first. Times are UTC. Every search you run here is itself recorded as a DATA_ACCESS event.')}"></header>
+<div layout:fragment="content">
+    <form class="card mb-3 scm-filter" method="get" th:action="@{/ui/events}">
+        <div class="card-body row g-2 align-items-end">
+            <div class="col-6 col-md-3 col-xl-2"><label class="form-label" for="from">From (UTC)</label>
+                <input class="form-control form-control-sm" type="datetime-local" step="1" id="from" name="from" th:value="${fromValue}"></div>
+            <div class="col-6 col-md-3 col-xl-2"><label class="form-label" for="to">To (UTC)</label>
+                <input class="form-control form-control-sm" type="datetime-local" step="1" id="to" name="to" th:value="${toValue}"></div>
+            <div class="col-6 col-md-3 col-xl-2"><label class="form-label" for="category">Category</label>
+                <select class="form-select form-select-sm" id="category" name="category">
+                    <option value="">any</option>
+                    <option th:each="c : ${categories}" th:value="${c}" th:text="${c}" th:selected="${c == f.category()}">C</option>
+                </select></div>
+            <div class="col-6 col-md-3 col-xl-2"><label class="form-label" for="outcome">Outcome</label>
+                <select class="form-select form-select-sm" id="outcome" name="outcome">
+                    <option value="">any</option>
+                    <option th:each="o : ${outcomes}" th:value="${o}" th:text="${o}" th:selected="${o == f.outcome()}">O</option>
+                </select></div>
+            <div class="col-6 col-md-3 col-xl-2"><label class="form-label" for="minSeverity">Min severity</label>
+                <select class="form-select form-select-sm" id="minSeverity" name="minSeverity">
+                    <option value="">any</option>
+                    <option th:each="s : ${severities}" th:value="${s}" th:text="${s}" th:selected="${s == f.minSeverity()}">S</option>
+                </select></div>
+            <div class="col-6 col-md-3 col-xl-2" th:if="${actor != null and actor.tenantId() == null}"><label class="form-label" for="tenantId">Tenant id</label>
+                <input class="form-control form-control-sm" id="tenantId" name="tenantId" th:value="${f.tenantId()}" placeholder="all tenants"></div>
+            <div class="col-6 col-md-3 col-xl-2"><label class="form-label" for="eventType">Event type</label>
+                <input class="form-control form-control-sm" id="eventType" name="eventType" th:value="${f.eventType()}" placeholder="e.g. TenantSuspended"></div>
+            <div class="col-6 col-md-3 col-xl-2"><label class="form-label" for="actorSubject">Actor subject</label>
+                <input class="form-control form-control-sm" id="actorSubject" name="actorSubject" th:value="${f.actorSubject()}"></div>
+            <div class="col-6 col-md-3 col-xl-2"><label class="form-label" for="resourceType">Resource type</label>
+                <input class="form-control form-control-sm" id="resourceType" name="resourceType" th:value="${f.resourceType()}"></div>
+            <div class="col-6 col-md-3 col-xl-2"><label class="form-label" for="resourceId">Resource id</label>
+                <input class="form-control form-control-sm" id="resourceId" name="resourceId" th:value="${f.resourceId()}"></div>
+            <div class="col-6 col-md-3 col-xl-2"><label class="form-label" for="correlationId">Correlation id</label>
+                <input class="form-control form-control-sm" id="correlationId" name="correlationId" th:value="${f.correlationId()}"></div>
+            <div class="col-6 col-md-3 col-xl-2"><label class="form-label" for="sourceService">Source service</label>
+                <input class="form-control form-control-sm" id="sourceService" name="sourceService" th:value="${f.sourceService()}"></div>
+            <div class="col-12 d-flex gap-2">
+                <button class="btn btn-primary btn-sm" type="submit"><i class="bi bi-search me-1"></i>Search</button>
+                <a class="btn btn-outline-secondary btn-sm" th:href="@{/ui/events}">Last 24 hours</a>
+            </div>
+        </div>
+    </form>
+
+    <div class="card">
+        <div class="tc-table-wrap">
+            <table class="table table-tc table-hover align-middle">
+                <thead><tr><th>Occurred (UTC)</th><th>Category</th><th>Event</th><th>Actor</th><th>Resource</th><th>Tenant</th><th>Outcome</th><th>Source</th></tr></thead>
+                <tbody>
+                <tr th:each="e : ${page.content()}">
+                    <td class="small"><a th:href="@{/ui/events/{id}(id=${e.eventId()})}"><span th:replace="~{fragments/components :: ts(${e.occurredAt()})}"></span></a></td>
+                    <td class="small" th:text="${e.category()}">CAT</td>
+                    <td><a th:href="@{/ui/events/{id}(id=${e.eventId()})}"><code th:text="${e.eventType()}">Type</code></a>
+                        <div class="small text-secondary" th:text="${e.action()}">action</div></td>
+                    <td class="small"><span th:text="${e.actorType()}">USER</span>
+                        <div class="text-secondary text-truncate scm-w-14" th:text="${e.actorSubject() ?: e.actorClientId() ?: '-'}">sub</div></td>
+                    <td class="small"><span th:text="${e.resourceType() ?: '-'}">Type</span>
+                        <div class="text-secondary text-truncate scm-w-14" th:text="${e.resourceId()}">id</div></td>
+                    <td class="small"><code th:text="${e.tenantId() != null ? #strings.substring(e.tenantId(), 0, 8) : 'platform'}">tenant</code></td>
+                    <td><span th:replace="~{fragments/components :: status(${e.outcome()})}"></span>
+                        <span th:if="${e.classification().name() == 'RESTRICTED'}" th:replace="~{fragments/components :: status('RESTRICTED')}"></span></td>
+                    <td class="small" th:text="${e.sourceService()}">svc</td>
+                </tr>
+                <tr th:if="${#lists.isEmpty(page.content())}"><td colspan="8" class="scm-empty">No events in this window.</td></tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+    <div class="d-flex gap-2 mt-3 align-items-center">
+        <a class="btn btn-sm btn-outline-primary" th:if="${!firstPage}" th:href="@{/ui/events(from=${fromValue},to=${toValue})}">First page</a>
+        <a class="btn btn-sm btn-primary" th:if="${nextUrl != null}" th:href="${nextUrl}">Older events <i class="bi bi-chevron-right"></i></a>
+        <span class="small text-secondary">Keyset pagination: "older" continues strictly after the last row shown, so new
+            events arriving meanwhile never shift the pages.</span>
+    </div>
+</div>
+</body>
+</html>

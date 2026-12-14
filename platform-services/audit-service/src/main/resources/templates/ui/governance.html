@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org" xmlns:layout="http://www.ultraq.net.nz/thymeleaf/layout"
+      layout:decorate="~{layout/main}">
+<head><title>Retention &amp; legal holds</title></head>
+<body>
+<header layout:fragment="band" th:replace="~{fragments/components :: band('Retention & legal holds', 'bi-bank', 'How long evidence stays online, and which evidence must not be removed while an investigation runs.')}"></header>
+<div layout:fragment="content">
+    <div class="card mb-4">
+        <div class="card-header"><i class="bi bi-hourglass-split me-1"></i>Retention policies
+            <span class="small text-secondary">- a tenant policy overrides the platform default (tenant empty) for its category</span></div>
+        <div class="tc-table-wrap">
+            <table class="table table-tc align-middle">
+                <thead><tr><th>Code</th><th>Tenant</th><th>Category</th><th>Online days</th><th>Archive days</th><th>State</th><th>Approved by</th><th>Effective</th><th th:if="${governs}"></th></tr></thead>
+                <tbody>
+                <tr th:each="p : ${policies}">
+                    <td><code th:text="${p.policyCode()}">CODE</code></td>
+                    <td class="small"><code th:text="${p.tenantId() ?: 'platform default'}">t</code></td>
+                    <td th:text="${p.eventCategory()}">CAT</td>
+                    <td class="tc-num" th:text="${p.onlineRetentionDays()}">90</td>
+                    <td class="tc-num" th:text="${p.archiveRetentionDays()}">400</td>
+                    <td><span th:replace="~{fragments/components :: status(${p.enabled()})}"></span></td>
+                    <td class="small" th:text="${p.approvedBy()}">who</td>
+                    <td class="small"><span th:replace="~{fragments/components :: ts(${p.effectiveAt()})}"></span></td>
+                    <td th:if="${governs}">
+                        <form method="post" th:action="@{/ui/governance/policies/{c}/state(c=${p.policyCode()})}">
+                            <input type="hidden" name="enabled" th:value="${!p.enabled()}">
+                            <button class="btn btn-sm" th:classappend="${p.enabled()} ? 'btn-outline-secondary' : 'btn-outline-primary'"
+                                    type="submit" th:text="${p.enabled()} ? 'Disable' : 'Enable'">Disable</button>
+                        </form>
+                    </td>
+                </tr>
+                </tbody>
+            </table>
+        </div>
+        <form th:if="${governs}" class="card-body border-top row g-2 align-items-end scm-filter" method="post" th:action="@{/ui/governance/policies}">
+            <div class="col-md-2"><label class="form-label" for="policyCode">Code</label>
+                <input class="form-control form-control-sm" id="policyCode" name="policyCode" required placeholder="ACME-BUSINESS"></div>
+            <div class="col-md-3"><label class="form-label" for="pTenant">Tenant id (empty = platform)</label>
+                <input class="form-control form-control-sm" id="pTenant" name="tenantId"></div>
+            <div class="col-md-2"><label class="form-label" for="eventCategory">Category</label>
+                <select class="form-select form-select-sm" id="eventCategory" name="eventCategory">
+                    <option th:each="c : ${categories}" th:value="${c}" th:text="${c}">C</option></select></div>
+            <div class="col-md-2"><label class="form-label" for="online">Online days</label>
+                <input class="form-control form-control-sm" type="number" min="1" id="online" name="onlineRetentionDays" value="365" required></div>
+            <div class="col-md-2"><label class="form-label" for="archive">Archive days</label>
+                <input class="form-control form-control-sm" type="number" min="1" id="archive" name="archiveRetentionDays" value="2555" required></div>
+            <div class="col-md-1"><button class="btn btn-primary btn-sm w-100" type="submit">Add</button></div>
+        </form>
+    </div>
+
+    <div class="card mb-4" th:if="${governs}">
+        <div class="card-header"><i class="bi bi-binoculars me-1"></i>Retention preview (dry run - nothing is deleted)</div>
+        <div class="tc-table-wrap">
+            <table class="table table-tc align-middle">
+                <thead><tr><th>Policy</th><th>Category</th><th>Online days</th><th>Cut-off (UTC)</th><th>Past retention</th><th>Protected by holds</th><th>Removable</th></tr></thead>
+                <tbody>
+                <tr th:each="r : ${preview}">
+                    <td><code th:text="${r.policyCode()}">P</code></td>
+                    <td th:text="${r.eventCategory()}">C</td>
+                    <td class="tc-num" th:text="${r.onlineRetentionDays()}">0</td>
+                    <td class="small"><span th:replace="~{fragments/components :: ts(${r.cutoff()})}"></span></td>
+                    <td class="tc-num" th:text="${r.eligibleEvents()}">0</td>
+                    <td class="tc-num" th:text="${r.heldEvents()}">0</td>
+                    <td class="tc-num fw-semibold" th:text="${r.removableEvents()}">0</td>
+                </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <div class="card">
+        <div class="card-header"><i class="bi bi-pause-circle me-1"></i>Legal holds
+            <span class="small text-secondary">- released only by a second person (segregation of duties)</span></div>
+        <div class="tc-table-wrap">
+            <table class="table table-tc align-middle">
+                <thead><tr><th>Code</th><th>Tenant</th><th>Period (UTC)</th><th>Reason</th><th>Placed by</th><th>State</th><th th:if="${governs}"></th></tr></thead>
+                <tbody>
+                <tr th:each="h : ${holds}">
+                    <td><code th:text="${h.holdCode()}">H</code></td>
+                    <td class="small"><code th:text="${h.tenantId() ?: 'all tenants'}">t</code></td>
+                    <td class="small"><span th:replace="~{fragments/components :: ts(${h.fromTime()})}"></span> →
+                        <span th:replace="~{fragments/components :: ts(${h.toTime()})}"></span></td>
+                    <td class="small scm-minw-18" th:text="${h.reason()}">reason</td>
+                    <td class="small"><span th:text="${h.createdBy()}">who</span><div class="text-secondary"><span th:replace="~{fragments/components :: ts(${h.createdAt()})}"></span></div></td>
+                    <td><span th:replace="~{fragments/components :: status(${h.active() ? 'HELD' : 'RELEASED'})}"></span>
+                        <div class="small text-secondary" th:if="${!h.active()}" th:text="${h.releasedBy()}">by</div></td>
+                    <td th:if="${governs}">
+                        <form th:if="${h.active()}" method="post" th:action="@{/ui/governance/holds/{c}/release(c=${h.holdCode()})}">
+                            <button class="btn btn-sm btn-outline-danger" type="submit">Release</button></form>
+                    </td>
+                </tr>
+                <tr th:if="${#lists.isEmpty(holds)}"><td colspan="7" class="scm-empty">No legal holds.</td></tr>
+                </tbody>
+            </table>
+        </div>
+        <form th:if="${governs}" class="card-body border-top row g-2 align-items-end scm-filter" method="post" th:action="@{/ui/governance/holds}">
+            <div class="col-md-2"><label class="form-label" for="holdCode">Code</label>
+                <input class="form-control form-control-sm" id="holdCode" name="holdCode" required placeholder="CASE-2026-001"></div>
+            <div class="col-md-3"><label class="form-label" for="hTenant">Tenant id (empty = all)</label>
+                <input class="form-control form-control-sm" id="hTenant" name="tenantId"></div>
+            <div class="col-md-2"><label class="form-label" for="fromTime">From (UTC)</label>
+                <input class="form-control form-control-sm" type="datetime-local" id="fromTime" name="fromTime" required></div>
+            <div class="col-md-2"><label class="form-label" for="toTime">To (UTC, optional)</label>
+                <input class="form-control form-control-sm" type="datetime-local" id="toTime" name="toTime"></div>
+            <div class="col-md-3"><label class="form-label" for="reason">Reason</label>
+                <input class="form-control form-control-sm" id="reason" name="reason" required minlength="10" maxlength="1000"></div>
+            <div class="col-12"><button class="btn btn-primary btn-sm" type="submit"><i class="bi bi-pause-circle me-1"></i>Place hold</button></div>
+        </form>
+    </div>
+</div>
+</body>
+</html>

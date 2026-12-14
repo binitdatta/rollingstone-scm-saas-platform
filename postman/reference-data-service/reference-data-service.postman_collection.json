@@ -1,0 +1,4740 @@
+{
+  "info": {
+    "name": "reference-data-service",
+    "description": "Rollingstone SCM reference data: tenant scope and roles, the governed life cycle (four eyes, If-Match, idempotency), functions (conversions, calendars, payment terms, validation, external ids), template propagation and audit evidence. Run with tools/api-testing/run-reference-data-service.sh (secrets from infrastructure/.env).",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "0 Tokens",
+      "item": [
+        {
+          "name": "Token: ACME steward",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/x-www-form-urlencoded"
+              }
+            ],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "grant_type",
+                  "value": "client_credentials"
+                },
+                {
+                  "key": "client_id",
+                  "value": "scm-test-ref-acme-steward"
+                },
+                {
+                  "key": "client_secret",
+                  "value": "{{acmeStewardSecret}}"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{tokenUrl}}",
+              "host": [
+                "{{tokenUrl}}"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "description": "client_credentials token for `scm-test-ref-acme-steward`. The secret is injected from infrastructure/.env by tools/api-testing/run-reference-data-service.sh."
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const run = Date.now().toString(36).toUpperCase();",
+                  "pm.collectionVariables.set(\"runId\", run);",
+                  "pm.collectionVariables.set(\"docCode\", 'PM_DOC_' + run);",
+                  "pm.collectionVariables.set(\"docCode2\", 'PM_SELF_' + run);",
+                  "pm.collectionVariables.set(\"tplCode\", 'PM_TPL_' + run);",
+                  "pm.collectionVariables.set(\"rateAt\", new Date(Date.now() - 60000).toISOString().replace(/\\.\\d+Z$/, 'Z'));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "const t = pm.response.json().access_token;",
+                  "pm.collectionVariables.set(\"tAcmeSteward\", t);",
+                  "const claims = JSON.parse(Buffer.from(t.split('.')[1], 'base64').toString());",
+                  "pm.test(\"audience includes scm-reference-service\", () => pm.expect([].concat(claims.aud)).to.include(\"scm-reference-service\"));",
+                  "pm.test(\"roles include mdm-data-steward\", () => pm.expect(claims.roles).to.include(\"mdm-data-steward\"));",
+                  "pm.test(\"tenant_id claim\", () => pm.expect(claims.tenant_id).to.eql(\"7c9e6679-7425-40de-944b-e07fc1f90ae7\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Token: ACME approver",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/x-www-form-urlencoded"
+              }
+            ],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "grant_type",
+                  "value": "client_credentials"
+                },
+                {
+                  "key": "client_id",
+                  "value": "scm-test-ref-acme-approver"
+                },
+                {
+                  "key": "client_secret",
+                  "value": "{{acmeApproverSecret}}"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{tokenUrl}}",
+              "host": [
+                "{{tokenUrl}}"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "description": "client_credentials token for `scm-test-ref-acme-approver`. The secret is injected from infrastructure/.env by tools/api-testing/run-reference-data-service.sh."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "const t = pm.response.json().access_token;",
+                  "pm.collectionVariables.set(\"tAcmeApprover\", t);",
+                  "const claims = JSON.parse(Buffer.from(t.split('.')[1], 'base64').toString());",
+                  "pm.test(\"audience includes scm-reference-service\", () => pm.expect([].concat(claims.aud)).to.include(\"scm-reference-service\"));",
+                  "pm.test(\"roles include mdm-approver\", () => pm.expect(claims.roles).to.include(\"mdm-approver\"));",
+                  "pm.test(\"tenant_id claim\", () => pm.expect(claims.tenant_id).to.eql(\"7c9e6679-7425-40de-944b-e07fc1f90ae7\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Token: ACME tenant admin",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/x-www-form-urlencoded"
+              }
+            ],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "grant_type",
+                  "value": "client_credentials"
+                },
+                {
+                  "key": "client_id",
+                  "value": "scm-test-ref-acme-admin"
+                },
+                {
+                  "key": "client_secret",
+                  "value": "{{acmeAdminSecret}}"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{tokenUrl}}",
+              "host": [
+                "{{tokenUrl}}"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "description": "client_credentials token for `scm-test-ref-acme-admin`. The secret is injected from infrastructure/.env by tools/api-testing/run-reference-data-service.sh."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "const t = pm.response.json().access_token;",
+                  "pm.collectionVariables.set(\"tAcmeAdmin\", t);",
+                  "const claims = JSON.parse(Buffer.from(t.split('.')[1], 'base64').toString());",
+                  "pm.test(\"audience includes scm-reference-service\", () => pm.expect([].concat(claims.aud)).to.include(\"scm-reference-service\"));",
+                  "pm.test(\"roles include tenant-admin\", () => pm.expect(claims.roles).to.include(\"tenant-admin\"));",
+                  "pm.test(\"tenant_id claim\", () => pm.expect(claims.tenant_id).to.eql(\"7c9e6679-7425-40de-944b-e07fc1f90ae7\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Token: ACME viewer",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/x-www-form-urlencoded"
+              }
+            ],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "grant_type",
+                  "value": "client_credentials"
+                },
+                {
+                  "key": "client_id",
+                  "value": "scm-test-ref-acme-viewer"
+                },
+                {
+                  "key": "client_secret",
+                  "value": "{{acmeViewerSecret}}"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{tokenUrl}}",
+              "host": [
+                "{{tokenUrl}}"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "description": "client_credentials token for `scm-test-ref-acme-viewer`. The secret is injected from infrastructure/.env by tools/api-testing/run-reference-data-service.sh."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "const t = pm.response.json().access_token;",
+                  "pm.collectionVariables.set(\"tAcmeViewer\", t);",
+                  "const claims = JSON.parse(Buffer.from(t.split('.')[1], 'base64').toString());",
+                  "pm.test(\"audience includes scm-reference-service\", () => pm.expect([].concat(claims.aud)).to.include(\"scm-reference-service\"));",
+                  "pm.test(\"roles include tenant-viewer\", () => pm.expect(claims.roles).to.include(\"tenant-viewer\"));",
+                  "pm.test(\"tenant_id claim\", () => pm.expect(claims.tenant_id).to.eql(\"7c9e6679-7425-40de-944b-e07fc1f90ae7\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Token: GLOBEX steward",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/x-www-form-urlencoded"
+              }
+            ],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "grant_type",
+                  "value": "client_credentials"
+                },
+                {
+                  "key": "client_id",
+                  "value": "scm-test-ref-globex-steward"
+                },
+                {
+                  "key": "client_secret",
+                  "value": "{{globexStewardSecret}}"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{tokenUrl}}",
+              "host": [
+                "{{tokenUrl}}"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "description": "client_credentials token for `scm-test-ref-globex-steward`. The secret is injected from infrastructure/.env by tools/api-testing/run-reference-data-service.sh."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "const t = pm.response.json().access_token;",
+                  "pm.collectionVariables.set(\"tGlobexSteward\", t);",
+                  "const claims = JSON.parse(Buffer.from(t.split('.')[1], 'base64').toString());",
+                  "pm.test(\"audience includes scm-reference-service\", () => pm.expect([].concat(claims.aud)).to.include(\"scm-reference-service\"));",
+                  "pm.test(\"roles include mdm-data-steward\", () => pm.expect(claims.roles).to.include(\"mdm-data-steward\"));",
+                  "pm.test(\"tenant_id claim\", () => pm.expect(claims.tenant_id).to.eql(\"3f2b8e1a-5d4c-4b9a-8e7f-1a2b3c4d5e6f\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Token: INITECH viewer (tenant PENDING)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/x-www-form-urlencoded"
+              }
+            ],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "grant_type",
+                  "value": "client_credentials"
+                },
+                {
+                  "key": "client_id",
+                  "value": "scm-test-ref-initech-viewer"
+                },
+                {
+                  "key": "client_secret",
+                  "value": "{{initechViewerSecret}}"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{tokenUrl}}",
+              "host": [
+                "{{tokenUrl}}"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "description": "client_credentials token for `scm-test-ref-initech-viewer`. The secret is injected from infrastructure/.env by tools/api-testing/run-reference-data-service.sh."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "const t = pm.response.json().access_token;",
+                  "pm.collectionVariables.set(\"tInitech\", t);",
+                  "const claims = JSON.parse(Buffer.from(t.split('.')[1], 'base64').toString());",
+                  "pm.test(\"audience includes scm-reference-service\", () => pm.expect([].concat(claims.aud)).to.include(\"scm-reference-service\"));",
+                  "pm.test(\"roles include tenant-viewer\", () => pm.expect(claims.roles).to.include(\"tenant-viewer\"));",
+                  "pm.test(\"tenant_id claim\", () => pm.expect(claims.tenant_id).to.eql(\"9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6d\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Token: platform steward",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/x-www-form-urlencoded"
+              }
+            ],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "grant_type",
+                  "value": "client_credentials"
+                },
+                {
+                  "key": "client_id",
+                  "value": "scm-test-ref-platform-steward"
+                },
+                {
+                  "key": "client_secret",
+                  "value": "{{platformStewardSecret}}"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{tokenUrl}}",
+              "host": [
+                "{{tokenUrl}}"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "description": "client_credentials token for `scm-test-ref-platform-steward`. The secret is injected from infrastructure/.env by tools/api-testing/run-reference-data-service.sh."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "const t = pm.response.json().access_token;",
+                  "pm.collectionVariables.set(\"tPlatSteward\", t);",
+                  "const claims = JSON.parse(Buffer.from(t.split('.')[1], 'base64').toString());",
+                  "pm.test(\"audience includes scm-reference-service\", () => pm.expect([].concat(claims.aud)).to.include(\"scm-reference-service\"));",
+                  "pm.test(\"roles include mdm-data-steward\", () => pm.expect(claims.roles).to.include(\"mdm-data-steward\"));",
+                  "pm.test(\"no tenant_id claim (platform scope)\", () => pm.expect(claims.tenant_id).to.be.undefined);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Token: platform approver",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/x-www-form-urlencoded"
+              }
+            ],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "grant_type",
+                  "value": "client_credentials"
+                },
+                {
+                  "key": "client_id",
+                  "value": "scm-test-ref-platform-approver"
+                },
+                {
+                  "key": "client_secret",
+                  "value": "{{platformApproverSecret}}"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{tokenUrl}}",
+              "host": [
+                "{{tokenUrl}}"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "description": "client_credentials token for `scm-test-ref-platform-approver`. The secret is injected from infrastructure/.env by tools/api-testing/run-reference-data-service.sh."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "const t = pm.response.json().access_token;",
+                  "pm.collectionVariables.set(\"tPlatApprover\", t);",
+                  "const claims = JSON.parse(Buffer.from(t.split('.')[1], 'base64').toString());",
+                  "pm.test(\"audience includes scm-reference-service\", () => pm.expect([].concat(claims.aud)).to.include(\"scm-reference-service\"));",
+                  "pm.test(\"roles include mdm-approver\", () => pm.expect(claims.roles).to.include(\"mdm-approver\"));",
+                  "pm.test(\"no tenant_id claim (platform scope)\", () => pm.expect(claims.tenant_id).to.be.undefined);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Token: platform admin",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/x-www-form-urlencoded"
+              }
+            ],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "grant_type",
+                  "value": "client_credentials"
+                },
+                {
+                  "key": "client_id",
+                  "value": "scm-test-ref-platform-admin"
+                },
+                {
+                  "key": "client_secret",
+                  "value": "{{platformAdminSecret}}"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{tokenUrl}}",
+              "host": [
+                "{{tokenUrl}}"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "description": "client_credentials token for `scm-test-ref-platform-admin`. The secret is injected from infrastructure/.env by tools/api-testing/run-reference-data-service.sh."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "const t = pm.response.json().access_token;",
+                  "pm.collectionVariables.set(\"tPlatAdmin\", t);",
+                  "const claims = JSON.parse(Buffer.from(t.split('.')[1], 'base64').toString());",
+                  "pm.test(\"audience includes scm-reference-service\", () => pm.expect([].concat(claims.aud)).to.include(\"scm-reference-service\"));",
+                  "pm.test(\"roles include platform-admin\", () => pm.expect(claims.roles).to.include(\"platform-admin\"));",
+                  "pm.test(\"no tenant_id claim (platform scope)\", () => pm.expect(claims.tenant_id).to.be.undefined);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Token: platform support",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/x-www-form-urlencoded"
+              }
+            ],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "grant_type",
+                  "value": "client_credentials"
+                },
+                {
+                  "key": "client_id",
+                  "value": "scm-test-ref-platform-support"
+                },
+                {
+                  "key": "client_secret",
+                  "value": "{{platformSupportSecret}}"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{tokenUrl}}",
+              "host": [
+                "{{tokenUrl}}"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "description": "client_credentials token for `scm-test-ref-platform-support`. The secret is injected from infrastructure/.env by tools/api-testing/run-reference-data-service.sh."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "const t = pm.response.json().access_token;",
+                  "pm.collectionVariables.set(\"tSupport\", t);",
+                  "const claims = JSON.parse(Buffer.from(t.split('.')[1], 'base64').toString());",
+                  "pm.test(\"audience includes scm-reference-service\", () => pm.expect([].concat(claims.aud)).to.include(\"scm-reference-service\"));",
+                  "pm.test(\"roles include platform-support\", () => pm.expect(claims.roles).to.include(\"platform-support\"));",
+                  "pm.test(\"no tenant_id claim (platform scope)\", () => pm.expect(claims.tenant_id).to.be.undefined);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Token: audit reader (to check the evidence)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/x-www-form-urlencoded"
+              }
+            ],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "grant_type",
+                  "value": "client_credentials"
+                },
+                {
+                  "key": "client_id",
+                  "value": "scm-test-security-admin"
+                },
+                {
+                  "key": "client_secret",
+                  "value": "{{auditSecurityAdminSecret}}"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{tokenUrl}}",
+              "host": [
+                "{{tokenUrl}}"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "description": "client_credentials token for `scm-test-security-admin`. The secret is injected from infrastructure/.env by tools/api-testing/run-reference-data-service.sh."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "const t = pm.response.json().access_token;",
+                  "pm.collectionVariables.set(\"tAuditReader\", t);",
+                  "const claims = JSON.parse(Buffer.from(t.split('.')[1], 'base64').toString());",
+                  "pm.test(\"audience includes scm-audit-service\", () => pm.expect([].concat(claims.aud)).to.include(\"scm-audit-service\"));",
+                  "pm.test(\"roles include security-admin\", () => pm.expect(claims.roles).to.include(\"security-admin\"));",
+                  "pm.test(\"no tenant_id claim (platform scope)\", () => pm.expect(claims.tenant_id).to.be.undefined);"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "1 Tenant scope & roles",
+      "item": [
+        {
+          "name": "NEG No token",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/currencies",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "currencies"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 401\", () => pm.response.to.have.status(401));",
+                  "pm.test(\"errorCode AUTHENTICATION_REQUIRED\", () => pm.expect(pm.response.json().errorCode).to.eql(\"AUTHENTICATION_REQUIRED\"));",
+                  "pm.test(\"RFC 9457 problem+json\", () => pm.expect(pm.response.headers.get(\"Content-Type\")).to.include(\"application/problem+json\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Me: ACME steward edits, cannot approve",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/me",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "me"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tAcmeSteward}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"tenantId = 7c9e6679-7425-40de-944b-e07fc1f90ae7\", () => pm.expect(String(pm.response.json().tenantId)).to.eql(\"7c9e6679-7425-40de-944b-e07fc1f90ae7\"));",
+                  "pm.test(\"EDIT_OWN_TENANT, not APPROVE_OWN_TENANT\", () => { const c = pm.response.json().capabilities; pm.expect(c).to.include(\"EDIT_OWN_TENANT\"); pm.expect(c).to.not.include(\"APPROVE_OWN_TENANT\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Me: ACME approver approves, cannot edit",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/me",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "me"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tAcmeApprover}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"APPROVE_OWN_TENANT, not EDIT_OWN_TENANT\", () => { const c = pm.response.json().capabilities; pm.expect(c).to.include(\"APPROVE_OWN_TENANT\"); pm.expect(c).to.not.include(\"EDIT_OWN_TENANT\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Me: platform support reads every tenant",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/me",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "me"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tSupport}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"READ_ALL_TENANTS, no edit\", () => { const c = pm.response.json().capabilities; pm.expect(c).to.include(\"READ_ALL_TENANTS\"); pm.expect(c.filter(x => x.startsWith(\"EDIT\"))).to.eql([]); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Catalog: 15 types with their fields",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/catalog",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "catalog"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tAcmeViewer}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "const types = pm.response.json();",
+                  "pm.test(\"15 types\", () => pm.expect(types.length).to.eql(15));",
+                  "pm.test(\"currency ISO code is locked while ACTIVE\", () => pm.expect(types.find(t => t.type === \"CURRENCY\").fields.find(f => f.name === \"isoCode\").lockedWhenActive).to.eql(true));",
+                  "pm.test(\"exchange rates are recorded ACTIVE and not updatable\", () => { const r = types.find(t => t.type === \"EXCHANGE_RATE\"); pm.expect(r.initialStatus).to.eql(\"ACTIVE\"); pm.expect(r.updatable).to.eql(false); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "ACME has its own copy of the template: 249 ACTIVE countries",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/countries?status=ACTIVE&size=5",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "countries"
+              ],
+              "query": [
+                {
+                  "key": "status",
+                  "value": "ACTIVE"
+                },
+                {
+                  "key": "size",
+                  "value": "5"
+                }
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tAcmeViewer}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"249 countries\", () => pm.expect(pm.response.json().totalElements).to.eql(249));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "NEG ACME steward cannot point at GLOBEX",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Tenant-Id",
+                "value": "3f2b8e1a-5d4c-4b9a-8e7f-1a2b3c4d5e6f"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/currencies",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "currencies"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tAcmeSteward}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 403\", () => pm.response.to.have.status(403));",
+                  "pm.test(\"errorCode TENANT_SCOPE_VIOLATION\", () => pm.expect(pm.response.json().errorCode).to.eql(\"TENANT_SCOPE_VIOLATION\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Platform support reads ACME with X-Tenant-Id",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Tenant-Id",
+                "value": "7c9e6679-7425-40de-944b-e07fc1f90ae7"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/currencies/USD",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "currencies",
+                "USD"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tSupport}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"isoCode = USD\", () => pm.expect(String(pm.response.json().isoCode)).to.eql(\"USD\"));",
+                  "pm.test(\"minorUnits = 2\", () => pm.expect(String(pm.response.json().minorUnits)).to.eql(\"2\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "NEG platform support cannot change anything",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Idempotency-Key",
+                "value": "pm-support-try"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/document-types",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "document-types"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tSupport}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"{{docCode}}\",\n  \"name\": \"Support try\",\n  \"description\": \"Created by the Postman suite\",\n  \"retentionDays\": 30\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 403\", () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "NEG platform steward cannot change a customer's data",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Tenant-Id",
+                "value": "7c9e6679-7425-40de-944b-e07fc1f90ae7"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "pm-platform-try"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/document-types",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "document-types"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tPlatSteward}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"{{docCode}}\",\n  \"name\": \"Platform try\",\n  \"description\": \"Created by the Postman suite\",\n  \"retentionDays\": 30\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 403\", () => pm.response.to.have.status(403));",
+                  "pm.test(\"errorCode TENANT_DATA_OWNED_BY_TENANT\", () => pm.expect(pm.response.json().errorCode).to.eql(\"TENANT_DATA_OWNED_BY_TENANT\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "NEG ACME viewer cannot change anything",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Idempotency-Key",
+                "value": "pm-viewer-try"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/document-types",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "document-types"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tAcmeViewer}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"{{docCode}}\",\n  \"name\": \"Viewer try\",\n  \"description\": \"Created by the Postman suite\",\n  \"retentionDays\": 30\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 403\", () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "NEG INITECH (PENDING on the platform) has no reference data yet",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/currencies",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "currencies"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tInitech}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 403\", () => pm.response.to.have.status(403));",
+                  "pm.test(\"errorCode TENANT_NOT_PROVISIONED\", () => pm.expect(pm.response.json().errorCode).to.eql(\"TENANT_NOT_PROVISIONED\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Tenants: platform support sees the registry",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/tenants",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "tenants"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tSupport}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "const ts = pm.response.json();",
+                  "pm.test(\"PLATFORM, ACME and GLOBEX are ACTIVE\", () => [\"PLATFORM\",\"ACME\",\"GLOBEX\"].forEach(c => pm.expect(ts.find(t => t.tenantCode === c).status).to.eql(\"ACTIVE\")));",
+                  "pm.test(\"ACME has 155 ACTIVE currencies\", () => pm.expect(ts.find(t => t.tenantCode === \"ACME\").activeCounts.currencies).to.eql(155));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "NEG ACME admin cannot list tenants",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/tenants",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "tenants"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tAcmeAdmin}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 403\", () => pm.response.to.have.status(403));",
+                  "pm.test(\"errorCode PLATFORM_STAFF_ONLY\", () => pm.expect(pm.response.json().errorCode).to.eql(\"PLATFORM_STAFF_ONLY\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "NEG platform steward cannot apply the template",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/tenants/7c9e6679-7425-40de-944b-e07fc1f90ae7/apply-template",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "tenants",
+                "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+                "apply-template"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tPlatSteward}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 403\", () => pm.response.to.have.status(403));",
+                  "pm.test(\"errorCode PLATFORM_ADMIN_REQUIRED\", () => pm.expect(pm.response.json().errorCode).to.eql(\"PLATFORM_ADMIN_REQUIRED\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Platform admin re-applies the template to ACME: additive, nothing duplicated or overwritten",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/tenants/7c9e6679-7425-40de-944b-e07fc1f90ae7/apply-template",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "tenants",
+                "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+                "apply-template"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tPlatAdmin}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"nothing the tenant already has is copied again (only template records added since: document types)\", () => { const c = pm.response.json(); Object.keys(c).filter(k => k !== \"document_type\").forEach(k => pm.expect(c[k], k).to.eql(0)); });"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "2 Governed life cycle (ACME)",
+      "item": [
+        {
+          "name": "NEG create without Idempotency-Key",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/document-types",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "document-types"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tAcmeSteward}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"{{docCode}}\",\n  \"name\": \"Customs declaration\",\n  \"description\": \"Created by the Postman suite\",\n  \"retentionDays\": 3650\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 428\", () => pm.response.to.have.status(428));",
+                  "pm.test(\"errorCode IDEMPOTENCY_KEY_REQUIRED\", () => pm.expect(pm.response.json().errorCode).to.eql(\"IDEMPOTENCY_KEY_REQUIRED\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "NEG invalid fields are listed",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Idempotency-Key",
+                "value": "pm-invalid-{{runId}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/document-types",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "document-types"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tAcmeSteward}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"lower case\",\n  \"name\": \"\",\n  \"retentionDays\": -1\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 400\", () => pm.response.to.have.status(400));",
+                  "pm.test(\"errorCode VALIDATION_FAILED\", () => pm.expect(pm.response.json().errorCode).to.eql(\"VALIDATION_FAILED\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Steward creates a document type: DRAFT",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Idempotency-Key",
+                "value": "{{docKey}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/document-types",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "document-types"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tAcmeSteward}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"{{docCode}}\",\n  \"name\": \"Customs declaration\",\n  \"description\": \"Created by the Postman suite\",\n  \"retentionDays\": 3650\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set('docKey', 'pm-' + Date.now() + '-' + Math.floor(Math.random()*1e6));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 201\", () => pm.response.to.have.status(201));",
+                  "pm.test(\"status = DRAFT\", () => pm.expect(String(pm.response.json().status)).to.eql(\"DRAFT\"));",
+                  "pm.collectionVariables.set(\"docEtag\", pm.response.headers.get(\"ETag\"));",
+                  "pm.collectionVariables.set(\"docId\", pm.response.json().id);",
+                  "pm.test(\"Location header\", () => pm.expect(pm.response.headers.get(\"Location\")).to.include(\"/api/v1/document-types/\"));",
+                  "pm.test(\"not a replay\", () => pm.expect(pm.response.headers.get(\"Idempotent-Replayed\")).to.eql(\"false\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Retry with the same key returns the same record (idempotent)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Idempotency-Key",
+                "value": "{{docKey}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/document-types",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "document-types"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tAcmeSteward}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"{{docCode}}\",\n  \"name\": \"Customs declaration\",\n  \"description\": \"Created by the Postman suite\",\n  \"retentionDays\": 3650\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 201\", () => pm.response.to.have.status(201));",
+                  "pm.test(\"replayed\", () => pm.expect(pm.response.headers.get(\"Idempotent-Replayed\")).to.eql(\"true\"));",
+                  "pm.test(\"same id\", () => pm.expect(String(pm.response.json().id)).to.eql(String(pm.collectionVariables.get(\"docId\"))));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "NEG same key, different body",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Idempotency-Key",
+                "value": "{{docKey}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/document-types",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "document-types"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tAcmeSteward}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"{{docCode}}\",\n  \"name\": \"Something else\",\n  \"description\": \"Created by the Postman suite\",\n  \"retentionDays\": 1\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 422\", () => pm.response.to.have.status(422));",
+                  "pm.test(\"errorCode IDEMPOTENCY_KEY_REUSED\", () => pm.expect(pm.response.json().errorCode).to.eql(\"IDEMPOTENCY_KEY_REUSED\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "NEG same code again",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Idempotency-Key",
+                "value": "pm-dup-{{runId}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/document-types",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "document-types"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tAcmeSteward}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"{{docCode}}\",\n  \"name\": \"Duplicate\",\n  \"description\": \"Created by the Postman suite\",\n  \"retentionDays\": 1\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 409\", () => pm.response.to.have.status(409));",
+                  "pm.test(\"errorCode CODE_ALREADY_EXISTS\", () => pm.expect(pm.response.json().errorCode).to.eql(\"CODE_ALREADY_EXISTS\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Read it: the ETag is the version",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/document-types/{{docCode}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "document-types",
+                "{{docCode}}"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tAcmeViewer}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.collectionVariables.set(\"docEtag\", pm.response.headers.get(\"ETag\"));",
+                  "pm.test(\"ETag = version\", () => pm.expect(pm.response.headers.get(\"ETag\")).to.eql('\"' + pm.response.json().version + '\"'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "NEG update without If-Match",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/document-types/{{docCode}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "document-types",
+                "{{docCode}}"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tAcmeSteward}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"{{docCode}}\",\n  \"name\": \"Customs declaration (EU)\",\n  \"description\": \"Created by the Postman suite\",\n  \"retentionDays\": 3650\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 428\", () => pm.response.to.have.status(428));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "NEG update with a stale version (someone saved first)",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "If-Match",
+                "value": "\"999\""
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/document-types/{{docCode}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "document-types",
+                "{{docCode}}"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tAcmeSteward}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"{{docCode}}\",\n  \"name\": \"Customs declaration (EU)\",\n  \"description\": \"Created by the Postman suite\",\n  \"retentionDays\": 3650\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 412\", () => pm.response.to.have.status(412));",
+                  "pm.test(\"errorCode VERSION_MISMATCH\", () => pm.expect(pm.response.json().errorCode).to.eql(\"VERSION_MISMATCH\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Steward edits the draft",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "If-Match",
+                "value": "{{docEtag}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/document-types/{{docCode}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "document-types",
+                "{{docCode}}"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tAcmeSteward}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"{{docCode}}\",\n  \"name\": \"Customs declaration (EU)\",\n  \"description\": \"Created by the Postman suite\",\n  \"retentionDays\": 3650\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"name = Customs declaration (EU)\", () => pm.expect(String(pm.response.json().name)).to.eql(\"Customs declaration (EU)\"));",
+                  "pm.collectionVariables.set(\"docEtag\", pm.response.headers.get(\"ETag\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "NEG the code never changes",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "If-Match",
+                "value": "{{docEtag}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/document-types/{{docCode}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "document-types",
+                "{{docCode}}"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tAcmeSteward}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"PM_OTHER_{{runId}}\",\n  \"name\": \"x\",\n  \"retentionDays\": 1\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 422\", () => pm.response.to.have.status(422));",
+                  "pm.test(\"errorCode CODE_IMMUTABLE\", () => pm.expect(pm.response.json().errorCode).to.eql(\"CODE_IMMUTABLE\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "NEG a steward cannot approve",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "If-Match",
+                "value": "{{docEtag}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/document-types/{{docCode}}/approve",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "document-types",
+                "{{docCode}}",
+                "approve"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tAcmeSteward}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 403\", () => pm.response.to.have.status(403));",
+                  "pm.test(\"errorCode APPROVER_ROLE_REQUIRED\", () => pm.expect(pm.response.json().errorCode).to.eql(\"APPROVER_ROLE_REQUIRED\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "NEG reject needs a comment",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "If-Match",
+                "value": "{{docEtag}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/document-types/{{docCode}}/reject",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "document-types",
+                "{{docCode}}",
+                "reject"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tAcmeApprover}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 422\", () => pm.response.to.have.status(422));",
+                  "pm.test(\"errorCode COMMENT_REQUIRED\", () => pm.expect(pm.response.json().errorCode).to.eql(\"COMMENT_REQUIRED\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Approver rejects: stays DRAFT, version moves",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "If-Match",
+                "value": "{{docEtag}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/document-types/{{docCode}}/reject",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "document-types",
+                "{{docCode}}",
+                "reject"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tAcmeApprover}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"comment\": \"Retention must be 10 years for customs\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"status = DRAFT\", () => pm.expect(String(pm.response.json().status)).to.eql(\"DRAFT\"));",
+                  "pm.collectionVariables.set(\"docEtag\", pm.response.headers.get(\"ETag\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Steward fixes the draft",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "If-Match",
+                "value": "{{docEtag}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/document-types/{{docCode}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "document-types",
+                "{{docCode}}"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tAcmeSteward}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"{{docCode}}\",\n  \"name\": \"Customs declaration (EU)\",\n  \"description\": \"Created by the Postman suite\",\n  \"retentionDays\": 3653\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"retentionDays = 3653\", () => pm.expect(String(pm.response.json().retentionDays)).to.eql(\"3653\"));",
+                  "pm.collectionVariables.set(\"docEtag\", pm.response.headers.get(\"ETag\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Approver approves: ACTIVE",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "If-Match",
+                "value": "{{docEtag}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/document-types/{{docCode}}/approve",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "document-types",
+                "{{docCode}}",
+                "approve"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tAcmeApprover}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"comment\": \"OK\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"status = ACTIVE\", () => pm.expect(String(pm.response.json().status)).to.eql(\"ACTIVE\"));",
+                  "pm.collectionVariables.set(\"docEtag\", pm.response.headers.get(\"ETag\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Read USD (for its version)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/currencies/USD",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "currencies",
+                "USD"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tAcmeSteward}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.collectionVariables.set(\"usdEtag\", pm.response.headers.get(\"ETag\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "NEG minor units of an ACTIVE currency are locked",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "If-Match",
+                "value": "{{usdEtag}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/currencies/USD",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "currencies",
+                "USD"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tAcmeSteward}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"USD\",\n  \"name\": \"US Dollar\",\n  \"isoCode\": \"USD\",\n  \"minorUnits\": 3\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 422\", () => pm.response.to.have.status(422));",
+                  "pm.test(\"errorCode FIELD_LOCKED_WHEN_ACTIVE\", () => pm.expect(pm.response.json().errorCode).to.eql(\"FIELD_LOCKED_WHEN_ACTIVE\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Read country US",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/countries/US",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "countries",
+                "US"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tAcmeSteward}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.collectionVariables.set(\"usEtag\", pm.response.headers.get(\"ETag\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "NEG a country with ACTIVE states cannot be deactivated",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "If-Match",
+                "value": "{{usEtag}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/countries/US/deactivate",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "countries",
+                "US",
+                "deactivate"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tAcmeSteward}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 409\", () => pm.response.to.have.status(409));",
+                  "pm.test(\"errorCode IN_USE\", () => pm.expect(pm.response.json().errorCode).to.eql(\"IN_USE\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Steward deactivates the document type",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "If-Match",
+                "value": "{{docEtag}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/document-types/{{docCode}}/deactivate",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "document-types",
+                "{{docCode}}",
+                "deactivate"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tAcmeSteward}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"comment\": \"Replaced\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"status = INACTIVE\", () => pm.expect(String(pm.response.json().status)).to.eql(\"INACTIVE\"));",
+                  "pm.collectionVariables.set(\"docEtag\", pm.response.headers.get(\"ETag\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "NEG a steward cannot reactivate",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "If-Match",
+                "value": "{{docEtag}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/document-types/{{docCode}}/reactivate",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "document-types",
+                "{{docCode}}",
+                "reactivate"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tAcmeSteward}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 403\", () => pm.response.to.have.status(403));",
+                  "pm.test(\"errorCode APPROVER_ROLE_REQUIRED\", () => pm.expect(pm.response.json().errorCode).to.eql(\"APPROVER_ROLE_REQUIRED\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Approver reactivates",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "If-Match",
+                "value": "{{docEtag}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/document-types/{{docCode}}/reactivate",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "document-types",
+                "{{docCode}}",
+                "reactivate"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tAcmeApprover}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"status = ACTIVE\", () => pm.expect(String(pm.response.json().status)).to.eql(\"ACTIVE\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "History: every step with who did it",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/document-types/{{docCode}}/history",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "document-types",
+                "{{docCode}}",
+                "history"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tAcmeViewer}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "const ops = pm.response.json().map(h => h.operation).reverse();",
+                  "pm.test(\"CREATE, UPDATE, REJECT, UPDATE, APPROVE, DEACTIVATE, APPROVE (reactivation)\", () => pm.expect(ops).to.eql([\"CREATE\",\"UPDATE\",\"REJECT\",\"UPDATE\",\"APPROVE\",\"DEACTIVATE\",\"APPROVE\"]));",
+                  "pm.test(\"the rejection kept its comment\", () => pm.expect(JSON.stringify(pm.response.json())).to.include(\"Retention must be 10 years\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Tenant admin creates a draft",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Idempotency-Key",
+                "value": "pm-self-{{runId}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/document-types",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "document-types"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tAcmeAdmin}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"{{docCode2}}\",\n  \"name\": \"Self-approval try\",\n  \"retentionDays\": 30\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 201\", () => pm.response.to.have.status(201));",
+                  "pm.collectionVariables.set(\"doc2Etag\", pm.response.headers.get(\"ETag\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "NEG ... and cannot approve their own change (four eyes)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "If-Match",
+                "value": "{{doc2Etag}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/document-types/{{docCode2}}/approve",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "document-types",
+                "{{docCode2}}",
+                "approve"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tAcmeAdmin}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 422\", () => pm.response.to.have.status(422));",
+                  "pm.test(\"errorCode SECOND_PERSON_REQUIRED\", () => pm.expect(pm.response.json().errorCode).to.eql(\"SECOND_PERSON_REQUIRED\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Approvals: the approver sees the draft",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/approvals",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "approvals"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tAcmeApprover}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"draft listed, not theirs\", () => { const d = pm.response.json().find(x => x.key === pm.collectionVariables.get(\"docCode2\")); pm.expect(d.mine).to.eql(false); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Admin archives the draft instead",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "If-Match",
+                "value": "{{doc2Etag}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/document-types/{{docCode2}}/archive",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "document-types",
+                "{{docCode2}}",
+                "archive"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tAcmeAdmin}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"status = ARCHIVED\", () => pm.expect(String(pm.response.json().status)).to.eql(\"ARCHIVED\"));",
+                  "pm.collectionVariables.set(\"doc2Etag\", pm.response.headers.get(\"ETag\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "NEG archived is final",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "If-Match",
+                "value": "{{doc2Etag}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/document-types/{{docCode2}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "document-types",
+                "{{docCode2}}"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tAcmeAdmin}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"{{docCode2}}\",\n  \"name\": \"again\",\n  \"retentionDays\": 1\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 409\", () => pm.response.to.have.status(409));",
+                  "pm.test(\"errorCode RECORD_ARCHIVED\", () => pm.expect(pm.response.json().errorCode).to.eql(\"RECORD_ARCHIVED\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "NEG GLOBEX does not see ACME's record",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/document-types/{{docCode}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "document-types",
+                "{{docCode}}"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tGlobexSteward}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 404\", () => pm.response.to.have.status(404));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Steward records an exchange rate: ACTIVE immediately",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Idempotency-Key",
+                "value": "pm-rate-{{runId}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/exchange-rates",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "exchange-rates"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tAcmeSteward}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"baseCurrency\": \"EUR\",\n  \"quoteCurrency\": \"JPY\",\n  \"rateType\": \"SPOT\",\n  \"effectiveAt\": \"{{rateAt}}\",\n  \"rate\": \"161.25\",\n  \"source\": \"Postman suite (demo)\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 201\", () => pm.response.to.have.status(201));",
+                  "pm.test(\"status = ACTIVE\", () => pm.expect(String(pm.response.json().status)).to.eql(\"ACTIVE\"));",
+                  "pm.collectionVariables.set(\"rateId\", pm.response.json().key);",
+                  "pm.collectionVariables.set(\"rateEtag\", pm.response.headers.get(\"ETag\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "NEG the same rate twice",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Idempotency-Key",
+                "value": "pm-rate2-{{runId}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/exchange-rates",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "exchange-rates"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tAcmeSteward}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"baseCurrency\": \"EUR\",\n  \"quoteCurrency\": \"JPY\",\n  \"rateType\": \"SPOT\",\n  \"effectiveAt\": \"{{rateAt}}\",\n  \"rate\": \"162\",\n  \"source\": \"Postman suite (demo)\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 409\", () => pm.response.to.have.status(409));",
+                  "pm.test(\"errorCode RATE_ALREADY_EXISTS\", () => pm.expect(pm.response.json().errorCode).to.eql(\"RATE_ALREADY_EXISTS\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "NEG a recorded rate is a fact: never edited",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "If-Match",
+                "value": "{{rateEtag}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/exchange-rates/{{rateId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "exchange-rates",
+                "{{rateId}}"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tAcmeSteward}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"baseCurrency\": \"EUR\",\n  \"quoteCurrency\": \"JPY\",\n  \"rateType\": \"SPOT\",\n  \"effectiveAt\": \"{{rateAt}}\",\n  \"rate\": \"1\",\n  \"source\": \"x\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 422\", () => pm.response.to.have.status(422));",
+                  "pm.test(\"errorCode RECORD_IMMUTABLE\", () => pm.expect(pm.response.json().errorCode).to.eql(\"RECORD_IMMUTABLE\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "The new rate is used for conversion",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/exchange-rates/convert?from=EUR&to=JPY&amount=10",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "exchange-rates",
+                "convert"
+              ],
+              "query": [
+                {
+                  "key": "from",
+                  "value": "EUR"
+                },
+                {
+                  "key": "to",
+                  "value": "JPY"
+                },
+                {
+                  "key": "amount",
+                  "value": "10"
+                }
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tAcmeViewer}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"converted = 1612\", () => pm.expect(String(pm.response.json().converted)).to.eql(\"1612\"));",
+                  "pm.test(\"method = DIRECT\", () => pm.expect(String(pm.response.json().method)).to.eql(\"DIRECT\"));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "3 Functions",
+      "item": [
+        {
+          "name": "5 LB -> KG (exact factor, rounded to KG's 3 decimals)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/units-of-measure/convert?from=LB&to=KG&quantity=5",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "units-of-measure",
+                "convert"
+              ],
+              "query": [
+                {
+                  "key": "from",
+                  "value": "LB"
+                },
+                {
+                  "key": "to",
+                  "value": "KG"
+                },
+                {
+                  "key": "quantity",
+                  "value": "5"
+                }
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tAcmeViewer}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"converted = 2.268\", () => pm.expect(String(pm.response.json().converted)).to.eql(\"2.268\"));",
+                  "pm.test(\"factor = 0.45359237\", () => pm.expect(String(pm.response.json().factor)).to.eql(\"0.45359237\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "1 OZ -> G through OZ, LB, KG, G",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/units-of-measure/convert?from=OZ&to=G&quantity=1",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "units-of-measure",
+                "convert"
+              ],
+              "query": [
+                {
+                  "key": "from",
+                  "value": "OZ"
+                },
+                {
+                  "key": "to",
+                  "value": "G"
+                },
+                {
+                  "key": "quantity",
+                  "value": "1"
+                }
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tAcmeViewer}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"converted = 28.3\", () => pm.expect(String(pm.response.json().converted)).to.eql(\"28.3\"));",
+                  "pm.test(\"path OZ > LB > KG > G\", () => pm.expect(pm.response.json().path).to.eql([\"OZ\",\"LB\",\"KG\",\"G\"]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "NEG KG -> EA: different dimensions",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/units-of-measure/convert?from=KG&to=EA&quantity=1",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "units-of-measure",
+                "convert"
+              ],
+              "query": [
+                {
+                  "key": "from",
+                  "value": "KG"
+                },
+                {
+                  "key": "to",
+                  "value": "EA"
+                },
+                {
+                  "key": "quantity",
+                  "value": "1"
+                }
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tAcmeViewer}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 422\", () => pm.response.to.have.status(422));",
+                  "pm.test(\"errorCode DIMENSION_MISMATCH\", () => pm.expect(pm.response.json().errorCode).to.eql(\"DIMENSION_MISMATCH\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "100 USD -> EUR (direct)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/exchange-rates/convert?from=USD&to=EUR&amount=100&at=2026-12-10T00:00:00Z",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "exchange-rates",
+                "convert"
+              ],
+              "query": [
+                {
+                  "key": "from",
+                  "value": "USD"
+                },
+                {
+                  "key": "to",
+                  "value": "EUR"
+                },
+                {
+                  "key": "amount",
+                  "value": "100"
+                },
+                {
+                  "key": "at",
+                  "value": "2026-12-10T00:00:00Z"
+                }
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tAcmeViewer}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"converted = 92.00 (scale kept)\", () => pm.expect(pm.response.text()).to.include('\"converted\":92.00'));",
+                  "pm.test(\"method = DIRECT\", () => pm.expect(String(pm.response.json().method)).to.eql(\"DIRECT\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "100 EUR -> USD (inverse)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/exchange-rates/convert?from=EUR&to=USD&amount=100&at=2026-12-10T00:00:00Z",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "exchange-rates",
+                "convert"
+              ],
+              "query": [
+                {
+                  "key": "from",
+                  "value": "EUR"
+                },
+                {
+                  "key": "to",
+                  "value": "USD"
+                },
+                {
+                  "key": "amount",
+                  "value": "100"
+                },
+                {
+                  "key": "at",
+                  "value": "2026-12-10T00:00:00Z"
+                }
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tAcmeViewer}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"converted = 108.70 (scale kept)\", () => pm.expect(pm.response.text()).to.include('\"converted\":108.70'));",
+                  "pm.test(\"method = INVERSE\", () => pm.expect(String(pm.response.json().method)).to.eql(\"INVERSE\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "100 EUR -> GBP (triangulated via USD)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/exchange-rates/convert?from=EUR&to=GBP&amount=100&at=2026-12-10T00:00:00Z",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "exchange-rates",
+                "convert"
+              ],
+              "query": [
+                {
+                  "key": "from",
+                  "value": "EUR"
+                },
+                {
+                  "key": "to",
+                  "value": "GBP"
+                },
+                {
+                  "key": "amount",
+                  "value": "100"
+                },
+                {
+                  "key": "at",
+                  "value": "2026-12-10T00:00:00Z"
+                }
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tAcmeViewer}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"converted = 85.87 (scale kept)\", () => pm.expect(pm.response.text()).to.include('\"converted\":85.87'));",
+                  "pm.test(\"method = TRIANGULATED via USD\", () => pm.expect(String(pm.response.json().method)).to.eql(\"TRIANGULATED via USD\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "NEG no rate in force in 2020",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/exchange-rates/convert?from=USD&to=EUR&amount=100&at=2020-01-01T00:00:00Z",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "exchange-rates",
+                "convert"
+              ],
+              "query": [
+                {
+                  "key": "from",
+                  "value": "USD"
+                },
+                {
+                  "key": "to",
+                  "value": "EUR"
+                },
+                {
+                  "key": "amount",
+                  "value": "100"
+                },
+                {
+                  "key": "at",
+                  "value": "2020-01-01T00:00:00Z"
+                }
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tAcmeViewer}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 422\", () => pm.response.to.have.status(422));",
+                  "pm.test(\"errorCode NO_EXCHANGE_RATE\", () => pm.expect(pm.response.json().errorCode).to.eql(\"NO_EXCHANGE_RATE\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Working days 21 Dec - 3 Jan on US-FEDERAL",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/business-calendars/US-FEDERAL/working-days?from=2026-12-21&to=2027-01-03",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "business-calendars",
+                "US-FEDERAL",
+                "working-days"
+              ],
+              "query": [
+                {
+                  "key": "from",
+                  "value": "2026-12-21"
+                },
+                {
+                  "key": "to",
+                  "value": "2027-01-03"
+                }
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tAcmeViewer}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"workingDays = 8\", () => pm.expect(String(pm.response.json().workingDays)).to.eql(\"8\"));",
+                  "pm.test(\"calendarDays = 14\", () => pm.expect(String(pm.response.json().calendarDays)).to.eql(\"14\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "3 working days after 23 Dec on US-FEDERAL",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/business-calendars/US-FEDERAL/add-working-days?date=2026-12-23&days=3",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "business-calendars",
+                "US-FEDERAL",
+                "add-working-days"
+              ],
+              "query": [
+                {
+                  "key": "date",
+                  "value": "2026-12-23"
+                },
+                {
+                  "key": "days",
+                  "value": "3"
+                }
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tAcmeViewer}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"result = 2026-12-29\", () => pm.expect(String(pm.response.json().result)).to.eql(\"2026-12-29\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "... and on the six-day warehouse calendar",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/business-calendars/US-WAREHOUSE-6D/add-working-days?date=2026-12-23&days=3",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "business-calendars",
+                "US-WAREHOUSE-6D",
+                "add-working-days"
+              ],
+              "query": [
+                {
+                  "key": "date",
+                  "value": "2026-12-23"
+                },
+                {
+                  "key": "days",
+                  "value": "3"
+                }
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tAcmeViewer}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"result = 2026-12-28\", () => pm.expect(String(pm.response.json().result)).to.eql(\"2026-12-28\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Invoice 1000 USD on 2/10 net 30, rolled on US-FEDERAL",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/payment-terms/2_10_NET30/schedule?invoiceDate=2026-12-15&amount=1000&currency=USD&calendar=US-FEDERAL",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "payment-terms",
+                "2_10_NET30",
+                "schedule"
+              ],
+              "query": [
+                {
+                  "key": "invoiceDate",
+                  "value": "2026-12-15"
+                },
+                {
+                  "key": "amount",
+                  "value": "1000"
+                },
+                {
+                  "key": "currency",
+                  "value": "USD"
+                },
+                {
+                  "key": "calendar",
+                  "value": "US-FEDERAL"
+                }
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tAcmeViewer}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"dueDate = 2027-01-14\", () => pm.expect(String(pm.response.json().dueDate)).to.eql(\"2027-01-14\"));",
+                  "pm.test(\"discountDate = 2026-12-28\", () => pm.expect(String(pm.response.json().discountDate)).to.eql(\"2026-12-28\"));",
+                  "pm.test(\"discountDateRolled = true\", () => pm.expect(String(pm.response.json().discountDateRolled)).to.eql(\"true\"));",
+                  "pm.test(\"discountAmount = 20.00 (scale kept)\", () => pm.expect(pm.response.text()).to.include('\"discountAmount\":20.00'));",
+                  "pm.test(\"amountIfPaidByDiscountDate = 980.00 (scale kept)\", () => pm.expect(pm.response.text()).to.include('\"amountIfPaidByDiscountDate\":980.00'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Validate references in one call",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/validate",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "validate"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tAcmeViewer}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"references\": [\n    {\n      \"type\": \"CURRENCY\",\n      \"code\": \"USD\"\n    },\n    {\n      \"type\": \"units-of-measure\",\n      \"code\": \"KG\"\n    },\n    {\n      \"type\": \"UNIT_OF_MEASURE\",\n      \"code\": \"XYZ\"\n    },\n    {\n      \"type\": \"EXCHANGE_RATE\",\n      \"code\": \"1\"\n    },\n    {\n      \"type\": \"PLANET\",\n      \"code\": \"MARS\"\n    }\n  ]\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"allValid = false\", () => pm.expect(String(pm.response.json().allValid)).to.eql(\"false\"));",
+                  "pm.test(\"invalidCount = 3\", () => pm.expect(String(pm.response.json().invalidCount)).to.eql(\"3\"));",
+                  "pm.test(\"reasons\", () => pm.expect(pm.response.json().results.map(r => r.reason)).to.eql([null, null, \"NOT_FOUND\", \"TYPE_HAS_NO_CODE\", \"UNKNOWN_TYPE\"]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Steward adds a holiday to the warehouse calendar",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/business-calendars/US-WAREHOUSE-6D/exceptions",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "business-calendars",
+                "US-WAREHOUSE-6D",
+                "exceptions"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tAcmeSteward}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"date\": \"2027-03-15\",\n  \"workingDay\": false,\n  \"reason\": \"Postman stock count\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 201\", () => pm.response.to.have.status(201));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "NEG the same date twice",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/business-calendars/US-WAREHOUSE-6D/exceptions",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "business-calendars",
+                "US-WAREHOUSE-6D",
+                "exceptions"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tAcmeSteward}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"date\": \"2027-03-15\",\n  \"workingDay\": false,\n  \"reason\": \"again\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 409\", () => pm.response.to.have.status(409));",
+                  "pm.test(\"errorCode EXCEPTION_EXISTS\", () => pm.expect(pm.response.json().errorCode).to.eql(\"EXCEPTION_EXISTS\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "The holiday is not a working day",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/business-calendars/US-WAREHOUSE-6D/working-days?from=2027-03-15&to=2027-03-15",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "business-calendars",
+                "US-WAREHOUSE-6D",
+                "working-days"
+              ],
+              "query": [
+                {
+                  "key": "from",
+                  "value": "2027-03-15"
+                },
+                {
+                  "key": "to",
+                  "value": "2027-03-15"
+                }
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tAcmeViewer}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"workingDays = 0\", () => pm.expect(String(pm.response.json().workingDays)).to.eql(\"0\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Steward removes it (archived, kept in history)",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/business-calendars/US-WAREHOUSE-6D/exceptions/2027-03-15",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "business-calendars",
+                "US-WAREHOUSE-6D",
+                "exceptions",
+                "2027-03-15"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tAcmeSteward}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Working again",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/business-calendars/US-WAREHOUSE-6D/working-days?from=2027-03-15&to=2027-03-15",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "business-calendars",
+                "US-WAREHOUSE-6D",
+                "working-days"
+              ],
+              "query": [
+                {
+                  "key": "from",
+                  "value": "2027-03-15"
+                },
+                {
+                  "key": "to",
+                  "value": "2027-03-15"
+                }
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tAcmeViewer}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"workingDays = 1\", () => pm.expect(String(pm.response.json().workingDays)).to.eql(\"1\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Link KG to its SAP id",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/external-identifiers",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "external-identifiers"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tAcmeSteward}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"entityType\": \"UNIT_OF_MEASURE\",\n  \"entityKey\": \"KG\",\n  \"sourceSystem\": \"SAP_S4\",\n  \"externalId\": \"KGM-{{runId}}\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 201\", () => pm.response.to.have.status(201));",
+                  "pm.test(\"entityKey = KG\", () => pm.expect(String(pm.response.json().entityKey)).to.eql(\"KG\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Resolve the SAP id",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/external-identifiers/resolve?entityType=UNIT_OF_MEASURE&sourceSystem=SAP_S4&externalId=KGM-{{runId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "external-identifiers",
+                "resolve"
+              ],
+              "query": [
+                {
+                  "key": "entityType",
+                  "value": "UNIT_OF_MEASURE"
+                },
+                {
+                  "key": "sourceSystem",
+                  "value": "SAP_S4"
+                },
+                {
+                  "key": "externalId",
+                  "value": "KGM-{{runId}}"
+                }
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tAcmeViewer}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"code = KG\", () => pm.expect(String(pm.response.json().code)).to.eql(\"KG\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "NEG the SAP id belongs to KG already",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/external-identifiers",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "external-identifiers"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tAcmeSteward}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"entityType\": \"UNIT_OF_MEASURE\",\n  \"entityKey\": \"G\",\n  \"sourceSystem\": \"SAP_S4\",\n  \"externalId\": \"KGM-{{runId}}\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 409\", () => pm.response.to.have.status(409));",
+                  "pm.test(\"errorCode EXTERNAL_ID_TAKEN\", () => pm.expect(pm.response.json().errorCode).to.eql(\"EXTERNAL_ID_TAKEN\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "KG's external ids",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/units-of-measure/KG/external-identifiers",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "units-of-measure",
+                "KG",
+                "external-identifiers"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tAcmeViewer}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"SAP link listed\", () => pm.expect(pm.response.json().map(l => l.externalId)).to.include(\"KGM-\" + pm.collectionVariables.get(\"runId\")));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Unlink",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/external-identifiers?entityType=UNIT_OF_MEASURE&sourceSystem=SAP_S4&externalId=KGM-{{runId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "external-identifiers"
+              ],
+              "query": [
+                {
+                  "key": "entityType",
+                  "value": "UNIT_OF_MEASURE"
+                },
+                {
+                  "key": "sourceSystem",
+                  "value": "SAP_S4"
+                },
+                {
+                  "key": "externalId",
+                  "value": "KGM-{{runId}}"
+                }
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tAcmeSteward}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 204\", () => pm.response.to.have.status(204));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "4 Platform template",
+      "item": [
+        {
+          "name": "Platform steward adds a document type to the template",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Idempotency-Key",
+                "value": "pm-tpl-{{runId}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/document-types",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "document-types"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tPlatSteward}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"{{tplCode}}\",\n  \"name\": \"Dangerous goods declaration\",\n  \"retentionDays\": 1825\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 201\", () => pm.response.to.have.status(201));",
+                  "pm.test(\"status = DRAFT\", () => pm.expect(String(pm.response.json().status)).to.eql(\"DRAFT\"));",
+                  "pm.collectionVariables.set(\"tplEtag\", pm.response.headers.get(\"ETag\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "NEG not in ACME before approval and propagation",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/document-types/{{tplCode}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "document-types",
+                "{{tplCode}}"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tAcmeViewer}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 404\", () => pm.response.to.have.status(404));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Platform approver approves it",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "If-Match",
+                "value": "{{tplEtag}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/document-types/{{tplCode}}/approve",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "document-types",
+                "{{tplCode}}",
+                "approve"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tPlatApprover}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"status = ACTIVE\", () => pm.expect(String(pm.response.json().status)).to.eql(\"ACTIVE\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Platform admin applies the template to GLOBEX: exactly the new row",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/tenants/3f2b8e1a-5d4c-4b9a-8e7f-1a2b3c4d5e6f/apply-template",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "tenants",
+                "3f2b8e1a-5d4c-4b9a-8e7f-1a2b3c4d5e6f",
+                "apply-template"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tPlatAdmin}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"1 document type added\", () => pm.expect(pm.response.json().document_type).to.eql(1));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GLOBEX now has it, ACTIVE, copied by the system",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/document-types/{{tplCode}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "document-types",
+                "{{tplCode}}"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tGlobexSteward}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"status = ACTIVE\", () => pm.expect(String(pm.response.json().status)).to.eql(\"ACTIVE\"));",
+                  "pm.test(\"createdBy = system:template-provisioning\", () => pm.expect(String(pm.response.json().createdBy)).to.eql(\"system:template-provisioning\"));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "5 Audit evidence",
+      "item": [
+        {
+          "name": "Business changes are audit evidence (polls audit-service)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{auditUrl}}/api/v1/audit-events?sourceService=reference-data-service&category=BUSINESS&size=200",
+              "host": [
+                "{{auditUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "audit-events"
+              ],
+              "query": [
+                {
+                  "key": "sourceService",
+                  "value": "reference-data-service"
+                },
+                {
+                  "key": "category",
+                  "value": "BUSINESS"
+                },
+                {
+                  "key": "size",
+                  "value": "200"
+                }
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tAuditReader}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "const types = (pm.response.json().content || []).map(i => i.eventType);",
+                  "const wanted = [\"DocumentTypeCreated\", \"DocumentTypeUpdated\", \"DocumentTypeRejected\", \"DocumentTypeApproved\", \"DocumentTypeDeactivated\", \"DocumentTypeReactivated\", \"DocumentTypeArchived\", \"ExchangeRateCreated\", \"BusinessCalendarUpdated\", \"UnitOfMeasureExternalIdLinked\", \"UnitOfMeasureExternalIdUnlinked\"];",
+                  "const missing = wanted.filter(w => !types.includes(w));",
+                  "const polls = Number(pm.collectionVariables.get('auditPolls') || 0);",
+                  "if (missing.length && polls < 15) { pm.collectionVariables.set('auditPolls', polls + 1); const until = Date.now() + 1000; while (Date.now() < until) {} pm.execution.setNextRequest(pm.info.requestName); return; }",
+                  "pm.collectionVariables.set('auditPolls', 0);",
+                  "pm.test('in the audit trail: ' + wanted.join(', '), () => pm.expect(missing).to.eql([]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Template propagation is configuration evidence",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{auditUrl}}/api/v1/audit-events?sourceService=reference-data-service&category=CONFIGURATION&size=200",
+              "host": [
+                "{{auditUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "audit-events"
+              ],
+              "query": [
+                {
+                  "key": "sourceService",
+                  "value": "reference-data-service"
+                },
+                {
+                  "key": "category",
+                  "value": "CONFIGURATION"
+                },
+                {
+                  "key": "size",
+                  "value": "200"
+                }
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tAuditReader}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "const types = (pm.response.json().content || []).map(i => i.eventType);",
+                  "const wanted = [\"ReferenceTemplateApplied\"];",
+                  "const missing = wanted.filter(w => !types.includes(w));",
+                  "const polls = Number(pm.collectionVariables.get('auditPolls') || 0);",
+                  "if (missing.length && polls < 15) { pm.collectionVariables.set('auditPolls', polls + 1); const until = Date.now() + 1000; while (Date.now() < until) {} pm.execution.setNextRequest(pm.info.requestName); return; }",
+                  "pm.collectionVariables.set('auditPolls', 0);",
+                  "pm.test('in the audit trail: ' + wanted.join(', '), () => pm.expect(missing).to.eql([]));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "variable": [
+    {
+      "key": "runId",
+      "value": ""
+    },
+    {
+      "key": "docCode",
+      "value": ""
+    },
+    {
+      "key": "docCode2",
+      "value": ""
+    },
+    {
+      "key": "tplCode",
+      "value": ""
+    },
+    {
+      "key": "rateAt",
+      "value": ""
+    },
+    {
+      "key": "docKey",
+      "value": ""
+    },
+    {
+      "key": "docId",
+      "value": ""
+    },
+    {
+      "key": "docEtag",
+      "value": ""
+    },
+    {
+      "key": "doc2Etag",
+      "value": ""
+    },
+    {
+      "key": "usdEtag",
+      "value": ""
+    },
+    {
+      "key": "usEtag",
+      "value": ""
+    },
+    {
+      "key": "rateId",
+      "value": ""
+    },
+    {
+      "key": "rateEtag",
+      "value": ""
+    },
+    {
+      "key": "tplEtag",
+      "value": ""
+    },
+    {
+      "key": "auditPolls",
+      "value": ""
+    }
+  ]
+}

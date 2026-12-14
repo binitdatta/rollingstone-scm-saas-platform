@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org" xmlns:layout="http://www.ultraq.net.nz/thymeleaf/layout"
+      layout:decorate="~{layout/main}">
+<head><title>Find facilities</title></head>
+<body>
+<header layout:fragment="band" th:replace="~{fragments/components :: band('Find facilities', 'bi-search', 'The questions other services ask about sites: which ones can do X in a region, and is a site open at a given moment. Each form shows the REST call behind it.')}"></header>
+<div layout:fragment="content">
+    <div th:replace="~{fragments/components :: scope}"></div>
+    <datalist id="capabilities"><option th:each="c : ${capabilityCodes}" th:value="${c}"></option></datalist>
+    <datalist id="regions"><option th:each="c : ${regionCodes}" th:value="${c}"></option></datalist>
+    <datalist id="facilities"><option th:each="c : ${facilityCodes}" th:value="${c}"></option></datalist>
+
+    <div class="card mb-3" th:if="${tool != null}">
+        <div class="card-header"><i class="bi bi-lightbulb me-1"></i>Result</div>
+        <div class="card-body">
+            <div th:if="${toolError != null}" class="alert alert-danger mb-0" th:text="${toolError}">error</div>
+            <th:block th:if="${result != null}">
+                <div class="scm-result mb-3" th:switch="${tool}">
+                    <div th:case="'capability'">
+                        <span class="scm-big tc-num" th:text="|${result.size()} facilit${result.size() == 1 ? 'y' : 'ies'}|">2</span>
+                        <ul class="mt-2 mb-0"><li th:each="x : ${result}">
+                            <a th:href="@{/ui/facilities/{k}(k=${x.facilityCode()})}" th:text="${x.facilityCode()}">DC</a>
+                            <span th:text="|${x.name()} · ${x.facilityTypeCode()} · ${x.regionCode() != null ? x.regionCode() : 'no region'}|">x</span>
+                            <code class="small" th:if="${x.configuration() != null}" th:text="${x.configuration()}">{}</code></li></ul>
+                    </div>
+                    <div th:case="'open'">
+                        <span th:if="${!result.hoursDefined()}" class="scm-big">No ACTIVE opening hours</span>
+                        <span th:if="${result.hoursDefined()}" class="scm-big" th:text="${result.open() ? 'Open' : 'Closed'}">Open</span>
+                        <div class="small text-secondary" th:text="|${result.facilityCode()} at ${result.localDay()} ${#strings.replace(result.localTime().toString(), 'T', ' ')} ${result.timeZone()}|">x</div>
+                        <div class="small" th:if="${result.window() != null}" th:text="|window: ${result.window()}|">w</div>
+                        <div class="small" th:if="${result.nextOpensAtLocal() != null}" th:text="|opens next ${#strings.replace(result.nextOpensAtLocal().toString(), 'T', ' ')} local (${result.nextOpensAt()})|">n</div>
+                    </div>
+                </div>
+                <pre class="scm-json mb-0" th:text="${resultJson}">{}</pre>
+            </th:block>
+        </div>
+    </div>
+
+    <div class="row g-3">
+        <div class="col-lg-6">
+            <div class="card h-100"><div class="card-header"><i class="bi bi-stars me-1"></i>Facilities with a capability
+                <code class="small ms-1">GET /api/v1/facilities/with-capability</code></div>
+                <div class="card-body">
+                    <form th:action="@{/ui/find}" method="get" class="row g-2 align-items-end">
+                        <input type="hidden" name="tool" value="capability">
+                        <div class="col-sm-6"><label class="form-label small fw-semibold" for="cap">Capability</label>
+                            <input class="form-control" id="cap" name="capability" list="capabilities" required th:value="${p['capability'] != null ? p['capability'] : 'COLD_STORAGE'}"></div>
+                        <div class="col-sm-4"><label class="form-label small fw-semibold" for="reg">Region (optional)</label>
+                            <input class="form-control" id="reg" name="region" list="regions" th:value="${p['region']}"></div>
+                        <div class="col-sm-2"><button class="btn btn-primary w-100" type="submit">Find</button></div>
+                    </form>
+                    <div class="small text-secondary mt-2">Only ACTIVE facilities whose capability is ACTIVE and enabled; a region includes its sub-regions.</div>
+                </div></div>
+        </div>
+        <div class="col-lg-6">
+            <div class="card h-100"><div class="card-header"><i class="bi bi-door-open me-1"></i>Is it open?
+                <code class="small ms-1">GET /api/v1/facilities/{code}/open?at=</code></div>
+                <div class="card-body">
+                    <form th:action="@{/ui/find}" method="get" class="row g-2 align-items-end">
+                        <input type="hidden" name="tool" value="open">
+                        <div class="col-sm-4"><label class="form-label small fw-semibold" for="fac">Facility</label>
+                            <input class="form-control" id="fac" name="facility" list="facilities" required th:value="${p['facility'] != null ? p['facility'] : 'DC-CHI'}"></div>
+                        <div class="col-sm-6"><label class="form-label small fw-semibold" for="at">At (UTC instant, empty = now)</label>
+                            <input class="form-control" id="at" name="at" placeholder="2026-12-14T15:30:00Z" th:value="${p['at']}"></div>
+                        <div class="col-sm-2"><button class="btn btn-primary w-100" type="submit">Check</button></div>
+                    </form>
+                    <div class="small text-secondary mt-2">The moment is turned into the facility's local time (its IANA time zone, daylight saving included) and matched against its ACTIVE windows, including windows past midnight.</div>
+                </div></div>
+        </div>
+    </div>
+
+    <div class="card mt-3">
+        <div class="card-header"><i class="bi bi-patch-check me-1"></i>Codes checked with reference data</div>
+        <div class="card-body small">
+            Base currencies, countries and subdivisions are checked with reference-data-service
+            (<code th:text="${referenceCheck['baseUrl']}">url</code>, as client <code th:text="${referenceCheck['clientId']}">client</code>)
+            before they are stored. Check is <b th:text="${referenceCheck['enabled'] ? 'ON' : 'OFF'}">ON</b>.
+            If reference-data-service cannot answer, changes that need a check are refused with 503 <code>REFERENCE_SERVICE_UNAVAILABLE</code>.
+        </div>
+    </div>
+</div>
+</body>
+</html>

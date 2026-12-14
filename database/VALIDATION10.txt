@@ -1,0 +1,12 @@
+Static generator checks: local FK target declaration order (domain tables), target existence (all tables), unique column references (domain tables), duplicate table names, local FK type generation. No independent parser or MySQL execution.
+Sequence | Database | Tables | FK declarations | Lines
+94 | scm_consignment_db | 26 | 47 | 550
+95 | scm_vas_db | 28 | 53 | 589
+96 | scm_crossdock_db | 29 | 53 | 601
+97 | scm_space_optimization_db | 27 | 48 | 561
+98 | scm_equipment_maintenance_db | 28 | 53 | 572
+99 | scm_packaging_material_db | 27 | 49 | 563
+100 | scm_stock_transfer_db | 27 | 49 | 562
+101 | scm_order_promising_db | 27 | 49 | 551
+102 | scm_marketplace_db | 27 | 49 | 549
+103 | scm_customer_service_db | 28 | 50 | 552

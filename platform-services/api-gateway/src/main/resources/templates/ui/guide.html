@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org" xmlns:layout="http://www.ultraq.net.nz/thymeleaf/layout"
+      layout:decorate="~{layout/main}">
+<head><title>Intern guide</title></head>
+<body>
+<header layout:fragment="band" class="ai-hero">
+    <div class="container-xxl">
+        <div class="ai-kicker">Intern demo guide · api-gateway</div>
+        <h1>Follow one request through the front door</h1>
+        <p>Six short exercises. Each shows a production pattern of API gateways: per-tenant configuration, default-deny
+            consumers, edge refusals as audit evidence, rate limits, circuit breakers and four-eyes change management.</p>
+        <div class="d-flex flex-wrap gap-2">
+            <span class="hero-pill"><i class="bi bi-signpost-split"></i>Spring Cloud Gateway (Server WebMVC)</span>
+            <span class="hero-pill"><i class="bi bi-diagram-3"></i>Keycloak · Kafka · MySQL</span>
+            <span class="hero-pill"><i class="bi bi-braces"></i>Postman collection in <code>postman/api-gateway</code></span>
+        </div>
+    </div>
+</header>
+
+<div layout:fragment="content">
+    <div class="dg-card">
+        <div class="dg-card-head"><span><i class="bi bi-funnel"></i>What happens to every request on /api/** and /bff/**</span></div>
+        <ol class="scm-pipeline">
+            <li><span><b>Token</b> - signature, expiry and issuer checked (only issuers some tenant trusts). Missing or bad: <code>401 AUTHENTICATION_REQUIRED</code>.</span></li>
+            <li><span><b>Tenant</b> - from the <code>tenant_id</code> claim (none = platform staff). Unknown or unpublished: <code>TENANT_NOT_ONBOARDED</code>; <code>TENANT_SUSPENDED</code>, <code>TENANT_DISABLED</code>.</span></li>
+            <li><span><b>Issuer + audience</b> trusted by <em>that</em> tenant: else <code>401 UNTRUSTED_ISSUER</code>.</span></li>
+            <li><span><b>Route</b> - first match by order on method, path and host: else <code>404 ROUTE_NOT_FOUND</code> / <code>405</code>.</span></li>
+            <li><span><b>Consumer</b> - the token's client (<code>azp</code>) registered and granted this route: <code>UNKNOWN_CONSUMER</code>, <code>ROUTE_NOT_GRANTED</code>.</span></li>
+            <li><span><b>Network and browser origin</b>: <code>NETWORK_DENIED</code>, <code>CORS_ORIGIN_DENIED</code>.</span></li>
+            <li><span><b>Scopes</b> the route requires: <code>INSUFFICIENT_SCOPE</code>.</span></li>
+            <li><span><b>Rate limit</b> (token bucket): <code>429 RATE_LIMITED</code> with <code>Retry-After</code>.</span></li>
+            <li><span><b>Filters</b> (rewrite, strip, size, retry, circuit breaker), then the <b>upstream</b> - which validates the token again.
+                Upstream down: <code>502 UPSTREAM_UNAVAILABLE</code>, slow: <code>504</code>, breaker open: <code>503 CIRCUIT_OPEN</code>.</span></li>
+        </ol>
+    </div>
+
+    <div class="dg-card">
+        <div class="dg-card-head"><span><i class="bi bi-people"></i>Who to sign in as</span>
+            <small>password: <code>SCM_DEMO_USER_PASSWORD</code> in <code>infrastructure/.env</code></small></div>
+        <table class="dg-table">
+            <thead><tr><th>User</th><th>Realm role</th><th>Tenant claim</th><th>Expect here</th></tr></thead>
+            <tbody>
+            <tr><td><span class="dg-user">integration.admin</span></td><td><code>integration-admin</code></td><td>-</td><td>Edits working copies, proposes and publishes revisions. Cannot approve.</td></tr>
+            <tr><td><span class="dg-user">security.admin</span></td><td><code>security-admin</code></td><td>-</td><td>Reads everything, approves or rejects revisions. Cannot edit or publish.</td></tr>
+            <tr><td><span class="dg-user">platform.admin</span></td><td><code>platform-admin</code></td><td>-</td><td>Everything, including the upstream registry - but never approves their own proposal.</td></tr>
+            <tr><td><span class="dg-user">platform.support</span></td><td><code>platform-support</code></td><td>-</td><td>Read-only, all tenants.</td></tr>
+            <tr><td><span class="dg-user">acme.admin</span></td><td><code>tenant-admin</code></td><td>ACME</td><td>Read-only, ACME only. Other tenants are "not found".</td></tr>
+            </tbody>
+        </table>
+    </div>
+
+    <div class="dg-card">
+        <div class="dg-card-head"><span><i class="bi bi-list-ol"></i>Exercises</span></div>
+
+        <div class="dg-step">
+            <span class="dg-step-no">1</span>
+            <div>
+                <h3>Call two services through the gateway from the browser</h3>
+                <ol><li>Signed in as <span class="dg-user">acme.admin</span>, open <em>Try &amp; operate → GET /bff/platform/v1/me</em> and <em>/bff/audit/v1/me</em>.</li></ol>
+                <div class="dg-label">Expect</div>
+                <ul><li>JSON from platform-management-service and from audit-service, each describing acme.admin.</li>
+                    <li>The browser only ever had the <code>SCM_GATEWAY_SESSION</code> cookie; the gateway relayed the session's access token and stripped the cookie.</li></ul>
+                <div class="dg-say"><i class="bi bi-chat-quote"></i><span>This is the backend-for-frontend pattern: no token in the browser,
+                    so no token for a cross-site script to steal.</span></div>
+            </div>
+        </div>
+
+        <div class="dg-step">
+            <span class="dg-step-no">2</span>
+            <div>
+                <h3>A valid token is not enough</h3>
+                <ol><li>Run <code>tools/api-testing/run-api-gateway.sh</code>, or the folder <em>2 Proxy - refusals</em> in Postman.</li></ol>
+                <div class="dg-label">Expect</div>
+                <ul><li><code>UNKNOWN_CONSUMER</code> for <code>scm-gateway-acme-unregistered</code>, <code>NETWORK_DENIED</code> for <code>scm-gateway-acme-blocked</code>,
+                    <code>TENANT_NOT_ONBOARDED</code> for INITECH, <code>INSUFFICIENT_SCOPE</code> on <code>POST /api/audit/v1/audit-events</code>.</li>
+                    <li>In the audit UI (7102), category <code>AUTHORIZATION</code>, source <code>api-gateway</code>: one <code>GatewayAccessDenied</code> per refusal.</li></ul>
+            </div>
+        </div>
+
+        <div class="dg-step">
+            <span class="dg-step-no">3</span>
+            <div>
+                <h3>The gateway allows - the service still decides</h3>
+                <ol><li>With <code>scm-gateway-platform-app</code> (role <code>platform-support</code>) call <code>GET /api/audit/v1/audit-events</code>.</li></ol>
+                <div class="dg-label">Expect</div>
+                <ul><li><code>403</code> with an audit-service problem type: the route is granted, but audit-service does not let
+                    platform-support read evidence. Defense in depth.</li></ul>
+            </div>
+        </div>
+
+        <div class="dg-step">
+            <span class="dg-step-no">4</span>
+            <div>
+                <h3>Rate limit and circuit breaker</h3>
+                <ol><li>As <code>scm-gateway-acme-app</code>, call <code>GET /api/platform/v1/modules</code> five times quickly (policy STRICT: 1/s, burst 3).</li>
+                    <li>Call <code>GET /api/demo/anything</code> five times (upstream <code>demo-offline</code>, nothing listens on 7999).</li></ol>
+                <div class="dg-label">Expect</div>
+                <ul><li><code>429 RATE_LIMITED</code> with <code>Retry-After</code> after the burst.</li>
+                    <li><code>502 UPSTREAM_UNAVAILABLE</code> four times, then <code>503 CIRCUIT_OPEN</code> - the dashboard shows breaker <code>demo-offline</code> OPEN.</li></ul>
+            </div>
+        </div>
+
+        <div class="dg-step">
+            <span class="dg-step-no">5</span>
+            <div>
+                <h3>Four eyes: change a route</h3>
+                <ol><li>As <span class="dg-user">integration.admin</span> open ACME, add <code>GET</code> scope or a filter to a route, save, then <em>Propose revision</em>.</li>
+                    <li>Try to approve it yourself (no button - and the API answers <code>SECOND_PERSON_REQUIRED</code>).</li>
+                    <li>As <span class="dg-user">security.admin</span> approve it; as <span class="dg-user">integration.admin</span> publish it.</li>
+                    <li>Roll back: open the previous revision and <em>Roll back to this revision</em>.</li></ol>
+                <div class="dg-say"><i class="bi bi-chat-quote"></i><span>Traffic never sees a half-edited configuration: it switches from one
+                    complete immutable snapshot to the next, on every instance within seconds.</span></div>
+            </div>
+        </div>
+
+        <div class="dg-step">
+            <span class="dg-step-no">6</span>
+            <div>
+                <h3>Suspend a tenant somewhere else - the edge reacts</h3>
+                <ol><li>In the platform UI (7101) as <span class="dg-user">platform.admin</span>, suspend GLOBEX.</li>
+                    <li>Call <code>GET /api/platform/v1/tenants/3f2b8e1a-…</code> as <code>scm-gateway-globex-app</code>. Then resume GLOBEX.</li></ol>
+                <div class="dg-label">Expect</div>
+                <ul><li><code>403 TENANT_SUSPENDED</code> within seconds: the gateway consumed <code>TenantSuspended</code> from Kafka.</li></ul>
+            </div>
+        </div>
+    </div>
+</div>
+</body>
+</html>

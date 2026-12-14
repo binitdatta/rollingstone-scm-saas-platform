@@ -1,0 +1,3712 @@
+{
+  "info": {
+    "name": "api-gateway",
+    "description": "Rollingstone SCM API gateway: management API (/gateway/api/v1), the proxy pipeline (/api/**) and four-eyes change management. Run with tools/api-testing/run-api-gateway.sh (secrets from infrastructure/.env).",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "0 Tokens",
+      "item": [
+        {
+          "name": "Token: gateway platform admin",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/x-www-form-urlencoded"
+              }
+            ],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "grant_type",
+                  "value": "client_credentials"
+                },
+                {
+                  "key": "client_id",
+                  "value": "scm-test-gateway-platform-admin"
+                },
+                {
+                  "key": "client_secret",
+                  "value": "{{gwPlatformAdminSecret}}"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{tokenUrl}}",
+              "host": [
+                "{{tokenUrl}}"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "description": "client_credentials token for `scm-test-gateway-platform-admin`. The secret is injected from infrastructure/.env by tools/api-testing/run-api-gateway.sh."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "const t = pm.response.json().access_token;",
+                  "pm.collectionVariables.set(\"tokenPlatformAdmin\", t);",
+                  "const claims = JSON.parse(Buffer.from(t.split('.')[1], 'base64').toString());",
+                  "pm.test(\"audience includes scm-api-gateway\", () => pm.expect([].concat(claims.aud)).to.include(\"scm-api-gateway\"));",
+                  "pm.test(\"roles include platform-admin\", () => pm.expect(claims.roles).to.include(\"platform-admin\"));",
+                  "pm.test(\"no tenant_id claim (platform scope)\", () => pm.expect(claims.tenant_id).to.be.undefined);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Token: gateway integration admin",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/x-www-form-urlencoded"
+              }
+            ],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "grant_type",
+                  "value": "client_credentials"
+                },
+                {
+                  "key": "client_id",
+                  "value": "scm-test-gateway-integration-admin"
+                },
+                {
+                  "key": "client_secret",
+                  "value": "{{gwIntegrationAdminSecret}}"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{tokenUrl}}",
+              "host": [
+                "{{tokenUrl}}"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "description": "client_credentials token for `scm-test-gateway-integration-admin`. The secret is injected from infrastructure/.env by tools/api-testing/run-api-gateway.sh."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "const t = pm.response.json().access_token;",
+                  "pm.collectionVariables.set(\"tokenIntegrationAdmin\", t);",
+                  "const claims = JSON.parse(Buffer.from(t.split('.')[1], 'base64').toString());",
+                  "pm.test(\"audience includes scm-api-gateway\", () => pm.expect([].concat(claims.aud)).to.include(\"scm-api-gateway\"));",
+                  "pm.test(\"roles include integration-admin\", () => pm.expect(claims.roles).to.include(\"integration-admin\"));",
+                  "pm.test(\"no tenant_id claim (platform scope)\", () => pm.expect(claims.tenant_id).to.be.undefined);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Token: gateway security admin",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/x-www-form-urlencoded"
+              }
+            ],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "grant_type",
+                  "value": "client_credentials"
+                },
+                {
+                  "key": "client_id",
+                  "value": "scm-test-gateway-security-admin"
+                },
+                {
+                  "key": "client_secret",
+                  "value": "{{gwSecurityAdminSecret}}"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{tokenUrl}}",
+              "host": [
+                "{{tokenUrl}}"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "description": "client_credentials token for `scm-test-gateway-security-admin`. The secret is injected from infrastructure/.env by tools/api-testing/run-api-gateway.sh."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "const t = pm.response.json().access_token;",
+                  "pm.collectionVariables.set(\"tokenSecurityAdmin\", t);",
+                  "const claims = JSON.parse(Buffer.from(t.split('.')[1], 'base64').toString());",
+                  "pm.test(\"audience includes scm-api-gateway\", () => pm.expect([].concat(claims.aud)).to.include(\"scm-api-gateway\"));",
+                  "pm.test(\"roles include security-admin\", () => pm.expect(claims.roles).to.include(\"security-admin\"));",
+                  "pm.test(\"no tenant_id claim (platform scope)\", () => pm.expect(claims.tenant_id).to.be.undefined);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Token: gateway platform support",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/x-www-form-urlencoded"
+              }
+            ],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "grant_type",
+                  "value": "client_credentials"
+                },
+                {
+                  "key": "client_id",
+                  "value": "scm-test-gateway-platform-support"
+                },
+                {
+                  "key": "client_secret",
+                  "value": "{{gwPlatformSupportSecret}}"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{tokenUrl}}",
+              "host": [
+                "{{tokenUrl}}"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "description": "client_credentials token for `scm-test-gateway-platform-support`. The secret is injected from infrastructure/.env by tools/api-testing/run-api-gateway.sh."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "const t = pm.response.json().access_token;",
+                  "pm.collectionVariables.set(\"tokenSupport\", t);",
+                  "const claims = JSON.parse(Buffer.from(t.split('.')[1], 'base64').toString());",
+                  "pm.test(\"audience includes scm-api-gateway\", () => pm.expect([].concat(claims.aud)).to.include(\"scm-api-gateway\"));",
+                  "pm.test(\"roles include platform-support\", () => pm.expect(claims.roles).to.include(\"platform-support\"));",
+                  "pm.test(\"no tenant_id claim (platform scope)\", () => pm.expect(claims.tenant_id).to.be.undefined);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Token: gateway ACME tenant admin",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/x-www-form-urlencoded"
+              }
+            ],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "grant_type",
+                  "value": "client_credentials"
+                },
+                {
+                  "key": "client_id",
+                  "value": "scm-test-gateway-acme-tenant-admin"
+                },
+                {
+                  "key": "client_secret",
+                  "value": "{{gwAcmeTenantAdminSecret}}"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{tokenUrl}}",
+              "host": [
+                "{{tokenUrl}}"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "description": "client_credentials token for `scm-test-gateway-acme-tenant-admin`. The secret is injected from infrastructure/.env by tools/api-testing/run-api-gateway.sh."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "const t = pm.response.json().access_token;",
+                  "pm.collectionVariables.set(\"tokenAcmeTenantAdmin\", t);",
+                  "const claims = JSON.parse(Buffer.from(t.split('.')[1], 'base64').toString());",
+                  "pm.test(\"audience includes scm-api-gateway\", () => pm.expect([].concat(claims.aud)).to.include(\"scm-api-gateway\"));",
+                  "pm.test(\"roles include tenant-admin\", () => pm.expect(claims.roles).to.include(\"tenant-admin\"));",
+                  "pm.test(\"tenant_id claim\", () => pm.expect(claims.tenant_id).to.eql(\"7c9e6679-7425-40de-944b-e07fc1f90ae7\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Token: caller: platform app",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/x-www-form-urlencoded"
+              }
+            ],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "grant_type",
+                  "value": "client_credentials"
+                },
+                {
+                  "key": "client_id",
+                  "value": "scm-gateway-platform-app"
+                },
+                {
+                  "key": "client_secret",
+                  "value": "{{platformAppSecret}}"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{tokenUrl}}",
+              "host": [
+                "{{tokenUrl}}"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "description": "client_credentials token for `scm-gateway-platform-app`. The secret is injected from infrastructure/.env by tools/api-testing/run-api-gateway.sh."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "const t = pm.response.json().access_token;",
+                  "pm.collectionVariables.set(\"tokenPlatformApp\", t);",
+                  "const claims = JSON.parse(Buffer.from(t.split('.')[1], 'base64').toString());",
+                  "pm.test(\"audience includes scm-platform-service\", () => pm.expect([].concat(claims.aud)).to.include(\"scm-platform-service\"));",
+                  "pm.test(\"roles include platform-support\", () => pm.expect(claims.roles).to.include(\"platform-support\"));",
+                  "pm.test(\"no tenant_id claim (platform scope)\", () => pm.expect(claims.tenant_id).to.be.undefined);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Token: caller: ACME app",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/x-www-form-urlencoded"
+              }
+            ],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "grant_type",
+                  "value": "client_credentials"
+                },
+                {
+                  "key": "client_id",
+                  "value": "scm-gateway-acme-app"
+                },
+                {
+                  "key": "client_secret",
+                  "value": "{{acmeAppSecret}}"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{tokenUrl}}",
+              "host": [
+                "{{tokenUrl}}"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "description": "client_credentials token for `scm-gateway-acme-app`. The secret is injected from infrastructure/.env by tools/api-testing/run-api-gateway.sh."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "const t = pm.response.json().access_token;",
+                  "pm.collectionVariables.set(\"tokenAcmeApp\", t);",
+                  "const claims = JSON.parse(Buffer.from(t.split('.')[1], 'base64').toString());",
+                  "pm.test(\"audience includes scm-audit-service\", () => pm.expect([].concat(claims.aud)).to.include(\"scm-audit-service\"));",
+                  "pm.test(\"roles include tenant-admin\", () => pm.expect(claims.roles).to.include(\"tenant-admin\"));",
+                  "pm.test(\"tenant_id claim\", () => pm.expect(claims.tenant_id).to.eql(\"7c9e6679-7425-40de-944b-e07fc1f90ae7\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Token: caller: ACME blocked partner",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/x-www-form-urlencoded"
+              }
+            ],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "grant_type",
+                  "value": "client_credentials"
+                },
+                {
+                  "key": "client_id",
+                  "value": "scm-gateway-acme-blocked"
+                },
+                {
+                  "key": "client_secret",
+                  "value": "{{acmeBlockedSecret}}"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{tokenUrl}}",
+              "host": [
+                "{{tokenUrl}}"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "description": "client_credentials token for `scm-gateway-acme-blocked`. The secret is injected from infrastructure/.env by tools/api-testing/run-api-gateway.sh."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "const t = pm.response.json().access_token;",
+                  "pm.collectionVariables.set(\"tokenAcmeBlocked\", t);",
+                  "const claims = JSON.parse(Buffer.from(t.split('.')[1], 'base64').toString());",
+                  "pm.test(\"audience includes scm-api-gateway\", () => pm.expect([].concat(claims.aud)).to.include(\"scm-api-gateway\"));",
+                  "pm.test(\"roles include tenant-viewer\", () => pm.expect(claims.roles).to.include(\"tenant-viewer\"));",
+                  "pm.test(\"tenant_id claim\", () => pm.expect(claims.tenant_id).to.eql(\"7c9e6679-7425-40de-944b-e07fc1f90ae7\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Token: caller: ACME unregistered client",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/x-www-form-urlencoded"
+              }
+            ],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "grant_type",
+                  "value": "client_credentials"
+                },
+                {
+                  "key": "client_id",
+                  "value": "scm-gateway-acme-unregistered"
+                },
+                {
+                  "key": "client_secret",
+                  "value": "{{acmeUnregisteredSecret}}"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{tokenUrl}}",
+              "host": [
+                "{{tokenUrl}}"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "description": "client_credentials token for `scm-gateway-acme-unregistered`. The secret is injected from infrastructure/.env by tools/api-testing/run-api-gateway.sh."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "const t = pm.response.json().access_token;",
+                  "pm.collectionVariables.set(\"tokenAcmeUnregistered\", t);",
+                  "const claims = JSON.parse(Buffer.from(t.split('.')[1], 'base64').toString());",
+                  "pm.test(\"audience includes scm-api-gateway\", () => pm.expect([].concat(claims.aud)).to.include(\"scm-api-gateway\"));",
+                  "pm.test(\"roles include tenant-admin\", () => pm.expect(claims.roles).to.include(\"tenant-admin\"));",
+                  "pm.test(\"tenant_id claim\", () => pm.expect(claims.tenant_id).to.eql(\"7c9e6679-7425-40de-944b-e07fc1f90ae7\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Token: caller: GLOBEX app",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/x-www-form-urlencoded"
+              }
+            ],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "grant_type",
+                  "value": "client_credentials"
+                },
+                {
+                  "key": "client_id",
+                  "value": "scm-gateway-globex-app"
+                },
+                {
+                  "key": "client_secret",
+                  "value": "{{globexAppSecret}}"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{tokenUrl}}",
+              "host": [
+                "{{tokenUrl}}"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "description": "client_credentials token for `scm-gateway-globex-app`. The secret is injected from infrastructure/.env by tools/api-testing/run-api-gateway.sh."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "const t = pm.response.json().access_token;",
+                  "pm.collectionVariables.set(\"tokenGlobexApp\", t);",
+                  "const claims = JSON.parse(Buffer.from(t.split('.')[1], 'base64').toString());",
+                  "pm.test(\"audience includes scm-api-gateway\", () => pm.expect([].concat(claims.aud)).to.include(\"scm-api-gateway\"));",
+                  "pm.test(\"roles include tenant-admin\", () => pm.expect(claims.roles).to.include(\"tenant-admin\"));",
+                  "pm.test(\"tenant_id claim\", () => pm.expect(claims.tenant_id).to.eql(\"3f2b8e1a-5d4c-4b9a-8e7f-1a2b3c4d5e6f\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Token: caller: INITECH app (not onboarded)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/x-www-form-urlencoded"
+              }
+            ],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "grant_type",
+                  "value": "client_credentials"
+                },
+                {
+                  "key": "client_id",
+                  "value": "scm-gateway-initech-app"
+                },
+                {
+                  "key": "client_secret",
+                  "value": "{{initechAppSecret}}"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{tokenUrl}}",
+              "host": [
+                "{{tokenUrl}}"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "description": "client_credentials token for `scm-gateway-initech-app`. The secret is injected from infrastructure/.env by tools/api-testing/run-api-gateway.sh."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "const t = pm.response.json().access_token;",
+                  "pm.collectionVariables.set(\"tokenInitechApp\", t);",
+                  "const claims = JSON.parse(Buffer.from(t.split('.')[1], 'base64').toString());",
+                  "pm.test(\"audience includes scm-api-gateway\", () => pm.expect([].concat(claims.aud)).to.include(\"scm-api-gateway\"));",
+                  "pm.test(\"roles include tenant-admin\", () => pm.expect(claims.roles).to.include(\"tenant-admin\"));",
+                  "pm.test(\"tenant_id claim\", () => pm.expect(claims.tenant_id).to.eql(\"9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6d\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Token: caller: platform-service-only token (no gateway audience)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/x-www-form-urlencoded"
+              }
+            ],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "grant_type",
+                  "value": "client_credentials"
+                },
+                {
+                  "key": "client_id",
+                  "value": "scm-test-acme-tenant-admin"
+                },
+                {
+                  "key": "client_secret",
+                  "value": "{{platformOnlySecret}}"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{tokenUrl}}",
+              "host": [
+                "{{tokenUrl}}"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "description": "client_credentials token for `scm-test-acme-tenant-admin`. The secret is injected from infrastructure/.env by tools/api-testing/run-api-gateway.sh."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "const t = pm.response.json().access_token;",
+                  "pm.collectionVariables.set(\"tokenNoGatewayAudience\", t);",
+                  "const claims = JSON.parse(Buffer.from(t.split('.')[1], 'base64').toString());",
+                  "pm.test(\"audience includes scm-platform-service\", () => pm.expect([].concat(claims.aud)).to.include(\"scm-platform-service\"));",
+                  "pm.test(\"roles include tenant-admin\", () => pm.expect(claims.roles).to.include(\"tenant-admin\"));",
+                  "pm.test(\"tenant_id claim\", () => pm.expect(claims.tenant_id).to.eql(\"7c9e6679-7425-40de-944b-e07fc1f90ae7\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Token: audit reader (to check the evidence)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/x-www-form-urlencoded"
+              }
+            ],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "grant_type",
+                  "value": "client_credentials"
+                },
+                {
+                  "key": "client_id",
+                  "value": "scm-test-security-admin"
+                },
+                {
+                  "key": "client_secret",
+                  "value": "{{auditSecurityAdminSecret}}"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{tokenUrl}}",
+              "host": [
+                "{{tokenUrl}}"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "description": "client_credentials token for `scm-test-security-admin`. The secret is injected from infrastructure/.env by tools/api-testing/run-api-gateway.sh."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "const t = pm.response.json().access_token;",
+                  "pm.collectionVariables.set(\"tokenAuditReader\", t);",
+                  "const claims = JSON.parse(Buffer.from(t.split('.')[1], 'base64').toString());",
+                  "pm.test(\"audience includes scm-audit-service\", () => pm.expect([].concat(claims.aud)).to.include(\"scm-audit-service\"));",
+                  "pm.test(\"roles include security-admin\", () => pm.expect(claims.roles).to.include(\"security-admin\"));",
+                  "pm.test(\"no tenant_id claim (platform scope)\", () => pm.expect(claims.tenant_id).to.be.undefined);"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "1 Management API - security",
+      "item": [
+        {
+          "name": "NEG No token",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/gateway/api/v1/tenants",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "gateway",
+                "api",
+                "v1",
+                "tenants"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 401\", () => pm.response.to.have.status(401));",
+                  "pm.test(\"errorCode AUTHENTICATION_REQUIRED\", () => pm.expect(pm.response.json().errorCode).to.eql(\"AUTHENTICATION_REQUIRED\"));",
+                  "pm.test(\"RFC 9457 problem+json\", () => pm.expect(pm.response.headers.get(\"Content-Type\")).to.include(\"application/problem+json\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Roles decide, not the client: the ACME app (tenant-admin) reads only ACME",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/gateway/api/v1/tenants",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "gateway",
+                "api",
+                "v1",
+                "tenants"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenAcmeApp}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"exactly ACME\", () => pm.expect(pm.response.json().map(t => t.tenantId)).to.eql([\"7c9e6679-7425-40de-944b-e07fc1f90ae7\"]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "NEG ACME app (tenant-admin) cannot change gateway configuration",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/gateway/api/v1/tenants/7c9e6679-7425-40de-944b-e07fc1f90ae7/rate-limit-policies/standard",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "gateway",
+                "api",
+                "v1",
+                "tenants",
+                "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+                "rate-limit-policies",
+                "standard"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenAcmeApp}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"keyStrategy\": \"CLIENT\",\n  \"requestsPerSecond\": 1000,\n  \"burstCapacity\": 1000,\n  \"enabled\": true\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 403\", () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Me: integration admin",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/gateway/api/v1/me",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "gateway",
+                "api",
+                "v1",
+                "me"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenIntegrationAdmin}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"edits and publishes, cannot approve\", () => { const c = pm.response.json().capabilities; pm.expect(c).to.include.members([\"EDIT_WORKING_COPY\",\"PUBLISH_REVISION\"]); pm.expect(c).to.not.include(\"APPROVE_REVISION\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Me: security admin",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/gateway/api/v1/me",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "gateway",
+                "api",
+                "v1",
+                "me"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenSecurityAdmin}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"approves, cannot edit\", () => { const c = pm.response.json().capabilities; pm.expect(c).to.include(\"APPROVE_REVISION\"); pm.expect(c).to.not.include(\"EDIT_WORKING_COPY\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Tenants: platform support sees all",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/gateway/api/v1/tenants",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "gateway",
+                "api",
+                "v1",
+                "tenants"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenSupport}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"PLATFORM, ACME and GLOBEX listed\", () => pm.expect(pm.response.json().map(t => t.tenantCode)).to.include.members([\"PLATFORM\",\"ACME\",\"GLOBEX\"]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Tenants: ACME tenant admin sees only ACME",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/gateway/api/v1/tenants",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "gateway",
+                "api",
+                "v1",
+                "tenants"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenAcmeTenantAdmin}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"exactly ACME\", () => pm.expect(pm.response.json().map(t => t.tenantId)).to.eql([\"7c9e6679-7425-40de-944b-e07fc1f90ae7\"]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "NEG ACME tenant admin cannot see GLOBEX (404, not 403)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/gateway/api/v1/tenants/3f2b8e1a-5d4c-4b9a-8e7f-1a2b3c4d5e6f",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "gateway",
+                "api",
+                "v1",
+                "tenants",
+                "3f2b8e1a-5d4c-4b9a-8e7f-1a2b3c4d5e6f"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenAcmeTenantAdmin}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 404\", () => pm.response.to.have.status(404));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "NEG ACME tenant admin cannot edit its own routes",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/gateway/api/v1/tenants/7c9e6679-7425-40de-944b-e07fc1f90ae7/rate-limit-policies/standard",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "gateway",
+                "api",
+                "v1",
+                "tenants",
+                "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+                "rate-limit-policies",
+                "standard"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenAcmeTenantAdmin}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"keyStrategy\": \"CLIENT\",\n  \"requestsPerSecond\": 1000,\n  \"burstCapacity\": 1000,\n  \"enabled\": true\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 403\", () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "NEG platform support cannot edit",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/gateway/api/v1/tenants/7c9e6679-7425-40de-944b-e07fc1f90ae7/rate-limit-policies/standard",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "gateway",
+                "api",
+                "v1",
+                "tenants",
+                "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+                "rate-limit-policies",
+                "standard"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenSupport}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"keyStrategy\": \"CLIENT\",\n  \"requestsPerSecond\": 1000,\n  \"burstCapacity\": 1000,\n  \"enabled\": true\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 403\", () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "NEG integration admin cannot move an upstream (platform-admin only)",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/gateway/api/v1/upstreams/audit",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "gateway",
+                "api",
+                "v1",
+                "upstreams",
+                "audit"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenIntegrationAdmin}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"x\",\n  \"targetUri\": \"http://evil.example:80\",\n  \"connectTimeoutMs\": 1000,\n  \"responseTimeoutMs\": 1000,\n  \"enabled\": true\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 403\", () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Tenant detail: ACME working copy",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/gateway/api/v1/tenants/7c9e6679-7425-40de-944b-e07fc1f90ae7",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "gateway",
+                "api",
+                "v1",
+                "tenants",
+                "7c9e6679-7425-40de-944b-e07fc1f90ae7"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenSupport}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "const d = pm.response.json();",
+                  "pm.test(\"live revision >= 1\", () => pm.expect(d.tenant.liveRevision).to.be.at.least(1));",
+                  "pm.test(\"routes, consumers, network rules present\", () => { pm.expect(d.routes.length).to.be.at.least(5); pm.expect(d.consumers.map(c => c.clientId)).to.include(\"scm-gateway-acme-app\"); pm.expect(d.networkRules.length).to.be.at.least(1); });",
+                  "pm.collectionVariables.set(\"acmeAppConsumerId\", d.consumers.find(c => c.clientId === \"scm-gateway-acme-app\").id);",
+                  "pm.collectionVariables.set(\"acmeLiveBefore\", d.tenant.liveRevision);",
+                  "pm.collectionVariables.set(\"acmeGrantsBefore\", JSON.stringify(d.consumers.find(c => c.clientId === \"scm-gateway-acme-app\").grants.map(g => g.routeCode)));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Upstreams: list",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/gateway/api/v1/upstreams",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "gateway",
+                "api",
+                "v1",
+                "upstreams"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenSupport}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"platform-management, audit, demo-offline\", () => pm.expect(pm.response.json().map(u => u.code)).to.include.members([\"platform-management\",\"audit\",\"demo-offline\"]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Upstream: ETag = row version",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/gateway/api/v1/upstreams/audit",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "gateway",
+                "api",
+                "v1",
+                "upstreams",
+                "audit"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenPlatformAdmin}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"ETag present\", () => pm.expect(pm.response.headers.get(\"ETag\")).to.match(/^\"\\d+\"$/));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "NEG Upstream update with a stale If-Match",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "If-Match",
+                "value": "\"999999\""
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/gateway/api/v1/upstreams/audit",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "gateway",
+                "api",
+                "v1",
+                "upstreams",
+                "audit"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenPlatformAdmin}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Audit Service\",\n  \"targetUri\": \"http://localhost:7102\",\n  \"connectTimeoutMs\": 2000,\n  \"responseTimeoutMs\": 15000,\n  \"enabled\": true\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 412\", () => pm.response.to.have.status(412));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Runtime: what this instance enforces",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/gateway/api/v1/runtime",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "gateway",
+                "api",
+                "v1",
+                "runtime"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenSupport}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"ACME onboarded and ACTIVE\", () => { const t = pm.response.json().tenants.find(t => t.tenantCode === \"ACME\"); pm.expect(t.onboarded).to.eql(true); pm.expect(t.status).to.eql(\"ACTIVE\"); });"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "2 Proxy - allowed",
+      "item": [
+        {
+          "name": "Platform app: list tenants via /api/platform/**",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Correlation-Id",
+                "value": "{{runCorrelation}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/platform/v1/tenants",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "platform",
+                "v1",
+                "tenants"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenPlatformApp}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set('runCorrelation', 'pm-gw-' + Date.now());"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"platform-management answered (paged tenants)\", () => pm.expect(pm.response.json()).to.have.property(\"content\"));",
+                  "pm.test(\"correlation id echoed end to end\", () => pm.expect(pm.response.headers.get(\"X-Correlation-Id\")).to.include(pm.collectionVariables.get(\"runCorrelation\")));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "ACME app: own tenant via the gateway",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/platform/v1/tenants/7c9e6679-7425-40de-944b-e07fc1f90ae7",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "platform",
+                "v1",
+                "tenants",
+                "7c9e6679-7425-40de-944b-e07fc1f90ae7"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenAcmeApp}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"ACME returned by platform-management\", () => pm.expect(pm.response.json().tenantCode).to.eql(\"ACME\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "ACME app: own audit trail via the gateway (path rewritten to /api/v1/...)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/audit/v1/audit-events?size=1",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "audit",
+                "v1",
+                "audit-events"
+              ],
+              "query": [
+                {
+                  "key": "size",
+                  "value": "1"
+                }
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenAcmeApp}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"answered by the upstream service, not a gateway refusal\", () => { const t = (pm.response.headers.get(\"Content-Type\")||\"\"); if (t.includes(\"problem\")) pm.expect(pm.response.json().type).to.not.include(\"/gateway/\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GLOBEX app: own tenant",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/platform/v1/tenants/3f2b8e1a-5d4c-4b9a-8e7f-1a2b3c4d5e6f",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "platform",
+                "v1",
+                "tenants",
+                "3f2b8e1a-5d4c-4b9a-8e7f-1a2b3c4d5e6f"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenGlobexApp}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"GLOBEX\", () => pm.expect(pm.response.json().tenantCode).to.eql(\"GLOBEX\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Defense in depth: gateway forwards, platform-management refuses another tenant",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/platform/v1/tenants/3f2b8e1a-5d4c-4b9a-8e7f-1a2b3c4d5e6f",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "platform",
+                "v1",
+                "tenants",
+                "3f2b8e1a-5d4c-4b9a-8e7f-1a2b3c4d5e6f"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenAcmeApp}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 403 or 404\", () => pm.expect(pm.response.code).to.be.oneOf([403, 404]));",
+                  "pm.test(\"answered by the upstream service, not a gateway refusal\", () => { const t = (pm.response.headers.get(\"Content-Type\")||\"\"); if (t.includes(\"problem\")) pm.expect(pm.response.json().type).to.not.include(\"/gateway/\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Defense in depth: route granted, audit-service refuses platform-support",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/audit/v1/audit-events",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "audit",
+                "v1",
+                "audit-events"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenPlatformApp}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 403\", () => pm.response.to.have.status(403));",
+                  "pm.test(\"answered by the upstream service, not a gateway refusal\", () => { const t = (pm.response.headers.get(\"Content-Type\")||\"\"); if (t.includes(\"problem\")) pm.expect(pm.response.json().type).to.not.include(\"/gateway/\"); });"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "3 Proxy - refusals",
+      "item": [
+        {
+          "name": "NEG no token",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/platform/v1/tenants",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "platform",
+                "v1",
+                "tenants"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 401\", () => pm.response.to.have.status(401));",
+                  "pm.test(\"errorCode AUTHENTICATION_REQUIRED\", () => pm.expect(pm.response.json().errorCode).to.eql(\"AUTHENTICATION_REQUIRED\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "NEG token without the gateway audience -> UNTRUSTED_ISSUER",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Correlation-Id",
+                "value": "{{runId}}-UNTRUSTED_ISSUER"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/platform/v1/tenants/7c9e6679-7425-40de-944b-e07fc1f90ae7",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "platform",
+                "v1",
+                "tenants",
+                "7c9e6679-7425-40de-944b-e07fc1f90ae7"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenNoGatewayAudience}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set('runId', 'pm-gw-' + Date.now());"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 401\", () => pm.response.to.have.status(401));",
+                  "pm.test(\"errorCode UNTRUSTED_ISSUER\", () => pm.expect(pm.response.json().errorCode).to.eql(\"UNTRUSTED_ISSUER\"));",
+                  "pm.test(\"refused by the gateway (problem type /gateway/)\", () => pm.expect(pm.response.json().type).to.include(\"/gateway/\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "NEG tenant without published configuration -> TENANT_NOT_ONBOARDED",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Correlation-Id",
+                "value": "{{runId}}-TENANT_NOT_ONBOARDED"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/platform/v1/tenants",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "platform",
+                "v1",
+                "tenants"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenInitechApp}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 403\", () => pm.response.to.have.status(403));",
+                  "pm.test(\"errorCode TENANT_NOT_ONBOARDED\", () => pm.expect(pm.response.json().errorCode).to.eql(\"TENANT_NOT_ONBOARDED\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "NEG valid ACME token, unregistered client -> UNKNOWN_CONSUMER",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Correlation-Id",
+                "value": "{{runId}}-UNKNOWN_CONSUMER"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/platform/v1/tenants/7c9e6679-7425-40de-944b-e07fc1f90ae7",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "platform",
+                "v1",
+                "tenants",
+                "7c9e6679-7425-40de-944b-e07fc1f90ae7"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenAcmeUnregistered}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 403\", () => pm.response.to.have.status(403));",
+                  "pm.test(\"errorCode UNKNOWN_CONSUMER\", () => pm.expect(pm.response.json().errorCode).to.eql(\"UNKNOWN_CONSUMER\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "NEG registered partner, denied network -> NETWORK_DENIED",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Correlation-Id",
+                "value": "{{runId}}-NETWORK_DENIED"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/platform/v1/tenants/7c9e6679-7425-40de-944b-e07fc1f90ae7",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "platform",
+                "v1",
+                "tenants",
+                "7c9e6679-7425-40de-944b-e07fc1f90ae7"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenAcmeBlocked}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 403\", () => pm.response.to.have.status(403));",
+                  "pm.test(\"errorCode NETWORK_DENIED\", () => pm.expect(pm.response.json().errorCode).to.eql(\"NETWORK_DENIED\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "NEG no ACME route for /plans -> ROUTE_NOT_FOUND",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/platform/v1/plans",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "platform",
+                "v1",
+                "plans"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenAcmeApp}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 404\", () => pm.response.to.have.status(404));",
+                  "pm.test(\"errorCode ROUTE_NOT_FOUND\", () => pm.expect(pm.response.json().errorCode).to.eql(\"ROUTE_NOT_FOUND\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "NEG DELETE on a GET-only route -> METHOD_NOT_ALLOWED",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/platform/v1/tenants/7c9e6679-7425-40de-944b-e07fc1f90ae7",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "platform",
+                "v1",
+                "tenants",
+                "7c9e6679-7425-40de-944b-e07fc1f90ae7"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenAcmeApp}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 405\", () => pm.response.to.have.status(405));",
+                  "pm.test(\"errorCode METHOD_NOT_ALLOWED\", () => pm.expect(pm.response.json().errorCode).to.eql(\"METHOD_NOT_ALLOWED\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "NEG route requires scope scm.audit.write -> INSUFFICIENT_SCOPE",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Correlation-Id",
+                "value": "{{runId}}-INSUFFICIENT_SCOPE"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/audit/v1/audit-events",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "audit",
+                "v1",
+                "audit-events"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenAcmeApp}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 403\", () => pm.response.to.have.status(403));",
+                  "pm.test(\"errorCode INSUFFICIENT_SCOPE\", () => pm.expect(pm.response.json().errorCode).to.eql(\"INSUFFICIENT_SCOPE\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "NEG GLOBEX has no catalog route",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/platform/v1/modules",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "platform",
+                "v1",
+                "modules"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenGlobexApp}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 404\", () => pm.response.to.have.status(404));",
+                  "pm.test(\"errorCode ROUTE_NOT_FOUND\", () => pm.expect(pm.response.json().errorCode).to.eql(\"ROUTE_NOT_FOUND\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "NEG browser origin not on ACME's CORS list",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Origin",
+                "value": "https://evil.example"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/platform/v1/tenants/7c9e6679-7425-40de-944b-e07fc1f90ae7",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "platform",
+                "v1",
+                "tenants",
+                "7c9e6679-7425-40de-944b-e07fc1f90ae7"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenAcmeApp}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 403\", () => pm.response.to.have.status(403));",
+                  "pm.test(\"errorCode CORS_ORIGIN_DENIED\", () => pm.expect(pm.response.json().errorCode).to.eql(\"CORS_ORIGIN_DENIED\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "CORS preflight from an allowed origin",
+          "request": {
+            "method": "OPTIONS",
+            "header": [
+              {
+                "key": "Origin",
+                "value": "http://localhost:4200"
+              },
+              {
+                "key": "Access-Control-Request-Method",
+                "value": "GET"
+              },
+              {
+                "key": "Access-Control-Request-Headers",
+                "value": "authorization"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/platform/v1/tenants/7c9e6679-7425-40de-944b-e07fc1f90ae7",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "platform",
+                "v1",
+                "tenants",
+                "7c9e6679-7425-40de-944b-e07fc1f90ae7"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Access-Control-Allow-Origin echoes the origin\", () => pm.expect(pm.response.headers.get(\"Access-Control-Allow-Origin\")).to.eql(\"http://localhost:4200\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "NEG CORS preflight from an unknown origin gets no CORS headers",
+          "request": {
+            "method": "OPTIONS",
+            "header": [
+              {
+                "key": "Origin",
+                "value": "https://evil.example"
+              },
+              {
+                "key": "Access-Control-Request-Method",
+                "value": "GET"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/platform/v1/tenants/7c9e6679-7425-40de-944b-e07fc1f90ae7",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "platform",
+                "v1",
+                "tenants",
+                "7c9e6679-7425-40de-944b-e07fc1f90ae7"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"no Access-Control-Allow-Origin\", () => pm.expect(pm.response.headers.get(\"Access-Control-Allow-Origin\")).to.be.undefined);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "NEG rate limit STRICT (1/s, burst 3) -> RATE_LIMITED",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/platform/v1/modules",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "platform",
+                "v1",
+                "modules"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenAcmeApp}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// Use up the burst of 3 first.",
+                  "const r = { url: pm.variables.replaceIn('{{baseUrl}}/api/platform/v1/modules'), method: 'GET', header: { Authorization: 'Bearer ' + pm.collectionVariables.get('tokenAcmeApp') } };",
+                  "for (let i = 0; i < 4; i++) pm.sendRequest(r, () => {});"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 429\", () => pm.response.to.have.status(429));",
+                  "pm.test(\"errorCode RATE_LIMITED\", () => pm.expect(pm.response.json().errorCode).to.eql(\"RATE_LIMITED\"));",
+                  "pm.test(\"Retry-After header\", () => pm.expect(Number(pm.response.headers.get(\"Retry-After\"))).to.be.at.least(1));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Upstream down -> UPSTREAM_UNAVAILABLE (or CIRCUIT_OPEN on a quick re-run)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/demo/anything",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "demo",
+                "anything"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenAcmeApp}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 502 or 503\", () => pm.expect(pm.response.code).to.be.oneOf([502, 503]));",
+                  "pm.test(\"UPSTREAM_UNAVAILABLE or CIRCUIT_OPEN\", () => pm.expect(pm.response.json().errorCode).to.be.oneOf([\"UPSTREAM_UNAVAILABLE\",\"CIRCUIT_OPEN\"]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Circuit breaker opens after repeated failures -> CIRCUIT_OPEN",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/demo/anything",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "demo",
+                "anything"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenAcmeApp}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const r = { url: pm.variables.replaceIn('{{baseUrl}}/api/demo/anything'), method: 'GET', header: { Authorization: 'Bearer ' + pm.collectionVariables.get('tokenAcmeApp') } };",
+                  "for (let i = 0; i < 4; i++) pm.sendRequest(r, () => {});"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 503\", () => pm.response.to.have.status(503));",
+                  "pm.test(\"errorCode CIRCUIT_OPEN\", () => pm.expect(pm.response.json().errorCode).to.eql(\"CIRCUIT_OPEN\"));",
+                  "pm.test(\"Retry-After 30\", () => pm.expect(pm.response.headers.get(\"Retry-After\")).to.eql(\"30\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Refusals are audit evidence, with the caller's correlation id (polls audit-service)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{auditUrl}}/api/v1/audit-events?sourceService=api-gateway&eventType=GatewayAccessDenied&size=200",
+              "host": [
+                "{{auditUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "audit-events"
+              ],
+              "query": [
+                {
+                  "key": "sourceService",
+                  "value": "api-gateway"
+                },
+                {
+                  "key": "eventType",
+                  "value": "GatewayAccessDenied"
+                },
+                {
+                  "key": "size",
+                  "value": "200"
+                }
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenAuditReader}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "const items = pm.response.json().content || [];",
+                  "const ids = items.map(i => i.correlationId);",
+                  "const run = pm.collectionVariables.get('runId');",
+                  "const wanted = ['UNTRUSTED_ISSUER','TENANT_NOT_ONBOARDED','UNKNOWN_CONSUMER','NETWORK_DENIED','INSUFFICIENT_SCOPE'];",
+                  "const missing = wanted.filter(w => !ids.includes(run + '-' + w));",
+                  "const polls = Number(pm.collectionVariables.get('auditPolls') || 0);",
+                  "if (missing.length && polls < 15) { pm.collectionVariables.set('auditPolls', polls + 1); const until = Date.now() + 1000; while (Date.now() < until) {} pm.execution.setNextRequest(pm.info.requestName); return; }",
+                  "pm.collectionVariables.set('auditPolls', 0);",
+                  "pm.test('one GatewayAccessDenied event per refusal of this run', () => pm.expect(missing).to.eql([]));",
+                  "pm.test('category AUTHORIZATION, outcome DENIED', () => items.filter(i => (i.correlationId || '').startsWith(run)).forEach(i => { pm.expect(i.category).to.eql('AUTHORIZATION'); pm.expect(i.outcome).to.eql('DENIED'); }));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "4 Change management (four eyes)",
+      "item": [
+        {
+          "name": "NEG route with an invalid filter is refused",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/gateway/api/v1/tenants/7c9e6679-7425-40de-944b-e07fc1f90ae7/routes/broken-route",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "gateway",
+                "api",
+                "v1",
+                "tenants",
+                "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+                "routes",
+                "broken-route"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenIntegrationAdmin}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"serviceCode\": \"platform-management\",\n  \"pathPattern\": \"/api/platform/v1/plans/**\",\n  \"order\": 25,\n  \"authMode\": \"JWT\",\n  \"tokenRelay\": false,\n  \"rateLimitPolicyCode\": \"STANDARD\",\n  \"enabled\": true,\n  \"methods\": [\n    \"GET\"\n  ],\n  \"requiredScopes\": [],\n  \"filters\": [\n    {\n      \"type\": \"STRIP_PREFIX\",\n      \"config\": {\n        \"parts\": 99\n      }\n    }\n  ]\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 422\", () => pm.response.to.have.status(422));",
+                  "pm.test(\"errorCode INVALID_FILTER\", () => pm.expect(pm.response.json().errorCode).to.eql(\"INVALID_FILTER\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "NEG JWT route outside /api/ is refused",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/gateway/api/v1/tenants/7c9e6679-7425-40de-944b-e07fc1f90ae7/routes/broken-route",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "gateway",
+                "api",
+                "v1",
+                "tenants",
+                "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+                "routes",
+                "broken-route"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenIntegrationAdmin}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"serviceCode\": \"platform-management\",\n  \"pathPattern\": \"/gateway/api/**\",\n  \"order\": 25,\n  \"authMode\": \"JWT\",\n  \"tokenRelay\": false,\n  \"rateLimitPolicyCode\": \"STANDARD\",\n  \"enabled\": true,\n  \"methods\": [\n    \"GET\"\n  ],\n  \"requiredScopes\": [],\n  \"filters\": [\n    {\n      \"type\": \"REWRITE_PATH\",\n      \"config\": {\n        \"regexp\": \"/api/platform/(?<segment>.*)\",\n        \"replacement\": \"/api/${segment}\"\n      }\n    }\n  ]\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 422\", () => pm.response.to.have.status(422));",
+                  "pm.test(\"errorCode INVALID_ROUTE\", () => pm.expect(pm.response.json().errorCode).to.eql(\"INVALID_ROUTE\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Integration admin adds route platform-plans to ACME's working copy",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/gateway/api/v1/tenants/7c9e6679-7425-40de-944b-e07fc1f90ae7/routes/platform-plans",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "gateway",
+                "api",
+                "v1",
+                "tenants",
+                "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+                "routes",
+                "platform-plans"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenIntegrationAdmin}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"serviceCode\": \"platform-management\",\n  \"pathPattern\": \"/api/platform/v1/plans/**\",\n  \"order\": 25,\n  \"authMode\": \"JWT\",\n  \"tokenRelay\": false,\n  \"rateLimitPolicyCode\": \"STANDARD\",\n  \"enabled\": true,\n  \"methods\": [\n    \"GET\"\n  ],\n  \"requiredScopes\": [],\n  \"filters\": [\n    {\n      \"type\": \"REWRITE_PATH\",\n      \"config\": {\n        \"regexp\": \"/api/platform/(?<segment>.*)\",\n        \"replacement\": \"/api/${segment}\"\n      }\n    }\n  ]\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 201 or 204\", () => pm.expect(pm.response.code).to.be.oneOf([201, 204]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Integration admin grants it to the ACME app",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/gateway/api/v1/tenants/7c9e6679-7425-40de-944b-e07fc1f90ae7/consumers/{{acmeAppConsumerId}}/grants",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "gateway",
+                "api",
+                "v1",
+                "tenants",
+                "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+                "consumers",
+                "{{acmeAppConsumerId}}",
+                "grants"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenIntegrationAdmin}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"grants\": [\n    {\n      \"routeCode\": \"platform-tenants\"\n    },\n    {\n      \"routeCode\": \"platform-catalog\"\n    },\n    {\n      \"routeCode\": \"audit-read\"\n    },\n    {\n      \"routeCode\": \"audit-write\"\n    },\n    {\n      \"routeCode\": \"demo-offline\"\n    },\n    {\n      \"routeCode\": \"platform-plans\"\n    }\n  ]\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 204\", () => pm.response.to.have.status(204));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Working copy now differs from live",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/gateway/api/v1/tenants/7c9e6679-7425-40de-944b-e07fc1f90ae7",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "gateway",
+                "api",
+                "v1",
+                "tenants",
+                "7c9e6679-7425-40de-944b-e07fc1f90ae7"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenSupport}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"differs\", () => pm.expect(pm.response.json().workingCopyDiffersFromLive).to.eql(true));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Not live yet: /plans still ROUTE_NOT_FOUND",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/platform/v1/plans",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "platform",
+                "v1",
+                "plans"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenAcmeApp}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 404\", () => pm.response.to.have.status(404));",
+                  "pm.test(\"errorCode ROUTE_NOT_FOUND\", () => pm.expect(pm.response.json().errorCode).to.eql(\"ROUTE_NOT_FOUND\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "NEG propose without Idempotency-Key",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/gateway/api/v1/tenants/7c9e6679-7425-40de-944b-e07fc1f90ae7/revisions",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "gateway",
+                "api",
+                "v1",
+                "tenants",
+                "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+                "revisions"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenIntegrationAdmin}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 428\", () => pm.response.to.have.status(428));",
+                  "pm.test(\"errorCode IDEMPOTENCY_KEY_REQUIRED\", () => pm.expect(pm.response.json().errorCode).to.eql(\"IDEMPOTENCY_KEY_REQUIRED\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Propose revision (DRAFT)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Idempotency-Key",
+                "value": "{{proposeKey}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/gateway/api/v1/tenants/7c9e6679-7425-40de-944b-e07fc1f90ae7/revisions",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "gateway",
+                "api",
+                "v1",
+                "tenants",
+                "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+                "revisions"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenIntegrationAdmin}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set('proposeKey', 'pm-' + Date.now() + '-' + Math.floor(Math.random()*1e6));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 201\", () => pm.response.to.have.status(201));",
+                  "const r = pm.response.json();",
+                  "pm.test(\"DRAFT, not live\", () => { pm.expect(r.status).to.eql(\"DRAFT\"); pm.expect(r.live).to.eql(false); });",
+                  "pm.test(\"snapshot contains platform-plans\", () => pm.expect(r.snapshot.routes.map(x => x.code)).to.include(\"platform-plans\"));",
+                  "pm.collectionVariables.set(\"draftNo\", r.revisionNo);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Replay with the same key returns the same revision",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Idempotency-Key",
+                "value": "{{proposeKey}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/gateway/api/v1/tenants/7c9e6679-7425-40de-944b-e07fc1f90ae7/revisions",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "gateway",
+                "api",
+                "v1",
+                "tenants",
+                "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+                "revisions"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenIntegrationAdmin}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 201\", () => pm.response.to.have.status(201));",
+                  "pm.test(\"same revision, marked replayed\", () => { pm.expect(pm.response.json().revisionNo).to.eql(Number(pm.collectionVariables.get(\"draftNo\"))); pm.expect(pm.response.headers.get(\"Idempotent-Replayed\")).to.eql(\"true\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "NEG a second proposal while one is pending",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Idempotency-Key",
+                "value": "{{proposeKey2}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/gateway/api/v1/tenants/7c9e6679-7425-40de-944b-e07fc1f90ae7/revisions",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "gateway",
+                "api",
+                "v1",
+                "tenants",
+                "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+                "revisions"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenIntegrationAdmin}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set('proposeKey2', 'pm-' + Date.now() + '-' + Math.floor(Math.random()*1e6));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 409\", () => pm.response.to.have.status(409));",
+                  "pm.test(\"errorCode REVISION_PENDING\", () => pm.expect(pm.response.json().errorCode).to.eql(\"REVISION_PENDING\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "NEG integration admin cannot approve",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/gateway/api/v1/tenants/7c9e6679-7425-40de-944b-e07fc1f90ae7/revisions/{{draftNo}}/approve",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "gateway",
+                "api",
+                "v1",
+                "tenants",
+                "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+                "revisions",
+                "{{draftNo}}",
+                "approve"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenIntegrationAdmin}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 403\", () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "NEG publish before approval",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Idempotency-Key",
+                "value": "{{publishKey0}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/gateway/api/v1/tenants/7c9e6679-7425-40de-944b-e07fc1f90ae7/revisions/{{draftNo}}/publish",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "gateway",
+                "api",
+                "v1",
+                "tenants",
+                "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+                "revisions",
+                "{{draftNo}}",
+                "publish"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenIntegrationAdmin}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set('publishKey0', 'pm-' + Date.now() + '-' + Math.floor(Math.random()*1e6));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 409\", () => pm.response.to.have.status(409));",
+                  "pm.test(\"errorCode REVISION_NOT_APPROVED\", () => pm.expect(pm.response.json().errorCode).to.eql(\"REVISION_NOT_APPROVED\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Security admin approves (second person)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/gateway/api/v1/tenants/7c9e6679-7425-40de-944b-e07fc1f90ae7/revisions/{{draftNo}}/approve",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "gateway",
+                "api",
+                "v1",
+                "tenants",
+                "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+                "revisions",
+                "{{draftNo}}",
+                "approve"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenSecurityAdmin}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"comment\": \"Reviewed: read-only plans route\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"APPROVED by the security admin\", () => { const r = pm.response.json(); pm.expect(r.status).to.eql(\"APPROVED\"); pm.expect(r.approvedBy).to.include(\"scm-test-gateway-security-admin\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Integration admin publishes",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Idempotency-Key",
+                "value": "{{publishKey}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/gateway/api/v1/tenants/7c9e6679-7425-40de-944b-e07fc1f90ae7/revisions/{{draftNo}}/publish",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "gateway",
+                "api",
+                "v1",
+                "tenants",
+                "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+                "revisions",
+                "{{draftNo}}",
+                "publish"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenIntegrationAdmin}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set('publishKey', 'pm-' + Date.now() + '-' + Math.floor(Math.random()*1e6));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"PUBLISHED and live\", () => { const r = pm.response.json(); pm.expect(r.status).to.eql(\"PUBLISHED\"); pm.expect(r.live).to.eql(true); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Live now: /plans reaches platform-management",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/platform/v1/plans",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "platform",
+                "v1",
+                "plans"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenAcmeApp}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"answered by the upstream service, not a gateway refusal\", () => { const t = (pm.response.headers.get(\"Content-Type\")||\"\"); if (t.includes(\"problem\")) pm.expect(pm.response.json().type).to.not.include(\"/gateway/\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Roll back: re-publish the previous revision",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Idempotency-Key",
+                "value": "{{rollbackKey}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/gateway/api/v1/tenants/7c9e6679-7425-40de-944b-e07fc1f90ae7/revisions/{{acmeLiveBefore}}/publish",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "gateway",
+                "api",
+                "v1",
+                "tenants",
+                "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+                "revisions",
+                "{{acmeLiveBefore}}",
+                "publish"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenIntegrationAdmin}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set('rollbackKey', 'pm-' + Date.now() + '-' + Math.floor(Math.random()*1e6));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"previous revision live again\", () => pm.expect(pm.response.json().live).to.eql(true));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "After rollback: /plans is ROUTE_NOT_FOUND again",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/platform/v1/plans",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "platform",
+                "v1",
+                "plans"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenAcmeApp}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 404\", () => pm.response.to.have.status(404));",
+                  "pm.test(\"errorCode ROUTE_NOT_FOUND\", () => pm.expect(pm.response.json().errorCode).to.eql(\"ROUTE_NOT_FOUND\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Revision history for ACME (tenant admin may read own)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/gateway/api/v1/tenants/7c9e6679-7425-40de-944b-e07fc1f90ae7/revisions",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "gateway",
+                "api",
+                "v1",
+                "tenants",
+                "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+                "revisions"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenAcmeTenantAdmin}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"draft revision is PUBLISHED, an earlier one is live\", () => { const rs = pm.response.json(); const d = rs.find(r => r.revisionNo === Number(pm.collectionVariables.get(\"draftNo\"))); pm.expect(d.status).to.eql(\"PUBLISHED\"); pm.expect(d.live).to.eql(false); pm.expect(rs.filter(r => r.live).length).to.eql(1); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "NEG platform admin cannot approve their own proposal: propose on GLOBEX",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/gateway/api/v1/tenants/3f2b8e1a-5d4c-4b9a-8e7f-1a2b3c4d5e6f/rate-limit-policies/standard",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "gateway",
+                "api",
+                "v1",
+                "tenants",
+                "3f2b8e1a-5d4c-4b9a-8e7f-1a2b3c4d5e6f",
+                "rate-limit-policies",
+                "standard"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenPlatformAdmin}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"keyStrategy\": \"TENANT\",\n  \"requestsPerSecond\": 25,\n  \"burstCapacity\": 50,\n  \"enabled\": true\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 204\", () => pm.response.to.have.status(204));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Platform admin proposes GLOBEX revision",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Idempotency-Key",
+                "value": "{{globexKey}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/gateway/api/v1/tenants/3f2b8e1a-5d4c-4b9a-8e7f-1a2b3c4d5e6f/revisions",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "gateway",
+                "api",
+                "v1",
+                "tenants",
+                "3f2b8e1a-5d4c-4b9a-8e7f-1a2b3c4d5e6f",
+                "revisions"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenPlatformAdmin}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set('globexKey', 'pm-' + Date.now() + '-' + Math.floor(Math.random()*1e6));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 201\", () => pm.response.to.have.status(201));",
+                  "pm.collectionVariables.set(\"globexDraft\", pm.response.json().revisionNo);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "NEG ... and cannot approve it -> SECOND_PERSON_REQUIRED",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/gateway/api/v1/tenants/3f2b8e1a-5d4c-4b9a-8e7f-1a2b3c4d5e6f/revisions/{{globexDraft}}/approve",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "gateway",
+                "api",
+                "v1",
+                "tenants",
+                "3f2b8e1a-5d4c-4b9a-8e7f-1a2b3c4d5e6f",
+                "revisions",
+                "{{globexDraft}}",
+                "approve"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenPlatformAdmin}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 422\", () => pm.response.to.have.status(422));",
+                  "pm.test(\"errorCode SECOND_PERSON_REQUIRED\", () => pm.expect(pm.response.json().errorCode).to.eql(\"SECOND_PERSON_REQUIRED\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Security admin rejects it",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/gateway/api/v1/tenants/3f2b8e1a-5d4c-4b9a-8e7f-1a2b3c4d5e6f/revisions/{{globexDraft}}/reject",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "gateway",
+                "api",
+                "v1",
+                "tenants",
+                "3f2b8e1a-5d4c-4b9a-8e7f-1a2b3c4d5e6f",
+                "revisions",
+                "{{globexDraft}}",
+                "reject"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenSecurityAdmin}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"comment\": \"No ticket for this change\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"REJECTED\", () => pm.expect(pm.response.json().status).to.eql(\"REJECTED\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Configuration changes are audit evidence (polls audit-service)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{auditUrl}}/api/v1/audit-events?sourceService=api-gateway&category=CONFIGURATION&size=200",
+              "host": [
+                "{{auditUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "audit-events"
+              ],
+              "query": [
+                {
+                  "key": "sourceService",
+                  "value": "api-gateway"
+                },
+                {
+                  "key": "category",
+                  "value": "CONFIGURATION"
+                },
+                {
+                  "key": "size",
+                  "value": "200"
+                }
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenAuditReader}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "const types = (pm.response.json().content || []).map(i => i.eventType);",
+                  "const wanted = ['GatewayRouteUpdated','GatewayConsumerGrantsReplaced','GatewayRevisionProposed','GatewayRevisionApproved','GatewayRevisionPublished','GatewayRevisionRolledBack','GatewayRevisionRejected'];",
+                  "const missing = wanted.filter(w => !types.includes(w) && !(w === 'GatewayRouteUpdated' && types.includes('GatewayRouteCreated')));",
+                  "const polls = Number(pm.collectionVariables.get('auditPolls') || 0);",
+                  "if (missing.length && polls < 15) { pm.collectionVariables.set('auditPolls', polls + 1); const until = Date.now() + 1000; while (Date.now() < until) {} pm.execution.setNextRequest(pm.info.requestName); return; }",
+                  "pm.collectionVariables.set('auditPolls', 0);",
+                  "pm.test('every step of the change is in the audit trail', () => pm.expect(missing).to.eql([]));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "variable": [
+    {
+      "key": "acmeAppConsumerId",
+      "value": ""
+    },
+    {
+      "key": "acmeLiveBefore",
+      "value": ""
+    },
+    {
+      "key": "draftNo",
+      "value": ""
+    },
+    {
+      "key": "globexDraft",
+      "value": ""
+    },
+    {
+      "key": "auditPolls",
+      "value": ""
+    },
+    {
+      "key": "runId",
+      "value": ""
+    }
+  ]
+}

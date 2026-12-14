@@ -1,0 +1,445 @@
+# ============================================================
+# ROLLINGSTONE SCM SAAS PLATFORM
+# Enterprise Monorepo Git Ignore Configuration
+# ============================================================
+
+# ============================================================
+# 1. JAVA / MAVEN BUILD ARTIFACTS
+# ============================================================
+
+target/
+**/target/
+build/
+**/build/
+out/
+bin/
+
+*.class
+*.jar
+*.war
+*.ear
+*.nar
+*.jar.original
+*.war.original
+
+# Preserve Maven and Gradle wrappers
+!**/.mvn/wrapper/maven-wrapper.jar
+!**/gradle/wrapper/gradle-wrapper.jar
+
+.mvn/timing.properties
+.mvn/wrapper/maven-wrapper.properties.bak
+dependency-reduced-pom.xml
+pom.xml.versionsBackup
+pom.xml.releaseBackup
+pom.xml.tag
+pom.xml.next
+release.properties
+
+# ============================================================
+# 2. GRADLE
+# ============================================================
+
+.gradle/
+gradle-app.setting
+gradle.log
+
+# ============================================================
+# 3. INTELLIJ IDEA
+# ============================================================
+
+.idea/
+*.iml
+*.ipr
+*.iws
+.idea_modules/
+shelf/
+
+# ============================================================
+# 4. ECLIPSE / SPRING TOOL SUITE
+# ============================================================
+
+.project
+.classpath
+.settings/
+.factorypath
+.apt_generated/
+.apt_generated_tests/
+.springBeans
+.sts4-cache/
+.metadata/
+.recommenders/
+
+# ============================================================
+# 5. VISUAL STUDIO CODE
+# ============================================================
+
+.vscode/
+.history/
+*.code-workspace
+
+# ============================================================
+# 6. NETBEANS
+# ============================================================
+
+nbproject/private/
+nbbuild/
+nbdist/
+.nb-gradle/
+
+# ============================================================
+# 7. MACOS
+# ============================================================
+
+.DS_Store
+.AppleDouble
+.LSOverride
+._*
+.Spotlight-V100
+.Trashes
+.fseventsd
+.VolumeIcon.icns
+
+# ============================================================
+# 8. WINDOWS / LINUX
+# ============================================================
+
+Thumbs.db
+Thumbs.db:encryptable
+Desktop.ini
+$RECYCLE.BIN/
+.directory
+*~
+.nfs*
+
+# ============================================================
+# 9. PYTHON / FLASK / FASTAPI / LANGGRAPH / MCP
+# ============================================================
+
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+
+.venv/
+venv/
+ENV/
+env/
+.conda/
+
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.pytype/
+.tox/
+.nox/
+.hypothesis/
+.ipynb_checkpoints/
+
+*.egg
+*.egg-info/
+.eggs/
+wheels/
+pip-wheel-metadata/
+
+instance/
+.webassets-cache/
+celerybeat-schedule
+celerybeat.pid
+
+# ============================================================
+# 10. ANGULAR / REACT / NODE.JS
+# ============================================================
+
+node_modules/
+.angular/cache/
+.angular/
+.next/
+.nuxt/
+.output/
+.svelte-kit/
+.turbo/
+.parcel-cache/
+.vite/
+dist/
+coverage/
+
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+.npm/
+.yarn/cache/
+.yarn/unplugged/
+.yarn/install-state.gz
+
+*.tsbuildinfo
+
+# ============================================================
+# 11. APPLICATION LOGS AND RUNTIME FILES
+# ============================================================
+
+logs/
+log/
+*.log
+*.log.*
+*.pid
+*.pid.lock
+*.seed
+*.hprof
+*.heapdump
+hs_err_pid*
+replay_pid*
+thread-dump*
+heap-dump*
+
+# ============================================================
+# 12. TEMPORARY FILES
+# ============================================================
+
+tmp/
+temp/
+.cache/
+*.tmp
+*.temp
+*.bak
+*.swp
+*.swo
+*.orig
+*.rej
+
+# ============================================================
+# 13. TESTING AND CODE COVERAGE
+# ============================================================
+
+surefire-reports/
+failsafe-reports/
+test-results/
+test-output/
+allure-results/
+allure-report/
+jacoco.exec
+jacoco-report/
+
+.coverage
+.coverage.*
+htmlcov/
+coverage.xml
+nosetests.xml
+junit.xml
+
+# ============================================================
+# 14. SECURITY / CREDENTIALS / SECRETS
+# ============================================================
+
+.env
+.env.*
+!.env.example
+!.env.template
+!.env.sample
+
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+*.keystore
+*.truststore
+
+credentials.json
+service-account.json
+service-account-key.json
+client-secret.json
+secrets.properties
+secrets.yml
+secrets.yaml
+secrets.json
+
+secrets/
+.secrets/
+.ssh/
+.aws/
+.gcloud/
+.azure/
+.kube/
+
+kubeconfig
+kubeconfig.yaml
+kubeconfig.yml
+
+# ============================================================
+# 15. SPRING BOOT LOCAL CONFIGURATION
+# ============================================================
+
+application-local.properties
+application-local.yml
+application-local.yaml
+
+application-secrets.properties
+application-secrets.yml
+application-secrets.yaml
+
+bootstrap-local.properties
+bootstrap-local.yml
+bootstrap-local.yaml
+
+# ============================================================
+# 16. MYSQL / POSTGRESQL / REDIS
+# ============================================================
+
+*.db
+*.sqlite
+*.sqlite3
+*.mv.db
+*.trace.db
+
+mysql-data/
+postgres-data/
+redis-data/
+keycloak-data/
+
+database-dumps/
+db-dumps/
+database-backups/
+db-backups/
+
+*.sql.gz
+*.sql.bak
+*.dump
+*.rdb
+*.aof
+
+# IMPORTANT:
+# Preserve SQL schema files, migration scripts and synthetic data.
+# Do not ignore *.sql.
+
+# ============================================================
+# 17. KAFKA / RABBITMQ / ELASTICSEARCH
+# ============================================================
+
+kafka-data/
+kafka-logs/
+zookeeper-data/
+rabbitmq-data/
+elasticsearch-data/
+opensearch-data/
+
+# ============================================================
+# 18. DOCKER
+# ============================================================
+
+docker-data/
+docker-volumes/
+docker-compose.override.yml
+docker-compose.override.yaml
+
+# ============================================================
+# 19. TERRAFORM / CLOUD INFRASTRUCTURE
+# ============================================================
+
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+*.tfvars
+*.tfvars.json
+
+!*.example.tfvars
+!*.example.tfvars.json
+
+crash.log
+crash.*.log
+
+override.tf
+override.tf.json
+*_override.tf
+*_override.tf.json
+
+.terragrunt-cache/
+
+# Preserve .terraform.lock.hcl
+
+# ============================================================
+# 20. KUBERNETES / HELM
+# ============================================================
+
+helm-packages/
+helm-cache/
+sealed-secrets-private-key*
+
+# Preserve Kubernetes YAML manifests and Helm source charts.
+
+# ============================================================
+# 21. AGENTIC AI / LLM / MACHINE LEARNING
+# ============================================================
+
+.langgraph_api/
+.langgraph/
+.langchain/
+.langsmith/
+
+chroma-data/
+chroma_db/
+faiss-index/
+vector-data/
+model-cache/
+huggingface-cache/
+
+*.safetensors
+*.gguf
+*.onnx
+*.pt
+*.pth
+*.ckpt
+
+mlruns/
+wandb/
+lightning_logs/
+
+# ============================================================
+# 22. GENERATED ARCHIVES AND DISTRIBUTIONS
+# ============================================================
+
+*.zip
+*.tar
+*.tar.gz
+*.tgz
+*.7z
+*.rar
+
+artifacts/
+generated-artifacts/
+releases/
+
+# ============================================================
+# 23. STATIC CODE ANALYSIS
+# ============================================================
+
+.scannerwork/
+.sonar/
+.checkstyle
+.checkstyle-cache
+.pmd
+.spotbugs/
+dependency-check-data/
+
+# ============================================================
+# 24. LOCAL DEVELOPER TOOL CONFIGURATION
+# ============================================================
+
+.local/
+.direnv/
+.envrc
+.cursor/
+.claude/settings.local.json
+
+# ============================================================
+# END OF ROLLINGSTONE SCM GIT IGNORE
+# ============================================================
+
+# Maven generated artifacts
+target/
+*.class
+*.jar
+*.war
+!**/.mvn/wrapper/maven-wrapper.jar

@@ -1,0 +1,40 @@
+# Rollingstone SCM SaaS - local infrastructure that runs in Docker.
+#   docker compose up -d
+#
+# MySQL and Keycloak are NOT in Docker: they run standalone on the developer machine.
+#   MySQL 8.x       localhost:3306   (databases + accounts: mysql/setup-standalone.sh)
+#   Keycloak 26.2.5 http://localhost:8080  (realm import: keycloak/render-realm.py, then admin console "Create realm")
+# Only Kafka runs here:
+#   Kafka (KRaft)   localhost:9094
+name: rollingstone-scm
+
+services:
+  kafka:
+    image: apache/kafka:4.1.1
+    container_name: scm-kafka
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: INTERNAL://:9092,CONTROLLER://:9093,EXTERNAL://:9094
+      KAFKA_ADVERTISED_LISTENERS: INTERNAL://kafka:9092,EXTERNAL://localhost:9094
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,INTERNAL:PLAINTEXT,EXTERNAL:PLAINTEXT
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_INTER_BROKER_LISTENER_NAME: INTERNAL
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      # Topics are declared explicitly by their owning service; typos must not silently create topics.
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"
+    ports:
+      - "9094:9094"
+    volumes:
+      - kafka-data:/var/lib/kafka/data
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:9092 >/dev/null 2>&1"]
+      interval: 10s
+      timeout: 10s
+      retries: 20
+
+volumes:
+  kafka-data:

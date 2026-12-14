@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org" xmlns:layout="http://www.ultraq.net.nz/thymeleaf/layout"
+      layout:decorate="~{layout/main}">
+<head><title>Item profile</title></head>
+<body>
+<header layout:fragment="band" th:replace="~{fragments/components :: band('Item profile', 'bi-box-seam', 'Everything about one SKU, as other services see it through GET /api/v1/items/{code}/profile.')}"></header>
+<div layout:fragment="content">
+    <div th:replace="~{fragments/components :: scope}"></div>
+    <nav aria-label="breadcrumb">
+        <ol class="breadcrumb small">
+            <li class="breadcrumb-item"><a th:href="@{/ui/ref/items}">Items</a></li>
+            <li class="breadcrumb-item active" aria-current="page" th:text="${i['code']}">SKU</li>
+        </ol>
+    </nav>
+
+    <div class="card mb-3">
+        <div class="card-body d-flex flex-wrap gap-4 align-items-center">
+            <div>
+                <div class="h5 fw-bold mb-1"><span th:text="|${i['code']} - ${i['name']}|">SKU</span>
+                    <span th:replace="~{fragments/components :: status(${i['status']})}"></span></div>
+                <div class="small text-secondary">
+                    product <a th:href="@{/ui/ref/products/{k}(k=${i['product']['code']})}" th:text="${i['product']['code']}">P</a>
+                    <span class="scm-filter-chip" th:text="${i['product']['productType']}">TYPE</span>
+                    <th:block th:if="${i['brand'] != null}"> · brand <span th:text="${i['brand']}">B</span></th:block>
+                </div>
+                <div class="small mt-1"><i class="bi bi-diagram-3 me-1 text-secondary"></i>
+                    <th:block th:each="c, st : ${i['categoryPath']}"><span th:text="${c}">c</span><span th:unless="${st.last}"> &rsaquo; </span></th:block></div>
+                <div class="small mt-1">
+                    base unit <b th:text="${i['baseUomCode']}">EA</b>
+                    · rotation <b th:text="${i['rotationMethod']}">FIFO</b>
+                    <th:block th:if="${i['shelfLifeDays'] != null}"> · shelf life <b th:text="|${i['shelfLifeDays']} days|">d</b></th:block>
+                    <th:block th:if="${i['minRemainingDays'] != null}"> (receive with at least <b th:text="${i['minRemainingDays']}">d</b> left)</th:block>
+                    <span class="scm-filter-chip" th:if="${i['lotControlled']}">LOT</span>
+                    <span class="scm-filter-chip" th:if="${i['serialControlled']}">SERIAL</span>
+                    <span class="scm-filter-chip" th:if="${i['catchWeight']}">CATCH WEIGHT</span>
+                    <span class="scm-filter-chip" th:if="${i['handlingProfileCode'] != null}" th:text="${i['handlingProfileCode']}">H</span>
+                    <span class="scm-filter-chip" th:if="${i['temperature'] != null}" th:text="|${i['temperatureProfileCode']} ${i['temperature']['minimumC']}..${i['temperature']['maximumC']} °C|">T</span>
+                    <span class="badge text-bg-danger" th:if="${i['hazmatProfileCode'] != null}" th:text="|DANGEROUS GOOD ${i['hazmatProfileCode']}|">HAZ</span>
+                </div>
+            </div>
+            <div class="ms-auto text-end" th:with="r=${i['readiness']}">
+                <div th:if="${r['ready']}" class="badge text-bg-success fs-6"><i class="bi bi-check2-circle me-1"></i>Complete</div>
+                <div th:unless="${r['ready']}" class="badge text-bg-warning fs-6"><i class="bi bi-exclamation-triangle me-1"></i>Not ready to activate</div>
+                <div class="small mt-1"><i class="bi" th:classappend="${r['hasEach']} ? 'bi-check-lg text-success' : 'bi-x-lg text-danger'"></i> EACH packaging level</div>
+                <div class="small" th:if="${r['dangerousGood']}"><i class="bi" th:classappend="${r['hasSafetyDataSheet']} ? 'bi-check-lg text-success' : 'bi-x-lg text-danger'"></i> current safety data sheet</div>
+            </div>
+            <a class="btn btn-sm btn-outline-primary" th:href="@{/ui/ref/items/{k}(k=${i['code']})}"><i class="bi bi-pencil-square me-1"></i>Record &amp; history</a>
+        </div>
+    </div>
+
+    <div class="card mb-3">
+        <div class="card-header d-flex justify-content-between"><span><i class="bi bi-boxes me-1"></i>Packaging ladder &amp; barcodes</span>
+            <a class="small" th:href="@{/ui/ref/item-packagings/new(itemCode=${i['code']})}">+ packaging level</a></div>
+        <div class="tc-table-wrap">
+            <table class="table table-tc table-sm align-middle mb-0">
+                <thead><tr><th>Package</th><th>Level</th><th class="text-end">Base units</th><th>L x W x H mm</th><th class="text-end">Volume cm³</th><th class="text-end">Gross / net g</th><th>Barcodes</th><th>Status</th></tr></thead>
+                <tbody>
+                <tr th:each="p : ${i['packaging']}">
+                    <td><a th:href="@{/ui/ref/item-packagings/{k}(k=${p['key']})}" th:text="${p['packageCode']}">EA</a></td>
+                    <td><span class="scm-filter-chip" th:text="${p['packageLevel']}">EACH</span></td>
+                    <td class="text-end tc-num" th:text="${p['baseQuantity']}">1</td>
+                    <td class="tc-num" th:text="${p['lengthMm'] != null ? p['lengthMm'] + ' x ' + p['widthMm'] + ' x ' + p['heightMm'] : '-'}">d</td>
+                    <td class="text-end tc-num" th:text="${p['volumeCm3'] != null ? p['volumeCm3'] : '-'}">v</td>
+                    <td class="text-end tc-num" th:text="${p['grossWeightG'] != null ? p['grossWeightG'] + ' / ' + (p['netWeightG'] != null ? p['netWeightG'] : '-') : '-'}">w</td>
+                    <td><div th:each="b : ${p['barcodes']}" class="small">
+                            <a th:href="@{/ui/tools(tool='scan',barcode=${b['barcode']})}" class="font-monospace" th:text="${b['barcode']}">0</a>
+                            <span class="text-secondary" th:text="${b['symbology']}">GTIN</span>
+                            <th:block th:if="${b['status'] != 'ACTIVE'}"><span th:replace="~{fragments/components :: status(${b['status']})}"></span></th:block></div>
+                        <a class="small" th:href="@{/ui/ref/item-barcodes/new(itemCode=${i['code']},packageCode=${p['packageCode']})}">+ barcode</a></td>
+                    <td><span th:replace="~{fragments/components :: status(${p['status']})}"></span></td>
+                </tr>
+                <tr th:if="${#lists.isEmpty(i['packaging'])}"><td colspan="8" class="scm-empty">No packaging yet: add the EACH level first (base quantity 1).</td></tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <div class="row g-3">
+        <div class="col-lg-6">
+            <div class="card mb-3">
+                <div class="card-header d-flex justify-content-between"><span><i class="bi bi-palette me-1"></i>Variant attributes</span>
+                    <a class="small" th:href="@{/ui/ref/item-variant-attributes/new(itemCode=${i['code']})}">+ add</a></div>
+                <ul class="list-group list-group-flush">
+                    <li class="list-group-item" th:each="a : ${i['variantAttributes']}">
+                        <a th:href="@{/ui/ref/item-variant-attributes/{k}(k=${a['key']})}" th:text="${a['attributeCode']}">COLOR</a> = <b th:text="${a['attributeValue']}">v</b>
+                        <span th:replace="~{fragments/components :: status(${a['status']})}"></span></li>
+                    <li class="list-group-item scm-empty" th:if="${#lists.isEmpty(i['variantAttributes'])}">None.</li>
+                </ul>
+            </div>
+            <div class="card mb-3">
+                <div class="card-header d-flex justify-content-between"><span><i class="bi bi-arrow-repeat me-1"></i>Substitutes (in priority order)</span>
+                    <a class="small" th:href="@{/ui/ref/item-substitutions/new(itemCode=${i['code']})}">+ add</a></div>
+                <ul class="list-group list-group-flush">
+                    <li class="list-group-item" th:each="s : ${i['substitutes']}">
+                        <span class="badge text-bg-light border" th:text="${s['priority']}">1</span>
+                        <a th:href="@{/ui/items/{k}(k=${s['substituteItemCode']})}" th:text="${s['substituteItemCode']}">SKU</a>
+                        <span class="small text-secondary" th:text="|${s['quantityRatio']} per unit|">1</span>
+                        <span th:replace="~{fragments/components :: status(${s['status']})}"></span></li>
+                    <li class="list-group-item scm-empty" th:if="${#lists.isEmpty(i['substitutes'])}">None.</li>
+                </ul>
+            </div>
+            <div class="card mb-3">
+                <div class="card-header d-flex justify-content-between"><span><i class="bi bi-puzzle me-1"></i>Kit components</span>
+                    <a class="small" th:href="@{/ui/ref/kit-components/new(kitItemCode=${i['code']})}">+ add</a></div>
+                <ul class="list-group list-group-flush">
+                    <li class="list-group-item" th:each="k : ${i['kitComponents']}">
+                        <span class="tc-num" th:text="|${k['quantity']} x|">2 x</span>
+                        <a th:href="@{/ui/items/{c}(c=${k['componentItemCode']})}" th:text="${k['componentItemCode']}">SKU</a>
+                        <span th:replace="~{fragments/components :: status(${k['status']})}"></span></li>
+                    <li class="list-group-item scm-empty" th:if="${#lists.isEmpty(i['kitComponents'])}">Not a kit.</li>
+                    <li class="list-group-item small" th:each="k : ${i['usedInKits']}">used in kit
+                        <a th:href="@{/ui/items/{c}(c=${k['kitItemCode']})}" th:text="${k['kitItemCode']}">KIT</a> (<span th:text="${k['quantity']}">1</span> per kit)</li>
+                </ul>
+                <div class="card-body border-top" th:if="${explosion != null or explosionError != null}">
+                    <form th:action="@{/ui/items/{k}(k=${i['code']})}" method="get" class="d-flex gap-2 align-items-end mb-2">
+                        <div><label class="form-label small fw-semibold" for="kits">Explode for</label>
+                            <input class="form-control form-control-sm" id="kits" name="kits" type="number" min="1" th:value="${explosion != null ? explosion['quantity'] : 1}"></div>
+                        <button class="btn btn-sm btn-outline-primary" type="submit">kits</button>
+                        <code class="small ms-auto">GET /api/v1/items/{code}/kit?quantity=</code>
+                    </form>
+                    <div th:if="${explosionError != null}" class="small text-secondary" th:text="${explosionError}">e</div>
+                    <th:block th:if="${explosion != null}">
+                        <div class="small" th:each="l : ${explosion['lines']}" th:style="|padding-left: ${(l['level'] - 1) * 1.2}rem|">
+                            <i class="bi" th:classappend="${l['subKit']} ? 'bi-puzzle' : 'bi-box'"></i>
+                            <span class="tc-num" th:text="|${l['quantity']} ${l['uom']}|">2</span> <span th:text="${l['itemCode']}">SKU</span></div>
+                        <div class="small fw-semibold mt-2">To pick:
+                            <span th:each="x, st : ${explosion['leafComponents']}" th:text="|${x['quantity']} x ${x['itemCode']}${st.last ? '' : ', '}|">x</span></div>
+                    </th:block>
+                </div>
+            </div>
+        </div>
+        <div class="col-lg-6">
+            <div class="card mb-3">
+                <div class="card-header d-flex justify-content-between"><span><i class="bi bi-building-gear me-1"></i>Facility settings</span>
+                    <a class="small" th:href="@{/ui/ref/item-facility-profiles/new(itemCode=${i['code']})}">+ add</a></div>
+                <div class="small text-secondary px-3 pt-2" th:if="${i['temperature'] != null}" th:text="|Storage class required by ${i['temperatureProfileCode']}: ${i['temperature']['requiredStorageClass']}|">t</div>
+                <ul class="list-group list-group-flush">
+                    <li class="list-group-item" th:each="f : ${i['facilitySettings']}">
+                        <a th:href="@{/ui/ref/item-facility-profiles/{k}(k=${f['key']})}" th:text="${f['facilityCode']}">DC</a>
+                        <span class="small text-secondary" th:if="${f['facilityName'] != null}" th:text="${f['facilityName']}">name</span>
+                        · owner <b th:text="${f['inventoryOwnerCode']}">LE</b>
+                        <span class="scm-filter-chip" th:if="${f['storageClass'] != null}" th:text="${f['storageClass']}">AMBIENT</span>
+                        <span class="small" th:text="|pick ${f['minPickQuantity'] != null ? f['minPickQuantity'] : '-'}..${f['maxPickQuantity'] != null ? f['maxPickQuantity'] : '-'} ${f['preferredPickUomCode'] != null ? f['preferredPickUomCode'] : ''}|">pick</span>
+                        <span th:replace="~{fragments/components :: status(${f['status']})}"></span></li>
+                    <li class="list-group-item scm-empty" th:if="${#lists.isEmpty(i['facilitySettings'])}">No facility-specific settings.</li>
+                </ul>
+            </div>
+            <div class="card mb-3">
+                <div class="card-header d-flex justify-content-between"><span><i class="bi bi-file-earmark-check me-1"></i>Documents</span>
+                    <a class="small" th:href="@{/ui/ref/item-documents/new(itemCode=${i['code']})}">+ add</a></div>
+                <ul class="list-group list-group-flush">
+                    <li class="list-group-item" th:each="d : ${i['documents']}">
+                        <span class="scm-filter-chip" th:text="${d['documentType']}">SDS</span>
+                        <a th:href="@{/ui/ref/item-documents/{k}(k=${d['key']})}" class="font-monospace small" th:text="${d['objectKey']}">key</a>
+                        <span class="small" th:if="${d['expiresOn'] != null}" th:classappend="${d['expired']} ? 'text-danger fw-bold'" th:text="|expires ${d['expiresOn']}|">exp</span>
+                        <span th:replace="~{fragments/components :: status(${d['status']})}"></span></li>
+                    <li class="list-group-item scm-empty" th:if="${#lists.isEmpty(i['documents'])}">No documents.</li>
+                </ul>
+            </div>
+            <div class="card mb-3">
+                <div class="card-header d-flex justify-content-between"><span><i class="bi bi-globe me-1"></i>Trade classification</span>
+                    <a class="small" th:href="@{/ui/ref/item-trade-classifications/new(itemCode=${i['code']})}">+ add</a></div>
+                <ul class="list-group list-group-flush">
+                    <li class="list-group-item" th:each="c : ${i['tradeClassifications']}">
+                        <b th:text="${c['countryCode']}">US</b>
+                        <a class="font-monospace" th:href="@{/ui/ref/item-trade-classifications/{k}(k=${c['key']})}" th:text="${c['tariffCode']}">HS</a>
+                        <span class="small text-secondary" th:text="|from ${c['validFrom']}${c['validTo'] != null ? ' until ' + c['validTo'] : ''}${c['originCountryCode'] != null ? ', origin ' + c['originCountryCode'] : ''}|">p</span>
+                        <span class="badge text-bg-success" th:if="${c['currentToday']}">today</span>
+                        <span th:replace="~{fragments/components :: status(${c['status']})}"></span></li>
+                    <li class="list-group-item scm-empty" th:if="${#lists.isEmpty(i['tradeClassifications'])}">None.</li>
+                </ul>
+            </div>
+            <div class="card mb-3">
+                <div class="card-header"><i class="bi bi-grid-3x3-gap me-1"></i>Assortments</div>
+                <ul class="list-group list-group-flush">
+                    <li class="list-group-item" th:each="a : ${i['assortments']}">
+                        <a th:href="@{/ui/tools(tool='assortment',assortment=${a['assortmentCode']})}" th:text="${a['assortmentCode']}">A</a>
+                        <span class="small text-secondary" th:text="|from ${a['validFrom']}${a['validTo'] != null ? ' until ' + a['validTo'] : ''}|">p</span>
+                        <span th:replace="~{fragments/components :: status(${a['status']})}"></span></li>
+                    <li class="list-group-item scm-empty" th:if="${#lists.isEmpty(i['assortments'])}">Not listed anywhere.</li>
+                </ul>
+            </div>
+        </div>
+    </div>
+</div>
+</body>
+</html>

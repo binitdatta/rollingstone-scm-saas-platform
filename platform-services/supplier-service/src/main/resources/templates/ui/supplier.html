@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org" xmlns:layout="http://www.ultraq.net.nz/thymeleaf/layout"
+      layout:decorate="~{layout/main}">
+<head><title th:text="${sp['code']}">Supplier</title></head>
+<body>
+<header layout:fragment="band" th:replace="~{fragments/components :: band(${sp['code'] + ' · ' + sp['name']}, 'bi-truck', 'One supplier on one page: what it still needs, its compliance, contracts and what it sells. GET /api/v1/suppliers/{code}/profile returns the same.')}"></header>
+<div layout:fragment="content" th:with="rd=${sp['readiness']}">
+    <div th:replace="~{fragments/components :: scope}"></div>
+
+    <nav aria-label="breadcrumb" class="mb-2">
+        <ol class="breadcrumb small">
+            <li class="breadcrumb-item"><a th:href="@{/ui/dashboard}">Supplier data</a></li>
+            <li class="breadcrumb-item"><a th:href="@{/ui/ref/suppliers}">Suppliers</a></li>
+            <li class="breadcrumb-item active" aria-current="page" th:text="${sp['code']}">code</li>
+        </ol>
+    </nav>
+
+    <div class="row g-3 mb-3">
+        <div class="col-lg-5">
+            <div class="card h-100">
+                <div class="card-header d-flex align-items-center"><span><i class="bi bi-card-text me-1"></i>Supplier</span>
+                    <a class="ms-auto small" th:href="@{/ui/ref/suppliers/{k}(k=${sp['code']})}">Open the record (edit, approve, history)</a></div>
+                <div class="card-body">
+                    <dl class="row small mb-0">
+                        <dt class="col-5">Status</dt><dd class="col-7"><span th:replace="~{fragments/components :: status(${sp['status']})}"></span></dd>
+                        <dt class="col-5">Qualification</dt><dd class="col-7"><span th:replace="~{fragments/components :: status(${sp['qualificationStatus']})}"></span></dd>
+                        <dt class="col-5">Current risk</dt><dd class="col-7"><th:block th:if="${sp['currentRisk'] != null}"><span th:replace="~{fragments/components :: status(${sp['currentRisk']})}"></span></th:block><span th:if="${sp['currentRisk'] == null}" class="text-secondary">not assessed</span></dd>
+                        <dt class="col-5">Category</dt><dd class="col-7" th:text="|${sp['categoryCode']} · ${sp['categoryName']}|">cat</dd>
+                        <dt class="col-5">Legal name</dt><dd class="col-7" th:text="${sp['legalName']}">legal</dd>
+                        <dt class="col-5">Registered in</dt><dd class="col-7" th:text="|${sp['registrationCountry']} · ${sp['registrationNumber'] != null ? sp['registrationNumber'] : '-'}|">US</dd>
+                        <dt class="col-5">Tax id (vault ref)</dt><dd class="col-7 font-monospace" th:text="${sp['taxIdentifierRef'] != null ? sp['taxIdentifierRef'] : '-'}">ref</dd>
+                    </dl>
+                </div>
+            </div>
+        </div>
+        <div class="col-lg-7">
+            <div class="card h-100">
+                <div class="card-header"><i class="bi bi-clipboard-check me-1"></i>Readiness</div>
+                <div class="card-body">
+                    <div class="d-flex flex-wrap gap-3 mb-2">
+                        <div><span th:replace="~{fragments/components :: status(${rd['recordComplete']})}"></span> record complete</div>
+                        <div><span th:replace="~{fragments/components :: status(${rd['validCertification']})}"></span> valid certification</div>
+                        <div><span th:replace="~{fragments/components :: status(${rd['qualified']})}"></span> qualified</div>
+                        <div><span th:replace="~{fragments/components :: status(${rd['contractInForceToday']})}"></span> contract in force today</div>
+                        <div><span th:replace="~{fragments/components :: status(${rd['verifiedBankDetails']})}"></span> verified bank details</div>
+                    </div>
+                    <div class="alert mb-2" th:classappend="${rd['canOrder']} ? 'alert-success' : 'alert-warning'"
+                         th:text="${rd['canOrder']} ? 'Purchase orders may be placed with this supplier today.' : 'No purchase orders today: the supplier must be ACTIVE, QUALIFIED and have an approved contract in force.'">order</div>
+                    <div class="alert mb-0" th:classappend="${rd['canPay']} ? 'alert-success' : 'alert-warning'"
+                         th:text="${rd['canPay']} ? 'Invoices can be paid: verified bank details exist.' : 'Invoices cannot be paid yet: no ACTIVE (verified) bank details.'">pay</div>
+                    <div class="small text-danger mt-2" th:unless="${#lists.isEmpty(rd['missing'])}" th:text="|Missing before approval: ${#strings.listJoin(rd['missing'], ', ')}|">missing</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="row g-3 mb-3">
+        <div class="col-lg-6">
+            <div class="card h-100"><div class="card-header"><i class="bi bi-buildings me-1"></i>Sites, addresses &amp; contacts
+                <a class="small ms-2" th:href="@{/ui/ref/supplier-sites/new(supplierCode=${sp['code']})}">+ site</a>
+                <a class="small ms-2" th:href="@{/ui/ref/supplier-addresses/new(supplierCode=${sp['code']})}">+ address</a>
+                <a class="small ms-2" th:href="@{/ui/ref/supplier-contacts/new(supplierCode=${sp['code']})}">+ contact</a></div>
+                <div class="card-body small">
+                    <div th:each="x : ${sp['sites']}"><a th:href="@{/ui/ref/supplier-sites/{k}(k=${x['key']})}" th:text="${x['code']}">S</a>
+                        <span th:text="|${x['name']} · ${x['siteType']} · ${x['timeZone']}|">x</span> <span th:replace="~{fragments/components :: status(${x['status']})}"></span></div>
+                    <hr class="my-2">
+                    <div th:each="x : ${sp['addresses']}"><span class="scm-filter-chip" th:text="${x['addressType']}">REG</span>
+                        <span th:text="|${x['city']}${x['subdivision'] != null ? ', ' + x['subdivision'] : ''} ${x['postalCode'] != null ? x['postalCode'] : ''} ${x['countryCode']}${x['siteCode'] != null ? ' · site ' + x['siteCode'] : ''}|">addr</span>
+                        <span th:replace="~{fragments/components :: status(${x['status']})}"></span></div>
+                    <hr class="my-2">
+                    <div th:each="x : ${sp['contacts']}"><span class="scm-filter-chip" th:text="${x['contactRole']}">ROLE</span>
+                        <span th:text="|${x['name']} · ${x['email'] != null ? x['email'] : ''} ${x['phone'] != null ? x['phone'] : ''}|">c</span>
+                        <span th:replace="~{fragments/components :: status(${x['status']})}"></span></div>
+                </div></div>
+        </div>
+        <div class="col-lg-6">
+            <div class="card h-100"><div class="card-header"><i class="bi bi-patch-check me-1"></i>Compliance &amp; risk
+                <a class="small ms-2" th:href="@{/ui/ref/supplier-certifications/new(supplierCode=${sp['code']})}">+ certification</a>
+                <a class="small ms-2" th:href="@{/ui/ref/supplier-risk-assessments/new(supplierCode=${sp['code']})}">+ risk assessment</a>
+                <a class="small ms-2" th:href="@{/ui/ref/supplier-qualifications/new(supplierCode=${sp['code']})}">+ qualification</a></div>
+                <div class="card-body small">
+                    <div th:each="x : ${sp['certifications']}"><span class="scm-filter-chip" th:text="${x['certificateType']}">ISO</span>
+                        <a th:href="@{/ui/ref/supplier-certifications/{k}(k=${x['key']})}" th:text="${x['certificateNumber']}">n</a>
+                        <span th:text="|${x['issuer']} · until ${x['expiresOn'] != null ? x['expiresOn'] : 'no expiry'}|">i</span>
+                        <span th:if="${x['expired']}" class="text-danger fw-bold">expired</span>
+                        <span th:replace="~{fragments/components :: status(${x['status']})}"></span></div>
+                    <hr class="my-2">
+                    <div th:each="x : ${sp['riskAssessments']}"><span th:replace="~{fragments/components :: status(${x['riskLevel']})}"></span>
+                        <a th:href="@{/ui/ref/supplier-risk-assessments/{k}(k=${x['key']})}" th:text="|score ${x['score']}|">s</a>
+                        <span th:text="|on ${x['assessedAt']} by ${x['assessorSubject']}|">by</span>
+                        <span th:replace="~{fragments/components :: status(${x['status']})}"></span></div>
+                    <hr class="my-2">
+                    <div th:each="x : ${sp['qualifications']}"><span th:replace="~{fragments/components :: status(${x['decision']})}"></span>
+                        <a th:href="@{/ui/ref/supplier-qualifications/{k}(k=${x['key']})}" th:text="|submitted ${x['submittedAt']}|">q</a>
+                        <span th:if="${x['reviewedBy'] != null}" th:text="|· ${x['reviewedBy']}: ${x['rationale'] != null ? x['rationale'] : ''}|">r</span></div>
+                </div></div>
+        </div>
+    </div>
+
+    <div class="card mb-3"><div class="card-header"><i class="bi bi-file-earmark-text me-1"></i>Commercial
+        <a class="small ms-2" th:href="@{/ui/ref/supplier-contracts/new(supplierCode=${sp['code']})}">+ contract</a>
+        <a class="small ms-2" th:href="@{/ui/ref/supplier-payment-terms/new(supplierCode=${sp['code']})}">+ payment term</a>
+        <a class="small ms-2" th:href="@{/ui/ref/supplier-bank-references/new(supplierCode=${sp['code']})}">+ bank details</a>
+        <a class="small ms-2" th:href="@{/ui/ref/supplier-integration-profiles/new(supplierCode=${sp['code']})}">+ integration</a></div>
+        <div class="tc-table-wrap">
+            <table class="table table-tc table-sm align-middle mb-0">
+                <thead><tr><th>Contract</th><th>Rev</th><th>Buyer</th><th>Currency</th><th>Valid</th><th>Contract status</th><th>Record</th><th>In force today</th></tr></thead>
+                <tbody>
+                <tr th:each="c : ${sp['contracts']}">
+                    <td><a th:href="@{/ui/ref/supplier-contracts/{k}(k=${c['key']})}" th:text="${c['contractNumber']}">n</a></td>
+                    <td class="tc-num" th:text="${c['revision']}">1</td>
+                    <td th:text="${c['legalEntityName'] != null ? c['legalEntityCode'] + ' · ' + c['legalEntityName'] : c['legalEntityCode']}">LE</td>
+                    <td th:text="${c['currencyCode']}">USD</td>
+                    <td class="small" th:text="|${c['validFrom']} - ${c['validTo'] != null ? c['validTo'] : 'open'}|">dates</td>
+                    <td><span th:replace="~{fragments/components :: status(${c['contractStatus']})}"></span></td>
+                    <td><span th:replace="~{fragments/components :: status(${c['status']})}"></span></td>
+                    <td><span th:replace="~{fragments/components :: status(${c['currentToday']})}"></span></td>
+                </tr>
+                <tr th:if="${#lists.isEmpty(sp['contracts'])}"><td colspan="8" class="scm-empty">No contracts.</td></tr>
+                </tbody>
+            </table>
+        </div>
+        <div class="card-body small border-top">
+            <div th:each="x : ${sp['paymentTerms']}"><b>Payment term</b>
+                <span th:text="|${x['paymentTermCode']} in ${x['currencyCode']} for ${x['legalEntityCode']}|">t</span>
+                <span th:replace="~{fragments/components :: status(${x['status']})}"></span></div>
+            <div th:each="x : ${sp['bankDetails']}"><b>Bank</b>
+                <span class="font-monospace" th:text="|${x['maskedAccount']} (${x['currencyCode']})|">acct</span>
+                <span th:replace="~{fragments/components :: status(${x['verificationStatus']})}"></span>
+                <span th:replace="~{fragments/components :: status(${x['status']})}"></span></div>
+            <div th:each="x : ${sp['integrations']}"><b>Integration</b>
+                <span th:text="|${x['channel']} · ${x['partnerIdentifier']}|">edi</span>
+                <span th:replace="~{fragments/components :: status(${x['status']})}"></span></div>
+        </div>
+    </div>
+
+    <div class="card"><div class="card-header"><i class="bi bi-box-seam me-1"></i>Sourced items
+        <a class="small ms-2" th:href="@{/ui/ref/supplier-items/new(supplierCode=${sp['code']})}">+ sourced item</a></div>
+        <div class="card-body" th:if="${#lists.isEmpty(sp['sourcedItems'])}"><span class="scm-empty">This supplier sells nothing yet.</span></div>
+        <div class="card-body border-bottom" th:each="i : ${sp['sourcedItems']}">
+            <div class="d-flex flex-wrap gap-2 align-items-center mb-1">
+                <a class="fw-semibold" th:href="@{/ui/ref/supplier-items/{k}(k=${i['key']})}" th:text="${i['supplierSku']}">sku</a>
+                <span th:text="|= ${i['itemCode']} per ${i['purchaseUomCode']} (${i['baseUnitsPerPurchaseUom']} base units) · MOQ ${i['minimumOrderQty']}, multiple ${i['orderMultiple']}|">x</span>
+                <span th:replace="~{fragments/components :: status(${i['status']})}"></span>
+                <span class="badge text-bg-success" th:if="${i['approved']}">approved source</span>
+                <a class="small ms-auto" th:href="@{/ui/sourcing(tool='sources',item=${i['itemCode']})}">compare sources</a>
+            </div>
+            <div class="small ms-3" th:each="s : ${i['sites']}">
+                <i class="bi bi-geo"></i> <span th:text="|from ${s['siteCode']} (origin ${s['originCountry']}): ${s['productionLeadDays']} d production + ${s['handlingLeadDays']} d handling|">site</span>
+                <span th:each="l : ${s['lanes']}" class="scm-filter-chip ms-1" th:text="|→ ${l['destinationFacilityCode']} ${l['transitDays']} d ${l['incotermCode']} = ${l['totalLeadDays']} d|">lane</span>
+                <span th:each="c : ${s['capacity']}" class="scm-filter-chip ms-1" th:text="|${c['periodStart']}..${c['periodEnd']}: ${c['freeQuantity']} free of ${c['availableQuantity']}|">cap</span>
+            </div>
+            <div class="small ms-3" th:unless="${#lists.isEmpty(i['prices'])}"><i class="bi bi-currency-dollar"></i>
+                <span th:each="x : ${i['prices']}" class="scm-filter-chip ms-1" th:text="|${x['minimumQuantity']}+ at ${x['unitPrice']} ${x['currencyCode']} (${x['contractNumber']} r${x['contractRevision']}, ${x['status']})|">price</span>
+            </div>
+        </div>
+    </div>
+</div>
+</body>
+</html>

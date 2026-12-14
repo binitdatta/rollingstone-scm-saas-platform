@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<body>
+
+<!--/* One-shot message after post/redirect/get. */-->
+<div th:fragment="flash" th:if="${flash != null}" class="alert alert-dismissible fade show d-flex gap-2 align-items-start"
+     th:classappend="'alert-' + ${flash.kind()}" role="alert">
+    <i class="bi" th:classappend="${flash.kind() == 'success'} ? 'bi-check-circle-fill' : 'bi-exclamation-triangle-fill'"></i>
+    <div th:text="${flash.message()}">message</div>
+    <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+</div>
+
+<!--/* Page band: ~{fragments/components :: band(title, icon, subtitle)} plus breadcrumb via th:block. */-->
+<header th:fragment="band(title, icon, subtitle)" class="tc-page-band">
+    <div class="container-xxl">
+        <nav aria-label="breadcrumb">
+            <ol class="breadcrumb tc-breadcrumb">
+                <li class="breadcrumb-item"><a th:href="@{/ui/dashboard}">Audit</a></li>
+                <li class="breadcrumb-item active" aria-current="page" th:text="${title}">Page</li>
+            </ol>
+        </nav>
+        <h1><i class="bi" th:classappend="${icon}"></i><span th:text="${title}">Title</span></h1>
+        <div class="tc-hero-small" th:if="${subtitle != null}" th:text="${subtitle}">subtitle</div>
+    </div>
+</header>
+
+<!--/* Status pill: ~{fragments/components :: status(${value})} */-->
+<span th:fragment="status(value)" class="scm-status" th:classappend="'scm-status-' + ${value}" th:text="${value}">ACTIVE</span>
+
+<!--/* Bootstrap pagination for Spring Data pages; keeps the current filters. */-->
+<nav th:fragment="pager(page, baseUrl)" th:if="${page.totalPages > 1}" aria-label="Pagination" class="mt-3">
+    <ul class="pagination pagination-sm mb-0">
+        <li class="page-item" th:classappend="${page.first} ? 'disabled'">
+            <a class="page-link" th:href="${baseUrl + (#strings.contains(baseUrl, '?') ? '&' : '?') + 'page=' + (page.number - 1)}">Previous</a>
+        </li>
+        <li class="page-item disabled"><span class="page-link"
+                th:text="|Page ${page.number + 1} of ${page.totalPages} · ${page.totalElements} rows|">Page 1</span></li>
+        <li class="page-item" th:classappend="${page.last} ? 'disabled'">
+            <a class="page-link" th:href="${baseUrl + (#strings.contains(baseUrl, '?') ? '&' : '?') + 'page=' + (page.number + 1)}">Next</a>
+        </li>
+    </ul>
+</nav>
+
+<!--/* Pretty JSON block. */-->
+<pre th:fragment="json(node)" class="scm-json" th:text="${node == null ? 'null' : node.toPrettyString()}">{}</pre>
+
+<!--/* Short UTC timestamp: 2026-12-13 10:15:02 */-->
+<span th:fragment="ts(value)" class="tc-num text-nowrap" th:text="${value == null ? '-' : #strings.replace(#strings.substring(value.toString(), 0, 19), 'T', ' ')}">t</span>
+
+</body>
+</html>

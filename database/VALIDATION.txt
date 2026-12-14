@@ -1,0 +1,6 @@
+scm_carrier_db.sql: 28 tables, 53 foreign keys verified; referenced columns and unique keys checked.
+scm_customer_db.sql: 25 tables, 46 foreign keys verified; referenced columns and unique keys checked.
+scm_purchase_order_db.sql: 30 tables, 63 foreign keys verified; referenced columns and unique keys checked.
+scm_store_db.sql: 26 tables, 48 foreign keys verified; referenced columns and unique keys checked.
+scm_trading_partner_db.sql: 26 tables, 47 foreign keys verified; referenced columns and unique keys checked.
+Static checks only; no MySQL server execution performed.

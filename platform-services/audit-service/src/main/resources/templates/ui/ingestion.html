@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org" xmlns:layout="http://www.ultraq.net.nz/thymeleaf/layout"
+      xmlns:sec="http://www.thymeleaf.org/extras/spring-security" layout:decorate="~{layout/main}">
+<head><title>Ingestion</title></head>
+<body>
+<header layout:fragment="band" th:replace="~{fragments/components :: band('Ingestion pipeline', 'bi-inboxes', 'Consumer lag on the audit topics, and messages parked because they could never be stored. Operators see coordinates and hashes - never payloads.')}"></header>
+<div layout:fragment="content">
+    <div class="row g-3 mb-3">
+        <div class="col-6 col-md-3">
+            <div class="card h-100"><div class="card-body">
+                <div class="tc-eyebrow">Total consumer lag</div>
+                <div class="fs-3 fw-bold tc-num" th:text="${lag.available() ? lag.totalLag() : 'n/a'}">0</div>
+                <div class="small text-secondary" th:text="${lag.available() ? 'group ' + lag.consumerGroup() : lag.message()}">group</div>
+            </div></div>
+        </div>
+        <div class="col-6 col-md" th:each="entry : ${lag.failuresByStatus()}">
+            <a class="card tc-tile h-100" th:href="@{/ui/ingestion(status=${entry.key})}"><div class="card-body">
+                <div class="tc-eyebrow" th:text="${entry.key}">OPEN</div>
+                <div class="fs-3 fw-bold tc-num" th:text="${entry.value}">0</div>
+            </div></a>
+        </div>
+        <div class="col-12 col-md-3" sec:authorize="hasAnyRole('SECURITY_ADMIN','PLATFORM_ADMIN')">
+            <div class="card h-100"><div class="card-body">
+                <div class="tc-eyebrow">Keycloak events</div>
+                <div class="small text-secondary mb-2">Pulled every 30 s. Pull now to see a fresh sign-in immediately.</div>
+                <form method="post" th:action="@{/ui/ingestion/keycloak/poll}">
+                    <button class="btn btn-sm btn-primary" type="submit"><i class="bi bi-cloud-download me-1"></i>Pull now</button></form>
+            </div></div>
+        </div>
+    </div>
+
+    <div class="card mb-4" th:if="${lag.available()}">
+        <div class="card-header"><i class="bi bi-diagram-2 me-1"></i>Partitions</div>
+        <div class="tc-table-wrap">
+            <table class="table table-tc table-sm align-middle">
+                <thead><tr><th>Topic</th><th>Partition</th><th>Committed offset</th><th>End offset</th><th>Lag</th></tr></thead>
+                <tbody>
+                <tr th:each="p : ${lag.partitions()}">
+                    <td><code th:text="${p.topic()}">t</code></td><td class="tc-num" th:text="${p.partition()}">0</td>
+                    <td class="tc-num" th:text="${p.committedOffset() ?: 'none yet'}">0</td><td class="tc-num" th:text="${p.endOffset()}">0</td>
+                    <td class="tc-num fw-semibold" th:text="${p.lag()}">0</td>
+                </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <div class="d-flex flex-wrap gap-2 mb-2">
+        <a th:each="s : ${statuses}" class="btn btn-sm" th:classappend="${s.name() == (status != null ? status.name() : 'OPEN')} ? 'btn-primary' : 'btn-outline-primary'"
+           th:href="@{/ui/ingestion(status=${s})}" th:text="${s}">OPEN</a>
+    </div>
+    <div class="card">
+        <div class="tc-table-wrap">
+            <table class="table table-tc align-middle">
+                <thead><tr><th>Last seen (UTC)</th><th>Message</th><th>Error</th><th>Attempts</th><th>Status</th><th>Payload SHA-256</th><th></th></tr></thead>
+                <tbody>
+                <tr th:each="f : ${failures.content()}">
+                    <td class="small"><span th:replace="~{fragments/components :: ts(${f.lastSeenAt()})}"></span></td>
+                    <td class="small"><code th:text="${f.topic() + '-' + f.partition() + '@' + f.offset()}">t</code>
+                        <div class="text-secondary" th:text="${(f.sourceService() ?: 'unknown source') + (f.eventId() != null ? ' · ' + f.eventId() : '')}">src</div></td>
+                    <td class="small scm-minw-18"><code th:text="${f.errorCode()}">CODE</code><div class="text-secondary" th:text="${f.sanitizedError()}">msg</div></td>
+                    <td class="tc-num" th:text="${f.attemptCount()}">1</td>
+                    <td><span th:replace="~{fragments/components :: status(${f.status()})}"></span></td>
+                    <td class="scm-hash scm-w-14" th:text="${f.payloadSha256() ?: '-'}">h</td>
+                    <td sec:authorize="hasAnyRole('SECURITY_ADMIN','PLATFORM_ADMIN')">
+                        <div th:if="${f.status().name() == 'OPEN'}" class="d-flex flex-column gap-1">
+                            <form method="post" th:action="@{/ui/ingestion/failures/{id}/retry(id=${f.failureId()})}">
+                                <button class="btn btn-sm btn-outline-primary w-100" type="submit"><i class="bi bi-arrow-repeat me-1"></i>Retry</button></form>
+                            <form method="post" class="d-flex gap-1" th:action="@{/ui/ingestion/failures/{id}/discard(id=${f.failureId()})}">
+                                <input class="form-control form-control-sm" name="reason" required minlength="10" placeholder="reason to discard">
+                                <button class="btn btn-sm btn-outline-danger" type="submit">Discard</button></form>
+                        </div>
+                    </td>
+                </tr>
+                <tr th:if="${#lists.isEmpty(failures.content())}"><td colspan="7" class="scm-empty">Nothing parked - every message was stored.</td></tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+</body>
+</html>

@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org" xmlns:sec="http://www.thymeleaf.org/extras/spring-security">
+<body>
+<!--/* Secured top navbar: every entry is shown only to roles that may use it (the services enforce it anyway). */-->
+<nav th:fragment="navbar" class="navbar navbar-expand-xl navbar-dark tc-navbar sticky-top">
+    <div class="container-xxl">
+        <a class="navbar-brand d-flex align-items-center gap-2" th:href="@{/}">
+            <i class="bi bi-journal-check"></i>
+            <span>Rollingstone SCM <span class="tc-brand-sub">· Audit</span></span>
+        </a>
+        <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#scmNav"
+                aria-controls="scmNav" aria-expanded="false" aria-label="Toggle navigation">
+            <span class="navbar-toggler-icon"></span>
+        </button>
+
+        <div class="collapse navbar-collapse" id="scmNav">
+            <ul class="navbar-nav me-auto gap-xl-1" sec:authorize="isAuthenticated()">
+                <li class="nav-item">
+                    <a class="nav-link" th:href="@{/ui/dashboard}"
+                       th:classappend="${currentPath == '/ui/dashboard'} ? 'active'"><i class="bi bi-speedometer2 me-1"></i>Dashboard</a>
+                </li>
+                <li class="nav-item" sec:authorize="hasAnyRole('AUDITOR','SECURITY_ADMIN','PLATFORM_ADMIN','TENANT_ADMIN')">
+                    <a class="nav-link" th:href="@{/ui/events}"
+                       th:classappend="${currentPath != null and #strings.startsWith(currentPath, '/ui/events')} ? 'active'"><i class="bi bi-search me-1"></i>Audit trail</a>
+                </li>
+                <li class="nav-item" sec:authorize="hasAnyRole('AUDITOR','SECURITY_ADMIN','PLATFORM_ADMIN','TENANT_ADMIN')">
+                    <a class="nav-link" th:href="@{/ui/governance}"
+                       th:classappend="${currentPath != null and #strings.startsWith(currentPath, '/ui/governance')} ? 'active'"><i class="bi bi-bank me-1"></i>Retention &amp; holds</a>
+                </li>
+                <li class="nav-item" sec:authorize="hasAnyRole('AUDITOR','SECURITY_ADMIN','PLATFORM_ADMIN')">
+                    <a class="nav-link" th:href="@{/ui/exports}"
+                       th:classappend="${currentPath != null and #strings.startsWith(currentPath, '/ui/exports')} ? 'active'"><i class="bi bi-file-earmark-zip me-1"></i>Exports</a>
+                </li>
+                <li class="nav-item dropdown" sec:authorize="hasAnyRole('SECURITY_ADMIN','PLATFORM_ADMIN','PLATFORM_SUPPORT')">
+                    <a class="nav-link dropdown-toggle" href="#" role="button" data-bs-toggle="dropdown" aria-expanded="false"
+                       th:classappend="${currentPath != null and #strings.startsWith(currentPath, '/ui/ingestion')} ? 'active'">
+                        <i class="bi bi-activity me-1"></i>Operations</a>
+                    <ul class="dropdown-menu tc-menu">
+                        <li><h6 class="dropdown-header">Ingestion pipeline</h6></li>
+                        <li><a class="dropdown-item" th:href="@{/ui/ingestion}"><i class="bi bi-inboxes"></i>Lag &amp; parked messages</a></li>
+                        <li><hr class="dropdown-divider"></li>
+                        <li><h6 class="dropdown-header">Service</h6></li>
+                        <li><a class="dropdown-item" th:href="@{/swagger-ui.html}" target="_blank" rel="noopener"><i class="bi bi-braces"></i>OpenAPI / Swagger UI</a></li>
+                        <li><a class="dropdown-item" th:href="@{/actuator/health}" target="_blank" rel="noopener"><i class="bi bi-heart-pulse"></i>Health</a></li>
+                        <li><a class="dropdown-item" th:href="${ui.platformUiUrl}" target="_blank" rel="noopener"><i class="bi bi-boxes"></i>Platform management UI</a></li>
+                        <li sec:authorize="hasAnyRole('PLATFORM_ADMIN','SECURITY_ADMIN')"><a class="dropdown-item" th:href="${ui.keycloakAdminUrl}" target="_blank" rel="noopener"><i class="bi bi-shield-lock"></i>Keycloak admin console</a></li>
+                    </ul>
+                </li>
+                <li class="nav-item">
+                    <a class="nav-link" th:href="@{/ui/guide}"
+                       th:classappend="${currentPath == '/ui/guide'} ? 'active'"><i class="bi bi-mortarboard me-1"></i>Intern guide</a>
+                </li>
+            </ul>
+
+            <div class="ms-auto d-flex align-items-center gap-2">
+                <a sec:authorize="!isAuthenticated()" class="btn btn-sm tc-nav-btn" th:href="@{/oauth2/authorization/keycloak}">
+                    <i class="bi bi-box-arrow-in-right me-1"></i>Sign in with Keycloak</a>
+
+                <div class="dropdown" sec:authorize="isAuthenticated()">
+                    <button class="btn btn-sm tc-nav-btn dropdown-toggle d-flex align-items-center gap-2" type="button"
+                            data-bs-toggle="dropdown" aria-expanded="false">
+                        <i class="bi bi-person-circle"></i>
+                        <span th:text="${actor != null ? actor.displayName() : #authentication.name}">user</span>
+                        <span class="scm-role d-none d-md-inline" th:if="${actor != null}"
+                              th:text="${actor.tenantId() == null ? 'all tenants' : 'own tenant'}">scope</span>
+                    </button>
+                    <ul class="dropdown-menu dropdown-menu-end tc-menu">
+                        <li><h6 class="dropdown-header">Signed in</h6></li>
+                        <li class="px-3 pb-2" th:if="${actor != null}">
+                            <div class="d-flex flex-wrap gap-1">
+                                <span th:each="role : ${actor.roles()}" class="badge text-bg-light border" th:text="${role}">ROLE</span>
+                            </div>
+                        </li>
+                        <li><a class="dropdown-item" th:href="@{/ui/me}"><i class="bi bi-person-vcard"></i>My access &amp; token claims</a></li>
+                        <li><a class="dropdown-item" th:href="${ui.keycloakAccountUrl}" target="_blank" rel="noopener"><i class="bi bi-key"></i>Keycloak account (password, MFA)</a></li>
+                        <li><hr class="dropdown-divider"></li>
+                        <li>
+                            <form th:action="@{/logout}" method="post" class="px-2">
+                                <button type="submit" class="dropdown-item"><i class="bi bi-box-arrow-right"></i>Sign out (ends Keycloak session)</button>
+                            </form>
+                        </li>
+                    </ul>
+                </div>
+            </div>
+        </div>
+    </div>
+</nav>
+</body>
+</html>

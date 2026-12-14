@@ -1,0 +1,117 @@
+package com.rollingstone.scm.reference.change;
+
+import java.time.Clock;
+import java.time.Instant;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.UUID;
+
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+
+import com.rollingstone.scm.reference.catalog.RefType;
+import com.rollingstone.scm.reference.common.json.JsonSupport;
+import com.rollingstone.scm.reference.common.security.Actor;
+import com.rollingstone.scm.reference.common.security.CurrentActor;
+import com.rollingstone.scm.reference.common.web.CorrelationIdFilter;
+import com.rollingstone.scm.reference.config.ScmReferenceProperties;
+import com.rollingstone.scm.reference.model.GovernedEntity;
+import com.rollingstone.scm.reference.outbox.OutboxEvent;
+import com.rollingstone.scm.reference.outbox.OutboxEventRepository;
+
+/**
+ * Writes the evidence of a change: one business_audit row (the record's own history) and one outbox event
+ * (published to Kafka, and from there to audit-service). {@link Propagation#MANDATORY}: there is no way to record a
+ * change outside the transaction that makes it - which is what keeps the data, its history and its events consistent.
+ */
+@Component
+public class ChangeRecorder {
+
+    private final BusinessAudit.Repository audits;
+    private final OutboxEventRepository outbox;
+    private final JsonSupport json;
+    private final CurrentActor currentActor;
+    private final ScmReferenceProperties properties;
+    private final Clock clock;
+
+    public ChangeRecorder(BusinessAudit.Repository audits, OutboxEventRepository outbox, JsonSupport json, CurrentActor currentActor,
+                          ScmReferenceProperties properties, Clock clock) {
+        this.audits = audits;
+        this.outbox = outbox;
+        this.json = json;
+        this.currentActor = currentActor;
+        this.properties = properties;
+        this.clock = clock;
+    }
+
+    /**
+     * @param action   past-tense suffix of the event type: Created, Updated, Approved, Rejected, Deactivated,
+     *                 Reactivated, Archived, ExternalIdLinked, ExternalIdUnlinked, CalendarChanged
+     * @param changes  field -> {from, to}; may be empty
+     * @param view     the record after the change
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void record(RefType type, GovernedEntity entity, String key, BusinessAudit.Operation operation, String action,
+                       Map<String, ?> changes, String comment, Map<String, Object> view) {
+        Actor actor = currentActor.get();
+        Instant now = clock.instant();
+        String correlationId = CorrelationIdFilter.current();
+        Map<String, Object> history = new LinkedHashMap<>(changes);
+        if (comment != null) {
+            history.put("_comment", comment);
+        }
+        audits.save(new BusinessAudit(entity.getTenantId(), type.name(), entity.getId(), operation, truncate(actor.auditName(), 255),
+                correlationId, history.isEmpty() ? null : json.write(history), now));
+
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("referenceType", type.name());
+        payload.put("key", key);
+        payload.put("action", "reference." + type.path() + "." + action.toLowerCase());
+        payload.put("operation", operation.name());
+        payload.put("status", entity.getLifecycleStatus().name());
+        payload.put("changes", changes);
+        payload.put("comment", comment);
+        payload.put("data", view);
+        append(entity.getTenantId(), type.aggregate(), entity.getId(), entity.version(), type.aggregate() + action, payload, now);
+    }
+
+    /** Tenant-level event without a single record (the template was applied to a tenant). */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void recordTenantEvent(String tenantId, String eventType, Map<String, Object> payload) {
+        Instant now = clock.instant();
+        append(tenantId, "TenantReferenceData", 0L, now.toEpochMilli(), eventType, payload, now);
+    }
+
+    private void append(String tenantId, String aggregateType, long aggregateId, long version, String eventType,
+                        Map<String, Object> payload, Instant now) {
+        Actor actor = currentActor.get();
+        UUID eventId = UUID.randomUUID();
+        String correlationId = CorrelationIdFilter.current();
+        Map<String, Object> metadata = new LinkedHashMap<>();
+        metadata.put("correlationId", correlationId);
+        metadata.put("sourceService", properties.serviceName());
+        metadata.put("environment", properties.environment());
+        metadata.put("actorType", actor.actorType().name());
+        metadata.put("actorSubject", actor.subject());
+        metadata.put("actorIssuer", actor.issuer());
+        metadata.put("actorClientId", actor.clientId());
+        Map<String, Object> envelope = new LinkedHashMap<>();
+        envelope.put("eventId", eventId.toString());
+        envelope.put("eventType", eventType);
+        envelope.put("schemaVersion", 1);
+        envelope.put("occurredAt", now.toString());
+        envelope.put("tenantId", tenantId);
+        envelope.put("aggregateType", aggregateType);
+        envelope.put("aggregateId", String.valueOf(aggregateId));
+        envelope.put("aggregateVersion", version);
+        envelope.put("metadata", metadata);
+        envelope.put("payload", payload);
+        outbox.save(new OutboxEvent(eventId, tenantId, aggregateType, aggregateId, version, eventType, json.write(envelope),
+                correlationId, now));
+    }
+
+    private static String truncate(String s, int max) {
+        return s == null || s.length() <= max ? s : s.substring(0, max);
+    }
+}

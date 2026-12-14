@@ -1,0 +1,68 @@
+/* Turf Club ERP Academy - step-by-step demo guides (/demo-guide/turfbot, /demo-guide/workforce).
+   Loaded after agentic-ai-training.css, so the pages share its hero, lesson sections and palette (--ai-*). */
+.dg-toolbar { position: sticky; top: 58px; z-index: 20; background: rgba(247, 251, 255, .96); backdrop-filter: blur(8px);
+  border-bottom: 1px solid var(--ai-border, #d6e5f3); padding: .7rem 0; }
+.dg-toolbar .progress { height: .55rem; background: #e3f0fb; border-radius: 99px; }
+.dg-toolbar .progress-bar { background: linear-gradient(90deg, #75bcfb, #0d6efd); border-radius: 99px; }
+.dg-jump { display: flex; flex-wrap: wrap; gap: .4rem; }
+.dg-jump a { font-size: .78rem; font-weight: 700; text-decoration: none; padding: .3rem .7rem; border-radius: 999px; background: #fff;
+  border: 1px solid var(--ai-border, #d6e5f3); color: #175db8; white-space: nowrap; }
+.dg-jump a:hover { background: #eaf6ff; }
+.dg-jump .dg-count { color: var(--ai-muted, #576e85); font-weight: 500; margin-left: .25rem; }
+.dg-anchor { scroll-margin-top: 140px; }
+
+.dg-card { background: #fff; border: 1px solid var(--ai-border, #d6e5f3); border-radius: 17px; box-shadow: 0 7px 22px rgba(24, 65, 112, .04);
+  overflow: hidden; margin-bottom: 1.2rem; }
+.dg-card-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .5rem; padding: .85rem 1.15rem;
+  background: #f2f8ff; border-bottom: 1px solid var(--ai-border, #d6e5f3); font-weight: 800; color: #102b52; }
+.dg-card-head .bi { color: #0d6efd; margin-right: .35rem; }
+.dg-card-head small { font-weight: 500; color: var(--ai-muted, #576e85); }
+.dg-card-body { padding: 1rem 1.15rem; }
+.dg-intro { padding: .75rem 1.15rem; color: var(--ai-muted, #576e85); font-size: .92rem; border-bottom: 1px solid #e8f1f9; }
+
+.dg-table { width: 100%; margin: 0; font-size: .9rem; }
+.dg-table th { font-size: .7rem; text-transform: uppercase; letter-spacing: .08em; color: #3974aa; font-weight: 800; padding: .6rem .8rem;
+  border-bottom: 1px solid var(--ai-border, #d6e5f3); background: #fbfdff; }
+.dg-table td { padding: .65rem .8rem; border-bottom: 1px solid #eef4fa; vertical-align: top; }
+.dg-table tr:last-child td { border-bottom: 0; }
+.dg-row.tc-done { background: #f3fbf6; }
+.dg-row.tc-done .dg-prompt { color: var(--ai-muted, #576e85); text-decoration: line-through; text-decoration-color: #9fd3b4; }
+.dg-prompt { font-weight: 700; color: #132a47; }
+.dg-no { font-weight: 800; color: #0b5ed7; white-space: nowrap; }
+.dg-tool { display: inline-block; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .76rem; padding: .12rem .5rem;
+  border-radius: .4rem; background: #eaf4ff; color: #1059bd; border: 1px solid #c9e1fb; margin: .1rem 0; white-space: nowrap; }
+.dg-arrow { color: var(--ai-muted, #576e85); margin: 0 .2rem; font-size: .78rem; }
+.dg-copy { border: 0; background: none; color: #7d93aa; padding: 0 .3rem; line-height: 1; }
+.dg-copy:hover, .dg-copy.tc-copied { color: #0d6efd; }
+.dg-check { width: 1.2rem; height: 1.2rem; cursor: pointer; margin-top: .1rem; }
+.dg-user { display: inline-block; font-size: .74rem; font-weight: 800; padding: .16rem .6rem; border-radius: 999px; background: #fff4dd;
+  color: #8a5a00; border: 1px solid #f3dca8; white-space: nowrap; }
+.dg-cmd { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .82rem; background: #0c1d35; color: #e4efff;
+  border-radius: 10px; padding: .6rem .85rem; display: flex; justify-content: space-between; align-items: center; gap: .6rem; }
+.dg-cmd .dg-copy { color: #9fb6d6; }
+.dg-cmd .dg-copy:hover { color: #fff; }
+.dg-tour { counter-reset: tour; list-style: none; padding: 0; margin: 0; display: grid; gap: .6rem; }
+.dg-tour li { counter-increment: tour; display: grid; grid-template-columns: 2rem 1fr; gap: .2rem .7rem; padding: .65rem .8rem;
+  border: 1px solid #e3eef8; border-radius: 12px; background: #fbfdff; }
+.dg-tour li::before { content: counter(tour); grid-row: span 2; width: 1.9rem; height: 1.9rem; border-radius: 50%; background: #0d6efd;
+  color: #fff; font-weight: 800; display: flex; align-items: center; justify-content: center; font-size: .85rem; }
+
+.dg-step { display: flex; gap: 1rem; padding: 1.1rem 1.15rem; border-left: 4px solid transparent; }
+.dg-step + .dg-step { border-top: 1px dashed var(--ai-border, #d6e5f3); }
+.dg-step.tc-done { border-left-color: #2fb36a; background: #f7fcf9; }
+.dg-step-no { width: 2.2rem; height: 2.2rem; border-radius: 50%; background: #0d6efd; color: #fff; font-weight: 800; flex-shrink: 0;
+  display: inline-flex; align-items: center; justify-content: center; }
+.dg-step.tc-done .dg-step-no { background: #2fb36a; }
+.dg-step h3 { font-size: 1.05rem; font-weight: 800; margin: 0; color: #132a47; }
+.dg-label { font-size: .68rem; text-transform: uppercase; letter-spacing: .12em; font-weight: 800; color: #3974aa; margin: .7rem 0 .3rem; }
+.dg-step ul, .dg-step ol { margin: 0; padding-left: 1.15rem; font-size: .92rem; line-height: 1.65; }
+.dg-say { display: flex; gap: .6rem; background: #edf7ff; border: 1px solid #cce4f6; border-radius: 12px; padding: .65rem .85rem;
+  margin-top: .8rem; color: #164f79; font-size: .92rem; }
+.dg-say .bi { color: #1672bc; }
+.tc-demo-hidden { display: none !important; }
+
+body.presenter .dg-table, body.presenter .dg-step ul, body.presenter .dg-step ol { font-size: 1.02rem; }
+@media (max-width: 767.98px) {
+  .dg-toolbar { position: static; }
+  .dg-step { flex-direction: column; gap: .6rem; }
+}

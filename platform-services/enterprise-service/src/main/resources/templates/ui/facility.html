@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org" xmlns:layout="http://www.ultraq.net.nz/thymeleaf/layout"
+      layout:decorate="~{layout/main}">
+<head><title>Facility profile</title></head>
+<body>
+<header layout:fragment="band" th:replace="~{fragments/components :: band('Facility profile', 'bi-buildings', 'Everything attached to one site, as other services see it through GET /api/v1/facilities/{code}/profile.')}"></header>
+<div layout:fragment="content">
+    <div th:replace="~{fragments/components :: scope}"></div>
+    <nav aria-label="breadcrumb">
+        <ol class="breadcrumb small">
+            <li class="breadcrumb-item"><a th:href="@{/ui/structure}">Structure</a></li>
+            <li class="breadcrumb-item"><a th:href="@{/ui/ref/facilities}">Facilities</a></li>
+            <li class="breadcrumb-item active" aria-current="page" th:text="${f['code']}">DC-CHI</li>
+        </ol>
+    </nav>
+
+    <div class="card mb-3">
+        <div class="card-body d-flex flex-wrap gap-4 align-items-center">
+            <div>
+                <div class="h5 fw-bold mb-1"><span th:text="|${f['code']} - ${f['name']}|">DC-CHI</span>
+                    <span th:replace="~{fragments/components :: status(${f['status']})}"></span></div>
+                <div class="small text-secondary">
+                    <span class="scm-filter-chip" th:text="${f['facilityTypeCode']}">DC</span>
+                    run by <a th:href="@{/ui/ref/organizations/{k}(k=${f['organizationCode']})}" th:text="${f['organizationCode']}">ORG</a>
+                    <th:block th:if="${f['regionCode'] != null}"> · region <a th:href="@{/ui/ref/geographic-regions/{k}(k=${f['regionCode']})}" th:text="${f['regionCode']}">R</a></th:block>
+                    · <span th:text="${f['timeZone']}">tz</span>
+                    <th:block th:if="${f['latitude'] != null}"> · <span class="tc-num" th:text="|${f['latitude']}, ${f['longitude']}|">lat</span></th:block>
+                </div>
+            </div>
+            <div class="ms-auto text-end" th:with="o=${f['openNow']}">
+                <div th:if="${!o.hoursDefined()}" class="badge text-bg-secondary fs-6">No ACTIVE opening hours</div>
+                <div th:if="${o.hoursDefined() and o.open()}" class="badge text-bg-success fs-6"><i class="bi bi-door-open me-1"></i>Open now</div>
+                <div th:if="${o.hoursDefined() and !o.open()}" class="badge text-bg-danger fs-6"><i class="bi bi-door-closed me-1"></i>Closed now</div>
+                <div class="small text-secondary mt-1" th:text="|local time ${o.localDay()} ${#strings.replace(o.localTime().toString(), 'T', ' ')}|">local</div>
+                <div class="small" th:if="${o.window() != null}" th:text="${o.window()}">window</div>
+                <div class="small" th:if="${o.nextOpensAtLocal() != null}" th:text="|opens ${#strings.replace(o.nextOpensAtLocal().toString(), 'T', ' ')} local|">next</div>
+            </div>
+            <a class="btn btn-sm btn-outline-primary" th:href="@{/ui/ref/facilities/{k}(k=${f['code']})}"><i class="bi bi-pencil-square me-1"></i>Record &amp; history</a>
+        </div>
+    </div>
+
+    <div class="row g-3">
+        <div class="col-lg-6">
+            <div class="card mb-3">
+                <div class="card-header d-flex justify-content-between"><span><i class="bi bi-geo-alt me-1"></i>Addresses</span>
+                    <a class="small" th:href="@{/ui/ref/facility-addresses/new(facilityCode=${f['code']})}">+ add</a></div>
+                <ul class="list-group list-group-flush">
+                    <li class="list-group-item" th:each="a : ${f['addresses']}">
+                        <span class="scm-filter-chip" th:text="${a['addressType']}">PHYSICAL</span>
+                        <a th:href="@{/ui/ref/facility-addresses/{k}(k=${a['key']})}" th:text="|${a['line1']}${a['line2'] != null ? ', ' + a['line2'] : ''}, ${a['postalCode'] != null ? a['postalCode'] + ' ' : ''}${a['city']}${a['subdivision'] != null ? ' (' + a['subdivision'] + ')' : ''}, ${a['countryCode']}|">addr</a>
+                        <span th:replace="~{fragments/components :: status(${a['status']})}"></span>
+                    </li>
+                    <li class="list-group-item scm-empty" th:if="${#lists.isEmpty(f['addresses'])}">No address.</li>
+                </ul>
+            </div>
+            <div class="card mb-3">
+                <div class="card-header d-flex justify-content-between"><span><i class="bi bi-clock me-1"></i>Operating hours <span class="small text-secondary" th:text="|(${f['timeZone']})|">tz</span></span>
+                    <a class="small" th:href="@{/ui/ref/facility-operating-hours/new(facilityCode=${f['code']})}">+ add</a></div>
+                <div class="tc-table-wrap">
+                    <table class="table table-tc table-sm align-middle mb-0">
+                        <tbody>
+                        <tr th:each="h : ${f['operatingHours']}">
+                            <td class="fw-semibold" th:text="${h['day']}">Monday</td>
+                            <td class="tc-num"><a th:href="@{/ui/ref/facility-operating-hours/{k}(k=${h['key']})}" th:text="|${h['opensAt']} - ${h['closesAt']}|">06:00 - 22:00</a>
+                                <span th:if="${h['nextDay']}" class="badge text-bg-light border">+1 day</span></td>
+                            <td><span th:replace="~{fragments/components :: status(${h['status']})}"></span></td>
+                        </tr>
+                        <tr th:if="${#lists.isEmpty(f['operatingHours'])}"><td colspan="3" class="scm-empty">No opening hours.</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+            <div class="card mb-3">
+                <div class="card-header d-flex justify-content-between"><span><i class="bi bi-person-lines-fill me-1"></i>Contacts</span>
+                    <a class="small" th:href="@{/ui/ref/facility-contacts/new(facilityCode=${f['code']})}">+ add</a></div>
+                <ul class="list-group list-group-flush">
+                    <li class="list-group-item" th:each="c : ${f['contacts']}">
+                        <span class="scm-filter-chip" th:text="${c['contactRole']}">ROLE</span>
+                        <a th:href="@{/ui/ref/facility-contacts/{k}(k=${c['key']})}" th:text="${c['displayName']}">name</a>
+                        <span class="small text-secondary" th:text="|${c['email'] != null ? c['email'] : ''} ${c['phone'] != null ? c['phone'] : ''}|">x</span>
+                        <span th:replace="~{fragments/components :: status(${c['status']})}"></span>
+                    </li>
+                    <li class="list-group-item scm-empty" th:if="${#lists.isEmpty(f['contacts'])}">No contacts.</li>
+                </ul>
+            </div>
+        </div>
+        <div class="col-lg-6">
+            <div class="card mb-3">
+                <div class="card-header d-flex justify-content-between"><span><i class="bi bi-stars me-1"></i>Capabilities</span>
+                    <a class="small" th:href="@{/ui/ref/facility-capabilities/new(facilityCode=${f['code']})}">+ add</a></div>
+                <ul class="list-group list-group-flush">
+                    <li class="list-group-item" th:each="c : ${f['capabilities']}">
+                        <a class="fw-semibold" th:href="@{/ui/ref/facility-capabilities/{k}(k=${c['key']})}" th:text="${c['capabilityCode']}">COLD</a>
+                        <span th:if="${!c['enabled']}" class="badge text-bg-secondary">off</span>
+                        <code class="small" th:if="${c['configuration'] != null}" th:text="${c['configuration']}">{}</code>
+                        <span th:replace="~{fragments/components :: status(${c['status']})}"></span>
+                    </li>
+                    <li class="list-group-item scm-empty" th:if="${#lists.isEmpty(f['capabilities'])}">No capabilities.</li>
+                </ul>
+            </div>
+            <div class="card mb-3">
+                <div class="card-header d-flex justify-content-between"><span><i class="bi bi-arrow-left-right me-1"></i>Flows</span>
+                    <a class="small" th:href="@{/ui/ref/facility-relationships/new(sourceFacilityCode=${f['code']})}">+ add</a></div>
+                <ul class="list-group list-group-flush">
+                    <li class="list-group-item" th:each="r : ${f['relationshipsOut']}">
+                        <i class="bi bi-box-arrow-right text-primary"></i> <span class="scm-filter-chip" th:text="${r['relationshipType']}">SUPPLIES</span>
+                        <a th:href="@{/ui/facilities/{k}(k=${r['targetFacilityCode']})}" th:text="${r['targetFacilityCode']}">T</a>
+                        <span th:replace="~{fragments/components :: status(${r['status']})}"></span>
+                    </li>
+                    <li class="list-group-item" th:each="r : ${f['relationshipsIn']}">
+                        <i class="bi bi-box-arrow-in-left text-success"></i>
+                        <a th:href="@{/ui/facilities/{k}(k=${r['sourceFacilityCode']})}" th:text="${r['sourceFacilityCode']}">S</a>
+                        <span class="scm-filter-chip" th:text="${r['relationshipType']}">SUPPLIES</span> this site
+                        <span th:replace="~{fragments/components :: status(${r['status']})}"></span>
+                    </li>
+                    <li class="list-group-item scm-empty" th:if="${#lists.isEmpty(f['relationshipsOut']) and #lists.isEmpty(f['relationshipsIn'])}">No flows.</li>
+                </ul>
+            </div>
+            <div class="card mb-3">
+                <div class="card-header"><i class="bi bi-share me-1"></i>Networks &amp; responsibilities</div>
+                <ul class="list-group list-group-flush">
+                    <li class="list-group-item" th:each="m : ${f['networks']}">
+                        <a th:href="@{/ui/networks/{k}(k=${m['networkCode']})}" th:text="${m['networkCode']}">NET</a> as
+                        <span class="scm-filter-chip" th:text="${m['networkRole']}">HUB</span>
+                        <span th:replace="~{fragments/components :: status(${m['status']})}"></span>
+                    </li>
+                    <li class="list-group-item" th:each="x : ${f['responsibilities']}">
+                        <a th:href="@{/ui/ref/organizations/{k}(k=${x['organizationCode']})}" th:text="${x['organizationCode']}">ORG</a>
+                        <span class="scm-filter-chip" th:text="${x['responsibility']}">OPERATES</span> this site
+                        <span th:replace="~{fragments/components :: status(${x['status']})}"></span>
+                    </li>
+                    <li class="list-group-item scm-empty" th:if="${#lists.isEmpty(f['networks']) and #lists.isEmpty(f['responsibilities'])}">None.</li>
+                </ul>
+            </div>
+        </div>
+    </div>
+</div>
+</body>
+</html>

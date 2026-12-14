@@ -1,0 +1,16 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<body>
+<footer th:fragment="footer" class="tc-footer mt-auto">
+    <div class="container-xxl d-flex flex-wrap justify-content-between gap-2">
+        <span><i class="bi bi-boxes me-1"></i>Rollingstone SCM · <code th:text="${serviceName}">api-gateway</code>
+            · environment <strong th:text="${environment}">local</strong></span>
+        <span>
+            <a th:href="@{/swagger-ui.html}">API docs</a> ·
+            <a th:href="@{/ui/guide}">Intern guide</a> ·
+            Keycloak realm <code>rollingstone-scm</code>
+        </span>
+    </div>
+</footer>
+</body>
+</html>

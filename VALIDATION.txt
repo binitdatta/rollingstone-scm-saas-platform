@@ -1,0 +1,12 @@
+Static generator checks: local FK target/order, local FK types, unique-key column references, duplicate table names. No live MySQL or independent SQL parser validation.
+Sequence | Database | Tables | FK declarations | Lines
+124 | scm_cartonization_db | 26 | 47 | 555
+125 | scm_robotics_db | 26 | 53 | 530
+126 | scm_cold_chain_db | 26 | 46 | 520
+127 | scm_hazmat_db | 26 | 49 | 530
+128 | scm_pim_db | 26 | 46 | 507
+129 | scm_product_specification_db | 26 | 46 | 511
+130 | scm_mrp_db | 26 | 48 | 541
+131 | scm_manufacturing_integration_db | 26 | 47 | 527
+132 | scm_developer_portal_db | 26 | 45 | 509
+133 | scm_data_privacy_db | 26 | 48 | 524

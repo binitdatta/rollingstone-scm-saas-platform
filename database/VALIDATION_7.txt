@@ -1,0 +1,15 @@
+Static structural validation (not MySQL execution)
+No. Database Tables Foreign_keys SQL_lines
+64 scm_ai_agent_registry_db 31 57 616
+65 scm_llm_gateway_db 31 60 643
+66 scm_mcp_registry_db 31 58 636
+67 scm_ai_prompt_db 31 60 629
+68 scm_ai_orchestration_db 31 57 642
+69 scm_ai_hitl_db 31 56 626
+70 scm_ai_audit_db 31 55 632
+71 scm_ai_cost_db 31 59 647
+72 scm_ai_governance_db 32 56 649
+73 scm_ai_knowledge_db 32 61 660
+TOTAL 312 579 6380
+PASS: FK target order, referenced primary keys and column type compatibility; declared index/unique columns checked during generation; common definitions copied verbatim.
+NOT RUN: live MySQL syntax, migration and constraint execution, concurrency or security tests.

@@ -1,0 +1,16 @@
+Static generation checks: local FK targets exist, are declared before child (or self), use matching BIGINT UNSIGNED IDs and tenant ID definitions, reference composite primary keys; unique/index column names verified. Shared DDL copied from schema 23. No live MySQL execution.
+
+Sequence | Database | Tables | Foreign keys | SQL lines
+24 | scm_picking_db | 28 | 54 | 619
+25 | scm_sortation_db | 28 | 57 | 593
+26 | scm_packing_db | 33 | 63 | 722
+27 | scm_ecommerce_fulfillment_db | 32 | 62 | 685
+28 | scm_bulk_store_fulfillment_db | 34 | 65 | 739
+29 | scm_shipping_db | 35 | 66 | 754
+30 | scm_wes_db | 29 | 58 | 628
+31 | scm_mhe_db | 31 | 58 | 673
+32 | scm_rf_device_db | 29 | 52 | 619
+33 | scm_labor_db | 31 | 59 | 682
+TOTAL | | 310 | 594 | 6714
+
+Additional checks: quoted CHECK identifiers exist in each table; shared infrastructure tail restored verbatim.

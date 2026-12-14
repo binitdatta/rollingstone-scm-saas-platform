@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org" xmlns:layout="http://www.ultraq.net.nz/thymeleaf/layout"
+      xmlns:sec="http://www.thymeleaf.org/extras/spring-security" layout:decorate="~{layout/main}">
+<head><title>Welcome</title></head>
+<body>
+<div layout:fragment="content">
+    <section class="tc-hero mb-4">
+        <div class="row g-4 align-items-center">
+            <div class="col-lg-8">
+                <div class="tc-eyebrow tc-eyebrow-light">Rollingstone SCM · enterprise master data service</div>
+                <h1>Enterprise &amp; Facilities</h1>
+                <p class="lead mb-3">Who the customer is and where it operates: the enterprise and its legal entities, the
+                    organization tree with business units and cost centers, and every facility - its address, opening
+                    hours, capabilities, which sites supply which, and the distribution networks they form. Every change
+                    needs a second person's approval and is published as an event.</p>
+                <a sec:authorize="!isAuthenticated()" class="btn btn-light btn-lg" th:href="@{/oauth2/authorization/keycloak}">
+                    <i class="bi bi-shield-lock me-1"></i>Sign in with Keycloak</a>
+                <a sec:authorize="isAuthenticated()" class="btn btn-light btn-lg" th:href="@{/ui/dashboard}">
+                    <i class="bi bi-speedometer2 me-1"></i>Open the overview</a>
+                <a class="btn btn-outline-light btn-lg ms-2" th:href="@{/swagger-ui.html}"><i class="bi bi-braces me-1"></i>API docs</a>
+            </div>
+            <div class="col-lg-4">
+                <div class="row g-2">
+                    <div class="col-6"><div class="tc-hero-stat scm-hero-stat"><b>18</b><span>master data types</span></div></div>
+                    <div class="col-6"><div class="tc-hero-stat scm-hero-stat"><b>4 eyes</b><span>draft · approve · active</span></div></div>
+                    <div class="col-6"><div class="tc-hero-stat scm-hero-stat"><b>Facilities</b><span>hours · capabilities · flows</span></div></div>
+                    <div class="col-6"><div class="tc-hero-stat scm-hero-stat"><b>Kafka</b><span>events · audit · tenants</span></div></div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <div class="row g-3">
+        <div class="col-md-4">
+            <div class="card h-100"><div class="card-body">
+                <div class="d-flex gap-3"><span class="tc-tile-icon"><i class="bi bi-diagram-2"></i></span>
+                    <div><h2 class="h6 fw-bold mb-1">The facility code everyone stores</h2>
+                        <p class="text-secondary small mb-0">Warehouse, inventory, order and transport services store a facility
+                            code such as <code>DC-CHI</code> and ask this service whether it is valid, where it is and when it is open.</p></div></div>
+            </div></div>
+        </div>
+        <div class="col-md-4">
+            <div class="card h-100"><div class="card-body">
+                <div class="d-flex gap-3"><span class="tc-tile-icon"><i class="bi bi-people"></i></span>
+                    <div><h2 class="h6 fw-bold mb-1">Governed life cycle</h2>
+                        <p class="text-secondary small mb-0">New records start as DRAFT. Someone other than the last editor approves
+                            them. Fields others depend on are locked while ACTIVE; records in use cannot be deactivated.</p></div></div>
+            </div></div>
+        </div>
+        <div class="col-md-4">
+            <div class="card h-100"><div class="card-body">
+                <div class="d-flex gap-3"><span class="tc-tile-icon"><i class="bi bi-diagram-3"></i></span>
+                    <div><h2 class="h6 fw-bold mb-1">Hierarchies that stay sound</h2>
+                        <p class="text-secondary small mb-0">No loops in the organization or region trees, no supply cycles between
+                            sites, no overlapping opening hours; currencies and countries are checked with reference data.</p></div></div>
+            </div></div>
+        </div>
+    </div>
+</div>
+</body>
+</html>
