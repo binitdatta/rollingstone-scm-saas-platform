@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org" xmlns:layout="http://www.ultraq.net.nz/thymeleaf/layout"
+      layout:decorate="~{layout/main}">
+<head><title th:text="${cp['code']}">Carrier</title></head>
+<body>
+<header layout:fragment="band" th:replace="~{fragments/components :: band(${cp['code'] + ' · ' + cp['legalName']}, 'bi-truck', 'Everything about one carrier: the same read model as GET /api/v1/carriers/{code}/profile. Only live records are shown.')}"></header>
+<div layout:fragment="content">
+    <div th:replace="~{fragments/components :: scope}"></div>
+
+    <div class="row g-2 mb-3">
+        <div class="col-6 col-md-3"><div class="scm-type-tile"><div class="small text-secondary">Type · SCAC · country</div>
+            <div class="fw-semibold mt-1" th:text="${cp['carrierType']}">LTL</div>
+            <div class="small text-secondary" th:text="|${cp['scac'] != null ? cp['scac'] : 'no SCAC'} · ${cp['registrationCountry']}|">GLFT</div></div></div>
+        <div class="col-6 col-md-3"><div class="scm-type-tile"><div class="small text-secondary">Record · qualification</div>
+            <div class="mt-1"><span th:replace="~{fragments/components :: status(${cp['status']})}"></span>
+                <span class="ms-1" th:replace="~{fragments/components :: status(${cp['qualificationStatus']})}"></span></div>
+            <div class="small text-secondary" th:each="g : ${cp['qualificationGaps']}" th:text="${g}">gap</div></div></div>
+        <div class="col-6 col-md-3"><div class="scm-type-tile"><div class="small text-secondary">Tender today</div>
+            <div class="mt-1" th:with="r=${cp['readinessToday']}">
+                <span class="fw-semibold" th:text="${r['canTender'] ? 'Yes' : 'No'}">yes</span>
+                <a class="small ms-1" th:href="@{/ui/tools(tool='readiness',carrier=${cp['code']})}">details</a></div></div></div>
+        <div class="col-6 col-md-3"><div class="scm-type-tile"><div class="small text-secondary">Lanes · contracts</div>
+            <div class="scm-count tc-num" th:text="|${#lists.size(cp['lanes'])} · ${#lists.size(cp['contracts'])}|">0</div>
+            <a class="small" th:href="@{/ui/ref/carriers/{k}(k=${cp['code']})}">record &amp; history</a></div></div>
+    </div>
+
+    <div class="alert py-2" th:with="r=${cp['readinessToday']}" th:classappend="${r['canTender'] ? 'alert-success' : 'alert-danger'}">
+        <b th:text="${r['canTender'] ? 'Freight may be tendered today.' : 'Freight may not be tendered today:'}">ready</b>
+        <span th:each="b, s : ${r['blockers']}" th:text="|${b}${s.last ? '' : '; '}|">why</span>
+        <div class="text-secondary small" th:each="w : ${r['warnings']}" th:text="${w}">warning</div>
+    </div>
+
+    <div class="row g-3 mb-3">
+        <div class="col-lg-6">
+            <div class="card h-100"><div class="card-header"><i class="bi bi-speedometer2 me-1"></i>Services and limits</div>
+                <div class="card-body small">
+                    <div th:each="s : ${cp['services']}" class="mb-2">
+                        <a class="fw-semibold" th:href="@{/ui/ref/carrier-services/{k}(k=${s['key']})}" th:text="${s['serviceCode']}">LTL-STD</a>
+                        <span th:text="|${s['name']} · ${s['mode']} · ${s['minTransitDays']}-${s['maxTransitDays']} day(s)${s['trackingSupported'] ? ' · tracking' : ''}|">svc</span>
+                        <span th:replace="~{fragments/components :: status(${s['status']})}"></span>
+                        <div class="text-secondary" th:if="${s['limits'] != null}" th:with="x=${s['limits']}"
+                             th:text="|limits: ${x['maxWeightKg'] != null ? 'max ' + x['maxWeightKg'] + ' kg' : 'no weight limit'}${x['maxLengthCm'] != null ? ', length ' + x['maxLengthCm'] + ' cm' : ''}${x['maxGirthCm'] != null ? ', L+girth ' + x['maxGirthCm'] + ' cm' : ''}${x['hazmatAllowed'] ? ', hazmat' : ''}${x['coldChainAllowed'] ? ', cold chain' : ''}|">limits</div>
+                        <div class="text-secondary" th:if="${s['limits'] == null}">no limits recorded (no hazmat, no cold chain)</div>
+                    </div>
+                    <div class="text-secondary" th:if="${#lists.isEmpty(cp['services'])}">none</div>
+                </div></div>
+        </div>
+        <div class="col-lg-6">
+            <div class="card h-100"><div class="card-header"><i class="bi bi-people me-1"></i>Contacts, sites, fleet, integrations</div>
+                <div class="card-body small">
+                    <div th:each="c : ${cp['contacts']}">
+                        <a th:href="@{/ui/ref/carrier-contacts/{k}(k=${c['key']})}" th:text="${c['contactRole']}">DISPATCH</a>
+                        <span th:text="|${c['contactName']}${c['email'] != null ? ' · ' + c['email'] : ''}${c['phone'] != null ? ' · ' + c['phone'] : ''}|">who</span>
+                        <span th:replace="~{fragments/components :: status(${c['status']})}"></span></div>
+                    <div class="mt-2" th:each="x : ${cp['sites']}">
+                        <i class="bi bi-geo-alt"></i> <span th:text="|${x['siteCode']} ${x['name']} (${x['countryCode']} ${x['postalCode'] != null ? x['postalCode'] : ''}, ${x['timeZone']})${x['facilityCode'] != null ? ' serves ' + x['facilityCode'] : ''}|">site</span></div>
+                    <div class="mt-2" th:each="x : ${cp['equipment']}">
+                        <i class="bi bi-truck-flatbed"></i> <span th:text="|${x['equipmentCode']}: ${x['availableCount']} x ${x['equipmentTypeCode']}|">fleet</span>
+                        <span th:replace="~{fragments/components :: status(${x['status']})}"></span></div>
+                    <div class="mt-2" th:each="x : ${cp['integrations']}">
+                        <i class="bi bi-plug"></i> <span th:text="|${x['channel']} ${x['partnerIdentifier']}${x['endpointRef'] != null ? ' → ' + x['endpointRef'] : ''}|">int</span>
+                        <span th:replace="~{fragments/components :: status(${x['status']})}"></span></div>
+                </div></div>
+        </div>
+    </div>
+
+    <div class="card mb-3"><div class="card-header"><i class="bi bi-sign-turn-right me-1"></i>Lanes and their rate cards</div>
+        <div class="tc-table-wrap">
+            <table class="table table-tc align-middle mb-0">
+                <thead><tr><th>Service</th><th>Lane</th><th>Days</th><th>Priority</th><th>Valid</th><th>Rate cards</th><th></th></tr></thead>
+                <tbody>
+                <tr th:each="l : ${cp['lanes']}">
+                    <td><a th:href="@{/ui/ref/carrier-lanes/{k}(k=${l['key']})}" th:text="${l['serviceCode']}">LTL-STD</a></td>
+                    <td class="small" th:text="|${l['laneCode']} (${l['originZoneCode']} → ${l['destinationZoneCode']})|">lane</td>
+                    <td class="tc-num" th:text="${l['transitDays']}">2</td>
+                    <td class="tc-num" th:text="${l['priority']}">1</td>
+                    <td class="small" th:text="|${l['validFrom']} - ${l['validTo'] != null ? l['validTo'] : 'open'}|">valid</td>
+                    <td class="small"><div th:each="r : ${l['rateCards']}">
+                        <a th:href="@{/ui/ref/freight-rate-cards/{k}(k=${r['key']})}" th:text="${r['rateCode']}">code</a>
+                        <span th:text="|${r['rateBasis']} ${r['currencyCode']}|">basis</span>
+                        <span th:replace="~{fragments/components :: status(${r['status']})}"></span></div></td>
+                    <td><span th:replace="~{fragments/components :: status(${l['status']})}"></span></td>
+                </tr>
+                <tr th:if="${#lists.isEmpty(cp['lanes'])}"><td colspan="7" class="scm-empty">No lanes.</td></tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <div class="card mb-3" th:each="k : ${cp['contracts']}">
+        <div class="card-header d-flex flex-wrap gap-2 align-items-center">
+            <i class="bi bi-file-earmark-text"></i>
+            <a class="fw-semibold" th:href="@{/ui/ref/carrier-contracts/{x}(x=${k['key']})}" th:text="|Contract ${k['contractNumber']}|">Contract</a>
+            <span class="small text-secondary" th:text="|${k['currencyCode']} · ${k['validFrom']} to ${k['validTo']}|">period</span>
+            <span th:replace="~{fragments/components :: status(${k['contractStatus']})}"></span>
+            <span class="ms-auto small" th:text="${k['inForce'] ? 'in force today' : 'not in force today'}">in force</span>
+        </div>
+        <div class="card-body small row g-3">
+            <div class="col-md-4"><div class="fw-semibold mb-1">Rate cards</div>
+                <div th:each="r : ${k['rateCards']}" th:text="|${r['rateCode']} (${r['rateBasis']}) on ${r['carrierLane']}|">card</div>
+                <div class="text-secondary" th:if="${#lists.isEmpty(k['rateCards'])}">none</div></div>
+            <div class="col-md-4"><div class="fw-semibold mb-1">Accessorials</div>
+                <div th:each="a : ${k['accessorialRates']}" th:text="|${a['accessorialCode']}: ${a['rateBasis']} ${a['rateValue']}|">acc</div>
+                <div class="text-secondary" th:if="${#lists.isEmpty(k['accessorialRates'])}">none</div></div>
+            <div class="col-md-4"><div class="fw-semibold mb-1">Fuel surcharge</div>
+                <div th:each="f : ${k['fuelSchedules']}">
+                    <span th:text="${f['indexCode']}">index</span>:
+                    <span th:each="t, s : ${f['tiers']}" th:text="|${t['indexLower']}-${t['indexUpper'] != null ? t['indexUpper'] : '∞'} → ${t['surchargePercent']}%${s.last ? '' : ', '}|">tier</span></div>
+                <div class="text-secondary" th:if="${#lists.isEmpty(k['fuelSchedules'])}">none</div></div>
+        </div>
+    </div>
+
+    <div class="row g-3">
+        <div class="col-lg-6">
+            <div class="card h-100"><div class="card-header"><i class="bi bi-shield-check me-1"></i>Insurance</div>
+                <div class="tc-table-wrap"><table class="table table-tc align-middle mb-0">
+                    <thead><tr><th>Coverage</th><th>Policy</th><th>Amount</th><th>Ends</th><th></th></tr></thead>
+                    <tbody>
+                    <tr th:each="i : ${cp['insurance']}">
+                        <td class="small" th:text="${i['coverageType']}">CARGO</td>
+                        <td class="small"><a th:href="@{/ui/ref/carrier-insurance/{k}(k=${i['key']})}" th:text="${i['policyNumber']}">p</a></td>
+                        <td class="tc-num small" th:text="|${i['coverageAmount']} ${i['currencyCode']}|">0</td>
+                        <td class="small" th:text="|${i['validTo']} (${i['daysLeft']} d)|">end</td>
+                        <td><span th:replace="~{fragments/components :: status(${i['inForce'] ? 'VALID' : (i['status'] == 'ACTIVE' ? 'EXPIRED' : i['status'])})}"></span></td>
+                    </tr>
+                    <tr th:if="${#lists.isEmpty(cp['insurance'])}"><td colspan="5" class="scm-empty">No policies.</td></tr>
+                    </tbody></table></div></div>
+        </div>
+        <div class="col-lg-6">
+            <div class="card h-100"><div class="card-header"><i class="bi bi-file-earmark-lock me-1"></i>Compliance documents</div>
+                <div class="tc-table-wrap"><table class="table table-tc align-middle mb-0">
+                    <thead><tr><th>Type</th><th>Number</th><th>Expires</th><th></th></tr></thead>
+                    <tbody>
+                    <tr th:each="d : ${cp['documents']}">
+                        <td class="small" th:text="${d['documentType']}">OA</td>
+                        <td class="small"><a th:href="@{/ui/ref/carrier-compliance-documents/{k}(k=${d['key']})}" th:text="${d['documentNumber']}">n</a></td>
+                        <td class="small" th:text="${d['expiresOn'] != null ? d['expiresOn'] + ' (' + d['daysLeft'] + ' d)' : 'does not expire'}">end</td>
+                        <td><span th:replace="~{fragments/components :: status(${d['valid'] ? 'VALID' : (d['status'] == 'ACTIVE' ? 'EXPIRED' : d['status'])})}"></span></td>
+                    </tr>
+                    <tr th:if="${#lists.isEmpty(cp['documents'])}"><td colspan="4" class="scm-empty">No documents.</td></tr>
+                    </tbody></table></div></div>
+        </div>
+    </div>
+</div>
+</body>
+</html>

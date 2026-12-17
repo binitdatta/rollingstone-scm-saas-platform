@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org" xmlns:sec="http://www.thymeleaf.org/extras/spring-security">
+<body>
+<!--/* Secured top navbar. Entries follow the caller's roles; the services enforce them anyway. */-->
+<nav th:fragment="navbar" class="navbar navbar-expand-xl navbar-dark tc-navbar sticky-top">
+    <div class="container-xxl">
+        <a class="navbar-brand d-flex align-items-center gap-2" th:href="@{/}">
+            <i class="bi bi-truck"></i>
+            <span>Rollingstone SCM <span class="tc-brand-sub">· Carriers</span></span>
+        </a>
+        <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#scmNav"
+                aria-controls="scmNav" aria-expanded="false" aria-label="Toggle navigation">
+            <span class="navbar-toggler-icon"></span>
+        </button>
+
+        <div class="collapse navbar-collapse" id="scmNav">
+            <ul class="navbar-nav me-auto gap-xl-1" sec:authorize="isAuthenticated()">
+                <li class="nav-item">
+                    <a class="nav-link" th:href="@{/ui/dashboard}" th:classappend="${currentPath == '/ui/dashboard'} ? 'active'">
+                        <i class="bi bi-speedometer2 me-1"></i>Overview</a>
+                </li>
+                <li class="nav-item dropdown">
+                    <a class="nav-link dropdown-toggle" href="#" role="button" data-bs-toggle="dropdown" aria-expanded="false"
+                       th:classappend="${currentPath != null and #strings.startsWith(currentPath, '/ui/ref/')} ? 'active'">
+                        <i class="bi bi-collection me-1"></i>Carrier data</a>
+                    <ul class="dropdown-menu tc-menu">
+                        <li><h6 class="dropdown-header">Carriers</h6></li>
+                        <li><a class="dropdown-item" th:href="@{/ui/ref/carriers}"><i class="bi bi-truck"></i>Carriers</a></li>
+                        <li><a class="dropdown-item" th:href="@{/ui/ref/carrier-sites}"><i class="bi bi-geo-alt"></i>Sites &amp; terminals</a></li>
+                        <li><a class="dropdown-item" th:href="@{/ui/ref/carrier-contacts}"><i class="bi bi-person-lines-fill"></i>Contacts</a></li>
+                        <li><a class="dropdown-item" th:href="@{/ui/ref/carrier-equipment}"><i class="bi bi-truck-flatbed"></i>Fleet</a></li>
+                        <li><a class="dropdown-item" th:href="@{/ui/ref/equipment-types}"><i class="bi bi-tags"></i>Equipment types</a></li>
+                        <li><a class="dropdown-item" th:href="@{/ui/ref/carrier-integration-profiles}"><i class="bi bi-plug"></i>Integration profiles</a></li>
+                        <li><hr class="dropdown-divider"></li>
+                        <li><h6 class="dropdown-header">Services &amp; network</h6></li>
+                        <li><a class="dropdown-item" th:href="@{/ui/ref/carrier-services}"><i class="bi bi-speedometer2"></i>Services</a></li>
+                        <li><a class="dropdown-item" th:href="@{/ui/ref/carrier-service-constraints}"><i class="bi bi-rulers"></i>Service limits</a></li>
+                        <li><a class="dropdown-item" th:href="@{/ui/ref/transport-zones}"><i class="bi bi-map"></i>Transport zones</a></li>
+                        <li><a class="dropdown-item" th:href="@{/ui/ref/transport-zone-members}"><i class="bi bi-mailbox"></i>Zone postal prefixes</a></li>
+                        <li><a class="dropdown-item" th:href="@{/ui/ref/transport-lanes}"><i class="bi bi-signpost-split"></i>Transport lanes</a></li>
+                        <li><a class="dropdown-item" th:href="@{/ui/ref/carrier-lanes}"><i class="bi bi-sign-turn-right"></i>Carrier lanes</a></li>
+                        <li><a class="dropdown-item" th:href="@{/ui/ref/carrier-capacity-commitments}"><i class="bi bi-calendar-check"></i>Capacity commitments</a></li>
+                        <li><hr class="dropdown-divider"></li>
+                        <li><h6 class="dropdown-header">Contracts &amp; rates</h6></li>
+                        <li><a class="dropdown-item" th:href="@{/ui/ref/carrier-contracts}"><i class="bi bi-file-earmark-text"></i>Contracts</a></li>
+                        <li><a class="dropdown-item" th:href="@{/ui/ref/freight-rate-cards}"><i class="bi bi-currency-dollar"></i>Rate cards</a></li>
+                        <li><a class="dropdown-item" th:href="@{/ui/ref/freight-rate-tiers}"><i class="bi bi-bar-chart-steps"></i>Rate tiers</a></li>
+                        <li><a class="dropdown-item" th:href="@{/ui/ref/accessorial-types}"><i class="bi bi-tags"></i>Accessorial types</a></li>
+                        <li><a class="dropdown-item" th:href="@{/ui/ref/carrier-accessorial-rates}"><i class="bi bi-plus-slash-minus"></i>Accessorial rates</a></li>
+                        <li><a class="dropdown-item" th:href="@{/ui/ref/fuel-surcharge-schedules}"><i class="bi bi-fuel-pump"></i>Fuel surcharge schedules</a></li>
+                        <li><a class="dropdown-item" th:href="@{/ui/ref/fuel-surcharge-tiers}"><i class="bi bi-bar-chart-steps"></i>Fuel surcharge tiers</a></li>
+                        <li><hr class="dropdown-divider"></li>
+                        <li><h6 class="dropdown-header">Compliance</h6></li>
+                        <li><a class="dropdown-item" th:href="@{/ui/ref/carrier-insurance}"><i class="bi bi-shield-check"></i>Insurance</a></li>
+                        <li><a class="dropdown-item" th:href="@{/ui/ref/carrier-compliance-documents}"><i class="bi bi-file-earmark-lock"></i>Compliance documents</a></li>
+                    </ul>
+                </li>
+                <li class="nav-item">
+                    <a class="nav-link" th:href="@{/ui/approvals}" th:classappend="${currentPath == '/ui/approvals'} ? 'active'">
+                        <i class="bi bi-check2-square me-1"></i>Approvals</a>
+                </li>
+                <li class="nav-item">
+                    <a class="nav-link" th:href="@{/ui/tools}" th:classappend="${currentPath == '/ui/tools'} ? 'active'">
+                        <i class="bi bi-search me-1"></i>Shipping desk</a>
+                </li>
+                <li class="nav-item" sec:authorize="hasAnyRole('PLATFORM_ADMIN','PLATFORM_SUPPORT','MDM_DATA_STEWARD','MDM_APPROVER')"
+                    th:if="${actor != null and actor.tenantId() == null}">
+                    <a class="nav-link" th:href="@{/ui/tenants}" th:classappend="${currentPath == '/ui/tenants'} ? 'active'">
+                        <i class="bi bi-buildings me-1"></i>Tenants</a>
+                </li>
+                <li class="nav-item dropdown">
+                    <a class="nav-link dropdown-toggle" href="#" role="button" data-bs-toggle="dropdown" aria-expanded="false">
+                        <i class="bi bi-box-arrow-up-right me-1"></i>More</a>
+                    <ul class="dropdown-menu tc-menu">
+                        <li><h6 class="dropdown-header">This service</h6></li>
+                        <li><a class="dropdown-item" th:href="@{/swagger-ui.html}" target="_blank" rel="noopener"><i class="bi bi-braces"></i>OpenAPI / Swagger UI</a></li>
+                        <li><a class="dropdown-item" th:href="@{/actuator/health}" target="_blank" rel="noopener"><i class="bi bi-heart-pulse"></i>Health</a></li>
+                        <li><hr class="dropdown-divider"></li>
+                        <li><h6 class="dropdown-header">Other services</h6></li>
+                        <li><a class="dropdown-item" th:href="${ui.platformUiUrl}" target="_blank" rel="noopener"><i class="bi bi-boxes"></i>Platform management (tenants)</a></li>
+                        <li><a class="dropdown-item" th:href="${ui.auditUiUrl}" target="_blank" rel="noopener"><i class="bi bi-journal-check"></i>Audit (carrier events)</a></li>
+                        <li><a class="dropdown-item" th:href="${ui.referenceUiUrl}" target="_blank" rel="noopener"><i class="bi bi-collection"></i>Reference data</a></li>
+                        <li><a class="dropdown-item" th:href="${ui.enterpriseUiUrl}" target="_blank" rel="noopener"><i class="bi bi-building"></i>Enterprise &amp; facilities</a></li>
+                        <li><a class="dropdown-item" th:href="${ui.itemUiUrl}" target="_blank" rel="noopener"><i class="bi bi-box-seam"></i>Items</a></li>
+                        <li><a class="dropdown-item" th:href="${ui.supplierUiUrl}" target="_blank" rel="noopener"><i class="bi bi-truck"></i>Suppliers</a></li>
+                        <li><a class="dropdown-item" th:href="${ui.warehouseUiUrl}" target="_blank" rel="noopener"><i class="bi bi-grid-3x3-gap"></i>Warehouse configuration</a></li>
+                        <li><a class="dropdown-item" th:href="${ui.customerUiUrl}" target="_blank" rel="noopener"><i class="bi bi-person-badge"></i>Customers</a></li>
+                        <li><a class="dropdown-item" th:href="${ui.gatewayUiUrl}" target="_blank" rel="noopener"><i class="bi bi-signpost-split"></i>API gateway</a></li>
+                        <li sec:authorize="hasRole('PLATFORM_ADMIN')"><a class="dropdown-item" th:href="${ui.keycloakAdminUrl}" target="_blank" rel="noopener"><i class="bi bi-shield-lock"></i>Keycloak admin console</a></li>
+                    </ul>
+                </li>
+                <li class="nav-item">
+                    <a class="nav-link" th:href="@{/ui/guide}" th:classappend="${currentPath == '/ui/guide'} ? 'active'">
+                        <i class="bi bi-mortarboard me-1"></i>Intern guide</a>
+                </li>
+            </ul>
+
+            <div class="ms-auto d-flex align-items-center gap-2">
+                <a sec:authorize="!isAuthenticated()" class="btn btn-sm tc-nav-btn" th:href="@{/oauth2/authorization/keycloak}">
+                    <i class="bi bi-box-arrow-in-right me-1"></i>Sign in with Keycloak</a>
+
+                <div class="dropdown" sec:authorize="isAuthenticated()">
+                    <button class="btn btn-sm tc-nav-btn dropdown-toggle d-flex align-items-center gap-2" type="button"
+                            data-bs-toggle="dropdown" aria-expanded="false">
+                        <i class="bi bi-person-circle"></i>
+                        <span th:text="${actor != null ? actor.displayName() : #authentication.name}">user</span>
+                        <span class="scm-role d-none d-md-inline" th:if="${actor != null}"
+                              th:text="${actor.tenantId() == null ? 'platform' : 'own tenant'}">scope</span>
+                    </button>
+                    <ul class="dropdown-menu dropdown-menu-end tc-menu">
+                        <li><h6 class="dropdown-header">Signed in</h6></li>
+                        <li class="px-3 pb-2" th:if="${actor != null}">
+                            <div class="d-flex flex-wrap gap-1">
+                                <span th:each="role : ${actor.roles()}" class="badge text-bg-light border" th:text="${role}">ROLE</span>
+                            </div>
+                        </li>
+                        <li><a class="dropdown-item" th:href="@{/ui/me}"><i class="bi bi-person-vcard"></i>My access &amp; token claims</a></li>
+                        <li><a class="dropdown-item" th:href="${ui.keycloakAccountUrl}" target="_blank" rel="noopener"><i class="bi bi-key"></i>Keycloak account (password, MFA)</a></li>
+                        <li><hr class="dropdown-divider"></li>
+                        <li>
+                            <form th:action="@{/logout}" method="post" class="px-2">
+                                <button type="submit" class="dropdown-item"><i class="bi bi-box-arrow-right"></i>Sign out (ends Keycloak session)</button>
+                            </form>
+                        </li>
+                    </ul>
+                </div>
+            </div>
+        </div>
+    </div>
+</nav>
+</body>
+</html>

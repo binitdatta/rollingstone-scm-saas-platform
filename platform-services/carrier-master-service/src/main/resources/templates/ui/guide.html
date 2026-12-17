@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org" xmlns:layout="http://www.ultraq.net.nz/thymeleaf/layout"
+      layout:decorate="~{layout/main}">
+<head><title>Intern guide</title></head>
+<body>
+<header layout:fragment="band" class="ai-hero">
+    <div class="container-xxl">
+        <div class="ai-kicker">Intern demo guide · carrier-master-service</div>
+        <h1>Who moves the tenant's freight</h1>
+        <p>Six short exercises on the carrier master: onboarding and qualifying a carrier, rate shopping, a carrier that
+            loses its insurance, contracts and rate cards, zones and lanes, and capacity, hazmat and integrations.</p>
+        <div class="d-flex flex-wrap gap-2">
+            <span class="hero-pill"><i class="bi bi-truck"></i>22 carrier data types, one REST contract</span>
+            <span class="hero-pill"><i class="bi bi-diagram-3"></i>Keycloak · Kafka · MySQL</span>
+            <span class="hero-pill"><i class="bi bi-braces"></i>Postman collection in <code>postman/carrier-master-service</code></span>
+        </div>
+    </div>
+</header>
+
+<div layout:fragment="content">
+    <div class="dg-card">
+        <div class="dg-card-head"><span><i class="bi bi-arrow-repeat"></i>Life cycle of every record</span></div>
+        <ol class="scm-pipeline">
+            <li><span><b>Create</b> → <code>DRAFT</code> (steward). <code>Idempotency-Key</code> required: a retried POST returns the same record with <code>Idempotent-Replayed: true</code>.</span></li>
+            <li><span><b>Approve</b> → <code>ACTIVE</code> (approver, <em>not</em> the last editor: <code>403 SECOND_PERSON_REQUIRED</code>). <b>Reject</b> keeps it a draft and needs a comment.</span></li>
+            <li><span><b>Edit</b> needs <code>If-Match</code> with the version you read (<code>428</code> without, <code>412</code> if someone saved first). Fields other services rely on are <code>422 FIELD_LOCKED_WHEN_ACTIVE</code>.</span></li>
+            <li><span><b>Deactivate</b> → <code>INACTIVE</code>, refused with <code>409 IN_USE</code> while ACTIVE records depend on it (a contract with ACTIVE rate cards, a zone with ACTIVE lanes). <b>Reactivate</b> needs an approver.</span></li>
+            <li><span><b>Archive</b> (from DRAFT or INACTIVE) → <code>ARCHIVED</code>, final. Nothing is ever deleted; every step is in the history and on Kafka.</span></li>
+        </ol>
+    </div>
+
+    <div class="dg-card">
+        <div class="dg-card-head"><span><i class="bi bi-people"></i>Who to sign in as</span>
+            <small>password: <code>SCM_DEMO_USER_PASSWORD</code> in <code>infrastructure/.env</code></small></div>
+        <table class="dg-table">
+            <thead><tr><th>User</th><th>Realm role</th><th>Tenant claim</th><th>Expect here</th></tr></thead>
+            <tbody>
+            <tr><td><span class="dg-user">acme.steward</span></td><td><code>mdm-data-steward</code></td><td>ACME</td><td>Creates and edits ACME's data. Cannot approve.</td></tr>
+            <tr><td><span class="dg-user">acme.approver</span></td><td><code>mdm-approver</code></td><td>ACME</td><td>Approves, rejects and reactivates ACME's drafts.</td></tr>
+            <tr><td><span class="dg-user">acme.admin</span></td><td><code>tenant-admin</code></td><td>ACME</td><td>Both - but never approves a change they made last.</td></tr>
+            <tr><td><span class="dg-user">mdm.steward</span> / <span class="dg-user">mdm.approver</span></td><td><code>mdm-data-steward</code> / <code>mdm-approver</code></td><td>-</td><td>Maintain the template equipment and accessorial types; read every tenant, change none.</td></tr>
+            <tr><td><span class="dg-user">platform.admin</span></td><td><code>platform-admin</code></td><td>-</td><td>Template, all tenants read-only, "Apply template".</td></tr>
+            <tr><td><span class="dg-user">platform.support</span></td><td><code>platform-support</code></td><td>-</td><td>Read-only, all tenants.</td></tr>
+            </tbody>
+        </table>
+    </div>
+
+    <div class="dg-card">
+        <div class="dg-card-head"><span><i class="bi bi-list-ol"></i>Exercises</span></div>
+
+        <div class="dg-step"><span class="dg-step-no">1</span><div>
+            <h3>Onboard and qualify a carrier</h3>
+            <ol><li><code>LSC</code> (Lakeshore Couriers) is a DRAFT with a drafted contact and service. As <span class="dg-user">acme.approver</span> approve the
+                    carrier: it becomes ACTIVE but stays <code>PENDING</code> - ACTIVE means "the record is complete", APPROVED means "insured and authorized".
+                    A carrier without a contact or a service: <code>CARRIER_NOT_READY</code>.</li>
+                <li>As <span class="dg-user">acme.steward</span> give it SCAC <code>GLFT</code> (<code>SCAC_TAKEN</code> - Great Lakes has it) and an FTL service
+                    (<code>MODE_NOT_OFFERED</code>: a courier sells COURIER and PARCEL).</li>
+                <li>Add AUTO_LIABILITY of 500000 USD (<code>BELOW_MINIMUM_COVERAGE</code>, at least 750000), then 1000000, a CARGO policy and an
+                    OPERATING_AUTHORITY, each with a document key such as <code>carriers/lsc/coi-auto.pdf</code>. Approve the three: on the last one the
+                    carrier's history shows <code>QualificationChanged</code> PENDING → APPROVED.</li></ol>
+        </div></div>
+
+        <div class="dg-step"><span class="dg-step-no">2</span><div>
+            <h3>Rate shopping</h3>
+            <ol><li><em>Shipping desk</em>: 1200 kg from <code>US:60608</code> to <code>US:43215</code>, diesel index 3.85, LIFTGATE. Both postal codes resolve to zones
+                    (Z-CHICAGO, Z-COLUMBUS), the lane is <code>CHI-COL</code>, and every carrier lane valid on the ship date is priced.</li>
+                <li>Best: GLF LTL-STD 535.12 USD = 1200 kg x 0.31 (the 500-2000 kg band) = 372.00, + 21% fuel (index band 3.50-4.00) 78.12, + liftgate 85;
+                    2 working days. Fastest: GLF FTL-DRY, flat 1450 + fuel + liftgate = 1839.50, next day.</li>
+                <li>Read the reasons of the others: HWY is cheaper (flat 1290) but <code>CARRIER_NOT_QUALIFIED: SUSPENDED</code>; SwiftBox is parcel
+                    (<code>EXCEEDS_WEIGHT</code>, 68 kg); Prairie Reefer has no liftgate rate (<code>ACCESSORIAL_NOT_OFFERED</code>). Untick LIFTGATE, tick
+                    "chilled": only Prairie Reefer is left. Try 30 kg: SwiftBox GROUND wins.</li></ol>
+        </div></div>
+
+        <div class="dg-step"><span class="dg-step-no">3</span><div>
+            <h3>A carrier loses its insurance</h3>
+            <ol><li><code>HWY</code>'s CARGO policy ended on 2026-11-30, so it is SUSPENDED: <em>May we tender?</em> lists the gap. Its contract cannot be
+                    approved again either: <code>CARRIER_NOT_QUALIFIED</code>.</li>
+                <li>Deactivate GLF's CARGO policy <code>GLF-CG-2026</code> as <span class="dg-user">acme.steward</span>: GLF becomes <code>SUSPENDED</code>
+                    (<code>CarrierQualificationChanged</code>) and drops out of rate shopping. Reactivate it as the approver: APPROVED again.</li>
+                <li>The overview and the <em>Shipping desk</em> list what ends soon: Prairie Reefer's cargo policy (2027-01-10), HWY's auto liability (2026-12-31).</li></ol>
+        </div></div>
+
+        <div class="dg-step"><span class="dg-step-no">4</span><div>
+            <h3>Contracts and rate cards</h3>
+            <ol><li>On contract <code>GLF-2026</code> (USD, to 2027-12-31) add a rate card in EUR (<code>CURRENCY_MISMATCH</code>), one to 2028-06-30
+                    (<code>RATE_OUTSIDE_CONTRACT</code>), one on a Prairie Reefer lane (<code>LANE_NOT_OF_CARRIER</code>) and one on GLF's CHI-COL LTL lane
+                    (<code>RATE_CARD_OVERLAP</code> - a lane has one price at a time).</li>
+                <li>On <code>LTL-CHI-COL-26</code> add a tier 400-600 (<code>TIER_OVERLAP</code>: bands are [lower, upper) and 500 is taken) or 600-400
+                    (<code>INVALID_BAND</code>). A new card cannot be approved without a tier: <code>RATE_CARD_HAS_NO_TIERS</code>.</li>
+                <li>Deactivate <code>GLF-2026</code>: <code>409 IN_USE</code> while its rate cards are ACTIVE. Shorten it to 2026-06-30:
+                    <code>RATES_OUTSIDE_CONTRACT</code>.</li></ol>
+        </div></div>
+
+        <div class="dg-step"><span class="dg-step-no">5</span><div>
+            <h3>Zones and lanes</h3>
+            <ol><li><em>Which zone?</em> <code>US 60608</code> → Z-CHICAGO by prefix 606. Add prefix <code>606</code> to a new zone: <code>POSTAL_PREFIX_TAKEN</code>
+                    - a postal code must land in exactly one zone. A longer prefix such as <code>6066</code> is fine: the longest match wins.</li>
+                <li>A second lane Z-CHICAGO → Z-COLUMBUS: <code>LANE_EXISTS</code>. Lanes have a direction: COL-CHI is a new lane.</li>
+                <li>As a GLOBEX user (or platform support with scope GLOBEX) resolve <code>GB LS1 4AP</code>: spaces are ignored, prefix <code>LS</code>. Pennine's FTL card is
+                    by DISTANCE: 72 km x 1.85 = 133.20, so the minimum charge of 180 GBP applies.</li></ol>
+        </div></div>
+
+        <div class="dg-step"><span class="dg-step-no">6</span><div>
+            <h3>Capacity, hazmat and integrations</h3>
+            <ol><li>GLF has 12 dry vans and committed 3 on 2026-12-21. Commit 10 more on its LTL CHI-COL lane that day: <code>EXCEEDS_FLEET</code>. 9 fit.
+                    Lower its fleet to 2: <code>FLEET_BELOW_COMMITMENTS</code>. A day in the past: <code>DATE_IN_PAST</code>.</li>
+                <li>Allow hazardous goods on Prairie Reefer's ACTIVE FTL-REEFER limits: <code>HAZMAT_PERMIT_REQUIRED</code> - only GLF has a valid permit
+                    (a draft is checked when it is approved).</li>
+                <li>An SFTP profile with endpoint <code>sftp://glf:pw@sftp.example.com</code>: <code>CREDENTIALS_IN_ENDPOINT</code>; with secretRef <code>hunter2</code>:
+                    <code>SECRET_NOT_REFERENCE</code>; without secretRef: <code>CREDENTIAL_REQUIRED</code>. Endpoint and secret reference are redacted in history and events.</li>
+                <li>Every change is on <code>scm.carrier.events.v1</code> and in the audit UI. <code>POST /api/v1/validate</code> takes <code>CARRIER</code> by code and
+                    <code>CARRIER_SERVICE</code> as <code>GLF/LTL-STD</code> - what order management calls before storing a carrier choice.</li></ol>
+        </div></div>
+    </div>
+</div>
+</body>
+</html>

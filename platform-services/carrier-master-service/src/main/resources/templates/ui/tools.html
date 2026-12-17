@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org" xmlns:layout="http://www.ultraq.net.nz/thymeleaf/layout"
+      layout:decorate="~{layout/main}">
+<head><title>Shipping desk</title></head>
+<body>
+<header layout:fragment="band" th:replace="~{fragments/components :: band('Shipping desk', 'bi-search', 'The questions shipping and transport procurement ask this service: who can carry it, at what price, arriving when; which zone a postal code is in; may we tender to a carrier. Each form shows the REST call behind it.')}"></header>
+<div layout:fragment="content">
+    <div th:replace="~{fragments/components :: scope}"></div>
+    <datalist id="carriers"><option th:each="c : ${carrierCodes}" th:value="${c}"></option></datalist>
+    <datalist id="countries"><option th:each="c : ${countries}" th:value="${c}"></option></datalist>
+
+    <div class="card mb-3" th:if="${tool != null and (result != null or toolError != null)}">
+        <div class="card-header"><i class="bi bi-lightbulb me-1"></i>Result</div>
+        <div class="card-body">
+            <div th:if="${toolError != null}" class="alert alert-danger mb-0" th:text="${toolError}">error</div>
+            <th:block th:if="${result != null}">
+                <div class="scm-result mb-3" th:switch="${tool}">
+                    <div th:case="'options'">
+                        <div th:if="${result['best'] != null}">
+                            <span class="scm-big" th:text="|Best: ${result['best']['carrierCode']} ${result['best']['serviceCode']} ${result['best']['total']} ${result['best']['currencyCode']}|">best</span>
+                            <span class="ms-2 small" th:text="|arrives ${result['best']['deliveryDate']} (${result['best']['transitDays']} working day(s))|">when</span>
+                        </div>
+                        <div th:if="${result['fastest'] != null}" class="small"
+                             th:text="|Fastest: ${result['fastest']['carrierCode']} ${result['fastest']['serviceCode']}, ${result['fastest']['transitDays']} day(s), arrives ${result['fastest']['deliveryDate']}, ${result['fastest']['total']} ${result['fastest']['currencyCode']}|">fastest</div>
+                        <div th:if="${result['best'] == null}" class="scm-big">No carrier can take it</div>
+                        <div class="small text-secondary" th:text="|${result['from']} → ${result['to']} (lane ${#strings.listJoin(result['lanes'], ', ')}), ship ${result['shipDate']}|">lane</div>
+                        <ul class="small text-secondary mb-2"><li th:each="n : ${result['notes']}" th:text="${n}">note</li></ul>
+                        <div class="tc-table-wrap">
+                            <table class="table table-tc align-middle mb-0">
+                                <thead><tr><th>Carrier</th><th>Service</th><th>Days</th><th>Arrives</th><th>Line haul</th><th>Fuel</th><th>Extras</th><th>Total</th><th>Why not</th></tr></thead>
+                                <tbody>
+                                <tr th:each="o : ${result['options']}" th:classappend="${o['eligible']} ? '' : 'text-secondary'">
+                                    <td><a th:href="@{/ui/carriers/{c}(c=${o['carrierCode']})}" th:text="${o['carrierCode']}">GLF</a>
+                                        <span th:unless="${o['eligible']}" th:replace="~{fragments/components :: status('BLOCKED')}"></span></td>
+                                    <td class="small" th:text="|${o['serviceCode']} (${o['mode']})|">LTL-STD</td>
+                                    <td class="tc-num" th:text="${o['transitDays']}">2</td>
+                                    <td class="small" th:text="${o['deliveryDate']}">date</td>
+                                    <td class="tc-num" th:text="${o['lineHaul']}">0</td>
+                                    <td class="tc-num" th:text="${o['fuel']}">0</td>
+                                    <td class="tc-num small"><span th:each="a : ${o['accessorials'] ?: {}}" th:text="|${a['code']} ${a['amount']} |">x</span></td>
+                                    <td class="tc-num fw-semibold" th:text="${o['total'] != null ? o['total'] + ' ' + o['currencyCode'] : ''}">0</td>
+                                    <td class="small"><div th:each="r : ${o['reasons']}" th:text="${r}">reason</div></td>
+                                </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                    <div th:case="'zone'">
+                        <span class="scm-big" th:text="|${result['countryCode']} ${result['postalCode']} is in ${result['zoneCode']}|">zone</span>
+                        <div class="small text-secondary" th:text="|${result['zoneName']}, by prefix ${result['matchedPrefix']}|">prefix</div>
+                    </div>
+                    <div th:case="'readiness'">
+                        <span class="scm-big" th:text="${result['canTender'] ? 'Can tender' : 'Cannot tender'}">yes</span>
+                        <span class="ms-2" th:replace="~{fragments/components :: status(${result['qualificationStatus']})}"></span>
+                        <span class="ms-2 small" th:text="|${result['carrierCode']} on ${result['on']}|">who</span>
+                        <ul class="mt-2 mb-1">
+                            <li class="text-danger" th:each="b : ${result['blockers']}" th:text="${b}">blocker</li>
+                            <li class="text-secondary" th:each="w : ${result['warnings']}" th:text="${w}">warning</li>
+                        </ul>
+                    </div>
+                </div>
+                <pre class="scm-json mb-0" th:text="${resultJson}">{}</pre>
+            </th:block>
+        </div>
+    </div>
+
+    <div class="card mb-3">
+        <div class="card-header"><i class="bi bi-truck me-1"></i>Who can carry it, at what price?
+            <code class="small ms-1 d-block">GET /api/v1/shipping-options?from=US:60608&amp;to=US:43215&amp;weightKg=&amp;pallets=&amp;shipDate=&amp;hazmat=&amp;coldChain=&amp;lengthCm=&amp;girthCm=&amp;fuelIndex=&amp;accessorials=&amp;carrier=</code></div>
+        <div class="card-body">
+            <form th:action="@{/ui/tools}" method="get" class="row g-2 align-items-end">
+                <input type="hidden" name="tool" value="options">
+                <div class="col-sm-3 col-lg-2"><label class="form-label small fw-semibold" for="of">From (COUNTRY:POSTAL)</label>
+                    <input class="form-control" id="of" name="from" required th:value="${p['from'] != null ? p['from'] : 'US:60608'}"></div>
+                <div class="col-sm-3 col-lg-2"><label class="form-label small fw-semibold" for="ot">To</label>
+                    <input class="form-control" id="ot" name="to" required th:value="${p['to'] != null ? p['to'] : 'US:43215'}"></div>
+                <div class="col-sm-2 col-lg-1"><label class="form-label small fw-semibold" for="ow">kg</label>
+                    <input class="form-control" id="ow" name="weightKg" th:value="${p['weightKg'] != null ? p['weightKg'] : '1200'}"></div>
+                <div class="col-sm-2 col-lg-1"><label class="form-label small fw-semibold" for="op">Pallets</label>
+                    <input class="form-control" id="op" name="pallets" th:value="${p['pallets']}"></div>
+                <div class="col-sm-2 col-lg-2"><label class="form-label small fw-semibold" for="od">Ship date</label>
+                    <input class="form-control" id="od" name="shipDate" type="date" th:value="${p['shipDate']}"></div>
+                <div class="col-sm-2 col-lg-1"><label class="form-label small fw-semibold" for="oi">Diesel index</label>
+                    <input class="form-control" id="oi" name="fuelIndex" th:value="${p['fuelIndex'] != null ? p['fuelIndex'] : '3.85'}"></div>
+                <div class="col-sm-2 col-lg-1"><label class="form-label small fw-semibold" for="ol">Length cm</label>
+                    <input class="form-control" id="ol" name="lengthCm" th:value="${p['lengthCm']}"></div>
+                <div class="col-sm-2 col-lg-1"><label class="form-label small fw-semibold" for="og">L+girth cm</label>
+                    <input class="form-control" id="og" name="girthCm" th:value="${p['girthCm']}"></div>
+                <div class="col-sm-2 col-lg-1"><label class="form-label small fw-semibold" for="oc">Carrier</label>
+                    <input class="form-control" id="oc" name="carrier" list="carriers" th:value="${p['carrier']}" placeholder="any"></div>
+                <div class="col-12 d-flex flex-wrap gap-3 small">
+                    <label><input type="checkbox" name="hazmat" th:checked="${p['hazmat'] != null}"> hazardous goods</label>
+                    <label><input type="checkbox" name="coldChain" th:checked="${p['coldChain'] != null}"> chilled / frozen</label>
+                    <span class="text-secondary">Accessorials:</span>
+                    <label th:each="a : ${accessorialCodes}"><input type="checkbox" name="accessorials" th:value="${a}"
+                           th:checked="${#lists.contains(picked, a)}"> <span th:text="${a}">LIFTGATE</span></label>
+                </div>
+                <div class="col-sm-3 col-lg-2"><button class="btn btn-primary w-100" type="submit">Shop rates</button></div>
+            </form>
+        </div>
+    </div>
+
+    <div class="row g-3 mb-3">
+        <div class="col-lg-6">
+            <div class="card h-100"><div class="card-header"><i class="bi bi-map me-1"></i>Which zone is a postal code in?
+                <code class="small ms-1 d-block">GET /api/v1/transport-zones/resolve?country=&amp;postalCode=</code></div>
+                <div class="card-body">
+                    <form th:action="@{/ui/tools}" method="get" class="row g-2 align-items-end">
+                        <input type="hidden" name="tool" value="zone">
+                        <div class="col-sm-3"><label class="form-label small fw-semibold" for="zc">Country</label>
+                            <input class="form-control" id="zc" name="country" list="countries" required th:value="${p['country'] != null ? p['country'] : 'US'}"></div>
+                        <div class="col-sm-5"><label class="form-label small fw-semibold" for="zp">Postal code</label>
+                            <input class="form-control" id="zp" name="postalCode" required th:value="${p['postalCode'] != null ? p['postalCode'] : '60608'}"></div>
+                        <div class="col-sm-4"><button class="btn btn-primary w-100" type="submit">Resolve</button></div>
+                    </form>
+                </div></div>
+        </div>
+        <div class="col-lg-6">
+            <div class="card h-100"><div class="card-header"><i class="bi bi-clipboard-check me-1"></i>May we tender to this carrier?
+                <code class="small ms-1 d-block">GET /api/v1/carriers/{code}/readiness?on=</code></div>
+                <div class="card-body">
+                    <form th:action="@{/ui/tools}" method="get" class="row g-2 align-items-end">
+                        <input type="hidden" name="tool" value="readiness">
+                        <div class="col-sm-4"><label class="form-label small fw-semibold" for="rc">Carrier</label>
+                            <input class="form-control" id="rc" name="carrier" list="carriers" required th:value="${p['carrier'] != null ? p['carrier'] : 'GLF'}"></div>
+                        <div class="col-sm-4"><label class="form-label small fw-semibold" for="ro">On (empty = today)</label>
+                            <input class="form-control" id="ro" name="on" type="date" th:value="${p['on']}"></div>
+                        <div class="col-sm-4"><button class="btn btn-primary w-100" type="submit">Check</button></div>
+                    </form>
+                </div></div>
+        </div>
+    </div>
+
+    <div class="row g-3">
+        <div class="col-lg-6">
+            <div class="card h-100">
+                <div class="card-header"><i class="bi bi-shield-check me-1"></i>Carrier qualification
+                    <code class="small ms-1 d-block">GET /api/v1/carrier-qualification</code></div>
+                <div class="tc-table-wrap">
+                    <table class="table table-tc align-middle mb-0">
+                        <thead><tr><th>Carrier</th><th>Type</th><th>Record</th><th>Qualification</th><th>Gaps today</th></tr></thead>
+                        <tbody>
+                        <tr th:each="q : ${qualification}">
+                            <td><a th:href="@{/ui/carriers/{c}(c=${q['carrierCode']})}" th:text="${q['carrierCode']}">GLF</a>
+                                <div class="small text-secondary" th:text="${q['legalName']}">name</div></td>
+                            <td class="small" th:text="${q['carrierType']}">LTL</td>
+                            <td><span th:replace="~{fragments/components :: status(${q['status']})}"></span></td>
+                            <td><span th:replace="~{fragments/components :: status(${q['qualificationStatus']})}"></span></td>
+                            <td class="small"><div th:each="g : ${q['gaps']}" th:text="${g}">gap</div></td>
+                        </tr>
+                        <tr th:if="${#lists.isEmpty(qualification)}"><td colspan="5" class="scm-empty">No carriers yet.</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+        <div class="col-lg-6">
+            <div class="card h-100">
+                <div class="card-header"><i class="bi bi-calendar-x me-1"></i>Insurance and permits ending within 60 days
+                    <code class="small ms-1 d-block">GET /api/v1/carrier-compliance/expiring?days=60</code></div>
+                <div class="tc-table-wrap">
+                    <table class="table table-tc align-middle mb-0">
+                        <thead><tr><th>Carrier</th><th>What</th><th>Ends</th><th>Days</th></tr></thead>
+                        <tbody>
+                        <tr th:each="e : ${expiring}">
+                            <td><a th:href="@{/ui/carriers/{c}(c=${e['carrierCode']})}" th:text="${e['carrierCode']}">GLF</a></td>
+                            <td class="small"><a th:href="@{/ui/ref/{p}/{id}(p=${e['path']},id=${e['id']})}" th:text="|${e['kind']} ${e['type']} ${e['number']}|">CARGO</a>
+                                <span th:if="${e['affectsQualification']}" class="badge text-bg-light border">qualifying</span></td>
+                            <td class="small" th:text="${e['expiresOn']}">date</td>
+                            <td class="tc-num"><span th:if="${e['expired']}" th:replace="~{fragments/components :: status('EXPIRED')}"></span>
+                                <span th:unless="${e['expired']}" th:text="${e['daysLeft']}">24</span></td>
+                        </tr>
+                        <tr th:if="${#lists.isEmpty(expiring)}"><td colspan="4" class="scm-empty">Nothing ends within 60 days.</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="small text-secondary mt-3" th:if="${ownerCheck != null}">
+        Codes are checked with their owners:
+        <span th:text="${ownerCheck['enabled'] ? 'on' : 'OFF (scm.remote.validation-enabled=false)'}">on</span> -
+        reference data <code th:text="${ownerCheck['referenceUrl']}">url</code>,
+        enterprise <code th:text="${ownerCheck['enterpriseUrl']}">url</code>.
+    </div>
+</div>
+</body>
+</html>
