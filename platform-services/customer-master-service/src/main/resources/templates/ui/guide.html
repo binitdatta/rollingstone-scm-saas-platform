@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org" xmlns:layout="http://www.ultraq.net.nz/thymeleaf/layout"
+      layout:decorate="~{layout/main}">
+<head><title>Intern guide</title></head>
+<body>
+<header layout:fragment="band" class="ai-hero">
+    <div class="container-xxl">
+        <div class="ai-kicker">Intern demo guide · customer-master-service</div>
+        <h1>Who the tenant sells to</h1>
+        <p>Six short exercises on the customer master: onboarding a customer, credit under four eyes, holds that stop
+            orders, ship-to and delivery promise, tax exemptions and the customer's own item codes, and consent and
+            privacy requests.</p>
+        <div class="d-flex flex-wrap gap-2">
+            <span class="hero-pill"><i class="bi bi-person-badge"></i>19 customer data types, one REST contract</span>
+            <span class="hero-pill"><i class="bi bi-diagram-3"></i>Keycloak · Kafka · MySQL</span>
+            <span class="hero-pill"><i class="bi bi-braces"></i>Postman collection in <code>postman/customer-master-service</code></span>
+        </div>
+    </div>
+</header>
+
+<div layout:fragment="content">
+    <div class="dg-card">
+        <div class="dg-card-head"><span><i class="bi bi-arrow-repeat"></i>Life cycle of every record</span></div>
+        <ol class="scm-pipeline">
+            <li><span><b>Create</b> → <code>DRAFT</code> (steward). <code>Idempotency-Key</code> required: a retried POST returns the same record with <code>Idempotent-Replayed: true</code>.</span></li>
+            <li><span><b>Approve</b> → <code>ACTIVE</code> (approver, <em>not</em> the last editor: <code>403 SECOND_PERSON_REQUIRED</code>). <b>Reject</b> keeps it a draft and needs a comment.</span></li>
+            <li><span><b>Edit</b> needs <code>If-Match</code> with the version you read (<code>428</code> without, <code>412</code> if someone saved first). Fields other services rely on are <code>422 FIELD_LOCKED_WHEN_ACTIVE</code>.</span></li>
+            <li><span><b>Deactivate</b> → <code>INACTIVE</code>, refused with <code>409 IN_USE</code> while ACTIVE records depend on it (a customer with ACTIVE accounts, an address used as ship-to). <b>Reactivate</b> needs an approver.</span></li>
+            <li><span><b>Archive</b> (from DRAFT or INACTIVE) → <code>ARCHIVED</code>, final. Nothing is ever deleted; every step is in the history and on Kafka.</span></li>
+        </ol>
+    </div>
+
+    <div class="dg-card">
+        <div class="dg-card-head"><span><i class="bi bi-people"></i>Who to sign in as</span>
+            <small>password: <code>SCM_DEMO_USER_PASSWORD</code> in <code>infrastructure/.env</code></small></div>
+        <table class="dg-table">
+            <thead><tr><th>User</th><th>Realm role</th><th>Tenant claim</th><th>Expect here</th></tr></thead>
+            <tbody>
+            <tr><td><span class="dg-user">acme.steward</span></td><td><code>mdm-data-steward</code></td><td>ACME</td><td>Creates and edits ACME's data. Cannot approve.</td></tr>
+            <tr><td><span class="dg-user">acme.approver</span></td><td><code>mdm-approver</code></td><td>ACME</td><td>Approves, rejects and reactivates ACME's drafts.</td></tr>
+            <tr><td><span class="dg-user">acme.admin</span></td><td><code>tenant-admin</code></td><td>ACME</td><td>Both - but never approves a change they made last.</td></tr>
+            <tr><td><span class="dg-user">mdm.steward</span> / <span class="dg-user">mdm.approver</span></td><td><code>mdm-data-steward</code> / <code>mdm-approver</code></td><td>-</td><td>Maintain the template customer groups; read every tenant, change none.</td></tr>
+            <tr><td><span class="dg-user">platform.admin</span></td><td><code>platform-admin</code></td><td>-</td><td>Template, all tenants read-only, "Apply template".</td></tr>
+            <tr><td><span class="dg-user">platform.support</span></td><td><code>platform-support</code></td><td>-</td><td>Read-only, all tenants.</td></tr>
+            </tbody>
+        </table>
+    </div>
+
+    <div class="dg-card">
+        <div class="dg-card-head"><span><i class="bi bi-list-ol"></i>Exercises</span></div>
+
+        <div class="dg-step"><span class="dg-step-no">1</span><div>
+            <h3>Onboard a customer</h3>
+            <ol><li>As <span class="dg-user">acme.steward</span> create a BUSINESS customer without a legal name: <code>LEGAL_NAME_REQUIRED</code> - invoices go to the
+                    legal name. A PERSON needs none.</li>
+                <li>As <span class="dg-user">acme.approver</span> approve it: <code>422 CUSTOMER_NOT_READY</code> - it needs an address (a DRAFT one is enough).</li>
+                <li>Add an address with subdivision <code>CA-ON</code> in country US (<code>SUBDIVISION_COUNTRY_MISMATCH</code>), with only a latitude
+                    (<code>COORDINATES_INCOMPLETE</code>), then a proper one, and a contact without e-mail or phone (<code>CONTACT_CHANNEL_REQUIRED</code>).</li>
+                <li>Approve the customer, then the address: approving an address <em>is</em> its validation (<code>VALID</code>); rejecting it marks it <code>INVALID</code>.
+                    <code>C-HARBOR-CAFE</code> is a draft waiting for exactly this.</li>
+                <li>Open the history of the address or contact: street, name, e-mail and phone show as <code>[redacted]</code>. The API returns them; the audit trail and
+                    Kafka never carry personal data.</li></ol>
+        </div></div>
+
+        <div class="dg-step"><span class="dg-step-no">2</span><div>
+            <h3>Accounts and credit under four eyes</h3>
+            <ol><li>A WHOLESALE account without payment term: <code>PAYMENT_TERM_REQUIRED</code>. Selling entity <code>ACME-FR</code>: <code>INVALID_REFERENCE</code> from enterprise-service.</li>
+                <li>A new WHOLESALE account starts in credit <code>REVIEW</code>; the <em>Order desk</em> says <code>CREDIT_NOT_APPROVED</code>. Nobody can type a credit limit:
+                    only an approved credit review sets it.</li>
+                <li><code>SD61-0001</code> (Lakeview School District) has a credit review waiting. Approve it as <span class="dg-user">acme.approver</span>: the account becomes
+                    <code>APPROVED</code> with limit 50000 and records <code>CreditStatusChanged</code>. Try a second review while one waits (<code>CREDIT_REVIEW_PENDING</code>),
+                    a review on a RETAIL account (<code>CREDIT_NOT_APPLICABLE</code>), editing a review (<code>CREDIT_REVIEW_NOT_UPDATABLE</code>).</li></ol>
+        </div></div>
+
+        <div class="dg-step"><span class="dg-step-no">3</span><div>
+            <h3>Holds stop orders</h3>
+            <ol><li><code>QM-2001</code> (QuickMart) cannot order: a CREDIT hold (<code>ON_HOLD</code>) and credit on HOLD.</li>
+                <li>Propose a FRAUD hold on <code>QM-2001</code> with reason <code>CXL_CREDIT_HOLD</code> and approve it: the whole customer becomes <code>BLOCKED</code>
+                    (<code>CustomerStatusChanged</code>). A second hold of the same type: <code>HOLD_EXISTS</code>. Reason <code>NOPE</code>: <code>INVALID_REFERENCE</code>.</li>
+                <li>Deactivate the FRAUD hold = release it (<code>releasedAt</code>, <code>releasedBy</code>): the customer is <code>ACTIVE</code> again. Reactivating a
+                    released hold: <code>HOLD_RELEASED</code> - place a new one.</li></ol>
+        </div></div>
+
+        <div class="dg-step"><span class="dg-step-no">4</span><div>
+            <h3>Ship-to, delivery windows and the delivery promise</h3>
+            <ol><li><em>Order desk → When would it be delivered?</em> for <code>MW-100045</code> ordered at <code>2026-12-17T15:00:00Z</code> (a Thursday, 09:00 in Chicago):
+                    2 working days → Monday 2026-12-21, window 06:00-14:00 America/Chicago, 12:00-20:00 UTC.</li>
+                <li>Add a Monday window 13:00-16:00 to <code>DC-JOLIET</code>: <code>DELIVERY_WINDOW_OVERLAP</code>. In <code>Europe/London</code>: <code>TIME_ZONE_MISMATCH</code>.
+                    In <code>CST</code>: <code>INVALID_TIME_ZONE</code>. For <code>HQ</code> (a bill-to, not a ship-to): <code>NOT_A_SHIP_TO</code>.</li>
+                <li>Make <code>HQ</code> a second default SHIP_TO: <code>DEFAULT_ADDRESS_EXISTS</code>.</li></ol>
+        </div></div>
+
+        <div class="dg-step"><span class="dg-step-no">5</span><div>
+            <h3>Tax exemptions and the customer's item codes</h3>
+            <ol><li>A <code>US-EXEMPT-RESALE</code> profile without certificate: <code>EXEMPTION_DOCUMENT_REQUIRED</code>. With the Midwest certificate but open-ended:
+                    <code>EXEMPTION_OUTLASTS_CERTIFICATE</code> - it expires 2027-12-31. <code>GB-VAT-STANDARD</code> in <code>US-IL</code>: <code>TAX_CLASS_JURISDICTION_MISMATCH</code>.</li>
+                <li>Upload a document as <code>s3://bucket/x.pdf</code> (<code>INVALID_OBJECT_KEY</code>) or with a short hash (<code>400 VALIDATION_FAILED</code>): only a storage key and the
+                    file's SHA-256 are kept.</li>
+                <li>Their code <code>88233</code> for <code>COLA-330-CAN</code> per <code>CS12</code>: <code>UOM_NOT_FOR_ITEM</code> - item-service sells it in EA, IP6, CS24 and PL2400.
+                    <em>Order desk → Their item code</em>: <code>88231</code> means <code>COLA-330-CAN</code> per <code>CS24</code>.</li></ol>
+        </div></div>
+
+        <div class="dg-step"><span class="dg-step-no">6</span><div>
+            <h3>Consent and privacy</h3>
+            <ol><li><em>Order desk → May we contact them?</em> <code>C-JANE-DOE</code> / <code>MARKETING_EMAIL</code>: <code>WITHDRAWN</code> - she granted it in 2025 and unsubscribed in
+                    October; the latest decision counts. A consent is recorded as given: ACTIVE at once, never edited. GRANTED without evidence: <code>EVIDENCE_REQUIRED</code>.</li>
+                <li>Her ACCESS request <code>DSR-2026-0042</code> is on the <em>Order desk</em> list of requests due. A request due in 120 days: <code>DUE_DATE_TOO_LATE</code> (at most 90).</li>
+                <li>Create a PERSON customer of your own with a contact and an address, file an ERASURE request and approve it: the contact is erased and archived, the name and
+                    street are gone, city and country stay for tax records. Each changed record carries <code>PersonalDataErased</code>. (Erasing <code>C-JANE-DOE</code> works too,
+                    but the seed does not bring her back.)</li>
+                <li>Every change is on <code>scm.customer.events.v1</code> and in the audit UI; <code>POST /api/v1/validate</code> (types <code>CUSTOMER</code> by code,
+                    <code>CUSTOMER_ACCOUNT</code> by account number) is what order capture calls before storing a customer.</li></ol>
+        </div></div>
+    </div>
+</div>
+</body>
+</html>

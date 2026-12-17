@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org" xmlns:layout="http://www.ultraq.net.nz/thymeleaf/layout"
+      layout:decorate="~{layout/main}">
+<head><title>Order desk</title></head>
+<body>
+<header layout:fragment="band" th:replace="~{fragments/components :: band('Order desk', 'bi-search', 'The questions order capture, customer service and the privacy team ask this service. Each form shows the REST call behind it.')}"></header>
+<div layout:fragment="content">
+    <div th:replace="~{fragments/components :: scope}"></div>
+    <datalist id="accounts"><option th:each="c : ${accountNumbers}" th:value="${c}"></option></datalist>
+    <datalist id="customers"><option th:each="c : ${customerCodes}" th:value="${c}"></option></datalist>
+
+    <div class="card mb-3" th:if="${tool != null and (result != null or toolError != null)}">
+        <div class="card-header"><i class="bi bi-lightbulb me-1"></i>Result</div>
+        <div class="card-body">
+            <div th:if="${toolError != null}" class="alert alert-danger mb-0" th:text="${toolError}">error</div>
+            <th:block th:if="${result != null}">
+                <div class="scm-result mb-3" th:switch="${tool}">
+                    <div th:case="'readiness'">
+                        <span class="scm-big" th:text="${result['ready'] ? 'Can order now' : 'Cannot order now'}">ready</span>
+                        <span class="ms-2" th:replace="~{fragments/components :: status(${result['ready'] ? 'APPROVED' : 'BLOCKED'})}"></span>
+                        <ul class="mt-2 mb-1">
+                            <li class="text-danger" th:each="b : ${result['blockers']}" th:text="|${b['code']}: ${b['message']}|">blocker</li>
+                            <li class="text-secondary" th:each="w : ${result['warnings']}" th:text="|${w['code']}: ${w['message']}|">warning</li>
+                        </ul>
+                        <div class="small" th:with="c=${result['credit']}"
+                             th:text="|Credit ${c['status']}${c['limit'] != null ? ', limit ' + c['limit'] + ' ' + c['currencyCode'] : ''}${c['paymentTermCode'] != null ? ', terms ' + c['paymentTermCode'] : ''}|">credit</div>
+                        <div class="small" th:if="${result['shipTo'] != null}"
+                             th:text="|Ship to ${result['shipTo']['addressCode']}, ${result['shipTo']['city']} ${result['shipTo']['countryCode']}|">ship-to</div>
+                    </div>
+                    <div th:case="'promise'">
+                        <span class="scm-big tc-num" th:text="${result['deliveryDate']}">2026-12-21</span>
+                        <span class="ms-2" th:if="${result['window'] != null}"
+                              th:text="|${result['window']['day']} ${result['window']['startLocal']}-${result['window']['endLocal']} ${result['timeZone']} (UTC ${result['window']['utcOffset']})|">window</span>
+                        <div class="small text-secondary" th:text="|${result['deliveryDays']} working day(s)${result['standardLeadTimeUsed'] ? ' (standard lead time: no service profile in force)' : ' (' + result['serviceProfile'] + ')'}; earliest ${result['earliestDate']}|">days</div>
+                    </div>
+                    <div th:case="'item'">
+                        <span class="scm-big" th:text="|${result['customerItemCode']} = ${result['itemCode']}|">x = y</span>
+                        <span class="ms-2 small" th:if="${result['customerUomCode'] != null}" th:text="|ordered in ${result['customerUomCode']}|">uom</span>
+                    </div>
+                    <div th:case="'consent'">
+                        <span class="scm-big" th:text="${result['consented'] ? 'Consents' : 'No consent'}">yes</span>
+                        <span class="ms-2" th:replace="~{fragments/components :: status(${result['decision']})}"></span>
+                        <div class="small text-secondary" th:if="${result['recordedAt'] != null}"
+                             th:text="|recorded ${result['recordedAt']} under policy ${result['policyVersion']}|">when</div>
+                    </div>
+                </div>
+                <pre class="scm-json mb-0" th:text="${resultJson}">{}</pre>
+            </th:block>
+        </div>
+    </div>
+
+    <div class="row g-3">
+        <div class="col-lg-6">
+            <div class="card h-100"><div class="card-header"><i class="bi bi-cart-check me-1"></i>Can this account order now?
+                <code class="small ms-1 d-block">GET /api/v1/customer-accounts/by-number/{n}/order-readiness?shipTo=</code></div>
+                <div class="card-body">
+                    <form th:action="@{/ui/tools}" method="get" class="row g-2 align-items-end">
+                        <input type="hidden" name="tool" value="readiness">
+                        <div class="col-sm-5"><label class="form-label small fw-semibold" for="ra">Account number</label>
+                            <input class="form-control" id="ra" name="account" list="accounts" required th:value="${p['account'] != null ? p['account'] : 'MW-100045'}"></div>
+                        <div class="col-sm-4"><label class="form-label small fw-semibold" for="rs">Ship-to (empty = default)</label>
+                            <input class="form-control" id="rs" name="shipTo" th:value="${p['shipTo']}" placeholder="DC-JOLIET"></div>
+                        <div class="col-sm-3"><button class="btn btn-primary w-100" type="submit">Check</button></div>
+                    </form>
+                </div></div>
+        </div>
+        <div class="col-lg-6">
+            <div class="card h-100"><div class="card-header"><i class="bi bi-calendar2-check me-1"></i>When would it be delivered?
+                <code class="small ms-1 d-block">GET /api/v1/customer-accounts/by-number/{n}/delivery-promise?shipTo=&amp;from=</code></div>
+                <div class="card-body">
+                    <form th:action="@{/ui/tools}" method="get" class="row g-2 align-items-end">
+                        <input type="hidden" name="tool" value="promise">
+                        <div class="col-sm-4"><label class="form-label small fw-semibold" for="pa">Account number</label>
+                            <input class="form-control" id="pa" name="account" list="accounts" required th:value="${p['account'] != null ? p['account'] : 'MW-100045'}"></div>
+                        <div class="col-sm-3"><label class="form-label small fw-semibold" for="ps">Ship-to</label>
+                            <input class="form-control" id="ps" name="shipTo" th:value="${p['shipTo']}" placeholder="default"></div>
+                        <div class="col-sm-5"><label class="form-label small fw-semibold" for="pf">Ordered at (empty = now)</label>
+                            <input class="form-control" id="pf" name="from" th:value="${p['from']}" placeholder="2026-12-17T15:00:00Z"></div>
+                        <div class="col-sm-3"><button class="btn btn-primary w-100" type="submit">Promise</button></div>
+                    </form>
+                </div></div>
+        </div>
+        <div class="col-lg-6">
+            <div class="card h-100"><div class="card-header"><i class="bi bi-upc me-1"></i>Their item code means which item?
+                <code class="small ms-1 d-block">GET /api/v1/customer-accounts/by-number/{n}/items/{customerItemCode}</code></div>
+                <div class="card-body">
+                    <form th:action="@{/ui/tools}" method="get" class="row g-2 align-items-end">
+                        <input type="hidden" name="tool" value="item">
+                        <div class="col-sm-5"><label class="form-label small fw-semibold" for="ia">Account number</label>
+                            <input class="form-control" id="ia" name="account" list="accounts" required th:value="${p['account'] != null ? p['account'] : 'MW-100045'}"></div>
+                        <div class="col-sm-4"><label class="form-label small fw-semibold" for="ic">Their item code</label>
+                            <input class="form-control font-monospace" id="ic" name="customerItem" required th:value="${p['customerItem'] != null ? p['customerItem'] : '88231'}"></div>
+                        <div class="col-sm-3"><button class="btn btn-primary w-100" type="submit">Translate</button></div>
+                    </form>
+                </div></div>
+        </div>
+        <div class="col-lg-6">
+            <div class="card h-100"><div class="card-header"><i class="bi bi-hand-thumbs-up me-1"></i>May we contact them for this purpose?
+                <code class="small ms-1 d-block">GET /api/v1/customers/{code}/consents/{purpose}</code></div>
+                <div class="card-body">
+                    <form th:action="@{/ui/tools}" method="get" class="row g-2 align-items-end">
+                        <input type="hidden" name="tool" value="consent">
+                        <div class="col-sm-5"><label class="form-label small fw-semibold" for="cc">Customer</label>
+                            <input class="form-control" id="cc" name="customer" list="customers" required th:value="${p['customer'] != null ? p['customer'] : 'C-JANE-DOE'}"></div>
+                        <div class="col-sm-4"><label class="form-label small fw-semibold" for="cp">Purpose</label>
+                            <select class="form-select" id="cp" name="purpose">
+                                <option th:each="o : ${purposes}" th:value="${o}" th:text="${o}" th:selected="${p['purpose'] == o or (p['purpose'] == null and o == 'MARKETING_EMAIL')}">p</option>
+                            </select></div>
+                        <div class="col-sm-3"><button class="btn btn-primary w-100" type="submit">Check</button></div>
+                    </form>
+                </div></div>
+        </div>
+    </div>
+
+    <div class="row g-3 mt-1">
+        <div class="col-lg-7">
+            <div class="card h-100"><div class="card-header"><i class="bi bi-cart-x me-1"></i>ACTIVE accounts that cannot order right now
+                <span class="small text-secondary">- the same check as order readiness</span></div>
+                <div class="tc-table-wrap">
+                    <table class="table table-tc table-sm align-middle mb-0">
+                        <thead><tr><th>Account</th><th>Customer</th><th>Why not</th></tr></thead>
+                        <tbody>
+                        <tr th:if="${#lists.isEmpty(notReady)}"><td colspan="3" class="text-secondary small">Every ACTIVE account can order.</td></tr>
+                        <tr th:each="r : ${notReady}">
+                            <td><a th:href="@{/ui/tools(tool='readiness',account=${r['accountNumber']})}" th:text="${r['accountNumber']}">n</a></td>
+                            <td><a th:href="@{/ui/customers/{c}(c=${r['customerCode']})}" th:text="${r['customerCode']}">c</a></td>
+                            <td class="small"><div th:each="b : ${r['blockers']}" th:text="|${b['code']}: ${b['message']}|">b</div></td>
+                        </tr>
+                        </tbody>
+                    </table>
+                </div></div>
+        </div>
+        <div class="col-lg-5">
+            <div class="card h-100"><div class="card-header"><i class="bi bi-incognito me-1"></i>Privacy requests due within 30 days
+                <code class="small ms-1 d-block">GET /api/v1/customer-privacy-requests/due?days=30</code></div>
+                <div class="tc-table-wrap">
+                    <table class="table table-tc table-sm align-middle mb-0">
+                        <thead><tr><th>Request</th><th>Customer</th><th>Due</th></tr></thead>
+                        <tbody>
+                        <tr th:if="${#lists.isEmpty(privacyDue)}"><td colspan="3" class="text-secondary small">Nothing due.</td></tr>
+                        <tr th:each="r : ${privacyDue}">
+                            <td><a th:href="@{/ui/ref/customer-privacy-requests/{k}(k=${r['key']})}" th:text="|${r['requestCode']} ${r['requestType']}|">r</a></td>
+                            <td th:text="${r['customerCode']}">c</td>
+                            <td class="small" th:classappend="${r['overdue'] ? 'text-danger fw-semibold' : ''}"
+                                th:text="|${#strings.substring(r['dueAt'].toString(), 0, 10)} (${r['overdue'] ? 'overdue' : r['daysLeft'] + ' days'})|">due</td>
+                        </tr>
+                        </tbody>
+                    </table>
+                </div></div>
+        </div>
+    </div>
+    <p class="small text-secondary mt-3" th:if="${ownerCheck != null}" th:text="|Codes of other services are checked: ${ownerCheck}|">owners</p>
+</div>
+</body>
+</html>

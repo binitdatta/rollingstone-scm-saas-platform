@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org" xmlns:layout="http://www.ultraq.net.nz/thymeleaf/layout"
+      layout:decorate="~{layout/main}">
+<head><title th:text="${cp['code']}">Customer</title></head>
+<body>
+<header layout:fragment="band" th:replace="~{fragments/components :: band(${cp['code'] + ' · ' + cp['displayName']}, 'bi-person-badge', 'Everything about one customer: the same read model as GET /api/v1/customers/{code}/profile. Only live records are shown.')}"></header>
+<div layout:fragment="content">
+    <div th:replace="~{fragments/components :: scope}"></div>
+
+    <div class="row g-2 mb-3">
+        <div class="col-6 col-md-3"><div class="scm-type-tile"><div class="small text-secondary">Type · group</div>
+            <div class="fw-semibold mt-1" th:text="${cp['customerType']}">BUSINESS</div>
+            <div class="small text-secondary" th:text="${cp['groupName'] != null ? cp['groupName'] : 'no group'}">group</div></div></div>
+        <div class="col-6 col-md-3"><div class="scm-type-tile"><div class="small text-secondary">Customer status</div>
+            <div class="mt-1"><span th:replace="~{fragments/components :: status(${cp['customerStatus']})}"></span>
+                <span class="ms-1" th:replace="~{fragments/components :: status(${cp['status']})}"></span></div></div></div>
+        <div class="col-6 col-md-3"><div class="scm-type-tile"><div class="small text-secondary">Legal name</div>
+            <div class="small fw-semibold mt-1" th:text="${cp['legalName'] != null ? cp['legalName'] : '-'}">legal</div>
+            <div class="small text-secondary" th:text="|currency ${cp['defaultCurrency']}${cp['externalPartyRef'] != null ? ' · ' + cp['externalPartyRef'] : ''}|">USD</div></div></div>
+        <div class="col-6 col-md-3"><div class="scm-type-tile"><div class="small text-secondary">Accounts</div>
+            <div class="scm-count tc-num" th:text="${#lists.size(cp['accounts'])}">0</div>
+            <a class="small" th:href="@{/ui/ref/customers/{k}(k=${cp['code']})}">record &amp; history</a></div></div>
+    </div>
+
+    <div class="card mb-3" th:each="a : ${cp['accounts']}">
+        <div class="card-header d-flex flex-wrap gap-2 align-items-center">
+            <i class="bi bi-wallet2"></i>
+            <a class="fw-semibold" th:href="@{/ui/ref/customer-accounts/{k}(k=${a['key']})}" th:text="|Account ${a['accountNumber']}|">Account</a>
+            <span class="small text-secondary" th:text="|${a['accountType']} · sold by ${a['sellingEntityCode']}${a['sellingEntityName'] != null ? ' (' + a['sellingEntityName'] + ')' : ''} · ${a['currencyCode']}${a['paymentTermCode'] != null ? ' · ' + a['paymentTermCode'] : ''}|">type</span>
+            <span th:replace="~{fragments/components :: status(${a['status']})}"></span>
+            <span class="ms-auto">credit <span th:replace="~{fragments/components :: status(${a['creditStatus']})}"></span>
+                <span class="tc-num small" th:if="${a['creditLimit'] != null}" th:text="|limit ${a['creditLimit']}|">limit</span></span>
+        </div>
+        <div class="card-body small">
+            <div class="alert py-2 mb-3" th:with="r=${a['orderReadiness']}" th:classappend="${r['ready'] ? 'alert-success' : 'alert-danger'}">
+                <b th:text="${r['ready'] ? 'Can order now.' : 'Cannot order now:'}">ready</b>
+                <span th:each="b, s : ${r['blockers']}" th:text="|${b['message']}${s.last ? '' : '; '}|">why</span>
+                <div class="text-secondary" th:each="w : ${r['warnings']}" th:text="${w['message']}">warning</div>
+            </div>
+            <div class="row g-3">
+                <div class="col-md-6">
+                    <div class="fw-semibold mb-1"><i class="bi bi-signpost-split me-1"></i>Addresses on the account</div>
+                    <div th:each="x : ${a['addresses']}">
+                        <span th:text="|${x['addressRole']} ${x['addressCode']}${x['isDefault'] ? ' (default)' : ''}|">SHIP_TO</span>
+                        <span th:replace="~{fragments/components :: status(${x['status']})}"></span></div>
+                    <div class="text-secondary" th:if="${#lists.isEmpty(a['addresses'])}">none</div>
+                    <div class="fw-semibold mt-2 mb-1"><i class="bi bi-clock me-1"></i>Delivery windows</div>
+                    <div th:each="w : ${a['deliveryWindows']}" th:text="|${w['addressCode']} ${w['dayName']} ${w['startLocal']}-${w['endLocal']} ${w['timeZone']}|">window</div>
+                    <div class="text-secondary" th:if="${#lists.isEmpty(a['deliveryWindows'])}">any time</div>
+                    <div class="fw-semibold mt-2 mb-1"><i class="bi bi-truck me-1"></i>Shipping</div>
+                    <div th:if="${a['shippingPreference'] != null}" th:with="s=${a['shippingPreference']}"
+                         th:text="|${s['carrierCode'] != null ? s['carrierCode'] : 'any carrier'} ${s['serviceCode'] != null ? s['serviceCode'] : ''}${s['shipComplete'] ? ' · ship complete' : ''}${s['shippingInstruction'] != null ? ' · ' + s['shippingInstruction'] : ''}|">ship</div>
+                    <div class="text-secondary" th:if="${a['shippingPreference'] == null}">no preference</div>
+                </div>
+                <div class="col-md-6">
+                    <div class="fw-semibold mb-1"><i class="bi bi-speedometer2 me-1"></i>Service, tax and returns</div>
+                    <div th:each="x : ${a['serviceProfiles']}" th:classappend="${x['currentToday'] ? 'fw-semibold' : 'text-secondary'}"
+                         th:text="|Service ${x['profileCode']}: priority ${x['priority']}, ${x['deliveryDays']} day(s)${x['partialShipAllowed'] ? ', partial ok' : ''}${x['backorderAllowed'] ? ', backorders' : ''} · from ${x['validFrom']}${x['validTo'] != null ? ' to ' + x['validTo'] : ''}|">svc</div>
+                    <div th:each="x : ${a['taxProfiles']}" th:classappend="${x['currentToday'] ? 'fw-semibold' : 'text-secondary'}"
+                         th:text="|Tax ${x['jurisdictionCode']}: ${x['taxClassCode']}${x['exemptionDocumentRef'] != null ? ' (certificate #' + x['exemptionDocumentRef'] + ')' : ''} · from ${x['validFrom']}${x['validTo'] != null ? ' to ' + x['validTo'] : ''}|">tax</div>
+                    <div th:each="x : ${a['returnPolicies']}" th:classappend="${x['currentToday'] ? 'fw-semibold' : 'text-secondary'}"
+                         th:text="|Returns ${x['policyCode']}: ${x['returnDays']} days${x['authorizationRequired'] ? ', RMA required' : ''}|">ret</div>
+                    <div class="fw-semibold mt-2 mb-1"><i class="bi bi-clipboard-check me-1"></i>Credit reviews and holds</div>
+                    <div th:each="x : ${a['creditReviews']}">
+                        <span th:text="|${#strings.substring(x['reviewedAt'].toString(), 0, 10)} ${x['decision']}${x['approvedLimit'] != null ? ' ' + x['approvedLimit'] : ''}${x['reason'] != null ? ': ' + x['reason'] : ''}|">review</span>
+                        <span th:replace="~{fragments/components :: status(${x['status']})}"></span></div>
+                    <div th:each="x : ${a['holds']}">
+                        <span th:text="|${x['holdType']} hold (${x['reasonCode']})${x['releasedAt'] != null ? ', released' : ''}|">hold</span>
+                        <span th:replace="~{fragments/components :: status(${x['status']})}"></span></div>
+                    <div class="text-secondary" th:if="${#lists.isEmpty(a['creditReviews']) and #lists.isEmpty(a['holds'])}">none</div>
+                    <div class="fw-semibold mt-2 mb-1"><i class="bi bi-upc me-1"></i>Their item codes</div>
+                    <div th:each="x : ${a['itemReferences']}" th:text="|${x['customerItemCode']} = ${x['itemCode']}${x['customerUomCode'] != null ? ' per ' + x['customerUomCode'] : ''}|">item</div>
+                    <div class="text-secondary" th:if="${#lists.isEmpty(a['itemReferences'])}">none</div>
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="alert alert-light border" th:if="${#lists.isEmpty(cp['accounts'])}">No accounts yet.
+        <a th:href="@{/ui/ref/customer-accounts/new(customerCode=${cp['code']})}">+ account</a></div>
+
+    <div class="row g-3 mb-3">
+        <div class="col-lg-6">
+            <div class="card h-100"><div class="card-header"><i class="bi bi-geo-alt me-1"></i>Addresses and contacts</div>
+                <div class="card-body small">
+                    <div th:each="x : ${cp['addresses']}" class="mb-1">
+                        <a th:href="@{/ui/ref/customer-addresses/{k}(k=${x['key']})}" th:text="${x['addressCode']}">HQ</a>
+                        <span th:text="|${x['line1']}${x['line2'] != null ? ', ' + x['line2'] : ''}, ${x['postalCode'] != null ? x['postalCode'] + ' ' : ''}${x['city']} ${x['subdivision'] != null ? x['subdivision'] : x['countryCode']}|">addr</span>
+                        <span th:replace="~{fragments/components :: status(${x['validationStatus']})}"></span></div>
+                    <hr>
+                    <div th:each="x : ${cp['contacts']}" class="mb-1">
+                        <a th:href="@{/ui/ref/customer-contacts/{k}(k=${x['key']})}" th:text="${x['contactCode']}">C</a>
+                        <span th:text="|${x['contactName']} (${x['contactRole']})${x['email'] != null ? ' · ' + x['email'] : ''}${x['phone'] != null ? ' · ' + x['phone'] : ''}|">contact</span></div>
+                    <div class="text-secondary" th:if="${#lists.isEmpty(cp['contacts'])}">no contacts</div>
+                </div></div>
+        </div>
+        <div class="col-lg-6">
+            <div class="card h-100"><div class="card-header"><i class="bi bi-diagram-3 me-1"></i>Hierarchy, channels and documents</div>
+                <div class="card-body small">
+                    <div th:each="x : ${cp['parents']}" th:text="|${x['relationshipType']} of ${x['childCustomerCode']}: ${x['parentCustomerCode']}|">parent</div>
+                    <div th:each="x : ${cp['children']}" th:text="|${x['relationshipType']} over ${x['childCustomerCode']}|">child</div>
+                    <div class="text-secondary" th:if="${#lists.isEmpty(cp['parents']) and #lists.isEmpty(cp['children'])}">no relationships</div>
+                    <hr>
+                    <div th:each="x : ${cp['channels']}" th:classappend="${x['currentToday'] ? '' : 'text-secondary'}"
+                         th:text="|${x['channelCode']}: ${x['channelCustomerCode']} from ${x['validFrom']}|">channel</div>
+                    <hr>
+                    <div th:each="x : ${cp['documents']}">
+                        <a th:href="@{/ui/ref/customer-documents/{k}(k=${x['key']})}" th:text="|#${x['id']} ${x['documentType']}|">doc</a>
+                        <span class="text-secondary" th:text="${x['objectRef']}">key</span>
+                        <span th:if="${x['expiresOn'] != null}" th:classappend="${x['expired'] ? 'text-danger' : ''}"
+                              th:text="|expires ${x['expiresOn']}${x['expired'] ? ' (expired)' : ''}|">exp</span></div>
+                    <div class="text-secondary" th:if="${#lists.isEmpty(cp['documents'])}">no documents</div>
+                </div></div>
+        </div>
+    </div>
+
+    <div class="row g-3">
+        <div class="col-lg-6">
+            <div class="card h-100"><div class="card-header"><i class="bi bi-hand-thumbs-up me-1"></i>Consents (latest decision per purpose)</div>
+                <div class="card-body small">
+                    <div th:each="x : ${cp['consents']}">
+                        <span th:text="${x['purposeCode']}">P</span>
+                        <span th:replace="~{fragments/components :: status(${x['decision']})}"></span>
+                        <span class="text-secondary" th:text="|${#strings.substring(x['recordedAt'].toString(), 0, 10)}, policy ${x['policyVersion']}|">when</span></div>
+                    <div class="text-secondary" th:if="${#lists.isEmpty(cp['consents'])}">never asked: no consent for anything</div>
+                </div></div>
+        </div>
+        <div class="col-lg-6">
+            <div class="card h-100"><div class="card-header"><i class="bi bi-incognito me-1"></i>Privacy requests</div>
+                <div class="card-body small">
+                    <div th:each="x : ${cp['privacyRequests']}">
+                        <a th:href="@{/ui/ref/customer-privacy-requests/{k}(k=${x['key']})}" th:text="|${x['requestCode']} ${x['requestType']}|">r</a>
+                        <span th:replace="~{fragments/components :: status(${x['requestStatus']})}"></span>
+                        <span class="text-secondary" th:text="|due ${#strings.substring(x['dueAt'].toString(), 0, 10)}|">due</span></div>
+                    <div class="text-secondary" th:if="${#lists.isEmpty(cp['privacyRequests'])}">none</div>
+                </div></div>
+        </div>
+    </div>
+</div>
+</body>
+</html>
