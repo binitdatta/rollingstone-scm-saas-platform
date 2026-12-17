@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org" xmlns:layout="http://www.ultraq.net.nz/thymeleaf/layout"
+      layout:decorate="~{layout/main}">
+<head><title>Intern guide</title></head>
+<body>
+<header layout:fragment="band" class="ai-hero">
+    <div class="container-xxl">
+        <div class="ai-kicker">Intern demo guide · store-master-service</div>
+        <h1>Where the tenant sells</h1>
+        <p>Six short exercises on the store master: opening a store, Christmas hours and the trucks that do not come,
+            replenishment in whole cases, layout and shelf space, which store serves an online order, and clusters and POS codes.</p>
+        <div class="d-flex flex-wrap gap-2">
+            <span class="hero-pill"><i class="bi bi-shop"></i>20 store data types, one REST contract</span>
+            <span class="hero-pill"><i class="bi bi-diagram-3"></i>Keycloak · Kafka · MySQL</span>
+            <span class="hero-pill"><i class="bi bi-braces"></i>Postman collection in <code>postman/store-master-service</code></span>
+        </div>
+    </div>
+</header>
+
+<div layout:fragment="content">
+    <div class="dg-card">
+        <div class="dg-card-head"><span><i class="bi bi-arrow-repeat"></i>Life cycle of every record</span></div>
+        <ol class="scm-pipeline">
+            <li><span><b>Create</b> → <code>DRAFT</code> (steward). <code>Idempotency-Key</code> required: a retried POST returns the same record with <code>Idempotent-Replayed: true</code>.</span></li>
+            <li><span><b>Approve</b> → <code>ACTIVE</code> (approver, <em>not</em> the last editor: <code>403 SECOND_PERSON_REQUIRED</code>). <b>Reject</b> keeps it a draft and needs a comment.</span></li>
+            <li><span><b>Edit</b> needs <code>If-Match</code> with the version you read (<code>428</code> without, <code>412</code> if someone saved first). Fields other services rely on are <code>422 FIELD_LOCKED_WHEN_ACTIVE</code>.</span></li>
+            <li><span><b>Deactivate</b> → <code>INACTIVE</code>, refused with <code>409 IN_USE</code> while ACTIVE records depend on it (a supply source with ACTIVE delivery slots, a capability with ACTIVE service regions). <b>Reactivate</b> needs an approver.</span></li>
+            <li><span><b>Archive</b> (from DRAFT or INACTIVE) → <code>ARCHIVED</code>, final. Nothing is ever deleted; every step is in the history and on Kafka.</span></li>
+        </ol>
+    </div>
+
+    <div class="dg-card">
+        <div class="dg-card-head"><span><i class="bi bi-people"></i>Who to sign in as</span>
+            <small>password: <code>SCM_DEMO_USER_PASSWORD</code> in <code>infrastructure/.env</code></small></div>
+        <table class="dg-table">
+            <thead><tr><th>User</th><th>Realm role</th><th>Tenant claim</th><th>Expect here</th></tr></thead>
+            <tbody>
+            <tr><td><span class="dg-user">acme.steward</span></td><td><code>mdm-data-steward</code></td><td>ACME</td><td>Creates and edits ACME's data. Cannot approve.</td></tr>
+            <tr><td><span class="dg-user">acme.approver</span></td><td><code>mdm-approver</code></td><td>ACME</td><td>Approves, rejects and reactivates ACME's drafts.</td></tr>
+            <tr><td><span class="dg-user">acme.admin</span></td><td><code>tenant-admin</code></td><td>ACME</td><td>Both - but never approves a change they made last.</td></tr>
+            <tr><td><span class="dg-user">mdm.steward</span> / <span class="dg-user">mdm.approver</span></td><td><code>mdm-data-steward</code> / <code>mdm-approver</code></td><td>-</td><td>Maintain the template store formats; read every tenant, change none.</td></tr>
+            <tr><td><span class="dg-user">platform.admin</span></td><td><code>platform-admin</code></td><td>-</td><td>Template, all tenants read-only, "Apply template".</td></tr>
+            <tr><td><span class="dg-user">platform.support</span></td><td><code>platform-support</code></td><td>-</td><td>Read-only, all tenants.</td></tr>
+            </tbody>
+        </table>
+    </div>
+
+    <div class="dg-card">
+        <div class="dg-card-head"><span><i class="bi bi-list-ol"></i>Exercises</span></div>
+
+        <div class="dg-step"><span class="dg-step-no">1</span><div>
+            <h3>Open a store</h3>
+            <ol><li><code>S-NAP-004</code> (Naperville) is a PLANNED store, still a DRAFT, with drafted hours and supply. As <span class="dg-user">acme.approver</span> approve it.
+                    Then, as <span class="dg-user">acme.steward</span>, set it OPEN without an opening date: <code>OPENING_DATE_REQUIRED</code>.</li>
+                <li>Create a store on facility <code>STORE-CHI-001</code>: <code>FACILITY_TAKEN</code> - one facility is one store. On <code>DC-CHI</code>:
+                    <code>FACILITY_NOT_A_STORE</code> (enterprise-service says it is a DC). With time zone America/New_York on a Chicago facility:
+                    <code>TIME_ZONE_MISMATCH</code>; leave it empty and the facility's is taken.</li>
+                <li>An OPEN store without ACTIVE-or-draft customer hours and a supply source cannot be approved: <code>STORE_NOT_READY</code>.
+                    <em>Store desk → Can this store trade today?</em> lists what is missing for each store, ACTIVE records only.</li></ol>
+        </div></div>
+
+        <div class="dg-step"><span class="dg-step-no">2</span><div>
+            <h3>Christmas: hours and trucks</h3>
+            <ol><li><em>Store desk → When is a store open?</em> <code>S-CHI-001</code> from 2026-12-24 for 3 days: Christmas Eve 07:00-16:00, Christmas Day closed,
+                    Saturday the normal week again. Evanston opens 08:00-14:00 on Christmas Day. Every store answers in its own time zone - Manchester in Europe/London.</li>
+                <li><em>When do trucks come?</em> for <code>S-CHI-001</code> from 2026-12-21: DC-CHI Monday, Wednesday, Friday 06:00-08:00 and DC-NJ on Tuesday -
+                    Friday's truck is <code>CANCELLED</code>: the store does not receive on Christmas Day.</li>
+                <li>Add a delivery on a Tuesday from DC-CHI: <code>OUTSIDE_RECEIVING_HOURS</code> (the Loop receives Monday-Saturday 05:00-11:00 - try 10:00-12:00), one at
+                    07:00 on Monday: <code>DELIVERY_OVERLAP</code> (one back door), one from a facility that does not supply the store: <code>SOURCE_NOT_SUPPLYING</code>.</li></ol>
+        </div></div>
+
+        <div class="dg-step"><span class="dg-step-no">3</span><div>
+            <h3>Replenishment in whole cases</h3>
+            <ol><li><em>What should the store order?</em> <code>S-CHI-001</code>, <code>MILK-WHOLE-1L</code>, 20 on hand: at or below the reorder point (36) it orders up to
+                    max (96) in multiples of 12 - 76 short, so 7 cases = 84, from DC-CHI (priority 1, lead time 1 day) on the next truck. On 2026-12-23 the Christmas
+                    truck is skipped and the milk arrives Monday the 28th.</li>
+                <li>Change the milk's order multiple to 10: <code>CASE_PACK_MISMATCH</code> - item-service says milk comes 12 to a case and the store orders whole cases.
+                    A reorder point below min: <code>REORDER_POINT_OUTSIDE_RANGE</code>; a presentation stock above max: <code>PRESENTATION_ABOVE_MAX</code>.</li>
+                <li>Without a dock (the Loop is kerbside) the truck needs a liftgate and may be at most 28 ft: try a 53 ft trailer on its receiving limits.</li></ol>
+        </div></div>
+
+        <div class="dg-step"><span class="dg-step-no">4</span><div>
+            <h3>Layout and shelf space</h3>
+            <ol><li>The Loop walks FRESH, DAIRY, BEVERAGE, HOUSEHOLD; shelf <code>B-01</code> (480 units) holds cola (240) and cola zero (144). Place another item there
+                    for 100 units: <code>SHELF_OVER_CAPACITY</code> - placements only add up on days they share, so a placement that starts after another ends fits.</li>
+                <li>Shrink <code>B-01</code> to 300: <code>CAPACITY_BELOW_PLACEMENTS</code>. A shelf in the PICKUP area: <code>AREA_NOT_FOR_SHELVES</code>.</li>
+                <li><em>Where is an item?</em> <code>COLA-330-CAN</code> → B-01 on the sales floor, beverages, 8 facings.</li></ol>
+        </div></div>
+
+        <div class="dg-step"><span class="dg-step-no">5</span><div>
+            <h3>Which store serves an online order?</h3>
+            <ol><li><em>Which store serves this customer?</em> US 60603 same-day: the Loop. 60201: Evanston (priority 1) before the Loop (priority 2). 60603 curbside:
+                    the longer prefix <code>6060</code> wins. 08817 click &amp; collect: Edison is <code>TEMP_CLOSED</code>, so nobody. Past the cut-off (14:00 in Chicago) the
+                    order goes out the next day.</li>
+                <li>Switch on BOPIS at a store without pickup: <code>PICKUP_NOT_CONFIGURED</code>; same-day without fulfillment hours: <code>NO_FULFILLMENT_HOURS</code>;
+                    BORIS without a returns area: <code>NO_RETURNS_AREA</code>. A service region for a capability that is off cannot be approved: <code>CAPABILITY_NOT_ENABLED</code>.</li>
+                <li>Switch the Loop's SAME_DAY off: <code>REGIONS_DEPEND_ON_CAPABILITY</code> - deactivate its regions first. Remove the last curbside space:
+                    <code>CURBSIDE_IN_USE</code>.</li></ol>
+        </div></div>
+
+        <div class="dg-step"><span class="dg-step-no">6</span><div>
+            <h3>Clusters, POS codes and other services</h3>
+            <ol><li>Put Evanston into a second REGION cluster: <code>CLUSTER_TYPE_TAKEN</code> - one cluster of each type at a time. Change a cluster's type:
+                    <code>FIELD_IMMUTABLE</code>. <em>Which stores are in a cluster?</em> MIDWEST → the Loop and Evanston.</li>
+                <li>Sales arrive as "POS 0001": <em>Which store is this POS code?</em> → S-CHI-001. Give another store POS code 0001: <code>POS_CODE_TAKEN</code>.</li>
+                <li>Every change is on <code>scm.store.events.v1</code> and in the audit UI; contacts are redacted there. <code>POST /api/v1/validate</code> takes
+                    <code>STORE</code>, <code>STORE_FORMAT</code> and <code>STORE_CLUSTER</code> by code - what order management calls before storing a store.</li></ol>
+        </div></div>
+    </div>
+</div>
+</body>
+</html>

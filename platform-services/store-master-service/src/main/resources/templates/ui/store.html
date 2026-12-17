@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org" xmlns:layout="http://www.ultraq.net.nz/thymeleaf/layout"
+      layout:decorate="~{layout/main}">
+<head><title th:text="${sp['code']}">Store</title></head>
+<body>
+<header layout:fragment="band" th:replace="~{fragments/components :: band(${sp['code'] + ' · ' + sp['name']}, 'bi-shop', 'Everything about one store: the same read model as GET /api/v1/stores/{code}/profile. Archived records are not shown; drafts are.')}"></header>
+<div layout:fragment="content">
+    <div th:replace="~{fragments/components :: scope}"></div>
+
+    <div class="row g-2 mb-3">
+        <div class="col-6 col-md-3"><div class="scm-type-tile"><div class="small text-secondary">Format · facility · organization</div>
+            <div class="fw-semibold mt-1" th:text="${sp['formatCode']}">SUPERMARKET</div>
+            <div class="small text-secondary" th:text="|${sp['facilityCode']} · ${sp['organizationCode']}|">STORE-CHI-001</div></div></div>
+        <div class="col-6 col-md-3"><div class="scm-type-tile"><div class="small text-secondary">Record · trading status</div>
+            <div class="mt-1"><span th:replace="~{fragments/components :: status(${sp['status']})}"></span>
+                <span class="ms-1" th:replace="~{fragments/components :: status(${sp['storeStatus']})}"></span></div>
+            <div class="small text-secondary" th:text="|opened ${sp['openingDate'] != null ? sp['openingDate'] : '-'}${sp['closingDate'] != null ? ', closes ' + sp['closingDate'] : ''}|">dates</div></div></div>
+        <div class="col-6 col-md-3"><div class="scm-type-tile"><div class="small text-secondary">Right now</div>
+            <div class="mt-1" th:with="n=${sp['now']}">
+                <span class="fw-semibold" th:text="${n['openNow'] ? 'Open' : 'Closed'}">Open</span>
+                <span class="small text-secondary" th:text="|${#strings.replace(n['localTime'], 'T', ' ')} ${sp['timeZone']}|">time</span>
+                <div class="small text-secondary" th:if="${!n['openNow'] and n['nextOpening'] != null}" th:text="|opens ${#strings.replace(n['nextOpening'], 'T', ' ')}|">next</div>
+                <div class="small text-secondary" th:if="${n['reason'] != null}" th:text="${n['reason']}">why</div></div></div></div>
+        <div class="col-6 col-md-3"><div class="scm-type-tile"><div class="small text-secondary">Supply · items</div>
+            <div class="scm-count tc-num" th:text="|${#lists.size(sp['supplySources'])} · ${#lists.size(sp['itemProfiles'])}|">0</div>
+            <a class="small" th:href="@{/ui/ref/stores/{k}(k=${sp['code']})}">record &amp; history</a></div></div>
+    </div>
+
+    <div class="alert py-2" th:with="r=${sp['readiness']}" th:classappend="${r['ready'] ? 'alert-success' : 'alert-danger'}">
+        <b th:text="${r['ready'] ? 'Ready to trade today.' : 'Not ready to trade today:'}">ready</b>
+        <span th:each="b, s : ${r['blockers']}" th:text="|${b}${s.last ? '' : '; '}|">why</span>
+        <div class="text-secondary small" th:each="w : ${r['warnings']}" th:text="${w}">warning</div>
+    </div>
+
+    <div class="row g-3 mb-3">
+        <div class="col-lg-6">
+            <div class="card h-100"><div class="card-header"><i class="bi bi-clock me-1"></i>Opening hours
+                <a class="small ms-2" th:href="@{/ui/tools(tool='hours',store=${sp['code']})}">next 7 days</a>
+                <a class="small ms-2" th:href="@{/ui/ref/store-operating-windows/new(storeCode=${sp['code']})}">+ hours</a></div>
+                <div class="card-body small">
+                    <div th:each="w : ${sp['openingHours']}">
+                        <a th:href="@{/ui/ref/store-operating-windows/{k}(k=${w['key']})}" th:text="${w['windowType']}">CUSTOMER</a>
+                        <span th:text="|${#strings.substring(w['dayName'], 0, 3)} ${w['opensAt']}-${w['closesAt']}|">Mon 08:00-21:00</span>
+                        <span th:if="${w['status'] != 'ACTIVE'}" th:replace="~{fragments/components :: status(${w['status']})}"></span></div>
+                    <div class="text-secondary" th:if="${#lists.isEmpty(sp['openingHours'])}">none</div>
+                    <div class="fw-semibold mt-2" th:if="${!#lists.isEmpty(sp['upcomingExceptions'])}">Coming exceptions</div>
+                    <div th:each="e : ${sp['upcomingExceptions']}">
+                        <a th:href="@{/ui/ref/store-calendar-exceptions/{k}(k=${e['key']})}" th:text="${e['exceptionDate']}">2026-12-25</a>
+                        <span th:text="|${e['windowType']}: ${e['closed'] ? 'closed' : e['opensAt'] + '-' + e['closesAt']}|">closed</span>
+                        <span th:if="${e['status'] != 'ACTIVE'}" th:replace="~{fragments/components :: status(${e['status']})}"></span></div>
+                </div></div>
+        </div>
+        <div class="col-lg-6">
+            <div class="card h-100"><div class="card-header"><i class="bi bi-truck me-1"></i>Supply and deliveries
+                <a class="small ms-2" th:href="@{/ui/tools(tool='slots',store=${sp['code']})}">next 14 days</a></div>
+                <div class="card-body small">
+                    <div th:each="x : ${sp['supplySources']}">
+                        <a th:href="@{/ui/ref/store-supply-sources/{k}(k=${x['key']})}" th:text="|${x['priority']}. ${x['sourceFacilityCode']}|">1. DC-CHI</a>
+                        <span th:text="|lead time ${x['leadTimeDays']} day(s), ${x['validFrom']} to ${x['validTo'] != null ? x['validTo'] : 'open'}|">lead</span>
+                        <span th:if="${x['status'] != 'ACTIVE'}" th:replace="~{fragments/components :: status(${x['status']})}"></span></div>
+                    <div class="text-secondary" th:if="${#lists.isEmpty(sp['supplySources'])}">no supply source</div>
+                    <div class="mt-2" th:each="d : ${sp['deliverySchedules']}">
+                        <i class="bi bi-truck"></i>
+                        <a th:href="@{/ui/ref/store-delivery-schedules/{k}(k=${d['key']})}" th:text="|${#strings.substring(d['dayName'], 0, 3)} ${d['windowStart']}-${d['windowEnd']}|">Mon</a>
+                        <span th:text="|from ${d['sourceFacilityCode']}${d['routeCode'] != null ? ', route ' + d['routeCode'] : ''}|">from</span>
+                        <span th:if="${d['status'] != 'ACTIVE'}" th:replace="~{fragments/components :: status(${d['status']})}"></span></div>
+                    <div class="mt-2" th:if="${sp['receivingLimits'] != null}" th:with="r=${sp['receivingLimits']}">
+                        <i class="bi bi-box-arrow-in-down"></i>
+                        <a th:href="@{/ui/ref/store-receiving-profiles/{k}(k=${r['key']})}">Receiving limits</a>:
+                        <span th:text="|${r['maxPalletsPerDelivery']} pallets / ${r['maxCasesPerDelivery']} cases per delivery${r['dockAvailable'] ? ', dock' : ', no dock (liftgate, max ' + r['maxTrailerLengthFt'] + ' ft)'}${r['appointmentRequired'] ? ', appointment' : ''}|">limits</span></div>
+                </div></div>
+        </div>
+    </div>
+
+    <div class="row g-3 mb-3">
+        <div class="col-lg-6">
+            <div class="card h-100"><div class="card-header"><i class="bi bi-bounding-box me-1"></i>Layout: departments, areas, shelves</div>
+                <div class="card-body small">
+                    <div class="mb-2"><span th:each="d : ${sp['departments']}" class="me-2">
+                        <a th:href="@{/ui/ref/store-departments/{k}(k=${d['key']})}" th:text="|${d['sequenceNo']}. ${d['code']}|">1. FRESH</a></span></div>
+                    <div th:each="a : ${sp['areas']}" class="mb-1">
+                        <a class="fw-semibold" th:href="@{/ui/ref/store-storage-areas/{k}(k=${a['key']})}" th:text="${a['code']}">FLOOR</a>
+                        <span class="text-secondary" th:text="|${a['areaType']}${a['palletPositions'] != null ? ', ' + a['palletPositions'] + ' pallet positions' : ''}|">type</span>
+                        <div class="ms-3" th:if="${!#lists.isEmpty(a['shelves'])}">
+                            <span th:each="x : ${a['shelves']}" class="me-2">
+                                <a th:href="@{/ui/ref/store-shelves/{k}(k=${x['key']})}" th:text="${x['shelfCode']}">A01</a>
+                                <span class="text-secondary" th:text="|(${x['capacityEach']}${x['departmentCode'] != null ? ', ' + x['departmentCode'] : ''})|">cap</span></span></div>
+                    </div>
+                    <div class="text-secondary" th:if="${#lists.isEmpty(sp['areas'])}">no storage areas</div>
+                </div></div>
+        </div>
+        <div class="col-lg-6">
+            <div class="card h-100"><div class="card-header"><i class="bi bi-bag-check me-1"></i>Fulfillment</div>
+                <div class="card-body small">
+                    <div th:each="c : ${sp['capabilities']}">
+                        <a th:href="@{/ui/ref/store-fulfillment-capabilities/{k}(k=${c['key']})}" th:text="${c['capability']}">BOPIS</a>
+                        <span th:text="|${c['enabled'] ? 'on' : 'off'}${c['cutoffLocal'] != null ? ', cut-off ' + c['cutoffLocal'] : ''}${c['dailyOrderLimit'] != null ? ', max ' + c['dailyOrderLimit'] + '/day' : ''}|">on</span>
+                        <span th:if="${c['status'] != 'ACTIVE'}" th:replace="~{fragments/components :: status(${c['status']})}"></span></div>
+                    <div class="text-secondary" th:if="${#lists.isEmpty(sp['capabilities'])}">no capabilities</div>
+                    <div class="mt-2" th:if="${sp['pickup'] != null}" th:with="x=${sp['pickup']}">
+                        <i class="bi bi-person-check"></i>
+                        <a th:href="@{/ui/ref/store-pickup-configurations/{k}(k=${x['key']})}">Pickup</a>:
+                        <span th:text="|orders wait in ${x['stagingAreaCode']} for ${x['holdHours']} h, ${x['verificationMethod']}, ${x['curbsideSpaces']} curbside space(s)|">pickup</span></div>
+                    <div class="mt-2"><span class="fw-semibold">Service regions</span>
+                        <span th:each="g : ${sp['serviceRegions']}" class="me-2">
+                            <a th:href="@{/ui/ref/store-service-regions/{k}(k=${g['key']})}" th:text="|${g['serviceType']} ${g['countryCode']} ${g['postalPrefix']}* (${g['priority']})|">region</a>
+                            <span th:if="${g['status'] != 'ACTIVE'}" th:replace="~{fragments/components :: status(${g['status']})}"></span></span>
+                        <span class="text-secondary" th:if="${#lists.isEmpty(sp['serviceRegions'])}">none</span></div>
+                </div></div>
+        </div>
+    </div>
+
+    <div class="card mb-3"><div class="card-header"><i class="bi bi-sliders me-1"></i>Range and stock levels
+        <span class="small text-secondary">- assortments from item-service, levels in base units</span></div>
+        <div class="card-body small pb-0">
+            <span th:each="a : ${sp['assortments']}" class="me-3">
+                <a th:href="@{/ui/ref/store-assortments/{k}(k=${a['key']})}" th:text="${a['assortmentCode']}">STORE-CORE-2026</a>
+                <span class="text-secondary" th:text="|${a['validFrom']} to ${a['validTo'] != null ? a['validTo'] : 'open'}${a['currentToday'] ? ' (today)' : ''}|">period</span></span>
+            <span class="text-secondary" th:if="${#lists.isEmpty(sp['assortments'])}">no assortment</span>
+        </div>
+        <div class="tc-table-wrap">
+            <table class="table table-tc align-middle mb-0">
+                <thead><tr><th>Item</th><th>Min</th><th>Reorder at</th><th>Max</th><th>Show</th><th>Multiple</th><th>Shelf</th><th>Valid</th><th></th></tr></thead>
+                <tbody>
+                <tr th:each="x : ${sp['itemProfiles']}">
+                    <td><a th:href="@{/ui/ref/store-item-profiles/{k}(k=${x['key']})}" th:text="${x['itemCode']}">MILK</a>
+                        <span th:if="${x['caseOnly']}" class="badge text-bg-light border">cases</span></td>
+                    <td class="tc-num" th:text="${x['minStock']}">0</td>
+                    <td class="tc-num" th:text="${x['reorderPoint']}">0</td>
+                    <td class="tc-num" th:text="${x['maxStock']}">0</td>
+                    <td class="tc-num" th:text="${x['presentationStock']}">0</td>
+                    <td class="tc-num" th:text="${x['orderMultiple']}">0</td>
+                    <td class="small"><span th:each="pl : ${sp['itemPlacements']}" th:if="${pl['itemCode'] == x['itemCode']}"
+                                            th:text="|${pl['shelfCode']} (${pl['facings']}f/${pl['capacityEach']}) |">A01</span></td>
+                    <td class="small" th:text="|${x['validFrom']} to ${x['validTo'] != null ? x['validTo'] : 'open'}|">period</td>
+                    <td><span th:replace="~{fragments/components :: status(${x['status']})}"></span>
+                        <a class="small ms-1" th:href="@{/ui/tools(tool='replenish',store=${sp['code']},item=${x['itemCode']},onHand=${x['reorderPoint']})}">order?</a></td>
+                </tr>
+                <tr th:if="${#lists.isEmpty(sp['itemProfiles'])}"><td colspan="9" class="scm-empty">No stock levels yet.</td></tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <div class="card mb-3"><div class="card-header"><i class="bi bi-people me-1"></i>Clusters, contacts and POS codes</div>
+        <div class="card-body small">
+            <div><span class="fw-semibold">Clusters</span>
+                <span th:each="m : ${sp['clusters']}" class="me-2">
+                    <a th:href="@{/ui/ref/store-cluster-members/{k}(k=${m['key']})}" th:text="|${m['clusterCode']} (${m['clusterType']})|">MIDWEST</a>
+                    <span class="text-secondary" th:unless="${m['currentToday']}">not today</span></span>
+                <span class="text-secondary" th:if="${#lists.isEmpty(sp['clusters'])}">none</span></div>
+            <div class="mt-1" th:each="c : ${sp['contacts']}">
+                <a th:href="@{/ui/ref/store-contacts/{k}(k=${c['key']})}" th:text="${c['contactRole']}">STORE_MANAGER</a>
+                <span th:text="|${c['contactName']}${c['email'] != null ? ' · ' + c['email'] : ''}${c['phone'] != null ? ' · ' + c['phone'] : ''}|">who</span></div>
+            <div class="mt-1"><span class="fw-semibold">Codes elsewhere</span>
+                <span th:each="x : ${sp['posCodes']}" class="me-2">
+                    <a th:href="@{/ui/ref/store-pos-mappings/{k}(k=${x['key']})}" th:text="|${x['sourceSystem']} ${x['externalStoreCode']}|">POS 0001</a></span>
+                <span class="text-secondary" th:if="${#lists.isEmpty(sp['posCodes'])}">none</span></div>
+        </div>
+    </div>
+</div>
+</body>
+</html>

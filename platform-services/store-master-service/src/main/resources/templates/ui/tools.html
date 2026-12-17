@@ -1,0 +1,280 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org" xmlns:layout="http://www.ultraq.net.nz/thymeleaf/layout"
+      layout:decorate="~{layout/main}">
+<head><title>Store desk</title></head>
+<body>
+<header layout:fragment="band" th:replace="~{fragments/components :: band('Store desk', 'bi-search', 'The questions store operations, replenishment and e-commerce ask this service: when is a store open, when do trucks come, what should it order, where is an item, which store serves a postal code, which store is POS 0001. Each form shows the REST call behind it.')}"></header>
+<div layout:fragment="content">
+    <div th:replace="~{fragments/components :: scope}"></div>
+    <datalist id="stores"><option th:each="c : ${storeCodes}" th:value="${c}"></option></datalist>
+    <datalist id="clusters"><option th:each="c : ${clusterCodes}" th:value="${c}"></option></datalist>
+    <datalist id="countries"><option th:each="c : ${countries}" th:value="${c}"></option></datalist>
+
+    <div class="card mb-3" th:if="${tool != null and (result != null or toolError != null)}">
+        <div class="card-header"><i class="bi bi-lightbulb me-1"></i>Result</div>
+        <div class="card-body">
+            <div th:if="${toolError != null}" class="alert alert-danger mb-0" th:text="${toolError}">error</div>
+            <th:block th:if="${result != null}">
+                <div class="scm-result mb-3" th:switch="${tool}">
+                    <div th:case="'hours'">
+                        <span class="scm-big" th:text="|Hours of ${result['storeCode']}|">hours</span>
+                        <span class="ms-2 small" th:text="|${result['timeZone']}, store ${result['storeStatus']}|">tz</span>
+                        <div class="tc-table-wrap mt-2">
+                            <table class="table table-tc align-middle mb-0">
+                                <thead><tr><th>Date</th><th>Customers</th><th>Fulfillment</th><th>Receiving</th></tr></thead>
+                                <tbody>
+                                <tr th:each="d : ${result['days']}">
+                                    <td class="small" th:text="|${d['date']} ${#strings.substring(d['dayName'], 0, 3)}|">date</td>
+                                    <td th:each="k : ${ {'customer', 'fulfillment', 'receiving'} }" class="small">
+                                        <span th:if="${d.get(k)['closed']}" class="text-secondary">closed</span>
+                                        <span th:unless="${d.get(k)['closed']}" th:text="${#strings.listJoin(d.get(k)['hours'], ', ')}">08:00-21:00</span>
+                                        <span th:if="${d.get(k)['source'] == 'EXCEPTION'}" class="badge text-bg-light border">exception</span>
+                                    </td>
+                                </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                    <div th:case="'slots'">
+                        <span class="scm-big" th:text="|Deliveries to ${result['storeCode']}|">slots</span>
+                        <div class="tc-table-wrap mt-2">
+                            <table class="table table-tc align-middle mb-0">
+                                <thead><tr><th>Date</th><th>Window</th><th>From</th><th>Route</th><th>Status</th></tr></thead>
+                                <tbody>
+                                <tr th:each="x : ${result['slots']}">
+                                    <td class="small" th:text="|${x['date']} ${#strings.substring(x['dayName'], 0, 3)}|">date</td>
+                                    <td class="small" th:text="|${x['windowStart']}-${x['windowEnd']}|">06:00-08:00</td>
+                                    <td th:text="${x['sourceFacilityCode']}">DC-CHI</td>
+                                    <td class="small" th:text="${x['routeCode']}">R07</td>
+                                    <td><span th:replace="~{fragments/components :: status(${x['status']})}"></span>
+                                        <span class="small text-secondary" th:text="${x['reason']}"></span></td>
+                                </tr>
+                                <tr th:if="${#lists.isEmpty(result['slots'])}"><td colspan="5" class="scm-empty">No deliveries in this period.</td></tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                    <div th:case="'replenish'">
+                        <span class="scm-big" th:text="${result['orderNeeded'] ? 'Order ' + result['orderQuantity'] + ' of ' + result['itemCode'] : 'No order needed'}">order</span>
+                        <div class="small" th:text="|on hand ${result['onHand']}, reorder point ${result['reorderPoint']}, max ${result['maxStock']}, multiple ${result['orderMultiple']}|">levels</div>
+                        <div class="small" th:if="${result['sourceFacilityCode'] != null}"
+                             th:text="|from ${result['sourceFacilityCode']} (lead time ${result['leadTimeDays']} day(s), earliest ${result['earliestArrival']})|">source</div>
+                        <div class="small fw-semibold" th:if="${result['deliverySlot'] != null}"
+                             th:text="|arrives ${result['deliverySlot']['date']} ${result['deliverySlot']['windowStart']}-${result['deliverySlot']['windowEnd']}|">slot</div>
+                        <div class="small text-secondary" th:if="${result['reason'] != null}" th:text="${result['reason']}">why</div>
+                        <div class="small text-danger" th:if="${result['warning'] != null}" th:text="${result['warning']}">warning</div>
+                    </div>
+                    <div th:case="'locate'">
+                        <span class="scm-big" th:text="|${result['itemCode']} at ${result['storeCode']}|">item</span>
+                        <ul class="small mt-2 mb-1">
+                            <li th:each="l : ${result['locations']}"
+                                th:text="|shelf ${l['shelfCode']} in ${l['areaCode']} (${l['areaType']})${l['departmentCode'] != null ? ', ' + l['departmentCode'] : ''}: ${l['facings']} facing(s), holds ${l['capacityEach']}|">loc</li>
+                            <li th:if="${#lists.isEmpty(result['locations'])}" class="text-secondary">not placed on any shelf today</li>
+                        </ul>
+                    </div>
+                    <div th:case="'fulfil'">
+                        <span class="scm-big" th:text="${result['chosen'] != null ? result['service'] + ' from ' + result['chosen'] : 'No store can serve it'}">store</span>
+                        <span class="ms-2 small" th:text="|${result['countryCode']} ${result['postalCode']}|">postal</span>
+                        <div class="tc-table-wrap mt-2">
+                            <table class="table table-tc align-middle mb-0">
+                                <thead><tr><th>Store</th><th>Prefix</th><th>Priority</th><th>Cut-off</th><th>Goes out</th><th>Why not</th></tr></thead>
+                                <tbody>
+                                <tr th:each="c : ${result['candidates']}" th:classappend="${c['eligible']} ? '' : 'text-secondary'">
+                                    <td><a th:href="@{/ui/stores/{s}(s=${c['storeCode']})}" th:text="${c['storeCode']}">S</a></td>
+                                    <td th:text="${c['postalPrefix']}">606</td>
+                                    <td class="tc-num" th:text="${c['priority']}">1</td>
+                                    <td class="small" th:text="${c['cutoffLocal']}">14:00</td>
+                                    <td class="small" th:text="${c['goesOut']}">TODAY</td>
+                                    <td class="small"><div th:each="r : ${c['reasons']}" th:text="${r}">reason</div></td>
+                                </tr>
+                                <tr th:if="${#lists.isEmpty(result['candidates'])}"><td colspan="6" class="scm-empty">No ACTIVE service region matches.</td></tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                    <div th:case="'pos'">
+                        <span class="scm-big" th:text="|${result['sourceSystem']} ${result['externalStoreCode']} = ${result['storeCode']}|">pos</span>
+                        <span class="ms-2 small" th:text="${result['name']}">name</span>
+                    </div>
+                    <div th:case="'cluster'">
+                        <span class="scm-big" th:text="|${result['code']} on ${result['on']}: ${#lists.size(result['stores'])} store(s)|">cluster</span>
+                        <div class="small"><span th:each="x : ${result['stores']}" class="me-2"><a th:href="@{/ui/stores/{s}(s=${x['storeCode']})}" th:text="${x['storeCode']}">S</a></span></div>
+                    </div>
+                    <div th:case="'readiness'">
+                        <span class="scm-big" th:text="${result['ready'] ? 'Ready to trade' : 'Not ready'}">yes</span>
+                        <span class="ms-2 small" th:text="|${result['storeCode']} on ${result['on']}|">who</span>
+                        <ul class="mt-2 mb-1">
+                            <li class="text-danger" th:each="b : ${result['blockers']}" th:text="${b}">blocker</li>
+                            <li class="text-secondary" th:each="w : ${result['warnings']}" th:text="${w}">warning</li>
+                        </ul>
+                    </div>
+                </div>
+                <pre class="scm-json mb-0" th:text="${resultJson}">{}</pre>
+            </th:block>
+        </div>
+    </div>
+
+    <div class="row g-3 mb-3">
+        <div class="col-lg-6">
+            <div class="card h-100"><div class="card-header"><i class="bi bi-clock me-1"></i>When is a store open?
+                <code class="small ms-1 d-block">GET /api/v1/stores/{code}/hours?from=&amp;days=7</code></div>
+                <div class="card-body">
+                    <form th:action="@{/ui/tools}" method="get" class="row g-2 align-items-end">
+                        <input type="hidden" name="tool" value="hours">
+                        <div class="col-sm-4"><label class="form-label small fw-semibold" for="hs">Store</label>
+                            <input class="form-control" id="hs" name="store" list="stores" required th:value="${p['store'] != null ? p['store'] : 'S-CHI-001'}"></div>
+                        <div class="col-sm-3"><label class="form-label small fw-semibold" for="hf">From</label>
+                            <input class="form-control" id="hf" name="from" type="date" th:value="${p['from']}"></div>
+                        <div class="col-sm-2"><label class="form-label small fw-semibold" for="hd">Days</label>
+                            <input class="form-control" id="hd" name="days" th:value="${p['days'] != null ? p['days'] : '7'}"></div>
+                        <div class="col-sm-3"><button class="btn btn-primary w-100" type="submit">Show</button></div>
+                    </form>
+                </div></div>
+        </div>
+        <div class="col-lg-6">
+            <div class="card h-100"><div class="card-header"><i class="bi bi-truck me-1"></i>When do trucks come?
+                <code class="small ms-1 d-block">GET /api/v1/stores/{code}/delivery-slots?from=&amp;days=14</code></div>
+                <div class="card-body">
+                    <form th:action="@{/ui/tools}" method="get" class="row g-2 align-items-end">
+                        <input type="hidden" name="tool" value="slots">
+                        <div class="col-sm-4"><label class="form-label small fw-semibold" for="ss">Store</label>
+                            <input class="form-control" id="ss" name="store" list="stores" required th:value="${p['store'] != null ? p['store'] : 'S-CHI-001'}"></div>
+                        <div class="col-sm-3"><label class="form-label small fw-semibold" for="sf">From</label>
+                            <input class="form-control" id="sf" name="from" type="date" th:value="${p['from']}"></div>
+                        <div class="col-sm-2"><label class="form-label small fw-semibold" for="sd">Days</label>
+                            <input class="form-control" id="sd" name="days" th:value="${p['days'] != null ? p['days'] : '14'}"></div>
+                        <div class="col-sm-3"><button class="btn btn-primary w-100" type="submit">Show</button></div>
+                    </form>
+                </div></div>
+        </div>
+    </div>
+
+    <div class="row g-3 mb-3">
+        <div class="col-lg-6">
+            <div class="card h-100"><div class="card-header"><i class="bi bi-arrow-repeat me-1"></i>What should the store order?
+                <code class="small ms-1 d-block">GET /api/v1/stores/{code}/replenishment?item=&amp;onHand=&amp;on=</code></div>
+                <div class="card-body">
+                    <form th:action="@{/ui/tools}" method="get" class="row g-2 align-items-end">
+                        <input type="hidden" name="tool" value="replenish">
+                        <div class="col-sm-3"><label class="form-label small fw-semibold" for="rs">Store</label>
+                            <input class="form-control" id="rs" name="store" list="stores" required th:value="${p['store'] != null ? p['store'] : 'S-CHI-001'}"></div>
+                        <div class="col-sm-4"><label class="form-label small fw-semibold" for="ri">Item</label>
+                            <input class="form-control" id="ri" name="item" required th:value="${p['item'] != null ? p['item'] : 'MILK-WHOLE-1L'}"></div>
+                        <div class="col-sm-2"><label class="form-label small fw-semibold" for="rh">On hand</label>
+                            <input class="form-control" id="rh" name="onHand" th:value="${p['onHand'] != null ? p['onHand'] : '20'}"></div>
+                        <div class="col-sm-3"><button class="btn btn-primary w-100" type="submit">Calculate</button></div>
+                    </form>
+                </div></div>
+        </div>
+        <div class="col-lg-6">
+            <div class="card h-100"><div class="card-header"><i class="bi bi-pin-map me-1"></i>Where is an item in the store?
+                <code class="small ms-1 d-block">GET /api/v1/stores/{code}/item-locations?item=</code></div>
+                <div class="card-body">
+                    <form th:action="@{/ui/tools}" method="get" class="row g-2 align-items-end">
+                        <input type="hidden" name="tool" value="locate">
+                        <div class="col-sm-4"><label class="form-label small fw-semibold" for="ls">Store</label>
+                            <input class="form-control" id="ls" name="store" list="stores" required th:value="${p['store'] != null ? p['store'] : 'S-CHI-001'}"></div>
+                        <div class="col-sm-5"><label class="form-label small fw-semibold" for="li">Item</label>
+                            <input class="form-control" id="li" name="item" required th:value="${p['item'] != null ? p['item'] : 'COLA-330-CAN'}"></div>
+                        <div class="col-sm-3"><button class="btn btn-primary w-100" type="submit">Find</button></div>
+                    </form>
+                </div></div>
+        </div>
+    </div>
+
+    <div class="row g-3 mb-3">
+        <div class="col-lg-6">
+            <div class="card h-100"><div class="card-header"><i class="bi bi-geo-alt me-1"></i>Which store serves this customer?
+                <code class="small ms-1 d-block">GET /api/v1/fulfillment-stores?country=&amp;postalCode=&amp;service=</code></div>
+                <div class="card-body">
+                    <form th:action="@{/ui/tools}" method="get" class="row g-2 align-items-end">
+                        <input type="hidden" name="tool" value="fulfil">
+                        <div class="col-sm-2"><label class="form-label small fw-semibold" for="fc">Country</label>
+                            <input class="form-control" id="fc" name="country" list="countries" required th:value="${p['country'] != null ? p['country'] : 'US'}"></div>
+                        <div class="col-sm-3"><label class="form-label small fw-semibold" for="fp">Postal code</label>
+                            <input class="form-control" id="fp" name="postalCode" required th:value="${p['postalCode'] != null ? p['postalCode'] : '60603'}"></div>
+                        <div class="col-sm-4"><label class="form-label small fw-semibold" for="fs">Service</label>
+                            <select class="form-select" id="fs" name="service">
+                                <option th:each="s : ${services}" th:value="${s}" th:text="${s}" th:selected="${s == p['service']}">SAME_DAY</option>
+                            </select></div>
+                        <div class="col-sm-3"><button class="btn btn-primary w-100" type="submit">Find store</button></div>
+                    </form>
+                </div></div>
+        </div>
+        <div class="col-lg-6">
+            <div class="card h-100"><div class="card-header"><i class="bi bi-clipboard-check me-1"></i>Can this store trade today?
+                <code class="small ms-1 d-block">GET /api/v1/stores/{code}/readiness</code></div>
+                <div class="card-body">
+                    <form th:action="@{/ui/tools}" method="get" class="row g-2 align-items-end">
+                        <input type="hidden" name="tool" value="readiness">
+                        <div class="col-sm-8"><label class="form-label small fw-semibold" for="ds">Store</label>
+                            <input class="form-control" id="ds" name="store" list="stores" required th:value="${p['store'] != null ? p['store'] : 'S-CHI-001'}"></div>
+                        <div class="col-sm-4"><button class="btn btn-primary w-100" type="submit">Check</button></div>
+                    </form>
+                </div></div>
+        </div>
+    </div>
+
+    <div class="row g-3 mb-3">
+        <div class="col-lg-6">
+            <div class="card h-100"><div class="card-header"><i class="bi bi-upc-scan me-1"></i>Which store is this POS code?
+                <code class="small ms-1 d-block">GET /api/v1/stores/resolve-pos?system=&amp;code=</code></div>
+                <div class="card-body">
+                    <form th:action="@{/ui/tools}" method="get" class="row g-2 align-items-end">
+                        <input type="hidden" name="tool" value="pos">
+                        <div class="col-sm-4"><label class="form-label small fw-semibold" for="ps">System</label>
+                            <input class="form-control" id="ps" name="system" required th:value="${p['system'] != null ? p['system'] : 'POS'}"></div>
+                        <div class="col-sm-4"><label class="form-label small fw-semibold" for="pc">Code</label>
+                            <input class="form-control" id="pc" name="posCode" required th:value="${p['posCode'] != null ? p['posCode'] : '0001'}"></div>
+                        <div class="col-sm-4"><button class="btn btn-primary w-100" type="submit">Resolve</button></div>
+                    </form>
+                </div></div>
+        </div>
+        <div class="col-lg-6">
+            <div class="card h-100"><div class="card-header"><i class="bi bi-diagram-3 me-1"></i>Which stores are in a cluster?
+                <code class="small ms-1 d-block">GET /api/v1/store-clusters/{code}/stores?on=</code></div>
+                <div class="card-body">
+                    <form th:action="@{/ui/tools}" method="get" class="row g-2 align-items-end">
+                        <input type="hidden" name="tool" value="cluster">
+                        <div class="col-sm-5"><label class="form-label small fw-semibold" for="cc">Cluster</label>
+                            <input class="form-control" id="cc" name="cluster" list="clusters" required th:value="${p['cluster'] != null ? p['cluster'] : 'MIDWEST'}"></div>
+                        <div class="col-sm-4"><label class="form-label small fw-semibold" for="co">On</label>
+                            <input class="form-control" id="co" name="on" type="date" th:value="${p['on']}"></div>
+                        <div class="col-sm-3"><button class="btn btn-primary w-100" type="submit">Show</button></div>
+                    </form>
+                </div></div>
+        </div>
+    </div>
+
+    <div class="card mb-3">
+        <div class="card-header"><i class="bi bi-shop me-1"></i>All stores right now
+            <code class="small ms-1 d-block">GET /api/v1/store-overview</code></div>
+        <div class="tc-table-wrap">
+            <table class="table table-tc align-middle mb-0">
+                <thead><tr><th>Store</th><th>Format</th><th>Status</th><th>Local time</th><th>Open now</th><th>Capabilities</th><th>Ready</th></tr></thead>
+                <tbody>
+                <tr th:each="o : ${overview}">
+                    <td><a th:href="@{/ui/stores/{c}(c=${o['code']})}" th:text="${o['code']}">S</a>
+                        <span class="small text-secondary" th:text="${o['name']}">name</span></td>
+                    <td class="small" th:text="${o['formatCode']}">SUPERMARKET</td>
+                    <td><span th:replace="~{fragments/components :: status(${o['storeStatus']})}"></span></td>
+                    <td class="small" th:text="|${#strings.replace(o['localTime'], 'T', ' ')} ${o['timeZone']}|">time</td>
+                    <td class="small" th:text="${o['openNow']} ? 'open' : 'closed'">open</td>
+                    <td class="small" th:text="${#strings.listJoin(o['capabilities'], ', ')}">BOPIS</td>
+                    <td class="small"><a th:href="@{/ui/tools(tool='readiness',store=${o['code']})}" th:text="${o['ready']} ? 'ready' : |${o['blockers']} blocker(s)|">ready</a></td>
+                </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <div class="small text-secondary mt-3" th:if="${ownerCheck != null}">
+        Codes are checked with their owners:
+        <span th:text="${ownerCheck['enabled'] ? 'on' : 'OFF (scm.remote.validation-enabled=false)'}">on</span> -
+        reference data <code th:text="${ownerCheck['referenceUrl']}">url</code>,
+        enterprise <code th:text="${ownerCheck['enterpriseUrl']}">url</code>,
+        items <code th:text="${ownerCheck['itemUrl']}">url</code>.
+    </div>
+</div>
+</body>
+</html>
