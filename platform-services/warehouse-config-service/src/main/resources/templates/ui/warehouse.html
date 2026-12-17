@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org" xmlns:layout="http://www.ultraq.net.nz/thymeleaf/layout"
+      layout:decorate="~{layout/main}">
+<head><title th:text="${wl['code']}">Warehouse</title></head>
+<body>
+<header layout:fragment="band" th:replace="~{fragments/components :: band(${wl['code'] + ' · ' + wl['name']}, 'bi-diagram-3', 'The warehouse layout: the same read model as GET /api/v1/warehouses/{code}/layout. Only live records are shown; usable locations are ACTIVE and OPEN.')}"></header>
+<div layout:fragment="content">
+    <div th:replace="~{fragments/components :: scope}"></div>
+
+    <div class="row g-2 mb-3">
+        <div class="col-6 col-md-3"><div class="scm-type-tile"><div class="small text-secondary">Facility</div><div class="scm-count tc-num" th:text="${wl['facilityCode']}">DC</div>
+            <div class="small text-secondary" th:text="|${wl['timeZone']}${wl['calendarCode'] != null ? ' · ' + wl['calendarCode'] : ''}|">tz</div></div></div>
+        <div class="col-6 col-md-3"><div class="scm-type-tile"><div class="small text-secondary">Status</div>
+            <div class="mt-1"><span th:replace="~{fragments/components :: status(${wl['status']})}"></span></div></div></div>
+        <div class="col-6 col-md-3"><div class="scm-type-tile"><div class="small text-secondary">Locations</div><div class="scm-count tc-num" th:text="${wl['locationCount']}">0</div></div></div>
+        <div class="col-6 col-md-3"><div class="scm-type-tile"><div class="small text-secondary">Usable now</div><div class="scm-count tc-num" th:text="${wl['usableLocations']}">0</div></div></div>
+    </div>
+
+    <div class="card mb-3">
+        <div class="card-header"><i class="bi bi-bounding-box me-1"></i>Zones</div>
+        <div class="tc-table-wrap">
+            <table class="table table-tc align-middle mb-0">
+                <thead><tr><th>Zone</th><th>Type</th><th>Temp.</th><th>Aisles &amp; racks</th><th class="text-end">Locations</th><th class="text-end">Usable</th><th>By state</th><th>Capacity</th><th>Status</th></tr></thead>
+                <tbody>
+                <tr th:each="z : ${wl['zones']}">
+                    <td><a th:href="@{/ui/ref/zones/{id}(id=${z['id']})}" th:text="${z['code']}">Z</a><div class="small text-secondary" th:text="${z['name']}">n</div></td>
+                    <td class="small" th:text="${z['zoneTypeCode']}">t</td>
+                    <td class="small" th:text="${z['temperatureProfileCode']}">AMB</td>
+                    <td class="small"><div th:each="a : ${z['aisles']}" th:text="|${a['code']} (#${a['traversalOrder']}): ${#strings.listJoin(a['racks'], ', ')}|">A01</div></td>
+                    <td class="text-end tc-num" th:text="${z['locationCount']}">0</td>
+                    <td class="text-end tc-num" th:text="${z['usableLocations']}">0</td>
+                    <td class="small"><span class="scm-filter-chip me-1" th:each="s : ${z['locationsByState']}" th:text="|${s.key} ${s.value}|">OPEN 3</span></td>
+                    <td class="small" th:text="|${z['capacity']['maxWeightKg']} kg · ${z['capacity']['maxVolumeM3']} m³ · ${z['capacity']['palletPositions']} pallets|">cap</td>
+                    <td><span th:replace="~{fragments/components :: status(${z['status']})}"></span></td>
+                </tr>
+                <tr th:if="${#lists.isEmpty(wl['zones'])}"><td colspan="9" class="scm-empty">No zones yet.</td></tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <div class="row g-3 mb-3">
+        <div class="col-lg-6">
+            <div class="card h-100"><div class="card-header"><i class="bi bi-door-open me-1"></i>Dock doors, yard and equipment</div>
+                <div class="card-body small">
+                    <div th:each="d : ${wl['dockDoors']}" class="mb-1">
+                        <a th:href="@{/ui/ref/dock-doors/{id}(id=${d['id']})}" th:text="${d['code']}">D</a>
+                        <span th:text="|${d['direction']}${d['stagingZoneCode'] != null ? ' · stages in ' + d['stagingZoneCode'] : ''}${d['maxTrailerLengthM'] != null ? ' · up to ' + d['maxTrailerLengthM'] + ' m' : ''}|">dir</span>
+                        <span th:replace="~{fragments/components :: status(${d['status']})}"></span>
+                    </div>
+                    <div class="mt-2"><b>Yard:</b> <span class="scm-filter-chip me-1" th:each="y : ${wl['yardPositions']}" th:text="|${y.key} ${y.value}|">P 2</span></div>
+                    <div class="mt-2"><b>Equipment:</b> <span class="scm-filter-chip me-1" th:each="e : ${wl['equipment']}" th:text="|${e.key} ${e.value}|">RT 1</span></div>
+                </div></div>
+        </div>
+        <div class="col-lg-6">
+            <div class="card h-100"><div class="card-header"><i class="bi bi-people me-1"></i>Work areas &amp; pick paths</div>
+                <div class="card-body small">
+                    <div th:each="a : ${wl['workAreas']}" class="mb-1">
+                        <a th:href="@{/ui/ref/work-areas/{id}(id=${a['id']})}" th:text="${a['code']}">W</a>
+                        <span th:text="|${a['operationType']} · zones ${#strings.listJoin(a['zones'], ', ')}${#lists.isEmpty(a['packingStations']) ? '' : ' · stations ' + #strings.listJoin(a['packingStations'], ', ')}|">op</span>
+                    </div>
+                    <hr>
+                    <div th:each="pp : ${wl['pickPaths']}" class="mb-1">
+                        <a th:href="@{/ui/tools(tool='route',warehouse=${wl['code']},path=${pp['code']})}" th:text="${pp['code']}">P</a>
+                        <span th:text="|${pp['strategy']} · ${pp['steps']} steps|">s</span>
+                        <span th:replace="~{fragments/components :: status(${pp['status']})}"></span>
+                    </div>
+                </div></div>
+        </div>
+    </div>
+
+    <div class="row g-3">
+        <div class="col-lg-6">
+            <div class="card h-100"><div class="card-header"><i class="bi bi-sliders me-1"></i>Strategies in force now</div>
+                <div class="tc-table-wrap">
+                    <table class="table table-tc table-sm align-middle mb-0">
+                        <thead><tr><th>Type</th><th>Code</th><th class="text-end">Priority</th><th>Rules</th></tr></thead>
+                        <tbody>
+                        <tr th:each="s : ${wl['strategiesInForce']}">
+                            <td class="small" th:text="${s['strategyType']}">T</td>
+                            <td><a th:href="@{/ui/ref/warehouse-strategies/{id}(id=${s['id']})}" th:text="${s['code']}">C</a></td>
+                            <td class="text-end tc-num" th:text="${s['priority']}">1</td>
+                            <td class="font-monospace small" th:text="${s['rules']}">{}</td>
+                        </tr>
+                        </tbody>
+                    </table>
+                </div></div>
+        </div>
+        <div class="col-lg-6">
+            <div class="card h-100"><div class="card-header"><i class="bi bi-water me-1"></i>Waves and printing labels</div>
+                <div class="card-body small">
+                    <div th:each="w : ${wl['waveTemplates']}" class="mb-1">
+                        <a th:href="@{/ui/ref/wave-templates/{id}(id=${w['id']})}" th:text="${w['code']}">W</a>
+                        <span th:text="|${w['fulfillmentType']} · up to ${w['maxOrders']} orders / ${w['maxOrderLines']} lines · release ${w['releaseRules']}|">w</span>
+                    </div>
+                    <hr>
+                    <div th:each="l : ${wl['labelTemplates']}" class="mb-1">
+                        <a th:href="@{/ui/ref/label-templates/{id}(id=${l['id']})}" th:text="|${l['code']} r${l['revision']}|">L</a>
+                        <span th:text="|${l['labelType']} · ${l['templateFormat']} · ${l['templateObjectKey']}|">l</span>
+                    </div>
+                </div></div>
+        </div>
+    </div>
+</div>
+</body>
+</html>

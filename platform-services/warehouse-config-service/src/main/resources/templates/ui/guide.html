@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org" xmlns:layout="http://www.ultraq.net.nz/thymeleaf/layout"
+      layout:decorate="~{layout/main}">
+<head><title>Intern guide</title></head>
+<body>
+<header layout:fragment="band" class="ai-hero">
+    <div class="container-xxl">
+        <div class="ai-kicker">Intern demo guide · warehouse-config-service</div>
+        <h1>How the building is laid out and run</h1>
+        <p>Six short exercises on the warehouse configuration: a warehouse for a facility, its zones, aisles, racks and
+            scannable locations, capacity and segregation, dock doors and work areas, pick paths and strategies, and what
+            the floor systems ask this service every minute.</p>
+        <div class="d-flex flex-wrap gap-2">
+            <span class="hero-pill"><i class="bi bi-buildings"></i>21 configuration types, one REST contract</span>
+            <span class="hero-pill"><i class="bi bi-diagram-3"></i>Keycloak · Kafka · MySQL</span>
+            <span class="hero-pill"><i class="bi bi-braces"></i>Postman collection in <code>postman/warehouse-config-service</code></span>
+        </div>
+    </div>
+</header>
+
+<div layout:fragment="content">
+    <div class="dg-card">
+        <div class="dg-card-head"><span><i class="bi bi-arrow-repeat"></i>Life cycle of every record</span></div>
+        <ol class="scm-pipeline">
+            <li><span><b>Create</b> → <code>DRAFT</code> (steward). <code>Idempotency-Key</code> required: a retried POST returns the same record with <code>Idempotent-Replayed: true</code>.</span></li>
+            <li><span><b>Approve</b> → <code>ACTIVE</code> (approver, <em>not</em> the last editor: <code>403 SECOND_PERSON_REQUIRED</code>). <b>Reject</b> keeps it a draft and needs a comment.</span></li>
+            <li><span><b>Edit</b> needs <code>If-Match</code> with the version you read (<code>428</code> without, <code>412</code> if someone saved first). Fields other services rely on are <code>422 FIELD_LOCKED_WHEN_ACTIVE</code>.</span></li>
+            <li><span><b>Deactivate</b> → <code>INACTIVE</code>, refused with <code>409 IN_USE</code> while ACTIVE records depend on it (a warehouse with ACTIVE zones, a zone with ACTIVE locations). <b>Reactivate</b> needs an approver.</span></li>
+            <li><span><b>Archive</b> (from DRAFT or INACTIVE) → <code>ARCHIVED</code>, final. Nothing is ever deleted; every step is in the history and on Kafka.</span></li>
+        </ol>
+    </div>
+
+    <div class="dg-card">
+        <div class="dg-card-head"><span><i class="bi bi-people"></i>Who to sign in as</span>
+            <small>password: <code>SCM_DEMO_USER_PASSWORD</code> in <code>infrastructure/.env</code></small></div>
+        <table class="dg-table">
+            <thead><tr><th>User</th><th>Realm role</th><th>Tenant claim</th><th>Expect here</th></tr></thead>
+            <tbody>
+            <tr><td><span class="dg-user">acme.steward</span></td><td><code>mdm-data-steward</code></td><td>ACME</td><td>Creates and edits ACME's data. Cannot approve.</td></tr>
+            <tr><td><span class="dg-user">acme.approver</span></td><td><code>mdm-approver</code></td><td>ACME</td><td>Approves, rejects and reactivates ACME's drafts.</td></tr>
+            <tr><td><span class="dg-user">acme.admin</span></td><td><code>tenant-admin</code></td><td>ACME</td><td>Both - but never approves a change they made last.</td></tr>
+            <tr><td><span class="dg-user">mdm.steward</span> / <span class="dg-user">mdm.approver</span></td><td><code>mdm-data-steward</code> / <code>mdm-approver</code></td><td>-</td><td>Maintain the template zone, location and equipment types; read every tenant, change none.</td></tr>
+            <tr><td><span class="dg-user">platform.admin</span></td><td><code>platform-admin</code></td><td>-</td><td>Template, all tenants read-only, "Apply template".</td></tr>
+            <tr><td><span class="dg-user">platform.support</span></td><td><code>platform-support</code></td><td>-</td><td>Read-only, all tenants.</td></tr>
+            </tbody>
+        </table>
+    </div>
+
+    <div class="dg-card">
+        <div class="dg-card-head"><span><i class="bi bi-list-ol"></i>Exercises</span></div>
+
+        <div class="dg-step"><span class="dg-step-no">1</span><div>
+            <h3>A warehouse for a facility</h3>
+            <ol><li>As <span class="dg-user">acme.steward</span> create a warehouse for facility <code>DC-XYZ</code>: <code>INVALID_REFERENCE</code> from enterprise-service.
+                    For <code>DC-CHI</code>: <code>409 FACILITY_HAS_WAREHOUSE</code> - it is already <code>WH-CHI</code>. Use <code>FC-LAX</code>.</li>
+                <li>Time zone <code>+01:00</code> or <code>UTC</code>: <code>INVALID_TIME_ZONE</code> - a building has a region (<code>America/Los_Angeles</code>), because shifts follow daylight saving.</li>
+                <li>Calendar <code>US-WAREHOUSE-6D</code> is checked with reference-data-service. As <span class="dg-user">acme.approver</span> approve the warehouse.</li></ol>
+        </div></div>
+
+        <div class="dg-step"><span class="dg-step-no">2</span><div>
+            <h3>Zones, aisles, racks and locations</h3>
+            <ol><li>Add zone <code>PICK</code> (type <code>FORWARD_PICK</code>, temperature <code>AMBIENT</code> from item-service; <code>LUKEWARM</code> is <code>INVALID_REFERENCE</code>).
+                    Approving an aisle before its zone: <code>PARENT_NOT_ACTIVE</code>.</li>
+                <li>Add a location with a rack but no aisle: <code>RACK_INCOMPLETE</code>. Leave the barcode empty: it becomes <code>WAREHOUSE-ZONE-CODE</code>.
+                    Give a second location the barcode <code>WH-CHI-PICK-A-A01-01-A</code>: <code>409 DUPLICATE_BARCODE</code> - scanners must never be ambiguous.</li>
+                <li>Capacity 1.0 m³ in a 1000 x 1000 x 500 mm bin: <code>VOLUME_EXCEEDS_DIMENSIONS</code> (it holds 0.5 m³). No limit at all: <code>CAPACITY_EMPTY</code>.</li>
+                <li>A location type that mixes items but not lots: <code>MIXED_ITEM_NEEDS_MIXED_LOT</code>.</li></ol>
+        </div></div>
+
+        <div class="dg-step"><span class="dg-step-no">3</span><div>
+            <h3>Segregation and putaway</h3>
+            <ol><li><em>Floor tools → Putaway candidates</em> in <code>WH-CHI</code> for <code>FRAGILE</code>, 120 kg: the chilled floor lane is skipped
+                    (<code>STORAGE_NOT_ALLOWED</code>: a rule forbids FRAGILE on BULK_FLOOR), the blocked bin is skipped (<code>BLOCKED</code>) and so is the 40 kg bin <code>A02-01-A</code> (<code>TOO_HEAVY</code>).</li>
+                <li>Ask for 1200 kg: only locations without a capacity record remain, flagged "capacity unknown".</li>
+                <li>Set <code>A02-02-A</code> back to <code>OPEN</code>: an ACTIVE location's operational state changes without a new approval; its type or barcode would be
+                    <code>FIELD_LOCKED_WHEN_ACTIVE</code>.</li></ol>
+        </div></div>
+
+        <div class="dg-step"><span class="dg-step-no">4</span><div>
+            <h3>Docks, equipment and work areas</h3>
+            <ol><li>A dock door staging in a zone of another warehouse: <code>UNKNOWN_REFERENCE</code>. A trailer length of 0: <code>NOT_POSITIVE</code>.</li>
+                <li>A reach truck with serial <code>RTX-4471-CHI</code>: <code>409 DUPLICATE_SERIAL_NUMBER</code> - one machine, one record.</li>
+                <li>A packing station in the PICKING area <code>PICK-AMB</code>: <code>WORK_AREA_NOT_PACKING</code>. Zone <code>PICK-A</code> in a second PICKING area:
+                    <code>ZONE_ALREADY_COVERED</code> - one team per zone and operation.</li></ol>
+        </div></div>
+
+        <div class="dg-step"><span class="dg-step-no">5</span><div>
+            <h3>Pick paths, strategies, waves and labels</h3>
+            <ol><li>A pick path with one step cannot be approved: <code>PATH_TOO_SHORT</code>. A step at the pallet rack <code>R01-01-1</code>: <code>LOCATION_NOT_PICKABLE</code>.</li>
+                <li>An ALLOCATION strategy with <code>{"method": "NEAREST_EMPTY"}</code>: <code>UNKNOWN_STRATEGY_METHOD</code> (that is a putaway method). Priority 1 again in
+                    an overlapping period: <code>PRIORITY_TAKEN</code>.</li>
+                <li>A wave of 200 orders and 100 lines: <code>WAVE_LIMITS_INCONSISTENT</code>. Cut-off <code>4pm</code>: <code>INVALID_CUTOFF_TIME</code>.</li>
+                <li>Label <code>CARTON-STD</code> revision 3: <code>REVISION_NOT_NEXT</code>. Revision 2 as PDF with a <code>.zpl</code> file: <code>TEMPLATE_FORMAT_MISMATCH</code>.
+                    Approve revision 2: revision 1 becomes INACTIVE ("Superseded") in the same transaction - one revision prints at a time.</li></ol>
+        </div></div>
+
+        <div class="dg-step"><span class="dg-step-no">6</span><div>
+            <h3>What the floor asks</h3>
+            <ol><li><em>Floor tools → Scan a location label</em> <code>WH-CHI-PICK-A-A02-02-A</code>: the address, what the location allows, and <code>usable: false</code> (BLOCKED).</li>
+                <li><em>Walk a pick path</em> <code>AMB-MAIN</code>: 4 stops, the blocked one flagged.</li>
+                <li><em>Strategies in force</em> for ALLOCATION: FEFO-FOOD then FIFO-DEFAULT, by priority.</li>
+                <li>Deactivate <code>WH-CHI</code>: <code>409 IN_USE</code>. Stop item-service and add a zone with a temperature profile: <code>503 ITEM_SERVICE_UNAVAILABLE</code> - fail closed.
+                    Every change is on <code>scm.warehouse-config.events.v1</code> and in the audit UI.</li></ol>
+        </div></div>
+    </div>
+</div>
+</body>
+</html>

@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org" xmlns:layout="http://www.ultraq.net.nz/thymeleaf/layout"
+      layout:decorate="~{layout/main}">
+<head><title>Floor tools</title></head>
+<body>
+<header layout:fragment="band" th:replace="~{fragments/components :: band('Floor tools', 'bi-upc-scan', 'The questions scanners, inventory and the wave planner ask this service. Each form shows the REST call behind it.')}"></header>
+<div layout:fragment="content">
+    <div th:replace="~{fragments/components :: scope}"></div>
+    <datalist id="warehouses"><option th:each="c : ${warehouseCodes}" th:value="${c}"></option></datalist>
+
+    <div class="card mb-3" th:if="${tool != null and (result != null or toolError != null)}">
+        <div class="card-header"><i class="bi bi-lightbulb me-1"></i>Result</div>
+        <div class="card-body">
+            <div th:if="${toolError != null}" class="alert alert-danger mb-0" th:text="${toolError}">error</div>
+            <th:block th:if="${result != null}">
+                <div class="scm-result mb-3" th:switch="${tool}">
+                    <div th:case="'barcode'">
+                        <span class="scm-big tc-num" th:text="${result['address']}">WH/Z/L</span>
+                        <span class="ms-2" th:replace="~{fragments/components :: status(${result['usable'] ? 'USABLE' : 'NOT_USABLE'})}"></span>
+                        <div class="small text-secondary" th:text="|${result['locationTypeCode']} in a ${result['zoneTypeCode']} zone${result['temperatureProfileCode'] != null ? ' (' + result['temperatureProfileCode'] + ')' : ''} · pickable ${result['pickable']} · reservable ${result['reservable']} · ${result['operationalState']}|">x</div>
+                        <div class="small text-danger" th:if="${result['reason'] != null}" th:text="${result['reason']}">why</div>
+                    </div>
+                    <div th:case="'putaway'">
+                        <span class="scm-big" th:text="|${result['candidateCount']} candidate location(s)|">n</span>
+                        <div class="tc-table-wrap mt-2">
+                            <table class="table table-tc table-sm align-middle mb-0">
+                                <thead><tr><th>Location</th><th>Zone type</th><th>Location type</th><th class="text-end">Seq</th><th class="text-end">Max kg</th><th class="text-end">Max m³</th><th class="text-end">Pallets</th></tr></thead>
+                                <tbody>
+                                <tr th:each="c : ${result['candidates']}">
+                                    <td class="tc-num" th:text="${c['address']}">a</td>
+                                    <td class="small" th:text="${c['zoneTypeCode']}">z</td>
+                                    <td class="small" th:text="${c['locationTypeCode']}">t</td>
+                                    <td class="text-end tc-num" th:text="${c['pickSequence']}">0</td>
+                                    <td class="text-end tc-num" th:text="${c['capacityKnown'] ? c['maxWeightKg'] : 'unknown'}">kg</td>
+                                    <td class="text-end tc-num" th:text="${c['capacityKnown'] ? c['maxVolumeM3'] : '-'}">m3</td>
+                                    <td class="text-end tc-num" th:text="${c['capacityKnown'] ? c['maxPallets'] : '-'}">p</td>
+                                </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                        <div class="d-flex flex-wrap gap-2 mt-2">
+                            <span class="scm-filter-chip" th:each="s : ${result['skipped']}" th:text="|skipped ${s.key}: ${s.value}|">skipped</span>
+                        </div>
+                    </div>
+                    <div th:case="'strategies'">
+                        <span class="scm-big" th:text="|${#lists.size(result['strategies'])} ${result['strategyType']} strategy(ies) in force|">n</span>
+                        <ol class="mt-2 mb-0">
+                            <li th:each="s : ${result['strategies']}" th:text="|${s['code']} (priority ${s['priority']}): ${s['rules']}|">s</li>
+                        </ol>
+                    </div>
+                    <div th:case="'route'">
+                        <span class="scm-big" th:text="|${result['visitableStops']} of ${#lists.size(result['stops'])} stops visitable|">n</span>
+                        <ol class="mt-2 mb-0">
+                            <li th:each="s : ${result['stops']}" th:classappend="${s['visitable'] ? '' : 'text-danger'}"
+                                th:text="|${s['address']} ${s['visitable'] ? '' : '(' + s['operationalState'] + ')'}|">stop</li>
+                        </ol>
+                    </div>
+                </div>
+                <pre class="scm-json mb-0" th:text="${resultJson}">{}</pre>
+            </th:block>
+        </div>
+    </div>
+
+    <div class="row g-3">
+        <div class="col-lg-6">
+            <div class="card h-100"><div class="card-header"><i class="bi bi-upc-scan me-1"></i>Scan a location label
+                <code class="small ms-1 d-block">GET /api/v1/locations/by-barcode/{barcode}</code></div>
+                <div class="card-body">
+                    <form th:action="@{/ui/tools}" method="get" class="row g-2 align-items-end">
+                        <input type="hidden" name="tool" value="barcode">
+                        <div class="col-sm-8"><label class="form-label small fw-semibold" for="bc">Barcode</label>
+                            <input class="form-control font-monospace" id="bc" name="barcode" required th:value="${p['barcode'] != null ? p['barcode'] : 'WH-CHI-PICK-A-A01-01-A'}"></div>
+                        <div class="col-sm-4"><button class="btn btn-primary w-100" type="submit">Look up</button></div>
+                    </form>
+                </div></div>
+        </div>
+        <div class="col-lg-6">
+            <div class="card h-100"><div class="card-header"><i class="bi bi-signpost-split me-1"></i>Walk a pick path
+                <code class="small ms-1 d-block">GET /api/v1/warehouses/{code}/pick-paths/{path}/route</code></div>
+                <div class="card-body">
+                    <form th:action="@{/ui/tools}" method="get" class="row g-2 align-items-end">
+                        <input type="hidden" name="tool" value="route">
+                        <div class="col-sm-4"><label class="form-label small fw-semibold" for="rw">Warehouse</label>
+                            <input class="form-control" id="rw" name="warehouse" list="warehouses" required th:value="${p['warehouse'] != null ? p['warehouse'] : 'WH-CHI'}"></div>
+                        <div class="col-sm-4"><label class="form-label small fw-semibold" for="rp">Path</label>
+                            <input class="form-control" id="rp" name="path" required th:value="${p['path'] != null ? p['path'] : 'AMB-MAIN'}"></div>
+                        <div class="col-sm-4"><button class="btn btn-primary w-100" type="submit">Route</button></div>
+                    </form>
+                </div></div>
+        </div>
+        <div class="col-lg-7">
+            <div class="card h-100"><div class="card-header"><i class="bi bi-box-arrow-in-down me-1"></i>Putaway candidates
+                <code class="small ms-1 d-block">GET /api/v1/warehouses/{code}/putaway-candidates?handlingClass=&amp;temperatureProfile=&amp;weightKg=&amp;volumeM3=&amp;pallets=</code></div>
+                <div class="card-body">
+                    <form th:action="@{/ui/tools}" method="get" class="row g-2 align-items-end">
+                        <input type="hidden" name="tool" value="putaway">
+                        <div class="col-sm-4"><label class="form-label small fw-semibold" for="pw">Warehouse</label>
+                            <input class="form-control" id="pw" name="warehouse" list="warehouses" required th:value="${p['warehouse'] != null ? p['warehouse'] : 'WH-CHI'}"></div>
+                        <div class="col-sm-4"><label class="form-label small fw-semibold" for="ph">Handling class</label>
+                            <input class="form-control" id="ph" name="handlingClass" th:value="${p['handlingClass'] != null ? p['handlingClass'] : 'FRAGILE'}"></div>
+                        <div class="col-sm-4"><label class="form-label small fw-semibold" for="pt">Temperature</label>
+                            <input class="form-control" id="pt" name="temperatureProfile" th:value="${p['temperatureProfile']}" placeholder="AMBIENT"></div>
+                        <div class="col-sm-3"><label class="form-label small fw-semibold" for="pk">Weight (kg)</label>
+                            <input class="form-control" id="pk" name="weightKg" th:value="${p['weightKg'] != null ? p['weightKg'] : '120'}"></div>
+                        <div class="col-sm-3"><label class="form-label small fw-semibold" for="pv">Volume (m³)</label>
+                            <input class="form-control" id="pv" name="volumeM3" th:value="${p['volumeM3']}"></div>
+                        <div class="col-sm-3"><label class="form-label small fw-semibold" for="pp">Pallets</label>
+                            <input class="form-control" id="pp" name="pallets" th:value="${p['pallets']}"></div>
+                        <div class="col-sm-3"><button class="btn btn-primary w-100" type="submit">Find</button></div>
+                    </form>
+                </div></div>
+        </div>
+        <div class="col-lg-5">
+            <div class="card h-100"><div class="card-header"><i class="bi bi-sliders me-1"></i>Strategies in force
+                <code class="small ms-1 d-block">GET /api/v1/warehouses/{code}/strategies/effective?type=&amp;at=</code></div>
+                <div class="card-body">
+                    <form th:action="@{/ui/tools}" method="get" class="row g-2 align-items-end">
+                        <input type="hidden" name="tool" value="strategies">
+                        <div class="col-sm-6"><label class="form-label small fw-semibold" for="sw">Warehouse</label>
+                            <input class="form-control" id="sw" name="warehouse" list="warehouses" required th:value="${p['warehouse'] != null ? p['warehouse'] : 'WH-CHI'}"></div>
+                        <div class="col-sm-6"><label class="form-label small fw-semibold" for="st">Type</label>
+                            <select class="form-select" id="st" name="type">
+                                <option th:each="o : ${ {'ALLOCATION','PUTAWAY','PICKING','REPLENISHMENT'} }" th:value="${o}" th:text="${o}" th:selected="${p['type'] == o}">t</option>
+                            </select></div>
+                        <div class="col-sm-8"><label class="form-label small fw-semibold" for="sa">At (empty = now)</label>
+                            <input class="form-control" id="sa" name="at" th:value="${p['at']}" placeholder="2027-01-15T08:00:00Z"></div>
+                        <div class="col-sm-4"><button class="btn btn-primary w-100" type="submit">Show</button></div>
+                    </form>
+                </div></div>
+        </div>
+    </div>
+</div>
+</body>
+</html>
