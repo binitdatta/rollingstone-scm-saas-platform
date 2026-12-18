@@ -107,6 +107,20 @@ reference-data-, enterprise-, item-, warehouse-config- and audit-service must be
 rejects pending DC-NJ adjustments that an interrupted run (or your own clicking in DC-NJ) left behind, then counts both
 shelves to zero. The DC-CHI demo stock is only read.
 
+**Changing the tests**: the collection is generated. Edit
+`tools/api-testing/builders/build-inventory-service-collection.py`, then run it (no arguments) to rewrite
+`postman/inventory-service/`. When requests fail, list them with their responses:
+
+```bash
+cd tools/api-testing
+./run-inventory-service.sh --reporters cli,json --reporter-json-export reports/inventory-service.json
+python3 failed-requests.py reports/inventory-service.json
+```
+
+**UI check**: `python3 tools/ui-testing/crawl-inventory-ui.py` signs in through Keycloak as `acme.controller` and opens
+every page (`--user`, `--base` and `--pages` to change that). `--forms` also posts the receive, move and adjust forms,
+which changes stock in DC-NJ.
+
 ## 5. Troubleshooting
 
 | Symptom | Cause / fix |
