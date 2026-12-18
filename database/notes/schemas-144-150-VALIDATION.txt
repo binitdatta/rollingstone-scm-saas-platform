@@ -1,0 +1,9 @@
+Static generator checks: local FK target/order, local FK types, unique-key column references, duplicate table names. No live MySQL or independent SQL parser validation.
+Sequence | Database | Tables | FK declarations | Lines
+144 | scm_mdm_governance_db | 27 | 54 | 558
+145 | scm_data_migration_db | 28 | 52 | 562
+146 | scm_tenant_provisioning_db | 29 | 51 | 583
+147 | scm_configuration_db | 28 | 59 | 575
+148 | scm_security_incident_db | 28 | 51 | 568
+149 | scm_disaster_recovery_db | 28 | 54 | 571
+150 | scm_finops_db | 29 | 56 | 615

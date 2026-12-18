@@ -1,0 +1,14 @@
+Static generator checks: local FK target/order, local FK types, unique-key column references, duplicate table names. No live MySQL or independent SQL parser validation.
+Sequence | Database | Tables | FK declarations | Lines
+134 | scm_workload_balancing_db | 27 | 49 | 536
+135 | scm_labor_standards_db | 26 | 48 | 530
+136 | scm_workforce_scheduling_db | 27 | 47 | 531
+137 | scm_load_optimization_db | 26 | 47 | 537
+138 | scm_route_optimization_db | 26 | 50 | 542
+139 | scm_carrier_tendering_db | 26 | 44 | 514
+140 | scm_delivery_management_db | 26 | 43 | 517
+141 | scm_reverse_logistics_db | 26 | 46 | 520
+142 | scm_product_recall_db | 26 | 45 | 515
+143 | scm_supplier_quality_db | 26 | 45 | 522
+
+Additional checks: table body extraction, domain FK target ordering/type/referenced composite PK, no DROP TABLE. Passed.
