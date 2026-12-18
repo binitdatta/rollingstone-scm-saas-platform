@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org" xmlns:layout="http://www.ultraq.net.nz/thymeleaf/layout"
+      xmlns:sec="http://www.thymeleaf.org/extras/spring-security" layout:decorate="~{layout/main}">
+<head><title>Welcome</title></head>
+<body>
+<div layout:fragment="content">
+    <section class="tc-hero mb-4">
+        <div class="row g-4 align-items-center">
+            <div class="col-lg-8">
+                <div class="tc-eyebrow tc-eyebrow-light">Rollingstone SCM · inventory service</div>
+                <h1>Inventory</h1>
+                <p class="lead mb-3">How much of what, whose, where, in which lot and state - and every change to it. Stock balances are
+                    never edited: they change only through commands (receive, move, allocate, issue, hold, re-grade, adjust, count, recall,
+                    reverse), each posting one append-only ledger transaction, exactly once, with a second person where it matters.</p>
+                <a sec:authorize="!isAuthenticated()" class="btn btn-light btn-lg" th:href="@{/oauth2/authorization/keycloak}">
+                    <i class="bi bi-shield-lock me-1"></i>Sign in with Keycloak</a>
+                <a sec:authorize="isAuthenticated()" class="btn btn-light btn-lg" th:href="@{/ui/dashboard}">
+                    <i class="bi bi-speedometer2 me-1"></i>Open the overview</a>
+                <a class="btn btn-outline-light btn-lg ms-2" th:href="@{/swagger-ui.html}"><i class="bi bi-braces me-1"></i>API docs</a>
+            </div>
+            <div class="col-lg-4">
+                <div class="row g-2">
+                    <div class="col-6"><div class="tc-hero-stat scm-hero-stat"><b>Ledger</b><span>append-only · before / after</span></div></div>
+                    <div class="col-6"><div class="tc-hero-stat scm-hero-stat"><b>Exactly once</b><span>Idempotency-Key on every command</span></div></div>
+                    <div class="col-6"><div class="tc-hero-stat scm-hero-stat"><b>FEFO</b><span>allocation by expiry</span></div></div>
+                    <div class="col-6"><div class="tc-hero-stat scm-hero-stat"><b>4 eyes</b><span>adjustments · quality · recalls</span></div></div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <div class="row g-3">
+        <div class="col-md-4">
+            <div class="card h-100"><div class="card-body">
+                <div class="d-flex gap-3"><span class="tc-tile-icon"><i class="bi bi-boxes"></i></span>
+                    <div><h2 class="h6 fw-bold mb-1">One balance per kind of stock</h2>
+                        <p class="text-secondary small mb-0">Facility, owner, item, location, pallet, lot and status identify a balance; it holds
+                            on hand, allocated and held, and the database refuses allocated + held above on hand. Available is what is left.</p></div></div>
+            </div></div>
+        </div>
+        <div class="col-md-4">
+            <div class="card h-100"><div class="card-body">
+                <div class="d-flex gap-3"><span class="tc-tile-icon"><i class="bi bi-journal-text"></i></span>
+                    <div><h2 class="h6 fw-bold mb-1">Nothing is edited, everything is posted</h2>
+                        <p class="text-secondary small mb-0">Each command writes a transaction with a line per balance - before, change, after -
+                            in the same database transaction as the balances, the history and the event. A mistake is reversed, never deleted.</p></div></div>
+            </div></div>
+        </div>
+        <div class="col-md-4">
+            <div class="card h-100"><div class="card-body">
+                <div class="d-flex gap-3"><span class="tc-tile-icon"><i class="bi bi-diagram-3"></i></span>
+                    <div><h2 class="h6 fw-bold mb-1">Codes from the services that own them</h2>
+                        <p class="text-secondary small mb-0">Facilities and legal entities come from enterprise-service, items (base unit, lot and
+                            serial control, rotation) from item-service, locations (usable, reservable, mixing rules) from warehouse-config-service.</p></div></div>
+            </div></div>
+        </div>
+    </div>
+</div>
+</body>
+</html>

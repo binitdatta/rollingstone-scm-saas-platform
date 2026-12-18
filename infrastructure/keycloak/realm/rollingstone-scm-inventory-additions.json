@@ -1,0 +1,1256 @@
+{
+  "realm": "rollingstone-scm",
+  "ifResourceExists": "SKIP",
+  "clients": [
+    {
+      "clientId": "scm-inventory-service",
+      "name": "Inventory Service",
+      "description": "Inventory service: audience of its API, and its own identity when it calls reference-data-, enterprise-, item- and warehouse-config-service (client credentials)",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "${SCM_INVENTORY_SERVICE_CLIENT_SECRET}",
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true,
+      "frontchannelLogout": false,
+      "fullScopeAllowed": true,
+      "attributes": {
+        "access.token.lifespan": "300",
+        "client_credentials.use_refresh_token": "false"
+      },
+      "protocolMappers": [
+        {
+          "name": "audience scm-reference-service",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.client.audience": "scm-reference-service",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
+        },
+        {
+          "name": "audience scm-enterprise-service",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.client.audience": "scm-enterprise-service",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
+        },
+        {
+          "name": "audience scm-item-service",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.client.audience": "scm-item-service",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
+        },
+        {
+          "name": "audience scm-warehouse-config-service",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.client.audience": "scm-warehouse-config-service",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
+        }
+      ],
+      "defaultClientScopes": [
+        "basic",
+        "acr",
+        "service_account",
+        "scm-claims"
+      ],
+      "optionalClientScopes": []
+    },
+    {
+      "clientId": "scm-inventory-web",
+      "name": "Inventory - Thymeleaf UI",
+      "description": "Confidential OIDC client for the inventory UI (authorization code + PKCE S256). 17111 is the spare port used for smoke tests.",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "${SCM_INVENTORY_WEB_CLIENT_SECRET}",
+      "standardFlowEnabled": true,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
+      "frontchannelLogout": false,
+      "rootUrl": "http://localhost:7111",
+      "baseUrl": "/",
+      "redirectUris": [
+        "http://localhost:7111/login/oauth2/code/keycloak",
+        "http://localhost:17111/login/oauth2/code/keycloak"
+      ],
+      "webOrigins": [
+        "http://localhost:7111",
+        "http://localhost:17111"
+      ],
+      "attributes": {
+        "pkce.code.challenge.method": "S256",
+        "post.logout.redirect.uris": "http://localhost:7111/##http://localhost:17111/",
+        "use.refresh.tokens": "true",
+        "backchannel.logout.session.required": "true"
+      },
+      "fullScopeAllowed": true,
+      "protocolMappers": [
+        {
+          "name": "audience scm-inventory-service",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.client.audience": "scm-inventory-service",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
+        }
+      ],
+      "defaultClientScopes": [
+        "basic",
+        "acr",
+        "web-origins",
+        "profile",
+        "email",
+        "scm-claims"
+      ],
+      "optionalClientScopes": []
+    },
+    {
+      "clientId": "scm-test-inventory-platform-steward",
+      "name": "scm-test-inventory-platform-steward",
+      "description": "NON-PRODUCTION API test identity: platform data steward (stock status template, no tenant)",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "${SCM_TEST_INVENTORY_PLATFORM_STEWARD_SECRET}",
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true,
+      "frontchannelLogout": false,
+      "fullScopeAllowed": true,
+      "attributes": {
+        "access.token.lifespan": "300",
+        "client_credentials.use_refresh_token": "false"
+      },
+      "protocolMappers": [
+        {
+          "name": "audience scm-inventory-service",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.client.audience": "scm-inventory-service",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
+        }
+      ],
+      "defaultClientScopes": [
+        "basic",
+        "acr",
+        "service_account",
+        "scm-claims"
+      ],
+      "optionalClientScopes": []
+    },
+    {
+      "clientId": "scm-test-inventory-platform-approver",
+      "name": "scm-test-inventory-platform-approver",
+      "description": "NON-PRODUCTION API test identity: platform data approver (template, no tenant)",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "${SCM_TEST_INVENTORY_PLATFORM_APPROVER_SECRET}",
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true,
+      "frontchannelLogout": false,
+      "fullScopeAllowed": true,
+      "attributes": {
+        "access.token.lifespan": "300",
+        "client_credentials.use_refresh_token": "false"
+      },
+      "protocolMappers": [
+        {
+          "name": "audience scm-inventory-service",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.client.audience": "scm-inventory-service",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
+        }
+      ],
+      "defaultClientScopes": [
+        "basic",
+        "acr",
+        "service_account",
+        "scm-claims"
+      ],
+      "optionalClientScopes": []
+    },
+    {
+      "clientId": "scm-test-inventory-platform-admin",
+      "name": "scm-test-inventory-platform-admin",
+      "description": "NON-PRODUCTION API test identity: platform-admin on inventory",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "${SCM_TEST_INVENTORY_PLATFORM_ADMIN_SECRET}",
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true,
+      "frontchannelLogout": false,
+      "fullScopeAllowed": true,
+      "attributes": {
+        "access.token.lifespan": "300",
+        "client_credentials.use_refresh_token": "false"
+      },
+      "protocolMappers": [
+        {
+          "name": "audience scm-inventory-service",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.client.audience": "scm-inventory-service",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
+        }
+      ],
+      "defaultClientScopes": [
+        "basic",
+        "acr",
+        "service_account",
+        "scm-claims"
+      ],
+      "optionalClientScopes": []
+    },
+    {
+      "clientId": "scm-test-inventory-platform-support",
+      "name": "scm-test-inventory-platform-support",
+      "description": "NON-PRODUCTION API test identity: platform-support on inventory (read only)",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "${SCM_TEST_INVENTORY_PLATFORM_SUPPORT_SECRET}",
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true,
+      "frontchannelLogout": false,
+      "fullScopeAllowed": true,
+      "attributes": {
+        "access.token.lifespan": "300",
+        "client_credentials.use_refresh_token": "false"
+      },
+      "protocolMappers": [
+        {
+          "name": "audience scm-inventory-service",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.client.audience": "scm-inventory-service",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
+        }
+      ],
+      "defaultClientScopes": [
+        "basic",
+        "acr",
+        "service_account",
+        "scm-claims"
+      ],
+      "optionalClientScopes": []
+    },
+    {
+      "clientId": "scm-test-inventory-acme-admin",
+      "name": "scm-test-inventory-acme-admin",
+      "description": "NON-PRODUCTION API test identity: ACME tenant-admin (every permission, never both sides of a four-eyes step)",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "${SCM_TEST_INVENTORY_ACME_ADMIN_SECRET}",
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true,
+      "frontchannelLogout": false,
+      "fullScopeAllowed": true,
+      "attributes": {
+        "access.token.lifespan": "300",
+        "client_credentials.use_refresh_token": "false"
+      },
+      "protocolMappers": [
+        {
+          "name": "audience scm-inventory-service",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.client.audience": "scm-inventory-service",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
+        },
+        {
+          "name": "hardcoded tenant id",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-hardcoded-claim-mapper",
+          "consentRequired": false,
+          "config": {
+            "claim.name": "tenant_id",
+            "claim.value": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+            "jsonType.label": "String",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "userinfo.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
+        }
+      ],
+      "defaultClientScopes": [
+        "basic",
+        "acr",
+        "service_account",
+        "scm-claims"
+      ],
+      "optionalClientScopes": []
+    },
+    {
+      "clientId": "scm-test-inventory-acme-viewer",
+      "name": "scm-test-inventory-acme-viewer",
+      "description": "NON-PRODUCTION API test identity: ACME tenant-viewer (read only)",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "${SCM_TEST_INVENTORY_ACME_VIEWER_SECRET}",
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true,
+      "frontchannelLogout": false,
+      "fullScopeAllowed": true,
+      "attributes": {
+        "access.token.lifespan": "300",
+        "client_credentials.use_refresh_token": "false"
+      },
+      "protocolMappers": [
+        {
+          "name": "audience scm-inventory-service",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.client.audience": "scm-inventory-service",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
+        },
+        {
+          "name": "hardcoded tenant id",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-hardcoded-claim-mapper",
+          "consentRequired": false,
+          "config": {
+            "claim.name": "tenant_id",
+            "claim.value": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+            "jsonType.label": "String",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "userinfo.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
+        }
+      ],
+      "defaultClientScopes": [
+        "basic",
+        "acr",
+        "service_account",
+        "scm-claims"
+      ],
+      "optionalClientScopes": []
+    },
+    {
+      "clientId": "scm-test-inventory-acme-steward",
+      "name": "scm-test-inventory-acme-steward",
+      "description": "NON-PRODUCTION API test identity: ACME data steward (owners, stock statuses)",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "${SCM_TEST_INVENTORY_ACME_STEWARD_SECRET}",
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true,
+      "frontchannelLogout": false,
+      "fullScopeAllowed": true,
+      "attributes": {
+        "access.token.lifespan": "300",
+        "client_credentials.use_refresh_token": "false"
+      },
+      "protocolMappers": [
+        {
+          "name": "audience scm-inventory-service",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.client.audience": "scm-inventory-service",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
+        },
+        {
+          "name": "hardcoded tenant id",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-hardcoded-claim-mapper",
+          "consentRequired": false,
+          "config": {
+            "claim.name": "tenant_id",
+            "claim.value": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+            "jsonType.label": "String",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "userinfo.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
+        }
+      ],
+      "defaultClientScopes": [
+        "basic",
+        "acr",
+        "service_account",
+        "scm-claims"
+      ],
+      "optionalClientScopes": []
+    },
+    {
+      "clientId": "scm-test-inventory-acme-approver",
+      "name": "scm-test-inventory-acme-approver",
+      "description": "NON-PRODUCTION API test identity: ACME data approver (owners, stock statuses)",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "${SCM_TEST_INVENTORY_ACME_APPROVER_SECRET}",
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true,
+      "frontchannelLogout": false,
+      "fullScopeAllowed": true,
+      "attributes": {
+        "access.token.lifespan": "300",
+        "client_credentials.use_refresh_token": "false"
+      },
+      "protocolMappers": [
+        {
+          "name": "audience scm-inventory-service",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.client.audience": "scm-inventory-service",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
+        },
+        {
+          "name": "hardcoded tenant id",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-hardcoded-claim-mapper",
+          "consentRequired": false,
+          "config": {
+            "claim.name": "tenant_id",
+            "claim.value": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+            "jsonType.label": "String",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "userinfo.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
+        }
+      ],
+      "defaultClientScopes": [
+        "basic",
+        "acr",
+        "service_account",
+        "scm-claims"
+      ],
+      "optionalClientScopes": []
+    },
+    {
+      "clientId": "scm-test-inventory-acme-associate",
+      "name": "scm-test-inventory-acme-associate",
+      "description": "NON-PRODUCTION API test identity: ACME warehouse associate (receive, move, issue, count)",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "${SCM_TEST_INVENTORY_ACME_ASSOCIATE_SECRET}",
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true,
+      "frontchannelLogout": false,
+      "fullScopeAllowed": true,
+      "attributes": {
+        "access.token.lifespan": "300",
+        "client_credentials.use_refresh_token": "false"
+      },
+      "protocolMappers": [
+        {
+          "name": "audience scm-inventory-service",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.client.audience": "scm-inventory-service",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
+        },
+        {
+          "name": "hardcoded tenant id",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-hardcoded-claim-mapper",
+          "consentRequired": false,
+          "config": {
+            "claim.name": "tenant_id",
+            "claim.value": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+            "jsonType.label": "String",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "userinfo.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
+        }
+      ],
+      "defaultClientScopes": [
+        "basic",
+        "acr",
+        "service_account",
+        "scm-claims"
+      ],
+      "optionalClientScopes": []
+    },
+    {
+      "clientId": "scm-test-inventory-acme-supervisor",
+      "name": "scm-test-inventory-acme-supervisor",
+      "description": "NON-PRODUCTION API test identity: ACME warehouse supervisor (holds, allocations, adjustment requests, counts)",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "${SCM_TEST_INVENTORY_ACME_SUPERVISOR_SECRET}",
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true,
+      "frontchannelLogout": false,
+      "fullScopeAllowed": true,
+      "attributes": {
+        "access.token.lifespan": "300",
+        "client_credentials.use_refresh_token": "false"
+      },
+      "protocolMappers": [
+        {
+          "name": "audience scm-inventory-service",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.client.audience": "scm-inventory-service",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
+        },
+        {
+          "name": "hardcoded tenant id",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-hardcoded-claim-mapper",
+          "consentRequired": false,
+          "config": {
+            "claim.name": "tenant_id",
+            "claim.value": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+            "jsonType.label": "String",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "userinfo.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
+        }
+      ],
+      "defaultClientScopes": [
+        "basic",
+        "acr",
+        "service_account",
+        "scm-claims"
+      ],
+      "optionalClientScopes": []
+    },
+    {
+      "clientId": "scm-test-inventory-acme-manager",
+      "name": "scm-test-inventory-acme-manager",
+      "description": "NON-PRODUCTION API test identity: ACME warehouse manager (approves adjustments and setup)",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "${SCM_TEST_INVENTORY_ACME_MANAGER_SECRET}",
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true,
+      "frontchannelLogout": false,
+      "fullScopeAllowed": true,
+      "attributes": {
+        "access.token.lifespan": "300",
+        "client_credentials.use_refresh_token": "false"
+      },
+      "protocolMappers": [
+        {
+          "name": "audience scm-inventory-service",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.client.audience": "scm-inventory-service",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
+        },
+        {
+          "name": "hardcoded tenant id",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-hardcoded-claim-mapper",
+          "consentRequired": false,
+          "config": {
+            "claim.name": "tenant_id",
+            "claim.value": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+            "jsonType.label": "String",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "userinfo.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
+        }
+      ],
+      "defaultClientScopes": [
+        "basic",
+        "acr",
+        "service_account",
+        "scm-claims"
+      ],
+      "optionalClientScopes": []
+    },
+    {
+      "clientId": "scm-test-inventory-acme-quality",
+      "name": "scm-test-inventory-acme-quality",
+      "description": "NON-PRODUCTION API test identity: ACME quality inspector (holds, status changes, recalls)",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "${SCM_TEST_INVENTORY_ACME_QUALITY_SECRET}",
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true,
+      "frontchannelLogout": false,
+      "fullScopeAllowed": true,
+      "attributes": {
+        "access.token.lifespan": "300",
+        "client_credentials.use_refresh_token": "false"
+      },
+      "protocolMappers": [
+        {
+          "name": "audience scm-inventory-service",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.client.audience": "scm-inventory-service",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
+        },
+        {
+          "name": "hardcoded tenant id",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-hardcoded-claim-mapper",
+          "consentRequired": false,
+          "config": {
+            "claim.name": "tenant_id",
+            "claim.value": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+            "jsonType.label": "String",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "userinfo.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
+        }
+      ],
+      "defaultClientScopes": [
+        "basic",
+        "acr",
+        "service_account",
+        "scm-claims"
+      ],
+      "optionalClientScopes": []
+    },
+    {
+      "clientId": "scm-test-inventory-acme-orders",
+      "name": "scm-test-inventory-acme-orders",
+      "description": "NON-PRODUCTION API test identity: ACME order manager (allocate, release)",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "${SCM_TEST_INVENTORY_ACME_ORDERS_SECRET}",
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true,
+      "frontchannelLogout": false,
+      "fullScopeAllowed": true,
+      "attributes": {
+        "access.token.lifespan": "300",
+        "client_credentials.use_refresh_token": "false"
+      },
+      "protocolMappers": [
+        {
+          "name": "audience scm-inventory-service",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.client.audience": "scm-inventory-service",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
+        },
+        {
+          "name": "hardcoded tenant id",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-hardcoded-claim-mapper",
+          "consentRequired": false,
+          "config": {
+            "claim.name": "tenant_id",
+            "claim.value": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+            "jsonType.label": "String",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "userinfo.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
+        }
+      ],
+      "defaultClientScopes": [
+        "basic",
+        "acr",
+        "service_account",
+        "scm-claims"
+      ],
+      "optionalClientScopes": []
+    },
+    {
+      "clientId": "scm-test-inventory-acme-controller",
+      "name": "scm-test-inventory-acme-controller",
+      "description": "NON-PRODUCTION API test identity: ACME inventory controller (everything, plus reversals and reconciliation)",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "${SCM_TEST_INVENTORY_ACME_CONTROLLER_SECRET}",
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true,
+      "frontchannelLogout": false,
+      "fullScopeAllowed": true,
+      "attributes": {
+        "access.token.lifespan": "300",
+        "client_credentials.use_refresh_token": "false"
+      },
+      "protocolMappers": [
+        {
+          "name": "audience scm-inventory-service",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.client.audience": "scm-inventory-service",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
+        },
+        {
+          "name": "hardcoded tenant id",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-hardcoded-claim-mapper",
+          "consentRequired": false,
+          "config": {
+            "claim.name": "tenant_id",
+            "claim.value": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+            "jsonType.label": "String",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "userinfo.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
+        }
+      ],
+      "defaultClientScopes": [
+        "basic",
+        "acr",
+        "service_account",
+        "scm-claims"
+      ],
+      "optionalClientScopes": []
+    },
+    {
+      "clientId": "scm-test-inventory-globex-associate",
+      "name": "scm-test-inventory-globex-associate",
+      "description": "NON-PRODUCTION API test identity: GLOBEX warehouse associate (tenant isolation checks)",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "${SCM_TEST_INVENTORY_GLOBEX_ASSOCIATE_SECRET}",
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true,
+      "frontchannelLogout": false,
+      "fullScopeAllowed": true,
+      "attributes": {
+        "access.token.lifespan": "300",
+        "client_credentials.use_refresh_token": "false"
+      },
+      "protocolMappers": [
+        {
+          "name": "audience scm-inventory-service",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.client.audience": "scm-inventory-service",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
+        },
+        {
+          "name": "hardcoded tenant id",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-hardcoded-claim-mapper",
+          "consentRequired": false,
+          "config": {
+            "claim.name": "tenant_id",
+            "claim.value": "3f2b8e1a-5d4c-4b9a-8e7f-1a2b3c4d5e6f",
+            "jsonType.label": "String",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "userinfo.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
+        }
+      ],
+      "defaultClientScopes": [
+        "basic",
+        "acr",
+        "service_account",
+        "scm-claims"
+      ],
+      "optionalClientScopes": []
+    },
+    {
+      "clientId": "scm-test-inventory-initech-viewer",
+      "name": "scm-test-inventory-initech-viewer",
+      "description": "NON-PRODUCTION API test identity: INITECH user (tenant still PENDING on the platform)",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "${SCM_TEST_INVENTORY_INITECH_VIEWER_SECRET}",
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true,
+      "frontchannelLogout": false,
+      "fullScopeAllowed": true,
+      "attributes": {
+        "access.token.lifespan": "300",
+        "client_credentials.use_refresh_token": "false"
+      },
+      "protocolMappers": [
+        {
+          "name": "audience scm-inventory-service",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.client.audience": "scm-inventory-service",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
+        },
+        {
+          "name": "hardcoded tenant id",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-hardcoded-claim-mapper",
+          "consentRequired": false,
+          "config": {
+            "claim.name": "tenant_id",
+            "claim.value": "9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6d",
+            "jsonType.label": "String",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "userinfo.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
+        }
+      ],
+      "defaultClientScopes": [
+        "basic",
+        "acr",
+        "service_account",
+        "scm-claims"
+      ],
+      "optionalClientScopes": []
+    }
+  ],
+  "users": [
+    {
+      "username": "service-account-scm-inventory-service",
+      "enabled": true,
+      "serviceAccountClientId": "scm-inventory-service",
+      "realmRoles": [
+        "platform-support"
+      ]
+    },
+    {
+      "username": "service-account-scm-test-inventory-platform-steward",
+      "enabled": true,
+      "serviceAccountClientId": "scm-test-inventory-platform-steward",
+      "realmRoles": [
+        "mdm-data-steward"
+      ]
+    },
+    {
+      "username": "service-account-scm-test-inventory-platform-approver",
+      "enabled": true,
+      "serviceAccountClientId": "scm-test-inventory-platform-approver",
+      "realmRoles": [
+        "mdm-approver"
+      ]
+    },
+    {
+      "username": "service-account-scm-test-inventory-platform-admin",
+      "enabled": true,
+      "serviceAccountClientId": "scm-test-inventory-platform-admin",
+      "realmRoles": [
+        "platform-admin"
+      ]
+    },
+    {
+      "username": "service-account-scm-test-inventory-platform-support",
+      "enabled": true,
+      "serviceAccountClientId": "scm-test-inventory-platform-support",
+      "realmRoles": [
+        "platform-support"
+      ]
+    },
+    {
+      "username": "service-account-scm-test-inventory-acme-admin",
+      "enabled": true,
+      "serviceAccountClientId": "scm-test-inventory-acme-admin",
+      "realmRoles": [
+        "tenant-admin"
+      ]
+    },
+    {
+      "username": "service-account-scm-test-inventory-acme-viewer",
+      "enabled": true,
+      "serviceAccountClientId": "scm-test-inventory-acme-viewer",
+      "realmRoles": [
+        "tenant-viewer"
+      ]
+    },
+    {
+      "username": "service-account-scm-test-inventory-acme-steward",
+      "enabled": true,
+      "serviceAccountClientId": "scm-test-inventory-acme-steward",
+      "realmRoles": [
+        "mdm-data-steward"
+      ]
+    },
+    {
+      "username": "service-account-scm-test-inventory-acme-approver",
+      "enabled": true,
+      "serviceAccountClientId": "scm-test-inventory-acme-approver",
+      "realmRoles": [
+        "mdm-approver"
+      ]
+    },
+    {
+      "username": "service-account-scm-test-inventory-acme-associate",
+      "enabled": true,
+      "serviceAccountClientId": "scm-test-inventory-acme-associate",
+      "realmRoles": [
+        "warehouse-associate"
+      ]
+    },
+    {
+      "username": "service-account-scm-test-inventory-acme-supervisor",
+      "enabled": true,
+      "serviceAccountClientId": "scm-test-inventory-acme-supervisor",
+      "realmRoles": [
+        "warehouse-supervisor"
+      ]
+    },
+    {
+      "username": "service-account-scm-test-inventory-acme-manager",
+      "enabled": true,
+      "serviceAccountClientId": "scm-test-inventory-acme-manager",
+      "realmRoles": [
+        "warehouse-manager"
+      ]
+    },
+    {
+      "username": "service-account-scm-test-inventory-acme-quality",
+      "enabled": true,
+      "serviceAccountClientId": "scm-test-inventory-acme-quality",
+      "realmRoles": [
+        "quality-inspector"
+      ]
+    },
+    {
+      "username": "service-account-scm-test-inventory-acme-orders",
+      "enabled": true,
+      "serviceAccountClientId": "scm-test-inventory-acme-orders",
+      "realmRoles": [
+        "order-manager"
+      ]
+    },
+    {
+      "username": "service-account-scm-test-inventory-acme-controller",
+      "enabled": true,
+      "serviceAccountClientId": "scm-test-inventory-acme-controller",
+      "realmRoles": [
+        "inventory-controller"
+      ]
+    },
+    {
+      "username": "service-account-scm-test-inventory-globex-associate",
+      "enabled": true,
+      "serviceAccountClientId": "scm-test-inventory-globex-associate",
+      "realmRoles": [
+        "warehouse-associate"
+      ]
+    },
+    {
+      "username": "service-account-scm-test-inventory-initech-viewer",
+      "enabled": true,
+      "serviceAccountClientId": "scm-test-inventory-initech-viewer",
+      "realmRoles": [
+        "tenant-viewer"
+      ]
+    },
+    {
+      "username": "acme.associate",
+      "enabled": true,
+      "emailVerified": true,
+      "firstName": "Arjun",
+      "lastName": "Mehta",
+      "email": "acme.associate@rollingstone.local",
+      "realmRoles": [
+        "warehouse-associate"
+      ],
+      "credentials": [
+        {
+          "type": "password",
+          "value": "${SCM_DEMO_USER_PASSWORD}",
+          "temporary": false
+        }
+      ],
+      "requiredActions": [],
+      "attributes": {
+        "tenant_id": [
+          "7c9e6679-7425-40de-944b-e07fc1f90ae7"
+        ]
+      }
+    },
+    {
+      "username": "acme.supervisor",
+      "enabled": true,
+      "emailVerified": true,
+      "firstName": "Grace",
+      "lastName": "Okafor",
+      "email": "acme.supervisor@rollingstone.local",
+      "realmRoles": [
+        "warehouse-supervisor"
+      ],
+      "credentials": [
+        {
+          "type": "password",
+          "value": "${SCM_DEMO_USER_PASSWORD}",
+          "temporary": false
+        }
+      ],
+      "requiredActions": [],
+      "attributes": {
+        "tenant_id": [
+          "7c9e6679-7425-40de-944b-e07fc1f90ae7"
+        ]
+      }
+    },
+    {
+      "username": "acme.manager",
+      "enabled": true,
+      "emailVerified": true,
+      "firstName": "Lena",
+      "lastName": "Fischer",
+      "email": "acme.manager@rollingstone.local",
+      "realmRoles": [
+        "warehouse-manager"
+      ],
+      "credentials": [
+        {
+          "type": "password",
+          "value": "${SCM_DEMO_USER_PASSWORD}",
+          "temporary": false
+        }
+      ],
+      "requiredActions": [],
+      "attributes": {
+        "tenant_id": [
+          "7c9e6679-7425-40de-944b-e07fc1f90ae7"
+        ]
+      }
+    },
+    {
+      "username": "acme.quality",
+      "enabled": true,
+      "emailVerified": true,
+      "firstName": "Marco",
+      "lastName": "Bianchi",
+      "email": "acme.quality@rollingstone.local",
+      "realmRoles": [
+        "quality-inspector"
+      ],
+      "credentials": [
+        {
+          "type": "password",
+          "value": "${SCM_DEMO_USER_PASSWORD}",
+          "temporary": false
+        }
+      ],
+      "requiredActions": [],
+      "attributes": {
+        "tenant_id": [
+          "7c9e6679-7425-40de-944b-e07fc1f90ae7"
+        ]
+      }
+    },
+    {
+      "username": "acme.orders",
+      "enabled": true,
+      "emailVerified": true,
+      "firstName": "Priya",
+      "lastName": "Nair",
+      "email": "acme.orders@rollingstone.local",
+      "realmRoles": [
+        "order-manager"
+      ],
+      "credentials": [
+        {
+          "type": "password",
+          "value": "${SCM_DEMO_USER_PASSWORD}",
+          "temporary": false
+        }
+      ],
+      "requiredActions": [],
+      "attributes": {
+        "tenant_id": [
+          "7c9e6679-7425-40de-944b-e07fc1f90ae7"
+        ]
+      }
+    },
+    {
+      "username": "acme.controller",
+      "enabled": true,
+      "emailVerified": true,
+      "firstName": "Tom",
+      "lastName": "Hughes",
+      "email": "acme.controller@rollingstone.local",
+      "realmRoles": [
+        "inventory-controller"
+      ],
+      "credentials": [
+        {
+          "type": "password",
+          "value": "${SCM_DEMO_USER_PASSWORD}",
+          "temporary": false
+        }
+      ],
+      "requiredActions": [],
+      "attributes": {
+        "tenant_id": [
+          "7c9e6679-7425-40de-944b-e07fc1f90ae7"
+        ]
+      }
+    }
+  ]
+}

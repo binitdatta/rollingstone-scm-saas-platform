@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org" xmlns:sec="http://www.thymeleaf.org/extras/spring-security">
+<body>
+<!--/* Secured top navbar. Entries follow the caller's roles; the services enforce them anyway. */-->
+<nav th:fragment="navbar" class="navbar navbar-expand-xl navbar-dark tc-navbar sticky-top">
+    <div class="container-xxl">
+        <a class="navbar-brand d-flex align-items-center gap-2" th:href="@{/}">
+            <i class="bi bi-boxes"></i>
+            <span>Rollingstone SCM <span class="tc-brand-sub">· Inventory</span></span>
+        </a>
+        <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#scmNav"
+                aria-controls="scmNav" aria-expanded="false" aria-label="Toggle navigation">
+            <span class="navbar-toggler-icon"></span>
+        </button>
+
+        <div class="collapse navbar-collapse" id="scmNav">
+            <ul class="navbar-nav me-auto gap-xl-1" sec:authorize="isAuthenticated()">
+                <li class="nav-item">
+                    <a class="nav-link" th:href="@{/ui/dashboard}" th:classappend="${currentPath == '/ui/dashboard'} ? 'active'">
+                        <i class="bi bi-speedometer2 me-1"></i>Overview</a>
+                </li>
+                <li class="nav-item dropdown">
+                    <a class="nav-link dropdown-toggle" href="#" role="button" data-bs-toggle="dropdown" aria-expanded="false"
+                       th:classappend="${currentPath != null and (#strings.startsWith(currentPath, '/ui/stock') or #strings.startsWith(currentPath, '/ui/availability') or #strings.startsWith(currentPath, '/ui/locations') or #strings.startsWith(currentPath, '/ui/transactions'))} ? 'active'">
+                        <i class="bi bi-boxes me-1"></i>Stock</a>
+                    <ul class="dropdown-menu tc-menu">
+                        <li><a class="dropdown-item" th:href="@{/ui/stock}"><i class="bi bi-boxes"></i>Balances &amp; receiving</a></li>
+                        <li><a class="dropdown-item" th:href="@{/ui/availability}"><i class="bi bi-graph-up"></i>Availability (ATP)</a></li>
+                        <li><a class="dropdown-item" th:href="@{/ui/locations}"><i class="bi bi-geo-alt"></i>Where is it?</a></li>
+                        <li><a class="dropdown-item" th:href="@{/ui/transactions}"><i class="bi bi-journal-text"></i>Ledger transactions</a></li>
+                    </ul>
+                </li>
+                <li class="nav-item dropdown">
+                    <a class="nav-link dropdown-toggle" href="#" role="button" data-bs-toggle="dropdown" aria-expanded="false"
+                       th:classappend="${currentPath != null and (#strings.startsWith(currentPath, '/ui/movements') or #strings.startsWith(currentPath, '/ui/allocations') or #strings.startsWith(currentPath, '/ui/holds') or #strings.startsWith(currentPath, '/ui/adjustments') or #strings.startsWith(currentPath, '/ui/counts') or #strings.startsWith(currentPath, '/ui/recalls') or #strings.startsWith(currentPath, '/ui/control'))} ? 'active'">
+                        <i class="bi bi-lightning me-1"></i>Operations</a>
+                    <ul class="dropdown-menu tc-menu">
+                        <li><a class="dropdown-item" th:href="@{/ui/movements}"><i class="bi bi-arrow-left-right"></i>Movements</a></li>
+                        <li><a class="dropdown-item" th:href="@{/ui/allocations}"><i class="bi bi-bookmark-check"></i>Allocations</a></li>
+                        <li><a class="dropdown-item" th:href="@{/ui/holds}"><i class="bi bi-lock"></i>Holds</a></li>
+                        <li><a class="dropdown-item" th:href="@{/ui/adjustments}"><i class="bi bi-plus-slash-minus"></i>Adjustments (approvals)</a></li>
+                        <li><a class="dropdown-item" th:href="@{/ui/counts}"><i class="bi bi-123"></i>Counts</a></li>
+                        <li><a class="dropdown-item" th:href="@{/ui/recalls}"><i class="bi bi-exclamation-octagon"></i>Recalls</a></li>
+                        <li><hr class="dropdown-divider"></li>
+                        <li><a class="dropdown-item" th:href="@{/ui/control}"><i class="bi bi-clipboard-check"></i>Snapshots &amp; reconciliation</a></li>
+                    </ul>
+                </li>
+                <li class="nav-item dropdown">
+                    <a class="nav-link dropdown-toggle" href="#" role="button" data-bs-toggle="dropdown" aria-expanded="false"
+                       th:classappend="${currentPath != null and #strings.startsWith(currentPath, '/ui/ref/')} ? 'active'">
+                        <i class="bi bi-collection me-1"></i>Setup</a>
+                    <ul class="dropdown-menu tc-menu">
+                        <li><a class="dropdown-item" th:href="@{/ui/ref/inventory-owners}"><i class="bi bi-building"></i>Inventory owners</a></li>
+                        <li><a class="dropdown-item" th:href="@{/ui/ref/stock-statuses}"><i class="bi bi-tags"></i>Stock statuses</a></li>
+                        <li><a class="dropdown-item" th:href="@{/ui/ref/lots}"><i class="bi bi-upc"></i>Lots</a></li>
+                        <li><a class="dropdown-item" th:href="@{/ui/ref/handling-units}"><i class="bi bi-box2"></i>Handling units (LPNs)</a></li>
+                    </ul>
+                </li>
+                <li class="nav-item">
+                    <a class="nav-link" th:href="@{/ui/approvals}" th:classappend="${currentPath == '/ui/approvals'} ? 'active'">
+                        <i class="bi bi-check2-square me-1"></i>Approvals</a>
+                </li>
+                <li class="nav-item" sec:authorize="hasAnyRole('PLATFORM_ADMIN','PLATFORM_SUPPORT','MDM_DATA_STEWARD','MDM_APPROVER')"
+                    th:if="${actor != null and actor.tenantId() == null}">
+                    <a class="nav-link" th:href="@{/ui/tenants}" th:classappend="${currentPath == '/ui/tenants'} ? 'active'">
+                        <i class="bi bi-buildings me-1"></i>Tenants</a>
+                </li>
+                <li class="nav-item dropdown">
+                    <a class="nav-link dropdown-toggle" href="#" role="button" data-bs-toggle="dropdown" aria-expanded="false">
+                        <i class="bi bi-box-arrow-up-right me-1"></i>More</a>
+                    <ul class="dropdown-menu tc-menu">
+                        <li><h6 class="dropdown-header">This service</h6></li>
+                        <li><a class="dropdown-item" th:href="@{/swagger-ui.html}" target="_blank" rel="noopener"><i class="bi bi-braces"></i>OpenAPI / Swagger UI</a></li>
+                        <li><a class="dropdown-item" th:href="@{/actuator/health}" target="_blank" rel="noopener"><i class="bi bi-heart-pulse"></i>Health</a></li>
+                        <li><hr class="dropdown-divider"></li>
+                        <li><h6 class="dropdown-header">Other services</h6></li>
+                        <li><a class="dropdown-item" th:href="${ui.platformUiUrl}" target="_blank" rel="noopener"><i class="bi bi-boxes"></i>Platform management (tenants)</a></li>
+                        <li><a class="dropdown-item" th:href="${ui.auditUiUrl}" target="_blank" rel="noopener"><i class="bi bi-journal-check"></i>Audit (inventory events)</a></li>
+                        <li><a class="dropdown-item" th:href="${ui.referenceUiUrl}" target="_blank" rel="noopener"><i class="bi bi-collection"></i>Reference data</a></li>
+                        <li><a class="dropdown-item" th:href="${ui.enterpriseUiUrl}" target="_blank" rel="noopener"><i class="bi bi-building"></i>Enterprise &amp; facilities</a></li>
+                        <li><a class="dropdown-item" th:href="${ui.itemUiUrl}" target="_blank" rel="noopener"><i class="bi bi-box-seam"></i>Items</a></li>
+                        <li><a class="dropdown-item" th:href="${ui.supplierUiUrl}" target="_blank" rel="noopener"><i class="bi bi-truck"></i>Suppliers</a></li>
+                        <li><a class="dropdown-item" th:href="${ui.warehouseUiUrl}" target="_blank" rel="noopener"><i class="bi bi-grid-3x3-gap"></i>Warehouse configuration</a></li>
+                        <li><a class="dropdown-item" th:href="${ui.customerUiUrl}" target="_blank" rel="noopener"><i class="bi bi-person-badge"></i>Customers</a></li>
+                        <li><a class="dropdown-item" th:href="${ui.carrierUiUrl}" target="_blank" rel="noopener"><i class="bi bi-truck-front"></i>Carriers</a></li>
+                        <li><a class="dropdown-item" th:href="${ui.storeUiUrl}" target="_blank" rel="noopener"><i class="bi bi-shop"></i>Stores</a></li>
+                        <li><a class="dropdown-item" th:href="${ui.gatewayUiUrl}" target="_blank" rel="noopener"><i class="bi bi-signpost-split"></i>API gateway</a></li>
+                        <li sec:authorize="hasRole('PLATFORM_ADMIN')"><a class="dropdown-item" th:href="${ui.keycloakAdminUrl}" target="_blank" rel="noopener"><i class="bi bi-shield-lock"></i>Keycloak admin console</a></li>
+                    </ul>
+                </li>
+                <li class="nav-item">
+                    <a class="nav-link" th:href="@{/ui/guide}" th:classappend="${currentPath == '/ui/guide'} ? 'active'">
+                        <i class="bi bi-mortarboard me-1"></i>Intern guide</a>
+                </li>
+            </ul>
+
+            <div class="ms-auto d-flex align-items-center gap-2">
+                <a sec:authorize="!isAuthenticated()" class="btn btn-sm tc-nav-btn" th:href="@{/oauth2/authorization/keycloak}">
+                    <i class="bi bi-box-arrow-in-right me-1"></i>Sign in with Keycloak</a>
+
+                <div class="dropdown" sec:authorize="isAuthenticated()">
+                    <button class="btn btn-sm tc-nav-btn dropdown-toggle d-flex align-items-center gap-2" type="button"
+                            data-bs-toggle="dropdown" aria-expanded="false">
+                        <i class="bi bi-person-circle"></i>
+                        <span th:text="${actor != null ? actor.displayName() : #authentication.name}">user</span>
+                        <span class="scm-role d-none d-md-inline" th:if="${actor != null}"
+                              th:text="${actor.tenantId() == null ? 'platform' : 'own tenant'}">scope</span>
+                    </button>
+                    <ul class="dropdown-menu dropdown-menu-end tc-menu">
+                        <li><h6 class="dropdown-header">Signed in</h6></li>
+                        <li class="px-3 pb-2" th:if="${actor != null}">
+                            <div class="d-flex flex-wrap gap-1">
+                                <span th:each="role : ${actor.roles()}" class="badge text-bg-light border" th:text="${role}">ROLE</span>
+                            </div>
+                        </li>
+                        <li><a class="dropdown-item" th:href="@{/ui/me}"><i class="bi bi-person-vcard"></i>My access &amp; token claims</a></li>
+                        <li><a class="dropdown-item" th:href="${ui.keycloakAccountUrl}" target="_blank" rel="noopener"><i class="bi bi-key"></i>Keycloak account (password, MFA)</a></li>
+                        <li><hr class="dropdown-divider"></li>
+                        <li>
+                            <form th:action="@{/logout}" method="post" class="px-2">
+                                <button type="submit" class="dropdown-item"><i class="bi bi-box-arrow-right"></i>Sign out (ends Keycloak session)</button>
+                            </form>
+                        </li>
+                    </ul>
+                </div>
+            </div>
+        </div>
+    </div>
+</nav>
+</body>
+</html>

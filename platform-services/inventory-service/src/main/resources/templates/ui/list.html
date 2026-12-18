@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org" xmlns:layout="http://www.ultraq.net.nz/thymeleaf/layout"
+      layout:decorate="~{layout/main}">
+<head><title th:text="${type.label()}">List</title></head>
+<body>
+<header layout:fragment="band" th:replace="~{fragments/components :: band(${type.label()}, ${type.icon()}, ${type.group() + ' · REST: /api/v1/' + type.path()})}"></header>
+<div layout:fragment="content">
+    <div th:replace="~{fragments/components :: scope}"></div>
+
+    <div class="card mb-3">
+        <div class="card-body">
+            <form class="row g-2 align-items-end scm-filter" method="get" th:action="@{/ui/ref/{p}(p=${type.path()})}">
+                <div class="col-md-3">
+                    <label class="form-label" for="status">Status</label>
+                    <select class="form-select form-select-sm" id="status" name="status">
+                        <option value="" th:selected="${status == null or status == ''}">Any</option>
+                        <option th:each="s : ${ {'ACTIVE','DRAFT','INACTIVE','ARCHIVED'} }" th:value="${s}" th:text="${s}" th:selected="${s == status}">ACTIVE</option>
+                    </select>
+                </div>
+                <div class="col-md-5">
+                    <label class="form-label" for="q" th:text="${type.coded() ? 'Code or name contains' : 'Currency or unit code'}">Search</label>
+                    <input class="form-control form-control-sm" id="q" name="q" th:value="${q}">
+                </div>
+                <div class="col-md-2"><button class="btn btn-sm btn-primary w-100" type="submit"><i class="bi bi-search me-1"></i>Filter</button></div>
+                <div class="col-md-2" th:if="${canEdit}">
+                    <a class="btn btn-sm btn-outline-primary w-100" th:href="@{/ui/ref/{p}/new(p=${type.path()})}"><i class="bi bi-plus-lg me-1"></i>New</a>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <div class="card">
+        <div class="tc-table-wrap">
+            <table class="table table-tc align-middle">
+                <thead><tr>
+                    <th th:text="${type.coded() ? 'Code' : 'Id'}">Code</th>
+                    <th th:if="${type.coded()}">Name</th>
+                    <th th:each="f : ${fields}" th:text="${f.label()}">Field</th>
+                    <th>Status</th><th>Version</th><th>Updated</th>
+                </tr></thead>
+                <tbody>
+                <tr th:each="r : ${page.content()}">
+                    <td><a class="fw-semibold" th:href="@{/ui/ref/{p}/{k}(p=${type.path()},k=${r['key']})}" th:text="${r['key']}">USD</a></td>
+                    <td th:if="${type.coded()}" th:text="${r['name']}">US Dollar</td>
+                    <td th:each="f : ${fields}" class="small" th:text="${r[f.name()] == null ? '-' : r[f.name()]}">v</td>
+                    <td><span th:replace="~{fragments/components :: status(${r['status']})}"></span></td>
+                    <td class="tc-num small" th:text="${r['version']}">0</td>
+                    <td class="small"><span th:replace="~{fragments/components :: ts(${r['updatedAt']})}"></span></td>
+                </tr>
+                <tr th:if="${#lists.isEmpty(page.content())}"><td colspan="9" class="scm-empty">Nothing matches.</td></tr>
+                </tbody>
+            </table>
+        </div>
+        <div class="card-body border-top small text-secondary d-flex justify-content-between align-items-center">
+            <span th:text="|${page.totalElements()} record(s) · page ${page.page() + 1} of ${page.totalPages() == 0 ? 1 : page.totalPages()}|">n</span>
+            <span>
+                <a th:if="${page.page() > 0}" class="btn btn-sm btn-outline-secondary"
+                   th:href="@{/ui/ref/{p}(p=${type.path()},status=${status},q=${q},page=${page.page() - 1})}">Previous</a>
+                <a th:if="${page.page() + 1 < page.totalPages()}" class="btn btn-sm btn-outline-secondary"
+                   th:href="@{/ui/ref/{p}(p=${type.path()},status=${status},q=${q},page=${page.page() + 1})}">Next</a>
+            </span>
+        </div>
+    </div>
+</div>
+</body>
+</html>

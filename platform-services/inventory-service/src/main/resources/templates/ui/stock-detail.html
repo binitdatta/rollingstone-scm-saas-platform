@@ -1,0 +1,18 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org" xmlns:layout="http://www.ultraq.net.nz/thymeleaf/layout"
+      layout:decorate="~{layout/main}">
+<head><title th:text="${title}">Record</title></head>
+<body>
+<header layout:fragment="band" th:replace="~{fragments/components :: band(${title}, ${icon}, ${subtitle})}"></header>
+<div layout:fragment="content">
+    <div th:replace="~{fragments/components :: scope}"></div>
+    <div class="mb-2 d-flex flex-wrap gap-3 small">
+        <a th:if="${back != null}" th:href="@{${back}}"><i class="bi bi-arrow-left me-1"></i>Back</a>
+        <a th:each="l : ${links}" th:if="${links != null}" th:href="@{${l['url']}}" th:text="${l['text']}">link</a>
+    </div>
+    <div th:replace="~{fragments/stock :: facts}"></div>
+    <div th:replace="~{fragments/stock :: forms}"></div>
+    <th:block th:replace="~{fragments/stock :: tables}"></th:block>
+</div>
+</body>
+</html>

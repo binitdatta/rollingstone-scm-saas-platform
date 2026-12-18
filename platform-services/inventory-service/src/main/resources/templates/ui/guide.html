@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org" xmlns:layout="http://www.ultraq.net.nz/thymeleaf/layout"
+      layout:decorate="~{layout/main}">
+<head><title>Intern guide</title></head>
+<body>
+<header layout:fragment="band" class="ai-hero">
+    <div class="container-xxl">
+        <div class="ai-kicker">Intern demo guide · inventory-service</div>
+        <h1>What we have, and how it changes</h1>
+        <p>Six short exercises on the stock engine: receiving, moving, reserving for orders, blocking and re-grading, counting and correcting,
+            and recalls with reversals. Every step is a command that posts to the ledger; watch the balance's ledger after each one.</p>
+        <div class="d-flex flex-wrap gap-2">
+            <span class="hero-pill"><i class="bi bi-boxes"></i>Balances change only through commands</span>
+            <span class="hero-pill"><i class="bi bi-diagram-3"></i>Keycloak · Kafka · MySQL</span>
+            <span class="hero-pill"><i class="bi bi-braces"></i>Postman collection in <code>postman/inventory-service</code></span>
+        </div>
+    </div>
+</header>
+
+<div layout:fragment="content">
+    <div class="dg-card">
+        <div class="dg-card-head"><span><i class="bi bi-arrow-repeat"></i>The rules every command follows</span></div>
+        <ol class="scm-pipeline">
+            <li><span><b>Exactly once.</b> Every command that changes quantities needs an <code>Idempotency-Key</code> (the UI sends one per form). Sent again it returns
+                the first result with <code>Idempotent-Replayed: true</code>; the same key with another body is <code>422 IDEMPOTENCY_KEY_REUSED</code>.</span></li>
+            <li><span><b>All or nothing.</b> Balances, ledger lines, the command record, history and the outbox event are written in one database transaction.
+                The balances involved are locked in id order, so two commands on the same stock queue instead of deadlocking.</span></li>
+            <li><span><b>Never below zero.</b> Only <em>available</em> stock (on hand - allocated - held) can be moved, held, re-graded, reserved or written off:
+                <code>INSUFFICIENT_AVAILABLE</code>. The database checks it again (<code>CHECK allocated + held &lt;= on_hand</code>).</span></li>
+            <li><span><b>Append-only ledger.</b> Triggers refuse any UPDATE or DELETE of <code>inventory_transaction</code> and <code>inventory_ledger</code>, even by
+                the service itself. A wrong RECEIVE, MOVE, ADJUST or STATUS_CHANGE is corrected by a REVERSAL.</span></li>
+            <li><span><b>Codes from their owners.</b> Facility, item and location are checked with enterprise-, item- and warehouse-config-service at the moment of
+                the command (fail closed: <code>503 *_SERVICE_UNAVAILABLE</code>).</span></li>
+        </ol>
+    </div>
+
+    <div class="dg-card">
+        <div class="dg-card-head"><span><i class="bi bi-people"></i>Who to sign in as</span>
+            <small>password: <code>SCM_DEMO_USER_PASSWORD</code> in <code>infrastructure/.env</code></small></div>
+        <table class="dg-table">
+            <thead><tr><th>User</th><th>Realm role</th><th>Tenant</th><th>May</th></tr></thead>
+            <tbody>
+            <tr><td><span class="dg-user">acme.associate</span></td><td><code>warehouse-associate</code></td><td>ACME</td><td>Receive, move, issue, record counts, register lots and pallets.</td></tr>
+            <tr><td><span class="dg-user">acme.supervisor</span></td><td><code>warehouse-supervisor</code></td><td>ACME</td><td>All of that, plus holds, re-grading, allocations, adjustment requests, planning counts and deciding variances.</td></tr>
+            <tr><td><span class="dg-user">acme.manager</span></td><td><code>warehouse-manager</code></td><td>ACME</td><td>All of that, plus approving adjustments and setup.</td></tr>
+            <tr><td><span class="dg-user">acme.quality</span></td><td><code>quality-inspector</code></td><td>ACME</td><td>Holds, re-grading and recalls.</td></tr>
+            <tr><td><span class="dg-user">acme.orders</span></td><td><code>order-manager</code></td><td>ACME</td><td>Allocate and release for orders.</td></tr>
+            <tr><td><span class="dg-user">acme.controller</span></td><td><code>inventory-controller</code></td><td>ACME</td><td>Everything, plus snapshots, reconciliations and reversals.</td></tr>
+            <tr><td><span class="dg-user">acme.viewer</span> / <span class="dg-user">platform.support</span></td><td><code>tenant-viewer</code> / <code>platform-support</code></td><td>ACME / -</td><td>Read only.</td></tr>
+            </tbody>
+        </table>
+    </div>
+
+    <div class="dg-card">
+        <div class="dg-card-head"><span><i class="bi bi-list-ol"></i>Exercises</span></div>
+
+        <div class="dg-step"><span class="dg-step-no">1</span><div>
+            <h3>Receive</h3>
+            <ol><li>As <span class="dg-user">acme.associate</span>, <em>Stock → Balances &amp; receiving</em>: receive 24 <code>COLA-330-CAN</code>, lot <code>L-COLA-2611</code>,
+                    at <code>WH-CHI-PICK-A-A01-02-A</code> in <code>DC-CHI</code> for owner <code>ACME-US</code>. Open the transaction: one line, before 0, after 24.</li>
+                <li>Without a lot: <code>LOT_REQUIRED</code> (cola is lot controlled). <code>CLOTH-MICROFIBER-3PK</code> at the same location: <code>LOCATION_SINGLE_ITEM</code> -
+                    a carton-flow lane takes one item. At <code>WH-CHI-PICK-A-A02-02-A</code>: <code>LOCATION_NOT_USABLE</code> (blocked in warehouse-config).
+                    At a Manchester location: <code>LOCATION_NOT_IN_FACILITY</code>.</li>
+                <li><code>POWERBANK-10K</code> is serial numbered: 2 units need 2 serials (<code>SERIAL_COUNT_MISMATCH</code>), and <code>PB-1001</code> is already in stock
+                    (<code>SERIAL_IN_STOCK</code>). Receive onto LPN <code>LPN-CHI-000002</code>: it stands at the receiving dock, not at your location -
+                    <code>HANDLING_UNIT_ELSEWHERE</code>.</li></ol>
+        </div></div>
+
+        <div class="dg-step"><span class="dg-step-no">2</span><div>
+            <h3>Move</h3>
+            <ol><li>Open the cola balance at <code>WH-CHI-PICK-A-A01-01-A</code> (96) and move 30 to <code>WH-CHI-PICK-A-A02-01-A</code> with "Move now": one MOVE, two
+                    lines (-30 / +30). Without "Move now" a movement waits; confirm 10 and it is PARTIALLY_CONFIRMED.</li>
+                <li>Move the whole pallet <code>LPN-CHI-000001</code> (<em>Setup → Handling units → What is on this unit</em>) to <code>WH-CHI-RES-A-R01-01-2</code>:
+                    one HU_MOVE carries all its stock. Reserve some of it first and the pallet stays: <code>HU_HAS_RESERVED_STOCK</code>.</li></ol>
+        </div></div>
+
+        <div class="dg-step"><span class="dg-step-no">3</span><div>
+            <h3>Reserve, ship, give back</h3>
+            <ol><li>As <span class="dg-user">acme.orders</span>, <em>Operations → Allocations</em>: 100 <code>MILK-WHOLE-1L</code> for SO-1001 line 10 (key <code>SO-1001-10</code>).
+                    Milk rotates FEFO: all 60 of lot <code>L-MILK-2612B</code> (expires 5 Jan) go first, then 40 of <code>L-MILK-2612A</code>.</li>
+                <li>Send it again: the same allocation comes back (<code>Idempotent-Replayed: true</code>). The same key for 50: <code>409 ALLOCATION_KEY_IN_USE</code>.
+                    300 with partial not allowed: <code>INSUFFICIENT_AVAILABLE</code>; with partial allowed it is PARTIALLY_ALLOCATED with a short quantity.</li>
+                <li>As <span class="dg-user">acme.associate</span> issue 70 (picked and shipped): on hand and allocated both drop. Release the rest as the order manager.
+                    An allocation with an expiry in a minute is released by the background job (EXPIRED).</li></ol>
+        </div></div>
+
+        <div class="dg-step"><span class="dg-step-no">4</span><div>
+            <h3>Block and re-grade</h3>
+            <ol><li>As <span class="dg-user">acme.quality</span> place a QUALITY hold on 20 of the paint. Release it yourself: <code>403 FOUR_EYES_REQUIRED</code> - the
+                    supervisor releases it. Holds never move stock: the balance shows held 20, available 28.</li>
+                <li>Re-grade 2 cans of cola to <code>DAMAGED</code> (STATUS_CHANGE): a new balance in the same place with status DAMAGED. Availability (ATP) for
+                    the cola drops by 2 - DAMAGED is neither allocatable nor sellable.</li></ol>
+        </div></div>
+
+        <div class="dg-step"><span class="dg-step-no">5</span><div>
+            <h3>Count and correct</h3>
+            <ol><li>As <span class="dg-user">acme.supervisor</span> plan a BLIND count of <code>WH-CHI-PICK-A-A02-01-A</code> and release it. As
+                    <span class="dg-user">acme.associate</span> count 199 cloths: you do not see the system quantity. Close it: the paint and power banks nobody
+                    reported become zero counts.</li>
+                <li>The supervisor accepts the cloth variance (-1): an adjustment waits. They cannot approve their own: <code>FOUR_EYES_REQUIRED</code>.
+                    <span class="dg-user">acme.manager</span> approves it and the ADJUST is posted. Reject a variance instead and the location is counted again (round 2).</li>
+                <li>Power banks are serial numbered: their variance cannot be turned into a quantity adjustment (<code>SERIALIZED_ADJUSTMENT</code>).</li></ol>
+        </div></div>
+
+        <div class="dg-step"><span class="dg-step-no">6</span><div>
+            <h3>Recall, reverse, reconcile</h3>
+            <ol><li>As <span class="dg-user">acme.quality</span> open a recall of <code>MILK-WHOLE-1L</code> lot <code>L-MILK-2612A</code>: every free unit is held (RECALL holds);
+                    what is reserved for orders is listed so the orders can be stopped. Receiving more of that lot as AVAILABLE is now <code>RECALLED_STOCK</code>.
+                    Someone else lifts it, or closes it with SCRAP (an ADJUST writes the held units off).</li>
+                <li>As <span class="dg-user">acme.controller</span> reverse your first receipt (<em>Ledger transactions</em>): a REVERSAL with the opposite lines. Twice:
+                    <code>ALREADY_REVERSED</code>; an ISSUE: <code>NOT_REVERSIBLE</code>.</li>
+                <li>Take a snapshot of DC-CHI, then reconcile with "ERP" saying <code>ACME-US,CLOTH-MICROFIBER-3PK,200</code>: every other item we hold is a mismatch
+                    (they report 0). Every step is on <code>scm.inventory.events.v1</code> and in the audit UI.</li></ol>
+        </div></div>
+    </div>
+</div>
+</body>
+</html>

@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<body>
+
+<!--/* GET filter bar: model 'filter' (StockPage.Filter). */-->
+<div th:fragment="filter" class="card mb-3" th:if="${filter != null}">
+    <div class="card-body">
+        <form class="row g-2 align-items-end scm-filter" method="get" th:action="@{${filter.url()}}">
+            <div class="col-6 col-md-3 col-xl-2" th:each="f : ${filter.fields()}">
+                <label class="form-label" th:for="'f-' + ${f.name()}" th:text="${f.label()}">Field</label>
+                <select th:if="${f.type() == 'select'}" class="form-select form-select-sm" th:id="'f-' + ${f.name()}" th:name="${f.name()}">
+                    <option value="" th:text="${f.required() ? 'Choose' : 'Any'}">Any</option>
+                    <option th:each="o : ${f.options()}" th:value="${o}" th:text="${o}" th:selected="${o == f.value()}">o</option>
+                </select>
+                <input th:unless="${f.type() == 'select'}" class="form-control form-control-sm" th:id="'f-' + ${f.name()}" th:name="${f.name()}"
+                       th:value="${f.value()}" th:placeholder="${f.help()}">
+            </div>
+            <div class="col-6 col-md-2"><button class="btn btn-sm btn-primary w-100" type="submit"><i class="bi bi-search me-1"></i>Show</button></div>
+        </form>
+    </div>
+</div>
+
+<!--/* Command forms: model 'forms' (List<StockPage.Form>). Each posts with a fresh Idempotency-Key (hidden 'idem'). */-->
+<div th:fragment="forms" class="row g-3 mb-3" th:if="${forms != null and !#lists.isEmpty(forms)}">
+    <div class="col-md-6 col-xl-4" th:each="fm : ${forms}">
+        <div class="card h-100">
+            <div class="card-header fw-semibold" th:text="${fm.title()}">Command</div>
+            <div class="card-body">
+                <p class="small text-secondary" th:if="${fm.note() != null}" th:text="${fm.note()}">note</p>
+                <form method="post" th:action="@{${fm.url()}}" th:id="'form-' + ${fm.id()}">
+                    <th:block th:each="f : ${fm.fields()}">
+                        <input th:if="${f.type() == 'hidden'}" type="hidden" th:name="${f.name()}" th:value="${f.value()}">
+                        <div class="mb-2" th:unless="${f.type() == 'hidden'}">
+                            <label class="form-label small mb-0" th:for="${fm.id()} + '-' + ${f.name()}">
+                                <span th:text="${f.label()}">Label</span><span th:if="${f.required()}" class="text-danger"> *</span></label>
+                            <select th:if="${f.type() == 'select'}" class="form-select form-select-sm" th:id="${fm.id()} + '-' + ${f.name()}"
+                                    th:name="${f.name()}" th:required="${f.required()}">
+                                <option value="" th:unless="${f.required()}">-</option>
+                                <option th:each="o : ${f.options()}" th:value="${o}" th:text="${o}" th:selected="${o == f.value()}">o</option>
+                            </select>
+                            <textarea th:if="${f.type() == 'textarea'}" class="form-control form-control-sm" rows="3"
+                                      th:id="${fm.id()} + '-' + ${f.name()}" th:name="${f.name()}" th:required="${f.required()}"
+                                      th:placeholder="${f.help()}" th:text="${f.value()}"></textarea>
+                            <input th:if="${f.type() == 'text' or f.type() == 'number' or f.type() == 'date' or f.type() == 'datetime'}"
+                                   class="form-control form-control-sm" th:id="${fm.id()} + '-' + ${f.name()}" th:name="${f.name()}"
+                                   th:type="${f.type() == 'datetime' ? 'datetime-local' : (f.type() == 'number' ? 'text' : f.type())}"
+                                   th:attr="inputmode=${f.type() == 'number' ? 'decimal' : null}"
+                                   th:required="${f.required()}" th:value="${f.value()}" th:placeholder="${f.help()}">
+                            <div class="form-text" th:if="${f.help() != null and (f.type() == 'select')}" th:text="${f.help()}">help</div>
+                        </div>
+                    </th:block>
+                    <button type="submit" class="btn btn-sm" th:classappend="'btn-' + ${fm.style()}" th:text="${fm.button()}">Go</button>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!--/* Tables: model 'tables' (List<StockPage.Table>). */-->
+<th:block th:fragment="tables" th:if="${tables != null}">
+    <div class="card mb-3" th:each="t : ${tables}">
+        <div class="card-header"><span class="fw-semibold" th:text="${t.title()}">Table</span>
+            <span class="small text-secondary" th:if="${t.note() != null}" th:text="'- ' + ${t.note()}">note</span></div>
+        <div class="tc-table-wrap">
+            <table class="table table-tc align-middle mb-0">
+                <thead><tr><th th:each="h : ${t.headers()}" th:text="${h}">H</th></tr></thead>
+                <tbody>
+                <tr th:each="row : ${t.rows()}">
+                    <td th:each="c : ${row}" class="small">
+                        <a th:if="${c.link() != null}" th:href="@{${c.link()}}" th:text="${c.text()}">link</a>
+                        <span th:if="${c.link() == null and c.status()}" th:replace="~{fragments/components :: status(${c.text()})}"></span>
+                        <span th:if="${c.link() == null and !c.status()}" th:text="${c.text()}">v</span>
+                    </td>
+                </tr>
+                <tr th:if="${#lists.isEmpty(t.rows())}"><td th:colspan="${#lists.size(t.headers()) > 0 ? #lists.size(t.headers()) : 1}" class="scm-empty">Nothing here.</td></tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+</th:block>
+
+<!--/* Key/value facts: model 'facts' (List<StockPage.Fact>). */-->
+<div th:fragment="facts" class="card mb-3" th:if="${facts != null}">
+    <div class="card-body">
+        <dl class="row mb-0 small">
+            <th:block th:each="f : ${facts}">
+                <dt class="col-sm-4 col-lg-3 text-secondary fw-normal" th:text="${f.label()}">Label</dt>
+                <dd class="col-sm-8 col-lg-9 mb-1">
+                    <a th:if="${f.value().link() != null}" th:href="@{${f.value().link()}}" th:text="${f.value().text()}">link</a>
+                    <span th:if="${f.value().link() == null and f.value().status()}" th:replace="~{fragments/components :: status(${f.value().text()})}"></span>
+                    <span th:if="${f.value().link() == null and !f.value().status()}" th:text="${f.value().text()}">v</span>
+                </dd>
+            </th:block>
+        </dl>
+    </div>
+</div>
+
+</body>
+</html>
