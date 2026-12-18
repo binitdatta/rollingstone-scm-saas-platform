@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org" xmlns:layout="http://www.ultraq.net.nz/thymeleaf/layout"
+      layout:decorate="~{layout/main}">
+<head><title>Expected receipts</title></head>
+<body>
+<header layout:fragment="band" th:replace="~{fragments/components :: band('Expected receipts', 'bi-calendar-check', 'Open deliveries of orders with the supplier, by facility and due date (confirmed by the supplier, else requested). What receiving should expect.')}"></header>
+<div layout:fragment="content">
+    <div th:replace="~{fragments/components :: scope}"></div>
+    <div class="card mb-3">
+        <div class="card-body">
+            <form class="row g-2 align-items-end scm-filter" method="get" th:action="@{/ui/expected-receipts}">
+                <div class="col-md-3"><label class="form-label" for="facility">Facility</label>
+                    <input class="form-control form-control-sm" id="facility" name="facility" th:value="${facility}" placeholder="DC-CHI"></div>
+                <div class="col-md-3"><label class="form-label" for="from">Due from</label>
+                    <input class="form-control form-control-sm" type="date" id="from" name="from" th:value="${from}"></div>
+                <div class="col-md-3"><label class="form-label" for="to">Due to</label>
+                    <input class="form-control form-control-sm" type="date" id="to" name="to" th:value="${to}"></div>
+                <div class="col-md-3"><button class="btn btn-sm btn-primary" type="submit"><i class="bi bi-funnel me-1"></i>Filter</button></div>
+            </form>
+        </div>
+    </div>
+    <div class="card">
+        <div class="tc-table-wrap">
+            <table class="table table-tc align-middle">
+                <thead><tr><th>Due</th><th>Facility</th><th>Order / line</th><th>Supplier</th><th>Item</th><th class="text-end">Open</th><th class="text-end">Base units</th></tr></thead>
+                <tbody>
+                <tr th:each="e : ${page.content()}">
+                    <td class="tc-num small"><span th:text="${e['dueDate']}">2027-01-08</span>
+                        <span th:if="${e['overdue']}" class="badge text-bg-danger">overdue</span>
+                        <span th:if="${e['confirmed']}" class="badge text-bg-light border">confirmed</span></td>
+                    <td class="small" th:text="${e['facilityCode']}">DC-CHI</td>
+                    <td><a class="fw-semibold" th:href="@{/ui/orders/{n}(n=${e['poNumber']})}" th:text="${e['poNumber']}">PO</a>
+                        <span class="small text-secondary" th:text="|line ${e['lineNumber']} · delivery ${e['scheduleNumber']}|">line 1</span></td>
+                    <td class="small" th:text="${e['supplierCode']}">SUP</td>
+                    <td class="small"><span th:text="${e['itemCode']}">ITEM</span> <span class="text-secondary" th:text="${e['supplierSku']}">sku</span></td>
+                    <td class="text-end tc-num" th:text="|${e['openQty']} ${e['uomCode']}|">0</td>
+                    <td class="text-end tc-num small" th:text="${e['openBaseQty']}">0</td>
+                </tr>
+                <tr th:if="${#lists.isEmpty(page.content())}"><td colspan="7" class="scm-empty">No open deliveries match.</td></tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+    <div th:replace="~{fragments/components :: apager(${page}, ${'/ui/expected-receipts?facility=' + (facility ?: '') + '&from=' + (from ?: '') + '&to=' + (to ?: '')})}"></div>
+</div>
+</body>
+</html>

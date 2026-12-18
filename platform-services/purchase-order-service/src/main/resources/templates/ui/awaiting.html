@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org" xmlns:layout="http://www.ultraq.net.nz/thymeleaf/layout"
+      layout:decorate="~{layout/main}">
+<head><title>Awaiting my approval</title></head>
+<body>
+<header layout:fragment="band" th:replace="~{fragments/components :: band('Awaiting my approval', 'bi-person-check', 'Orders whose next approval stage you may decide: not ones you bought or submitted; stage 2 (above the type threshold) only for procurement managers who did not approve stage 1.')}"></header>
+<div layout:fragment="content">
+    <div th:replace="~{fragments/components :: scope}"></div>
+    <div class="card">
+        <div class="tc-table-wrap">
+            <table class="table table-tc align-middle">
+                <thead><tr><th>Order</th><th>Stage</th><th>Supplier</th><th>Buyer</th><th>Submitted by</th><th class="text-end">Total</th><th class="w-50">Decision</th></tr></thead>
+                <tbody>
+                <tr th:each="o : ${rows}">
+                    <td><a class="fw-semibold" th:href="@{/ui/orders/{n}(n=${o['poNumber']})}" th:text="${o['poNumber']}">PO-1</a>
+                        <div class="small text-secondary" th:text="|${o['orderTypeCode']} · rev ${o['revision']}|">STANDARD</div></td>
+                    <td class="small" th:text="|${o['stage']} of ${o['stages']}|">1 of 2</td>
+                    <td class="small" th:text="${o['supplierCode']}">SUP</td>
+                    <td class="small" th:text="${o['buyer']}">who</td>
+                    <td class="small" th:text="${o['submittedBy']}">who</td>
+                    <td class="text-end tc-num" th:text="|${o['grandTotal']} ${o['currencyCode']}|">0</td>
+                    <td>
+                        <div class="d-flex gap-2">
+                            <form th:action="@{/ui/orders/{n}/approve(n=${o['poNumber']})}" method="post">
+                                <input type="hidden" name="back" value="/ui/orders/awaiting-approval">
+                                <button class="btn btn-sm btn-success" type="submit">Approve</button></form>
+                            <form th:action="@{/ui/orders/{n}/reject(n=${o['poNumber']})}" method="post" class="d-flex gap-2 flex-grow-1">
+                                <input type="hidden" name="back" value="/ui/orders/awaiting-approval">
+                                <input class="form-control form-control-sm" name="comment" placeholder="Why reject? (required)" maxlength="1000" required>
+                                <button class="btn btn-sm btn-outline-danger" type="submit">Reject</button></form>
+                        </div>
+                    </td>
+                </tr>
+                <tr th:if="${#lists.isEmpty(rows)}"><td colspan="7" class="scm-empty">Nothing waits for your approval.</td></tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+</body>
+</html>

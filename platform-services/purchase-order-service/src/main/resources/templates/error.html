@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org" xmlns:layout="http://www.ultraq.net.nz/thymeleaf/layout"
+      layout:decorate="~{layout/main}">
+<head><title th:text="${status ?: 'Error'}">Error</title></head>
+<body>
+<div layout:fragment="content">
+    <div class="row justify-content-center">
+        <div class="col-lg-8">
+            <div class="card">
+                <div class="card-body p-4">
+                    <div class="tc-eyebrow mb-1" th:text="${'HTTP ' + (status ?: 500)}">HTTP 500</div>
+                    <h1 class="h3 fw-bold mb-3" th:switch="${status}">
+                        <span th:case="403">You are signed in, but this needs a role you do not have.</span>
+                        <span th:case="404">Not found - or not yours to see.</span>
+                        <span th:case="412">Someone changed this record while you were editing it.</span>
+                        <span th:case="*">Something went wrong.</span>
+                    </h1>
+                    <p class="tc-summary" th:if="${message != null and status != 500}" th:text="${message}">detail</p>
+                    <p class="tc-summary" th:if="${status == 500}">The error was logged. Quote the correlation id below when you report it.</p>
+                    <dl class="scm-kv mb-4">
+                        <dt th:if="${errorCode != null}">Error code</dt><dd th:if="${errorCode != null}"><code th:text="${errorCode}">CODE</code></dd>
+                        <dt>Correlation id</dt><dd><code th:text="${correlationId ?: requestId ?: 'n/a'}">id</code></dd>
+                        <dt th:if="${path != null}">Path</dt><dd th:if="${path != null}"><code th:text="${path}">/</code></dd>
+                    </dl>
+                    <a class="btn btn-primary" th:href="@{/ui/dashboard}"><i class="bi bi-speedometer2 me-1"></i>Dashboard</a>
+                    <a class="btn btn-outline-primary ms-2" th:href="@{/ui/me}"><i class="bi bi-person-vcard me-1"></i>Check my roles</a>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+</body>
+</html>

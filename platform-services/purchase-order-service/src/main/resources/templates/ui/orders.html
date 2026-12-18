@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org" xmlns:layout="http://www.ultraq.net.nz/thymeleaf/layout"
+      layout:decorate="~{layout/main}">
+<head><title>Purchase orders</title></head>
+<body>
+<header layout:fragment="band" th:replace="~{fragments/components :: band('Purchase orders', 'bi-cart-check', 'Every order of the tenant, newest first: draft, approval, with the supplier, received, closed.')}"></header>
+<div layout:fragment="content">
+    <div th:replace="~{fragments/components :: scope}"></div>
+    <div class="card mb-3">
+        <div class="card-body">
+            <form class="row g-2 align-items-end scm-filter" method="get" th:action="@{/ui/orders}">
+                <div class="col-md-3">
+                    <label class="form-label" for="status">Status</label>
+                    <select class="form-select form-select-sm" id="status" name="status">
+                        <option value="" th:selected="${status == null or status == ''}">Any</option>
+                        <option th:each="s : ${statuses}" th:value="${s}" th:text="${s}" th:selected="${s.name() == status}">DRAFT</option>
+                    </select>
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label" for="supplier">Supplier code</label>
+                    <input class="form-control form-control-sm" id="supplier" name="supplier" th:value="${supplier}" placeholder="SUP-CANCO">
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label" for="q">Order number contains</label>
+                    <input class="form-control form-control-sm" id="q" name="q" th:value="${q}">
+                </div>
+                <div class="col-md-3 d-flex gap-2">
+                    <button class="btn btn-sm btn-primary" type="submit"><i class="bi bi-funnel me-1"></i>Filter</button>
+                    <a class="btn btn-sm btn-outline-primary" th:if="${canBuy}" th:href="@{/ui/orders/new}"><i class="bi bi-plus-lg me-1"></i>New order</a>
+                </div>
+            </form>
+        </div>
+    </div>
+    <div class="card">
+        <div class="tc-table-wrap">
+            <table class="table table-tc align-middle">
+                <thead><tr><th>Order</th><th>Status</th><th>Type</th><th>Supplier</th><th>Buyer</th><th>Date</th><th class="text-end">Total</th><th>Rev</th></tr></thead>
+                <tbody>
+                <tr th:each="o : ${page.content()}">
+                    <td><a class="fw-semibold" th:href="@{/ui/orders/{n}(n=${o['poNumber']})}" th:text="${o['poNumber']}">PO-1</a></td>
+                    <td><span th:replace="~{fragments/components :: status(${o['status']})}"></span></td>
+                    <td class="small" th:text="${o['orderTypeCode']}">STANDARD</td>
+                    <td class="small"><span th:text="${o['supplierCode']}">SUP</span> <span class="text-secondary" th:text="${o['supplierSiteCode']}">site</span></td>
+                    <td class="small" th:text="${o['buyer']}">who</td>
+                    <td class="small tc-num" th:text="${o['orderDate']}">2026-12-18</td>
+                    <td class="text-end tc-num" th:text="|${o['grandTotal']} ${o['currencyCode']}|">0</td>
+                    <td class="tc-num small" th:text="${o['revision']}">1</td>
+                </tr>
+                <tr th:if="${#lists.isEmpty(page.content())}"><td colspan="8" class="scm-empty">No orders match.</td></tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+    <div th:replace="~{fragments/components :: apager(${page}, ${'/ui/orders?status=' + (status ?: '') + '&supplier=' + (supplier ?: '') + '&q=' + (q ?: '')})}"></div>
+</div>
+</body>
+</html>

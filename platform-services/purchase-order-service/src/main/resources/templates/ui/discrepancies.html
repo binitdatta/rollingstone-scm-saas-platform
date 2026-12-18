@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org" xmlns:layout="http://www.ultraq.net.nz/thymeleaf/layout"
+      layout:decorate="~{layout/main}">
+<head><title>Receipt discrepancies</title></head>
+<body>
+<header layout:fragment="band" th:replace="~{fragments/components :: band('Receipt discrepancies', 'bi-exclamation-triangle', 'Overages beyond the tolerance, damaged goods and short closes. The buyer investigates, then resolves or waives each one with a note.')}"></header>
+<div layout:fragment="content">
+    <div th:replace="~{fragments/components :: scope}"></div>
+    <div class="d-flex gap-2 mb-3">
+        <a class="btn btn-sm" th:each="s : ${ {'', 'OPEN', 'INVESTIGATING', 'RESOLVED', 'WAIVED'} }" th:href="@{/ui/discrepancies(status=${s})}"
+           th:classappend="${(status ?: '') == s} ? 'btn-primary' : 'btn-outline-primary'" th:text="${s == '' ? 'All' : s}">All</a>
+    </div>
+    <div class="card">
+        <div class="tc-table-wrap">
+            <table class="table table-tc align-middle">
+                <thead><tr><th>#</th><th>Order / line</th><th>Type</th><th class="text-end">Quantity</th><th>Status</th><th>Note</th><th class="w-25">Action</th></tr></thead>
+                <tbody>
+                <tr th:each="d : ${page.content()}">
+                    <td class="tc-num small" th:text="${d['id']}">1</td>
+                    <td><a th:href="@{/ui/orders/{n}(n=${d['poNumber']})}" th:text="${d['poNumber']}">PO</a> <span class="small text-secondary" th:text="|line ${d['lineNumber']}|">line</span></td>
+                    <td><span th:replace="~{fragments/components :: status(${d['type']})}"></span></td>
+                    <td class="text-end tc-num" th:text="${d['quantity']}">0</td>
+                    <td><span th:replace="~{fragments/components :: status(${d['resolution']})}"></span></td>
+                    <td class="small" th:text="${d['note']}">note</td>
+                    <td>
+                        <form th:if="${d['resolution'] == 'OPEN' or d['resolution'] == 'INVESTIGATING'}" th:action="@{/ui/discrepancies/{id}/resolve(id=${d['id']})}" method="post" class="d-flex gap-2">
+                            <select class="form-select form-select-sm" name="resolution">
+                                <option value="INVESTIGATING">INVESTIGATING</option><option value="RESOLVED">RESOLVED</option><option value="WAIVED">WAIVED</option>
+                            </select>
+                            <input class="form-control form-control-sm" name="note" placeholder="Note">
+                            <button class="btn btn-sm btn-outline-primary" type="submit">Save</button>
+                        </form>
+                    </td>
+                </tr>
+                <tr th:if="${#lists.isEmpty(page.content())}"><td colspan="7" class="scm-empty">No discrepancies.</td></tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+    <div th:replace="~{fragments/components :: apager(${page}, ${'/ui/discrepancies?status=' + (status ?: '')})}"></div>
+</div>
+</body>
+</html>

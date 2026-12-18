@@ -2,7 +2,7 @@
 -- Baseline migration for MySQL 8.0.16+ / 8.4. No destructive statements.
 -- Run once using a migration principal. Runtime users must not own DDL privileges.
 -- tenant_id is an opaque platform-issued identifier (confirm existing platform ID encoding).
--- External *_ref identifiers are logical references, never cross-service foreign keys.
+-- External *_ref identifiers are logical references (codes), never cross-service foreign keys.
 -- All timestamps UTC; configure JDBC/session time zone accordingly.
 CREATE DATABASE IF NOT EXISTS `scm_purchase_order_db` CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;
 USE `scm_purchase_order_db`;
@@ -25,6 +25,9 @@ CREATE TABLE `purchase_order_type` (
   `name` VARCHAR(200) NOT NULL,
   `requires_approval` TINYINT UNSIGNED NOT NULL,
   `allow_over_receipt` TINYINT UNSIGNED NOT NULL,
+  `approval_threshold` DECIMAL(20,6) NULL,
+  `over_receipt_pct` DECIMAL(7,4) NOT NULL DEFAULT 0,
+  `under_receipt_pct` DECIMAL(7,4) NOT NULL DEFAULT 0,
   lifecycle_status ENUM('ACTIVE','INACTIVE','DRAFT','ARCHIVED') NOT NULL DEFAULT 'ACTIVE',
   row_version BIGINT UNSIGNED NOT NULL DEFAULT 0,
   created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
@@ -36,14 +39,16 @@ CREATE TABLE `purchase_order_type` (
   KEY ix_tenant_lifecycle (tenant_id, lifecycle_status, id),
   FOREIGN KEY (tenant_id) REFERENCES tenant_registry(tenant_id),
   UNIQUE KEY (tenant_id, code),
-  CHECK (requires_approval IN (0,1) AND allow_over_receipt IN (0,1))
+  CHECK (requires_approval IN (0,1) AND allow_over_receipt IN (0,1)),
+  CHECK (approval_threshold IS NULL OR approval_threshold >= 0),
+  CHECK (over_receipt_pct BETWEEN 0 AND 100 AND under_receipt_pct BETWEEN 0 AND 100)
 ) ENGINE=InnoDB;
 
 CREATE TABLE `purchase_requisition` (
   tenant_id VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
   id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
   `requisition_number` VARCHAR(64) NOT NULL,
-  `organization_ref` BIGINT UNSIGNED NOT NULL,
+  `organization_ref` VARCHAR(64) NOT NULL,
   `requester_subject` VARCHAR(200) NOT NULL,
   `requested_on` DATE NOT NULL,
   `currency_code` CHAR(3) NOT NULL,
@@ -67,11 +72,11 @@ CREATE TABLE `purchase_requisition_line` (
   id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
   `requisition_id` BIGINT UNSIGNED NOT NULL,
   `line_number` INT UNSIGNED NOT NULL,
-  `item_ref` BIGINT UNSIGNED NOT NULL,
+  `item_ref` VARCHAR(64) NOT NULL,
   `requested_qty` DECIMAL(20,6) NOT NULL,
   `uom_code` VARCHAR(64) NOT NULL,
   `estimated_unit_price` DECIMAL(20,6) NULL,
-  `destination_facility_ref` BIGINT UNSIGNED NOT NULL,
+  `destination_facility_ref` VARCHAR(64) NOT NULL,
   `need_by` DATE NOT NULL,
   lifecycle_status ENUM('ACTIVE','INACTIVE','DRAFT','ARCHIVED') NOT NULL DEFAULT 'ACTIVE',
   row_version BIGINT UNSIGNED NOT NULL DEFAULT 0,
@@ -93,16 +98,17 @@ CREATE TABLE `purchase_order` (
   id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
   `po_number` VARCHAR(64) NOT NULL,
   `order_type_id` BIGINT UNSIGNED NOT NULL,
-  `organization_ref` BIGINT UNSIGNED NOT NULL,
-  `legal_entity_ref` BIGINT UNSIGNED NOT NULL,
-  `supplier_ref` BIGINT UNSIGNED NOT NULL,
-  `supplier_site_ref` BIGINT UNSIGNED NOT NULL,
+  `organization_ref` VARCHAR(64) NOT NULL,
+  `legal_entity_ref` VARCHAR(64) NOT NULL,
+  `supplier_ref` VARCHAR(64) NOT NULL,
+  `supplier_site_ref` VARCHAR(64) NOT NULL,
   `buyer_subject` VARCHAR(200) NOT NULL,
   `currency_code` CHAR(3) NOT NULL,
   `payment_term_code` VARCHAR(64) NULL,
   `incoterm_code` VARCHAR(64) NULL,
   `order_date` DATE NOT NULL,
   `status` ENUM('DRAFT','PENDING_APPROVAL','APPROVED','ISSUED','ACKNOWLEDGED','PARTIALLY_RECEIVED','RECEIVED','CLOSED','CANCELLED') NOT NULL,
+  `submitted_by` VARCHAR(255) NULL,
   `revision_number` INT UNSIGNED NOT NULL,
   `subtotal` DECIMAL(20,6) NOT NULL,
   `tax_total` DECIMAL(20,6) NOT NULL,
@@ -160,14 +166,16 @@ CREATE TABLE `purchase_order_line` (
   id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
   `po_id` BIGINT UNSIGNED NOT NULL,
   `line_number` INT UNSIGNED NOT NULL,
-  `item_ref` BIGINT UNSIGNED NOT NULL,
-  `supplier_item_ref` BIGINT UNSIGNED NULL,
+  `item_ref` VARCHAR(64) NOT NULL,
+  `supplier_item_ref` VARCHAR(128) NULL,
   `item_description` VARCHAR(200) NOT NULL,
   `ordered_qty` DECIMAL(20,6) NOT NULL,
   `cancelled_qty` DECIMAL(20,6) NOT NULL,
   `received_qty` DECIMAL(20,6) NOT NULL,
   `uom_code` VARCHAR(64) NOT NULL,
   `unit_price` DECIMAL(20,6) NOT NULL,
+  `base_units_per_uom` DECIMAL(20,6) NOT NULL DEFAULT 1,
+  `contract_unit_price` DECIMAL(20,6) NULL,
   `discount_amount` DECIMAL(20,6) NOT NULL,
   `tax_amount` DECIMAL(20,6) NOT NULL,
   `line_total` DECIMAL(20,6) NOT NULL,
@@ -189,6 +197,7 @@ CREATE TABLE `purchase_order_line` (
   UNIQUE KEY (tenant_id, po_id,id),
   CHECK (ordered_qty > 0 AND cancelled_qty >= 0 AND cancelled_qty <= ordered_qty AND received_qty >= 0),
   CHECK (unit_price >= 0 AND discount_amount >= 0 AND tax_amount >= 0 AND line_total >= 0),
+  CHECK (base_units_per_uom > 0 AND (contract_unit_price IS NULL OR contract_unit_price >= 0)),
   CHECK (over_receipt_pct BETWEEN 0 AND 100 AND under_receipt_pct BETWEEN 0 AND 100)
 ) ENGINE=InnoDB;
 
@@ -198,7 +207,7 @@ CREATE TABLE `po_delivery_schedule` (
   `po_id` BIGINT UNSIGNED NOT NULL,
   `po_line_id` BIGINT UNSIGNED NOT NULL,
   `schedule_number` INT UNSIGNED NOT NULL,
-  `destination_facility_ref` BIGINT UNSIGNED NOT NULL,
+  `destination_facility_ref` VARCHAR(64) NOT NULL,
   `ship_to_address_id` BIGINT UNSIGNED NULL,
   `scheduled_qty` DECIMAL(20,6) NOT NULL,
   `cancelled_qty` DECIMAL(20,6) NOT NULL,
@@ -459,7 +468,7 @@ CREATE TABLE `po_receipt_event` (
   `po_line_id` BIGINT UNSIGNED NOT NULL,
   `schedule_id` BIGINT UNSIGNED NOT NULL,
   `source_event_id` BINARY(16) NOT NULL,
-  `receipt_line_ref` BIGINT UNSIGNED NOT NULL,
+  `receipt_line_ref` VARCHAR(64) NOT NULL,
   `movement_type` ENUM('RECEIPT','REVERSAL','RETURN') NOT NULL,
   `quantity` DECIMAL(20,6) NOT NULL,
   `uom_code` VARCHAR(64) NOT NULL,
@@ -559,8 +568,8 @@ CREATE TABLE `blanket_agreement` (
   tenant_id VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
   id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
   `agreement_number` VARCHAR(64) NOT NULL,
-  `supplier_ref` BIGINT UNSIGNED NOT NULL,
-  `organization_ref` BIGINT UNSIGNED NOT NULL,
+  `supplier_ref` VARCHAR(64) NOT NULL,
+  `organization_ref` VARCHAR(64) NOT NULL,
   `currency_code` CHAR(3) NOT NULL,
   `valid_from` DATE NOT NULL,
   `valid_to` DATE NOT NULL,
@@ -585,7 +594,7 @@ CREATE TABLE `blanket_agreement_line` (
   id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
   `agreement_id` BIGINT UNSIGNED NOT NULL,
   `line_number` INT UNSIGNED NOT NULL,
-  `item_ref` BIGINT UNSIGNED NOT NULL,
+  `item_ref` VARCHAR(64) NOT NULL,
   `uom_code` VARCHAR(64) NOT NULL,
   `maximum_qty` DECIMAL(20,6) NOT NULL,
   `unit_price` DECIMAL(20,6) NOT NULL,

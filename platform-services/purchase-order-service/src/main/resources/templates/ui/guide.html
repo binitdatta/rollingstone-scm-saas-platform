@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org" xmlns:layout="http://www.ultraq.net.nz/thymeleaf/layout"
+      layout:decorate="~{layout/main}">
+<head><title>Intern guide</title></head>
+<body>
+<header layout:fragment="band" class="ai-hero">
+    <div class="container-xxl">
+        <div class="ai-kicker">Intern demo guide · purchase-order-service</div>
+        <h1>From a buyer's draft to a closed order</h1>
+        <p>Five short exercises on the life of a purchase order: create against the supplier's sourcing and contract prices, approve with
+            four eyes in amount tiers, issue and acknowledge, receive within tolerances, and change or cancel what the supplier already has.</p>
+        <div class="d-flex flex-wrap gap-2">
+            <span class="hero-pill"><i class="bi bi-person-check"></i>Nobody approves their own order</span>
+            <span class="hero-pill"><i class="bi bi-diagram-3"></i>Keycloak · Kafka · MySQL · supplier-service</span>
+            <span class="hero-pill"><i class="bi bi-braces"></i>Postman collection in <code>postman/purchase-order-service</code></span>
+        </div>
+    </div>
+</header>
+
+<div layout:fragment="content">
+    <div class="dg-card">
+        <div class="dg-card-head"><span><i class="bi bi-arrow-repeat"></i>The rules every order follows</span></div>
+        <ol class="scm-pipeline">
+            <li><span><b>One life.</b> DRAFT → PENDING_APPROVAL → APPROVED → ISSUED → ACKNOWLEDGED → PARTIALLY_RECEIVED → RECEIVED → CLOSED, or CANCELLED.
+                Any other move is <code>409 INVALID_TRANSITION</code>; every move is in the status history and on <code>scm.purchase-order.events.v1</code>.</span></li>
+            <li><span><b>Codes from their owners.</b> Currencies, terms and incoterms (reference-data), organizations, legal entities and facilities (enterprise),
+                items (item-service), suppliers, sites, sourcing, contract prices and "can we order today" (supplier-service) are checked when the order is
+                stored and again on submit. Fail closed: <code>503 *_SERVICE_UNAVAILABLE</code>.</span></li>
+            <li><span><b>Four eyes, in tiers.</b> Stage 1: any buyer or manager who neither bought nor submitted the order. Above the order type's threshold,
+                stage 2: a procurement manager who did not approve stage 1.</span></li>
+            <li><span><b>What the supplier got stays.</b> Issuing stores the order as a revision with a SHA-256 hash; a trigger refuses any later edit. A change after
+                approval is a new revision, approved and issued again.</span></li>
+            <li><span><b>Receipts count once.</b> A receipt is identified by its receipt id and line; sent twice it is recognised. Beyond the over-receipt
+                tolerance the order type decides: refuse, or accept with an OVERAGE discrepancy.</span></li>
+        </ol>
+    </div>
+
+    <div class="dg-card">
+        <div class="dg-card-head"><span><i class="bi bi-people"></i>Who to sign in as</span>
+            <small>password: <code>SCM_DEMO_USER_PASSWORD</code> in <code>infrastructure/.env</code></small></div>
+        <table class="dg-table">
+            <thead><tr><th>User</th><th>Realm role</th><th>Tenant</th><th>May</th></tr></thead>
+            <tbody>
+            <tr><td><span class="dg-user">acme.buyer</span> / <span class="dg-user">acme.buyer2</span></td><td><code>procurement-buyer</code></td><td>ACME</td><td>Create, submit, issue, change, acknowledge, ask for cancellations; approve stage 1 of someone else's order.</td></tr>
+            <tr><td><span class="dg-user">acme.procurement</span> / <span class="dg-user">acme.procurement2</span></td><td><code>procurement-manager</code></td><td>ACME</td><td>All of that, plus stage 2, cancellation decisions, holds and order types.</td></tr>
+            <tr><td><span class="dg-user">acme.finance</span></td><td><code>finance-analyst</code></td><td>ACME</td><td>Place and release holds.</td></tr>
+            <tr><td><span class="dg-user">acme.quality</span></td><td><code>quality-inspector</code></td><td>ACME</td><td>Place and release holds.</td></tr>
+            <tr><td><span class="dg-user">acme.associate</span></td><td><code>warehouse-associate</code></td><td>ACME</td><td>Record receipts, reversals and returns.</td></tr>
+            <tr><td><span class="dg-user">acme.viewer</span> / <span class="dg-user">platform.support</span></td><td><code>tenant-viewer</code> / <code>platform-support</code></td><td>ACME / -</td><td>Read only.</td></tr>
+            </tbody>
+        </table>
+    </div>
+
+    <div class="dg-card">
+        <div class="dg-card-head"><span><i class="bi bi-list-ol"></i>Exercises</span></div>
+
+        <div class="dg-step"><span class="dg-step-no">1</span><div>
+            <h3>Create a draft</h3>
+            <ol><li>As <span class="dg-user">acme.buyer</span>, <em>Orders → New order</em>: <code>SUP-CANCO</code> / <code>DET-PLANT</code>, 600 <code>CS24</code> of
+                    <code>COLA-330-CAN</code> (<code>CC-330-24</code>) to <code>DC-CHI</code>, price empty. The contract price 9.20 is taken, and so is the supplier's
+                    payment term NET30.</li>
+                <li>Try site <code>NWK-DC</code> (<code>UNKNOWN_SUPPLIER_SITE</code>), unit <code>EA</code> (<code>PURCHASE_UNIT_MISMATCH</code>) and 3000 cases
+                    (the 2000+ break, 8.85).</li></ol>
+        </div></div>
+
+        <div class="dg-step"><span class="dg-step-no">2</span><div>
+            <h3>Approve with four eyes</h3>
+            <ol><li>Submit your 600-case order. Try to approve it yourself: <code>FOUR_EYES_REQUIRED</code>. As <span class="dg-user">acme.buyer2</span> open
+                    <em>Awaiting my approval</em>, reject it with a comment: it is a DRAFT again. Submit again and let buyer2 approve.</li>
+                <li>Now the 3000-case order (26 550 USD, above STANDARD's 25 000): two stages. <span class="dg-user">acme.procurement</span> approves stage 1 and
+                    cannot approve stage 2; <span class="dg-user">acme.buyer2</span> cannot either (<code>HIGH_VALUE_APPROVER_REQUIRED</code>);
+                    <span class="dg-user">acme.procurement2</span> can.</li></ol>
+        </div></div>
+
+        <div class="dg-step"><span class="dg-step-no">3</span><div>
+            <h3>Issue and acknowledge</h3>
+            <ol><li>Issue the approved order and open its revision: the snapshot and its hash, marked VALID. Record the supplier's acknowledgment ACCEPTED with a
+                    confirmed delivery date: <em>Follow-up → Expected receipts</em> shows it on that date, in cases and in cans.</li></ol>
+        </div></div>
+
+        <div class="dg-step"><span class="dg-step-no">4</span><div>
+            <h3>Receive</h3>
+            <ol><li>As <span class="dg-user">acme.associate</span> receive part of it: PARTIALLY_RECEIVED. Submit the same form twice: counted once. Receive more than
+                    ordered + 5 %: <code>OVER_RECEIPT_NOT_ALLOWED</code> (STANDARD). Receive some damaged: a DAMAGE discrepancy for the buyer.</li>
+                <li>As <span class="dg-user">acme.finance</span> put a FINANCE hold on it: receiving is refused (<code>ORDER_ON_HOLD</code>) until it is released.</li>
+                <li>Close it as the buyer: refused while more than 5 % is open; within the tolerance it closes short and the shortage is recorded as waived.</li></ol>
+        </div></div>
+
+        <div class="dg-step"><span class="dg-step-no">5</span><div>
+            <h3>Change and cancel</h3>
+            <ol><li>Change an issued order's quantity: a new revision, approved and issued again (REISSUED in the history).</li>
+                <li>Ask to cancel part of a line; <span class="dg-user">acme.procurement</span> decides on <em>Cancellation requests</em>. Never more than is still open
+                    is applied, latest deliveries first.</li>
+                <li>Try an order from <code>SUP-MIDCHEM</code> (qualification suspended): it is stored, but submitting it is <code>SUPPLIER_CANNOT_ORDER</code>.
+                    Every step is on <code>scm.purchase-order.events.v1</code> and in the audit UI.</li></ol>
+        </div></div>
+    </div>
+</div>
+</body>
+</html>

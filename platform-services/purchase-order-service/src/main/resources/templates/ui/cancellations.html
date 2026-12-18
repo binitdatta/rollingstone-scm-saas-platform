@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org" xmlns:layout="http://www.ultraq.net.nz/thymeleaf/layout"
+      layout:decorate="~{layout/main}">
+<head><title>Cancellation requests</title></head>
+<body>
+<header layout:fragment="band" th:replace="~{fragments/components :: band('Cancellation requests', 'bi-x-octagon', 'Line cancellations on orders the supplier already has. A procurement manager other than the requester decides; approval applies at once, never more than is still open.')}"></header>
+<div layout:fragment="content">
+    <div th:replace="~{fragments/components :: scope}"></div>
+    <div class="d-flex gap-2 mb-3">
+        <a class="btn btn-sm" th:each="s : ${ {'', 'REQUESTED', 'APPLIED', 'REJECTED'} }" th:href="@{/ui/cancellation-requests(status=${s})}"
+           th:classappend="${(status ?: '') == s} ? 'btn-primary' : 'btn-outline-primary'" th:text="${s == '' ? 'All' : s}">All</a>
+    </div>
+    <div class="card">
+        <div class="tc-table-wrap">
+            <table class="table table-tc align-middle">
+                <thead><tr><th>Request</th><th>Order / line</th><th>Status</th><th class="text-end">Asked</th><th class="text-end">Applied</th><th>Reason</th><th>Asked by</th><th class="w-25">Decision</th></tr></thead>
+                <tbody>
+                <tr th:each="c : ${page.content()}">
+                    <td class="fw-semibold small" th:text="${c['requestNumber']}">PCR</td>
+                    <td><a th:href="@{/ui/orders/{n}(n=${c['poNumber']})}" th:text="${c['poNumber']}">PO</a> <span class="small text-secondary" th:text="|line ${c['lineNumber']}|">line</span></td>
+                    <td><span th:replace="~{fragments/components :: status(${c['status']})}"></span></td>
+                    <td class="text-end tc-num" th:text="${c['requestedQty']}">0</td>
+                    <td class="text-end tc-num" th:text="${c['approvedQty'] ?: '-'}">0</td>
+                    <td class="small" th:text="${c['reasonCode']}">reason</td>
+                    <td class="small" th:text="${c['requestedBy']}">who</td>
+                    <td>
+                        <div th:if="${c['status'] == 'REQUESTED'}" class="d-flex gap-2">
+                            <form th:action="@{/ui/cancellation-requests/{r}/approve(r=${c['requestNumber']})}" method="post">
+                                <button class="btn btn-sm btn-success" type="submit">Approve</button></form>
+                            <form th:action="@{/ui/cancellation-requests/{r}/reject(r=${c['requestNumber']})}" method="post" class="d-flex gap-2 flex-grow-1">
+                                <input class="form-control form-control-sm" name="comment" placeholder="Why? (required)" required>
+                                <button class="btn btn-sm btn-outline-danger" type="submit">Reject</button></form>
+                        </div>
+                        <span th:unless="${c['status'] == 'REQUESTED'}" class="small text-secondary" th:text="${c['decidedBy']}">who</span>
+                    </td>
+                </tr>
+                <tr th:if="${#lists.isEmpty(page.content())}"><td colspan="8" class="scm-empty">No cancellation requests.</td></tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+    <div th:replace="~{fragments/components :: apager(${page}, ${'/ui/cancellation-requests?status=' + (status ?: '')})}"></div>
+</div>
+</body>
+</html>

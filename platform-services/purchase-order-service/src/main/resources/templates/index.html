@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org" xmlns:layout="http://www.ultraq.net.nz/thymeleaf/layout"
+      xmlns:sec="http://www.thymeleaf.org/extras/spring-security" layout:decorate="~{layout/main}">
+<head><title>Welcome</title></head>
+<body>
+<div layout:fragment="content">
+    <section class="tc-hero mb-4">
+        <div class="row g-4 align-items-center">
+            <div class="col-lg-8">
+                <div class="tc-eyebrow tc-eyebrow-light">Rollingstone SCM · purchase order service</div>
+                <h1>Purchasing</h1>
+                <p class="lead mb-3">What we buy, from whom, at what price, delivered where and when - from the buyer's draft through approval,
+                    issue to the supplier, acknowledgment and changes to receipts and close. Every step is checked against the supplier's
+                    qualification, sourcing and contract prices, and nobody approves an order they bought.</p>
+                <a sec:authorize="!isAuthenticated()" class="btn btn-light btn-lg" th:href="@{/oauth2/authorization/keycloak}">
+                    <i class="bi bi-shield-lock me-1"></i>Sign in with Keycloak</a>
+                <a sec:authorize="isAuthenticated()" class="btn btn-light btn-lg" th:href="@{/ui/dashboard}">
+                    <i class="bi bi-speedometer2 me-1"></i>Open the overview</a>
+                <a class="btn btn-outline-light btn-lg ms-2" th:href="@{/swagger-ui.html}"><i class="bi bi-braces me-1"></i>API docs</a>
+            </div>
+            <div class="col-lg-4">
+                <div class="row g-2">
+                    <div class="col-6"><div class="tc-hero-stat scm-hero-stat"><b>2 tiers</b><span>approval by amount · four eyes</span></div></div>
+                    <div class="col-6"><div class="tc-hero-stat scm-hero-stat"><b>Revisions</b><span>issued content kept · SHA-256</span></div></div>
+                    <div class="col-6"><div class="tc-hero-stat scm-hero-stat"><b>Tolerances</b><span>over / under receipt per type</span></div></div>
+                    <div class="col-6"><div class="tc-hero-stat scm-hero-stat"><b>Exactly once</b><span>receipts by receipt id + line</span></div></div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <div class="row g-3">
+        <div class="col-md-4">
+            <div class="card h-100"><div class="card-body">
+                <div class="d-flex gap-3"><span class="tc-tile-icon"><i class="bi bi-cart-check"></i></span>
+                    <div><h2 class="h6 fw-bold mb-1">An order has one life</h2>
+                        <p class="text-secondary small mb-0">DRAFT, waiting for approval, APPROVED, ISSUED, ACKNOWLEDGED, PARTIALLY RECEIVED,
+                            RECEIVED, CLOSED - or CANCELLED. Each move is guarded, written to the status history and published as an event.</p></div></div>
+            </div></div>
+        </div>
+        <div class="col-md-4">
+            <div class="card h-100"><div class="card-body">
+                <div class="d-flex gap-3"><span class="tc-tile-icon"><i class="bi bi-journal-text"></i></span>
+                    <div><h2 class="h6 fw-bold mb-1">What the supplier got stays as it was</h2>
+                        <p class="text-secondary small mb-0">Issuing stores the order as an immutable revision with its hash. A change after
+                            approval makes a new revision that is approved and issued again; receipts and history are append-only.</p></div></div>
+            </div></div>
+        </div>
+        <div class="col-md-4">
+            <div class="card h-100"><div class="card-body">
+                <div class="d-flex gap-3"><span class="tc-tile-icon"><i class="bi bi-diagram-3"></i></span>
+                    <div><h2 class="h6 fw-bold mb-1">Codes from the services that own them</h2>
+                        <p class="text-secondary small mb-0">Currencies, terms and incoterms from reference-data, organizations, legal entities and
+                            facilities from enterprise, items from item-service, suppliers, sites, sourcing and contract prices from supplier-service.</p></div></div>
+            </div></div>
+        </div>
+    </div>
+</div>
+</body>
+</html>

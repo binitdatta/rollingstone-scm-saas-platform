@@ -1,0 +1,5789 @@
+{
+ "info": {
+  "name": "purchase-order-service",
+  "description": "Rollingstone SCM purchase orders: tenant scope and roles; the seeded orders (revision hash, expected receipts); a draft created against supplier sourcing and contract prices (idempotent, ETag-guarded edits); one-stage approval with four eyes, rejection and re-submission, issue as a hashed revision, supplier acknowledgment; receipts with tolerances, replays, reversals, holds and discrepancies, closing short; two-stage approval above the type threshold, a change that is approved and issued again, a line cancellation decided by a manager; types without approval and supplier readiness; template propagation; audit evidence. Run with tools/api-testing/run-purchase-order-service.sh (secrets from infrastructure/.env).",
+  "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+ },
+ "item": [
+  {
+   "name": "0 Tokens",
+   "item": [
+    {
+     "name": "Token: ACME buyer",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/x-www-form-urlencoded"
+       }
+      ],
+      "body": {
+       "mode": "urlencoded",
+       "urlencoded": [
+        {
+         "key": "grant_type",
+         "value": "client_credentials"
+        },
+        {
+         "key": "client_id",
+         "value": "scm-test-po-acme-buyer"
+        },
+        {
+         "key": "client_secret",
+         "value": "{{acmeBuyerSecret}}"
+        }
+       ]
+      },
+      "url": {
+       "raw": "{{tokenUrl}}",
+       "host": [
+        "{{tokenUrl}}"
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      },
+      "description": "client_credentials token for `scm-test-po-acme-buyer`. The secret is injected from infrastructure/.env by tools/api-testing/run-purchase-order-service.sh."
+     },
+     "event": [
+      {
+       "listen": "prerequest",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const run = Date.now().toString(36).toUpperCase();",
+         "pm.collectionVariables.set(\"runId\", run);",
+         "const day = n => new Date(Date.now() + n * 86400000).toISOString().substring(0, 10);",
+         "pm.collectionVariables.set(\"today\", day(0));",
+         "pm.collectionVariables.set(\"yesterday\", day(-1));",
+         "pm.collectionVariables.set(\"d20\", day(20));",
+         "pm.collectionVariables.set(\"d25\", day(25));",
+         "pm.collectionVariables.set(\"d30\", day(30));",
+         "const uuid = () => 'xxxxxxxx-xxxx-4xxx-8xxx-xxxxxxxxxxxx'.replace(/x/g, () => Math.floor(Math.random() * 16).toString(16));",
+         "for (const k of [\"rc1\", \"rc2\", \"rc3\", \"rc4\", \"rc5\", \"rc6\", \"rc7\", \"rc8\"]) pm.collectionVariables.set(k, uuid());"
+        ]
+       }
+      },
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const t = pm.response.json().access_token;",
+         "pm.collectionVariables.set(\"tBuyer\", t);",
+         "const claims = JSON.parse(Buffer.from(t.split('.')[1], 'base64').toString());",
+         "pm.test(\"audience includes scm-purchase-order-service\", () => pm.expect([].concat(claims.aud)).to.include(\"scm-purchase-order-service\"));",
+         "pm.test(\"roles include procurement-buyer\", () => pm.expect(claims.roles).to.include(\"procurement-buyer\"));",
+         "pm.test(\"tenant_id claim\", () => pm.expect(claims.tenant_id).to.eql(\"7c9e6679-7425-40de-944b-e07fc1f90ae7\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Token: ACME second buyer",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/x-www-form-urlencoded"
+       }
+      ],
+      "body": {
+       "mode": "urlencoded",
+       "urlencoded": [
+        {
+         "key": "grant_type",
+         "value": "client_credentials"
+        },
+        {
+         "key": "client_id",
+         "value": "scm-test-po-acme-buyer2"
+        },
+        {
+         "key": "client_secret",
+         "value": "{{acmeBuyer2Secret}}"
+        }
+       ]
+      },
+      "url": {
+       "raw": "{{tokenUrl}}",
+       "host": [
+        "{{tokenUrl}}"
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      },
+      "description": "client_credentials token for `scm-test-po-acme-buyer2`. The secret is injected from infrastructure/.env by tools/api-testing/run-purchase-order-service.sh."
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const t = pm.response.json().access_token;",
+         "pm.collectionVariables.set(\"tBuyer2\", t);",
+         "const claims = JSON.parse(Buffer.from(t.split('.')[1], 'base64').toString());",
+         "pm.test(\"audience includes scm-purchase-order-service\", () => pm.expect([].concat(claims.aud)).to.include(\"scm-purchase-order-service\"));",
+         "pm.test(\"roles include procurement-buyer\", () => pm.expect(claims.roles).to.include(\"procurement-buyer\"));",
+         "pm.test(\"tenant_id claim\", () => pm.expect(claims.tenant_id).to.eql(\"7c9e6679-7425-40de-944b-e07fc1f90ae7\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Token: ACME procurement manager",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/x-www-form-urlencoded"
+       }
+      ],
+      "body": {
+       "mode": "urlencoded",
+       "urlencoded": [
+        {
+         "key": "grant_type",
+         "value": "client_credentials"
+        },
+        {
+         "key": "client_id",
+         "value": "scm-test-po-acme-manager"
+        },
+        {
+         "key": "client_secret",
+         "value": "{{acmeManagerSecret}}"
+        }
+       ]
+      },
+      "url": {
+       "raw": "{{tokenUrl}}",
+       "host": [
+        "{{tokenUrl}}"
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      },
+      "description": "client_credentials token for `scm-test-po-acme-manager`. The secret is injected from infrastructure/.env by tools/api-testing/run-purchase-order-service.sh."
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const t = pm.response.json().access_token;",
+         "pm.collectionVariables.set(\"tMgr\", t);",
+         "const claims = JSON.parse(Buffer.from(t.split('.')[1], 'base64').toString());",
+         "pm.test(\"audience includes scm-purchase-order-service\", () => pm.expect([].concat(claims.aud)).to.include(\"scm-purchase-order-service\"));",
+         "pm.test(\"roles include procurement-manager\", () => pm.expect(claims.roles).to.include(\"procurement-manager\"));",
+         "pm.test(\"tenant_id claim\", () => pm.expect(claims.tenant_id).to.eql(\"7c9e6679-7425-40de-944b-e07fc1f90ae7\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Token: ACME second procurement manager",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/x-www-form-urlencoded"
+       }
+      ],
+      "body": {
+       "mode": "urlencoded",
+       "urlencoded": [
+        {
+         "key": "grant_type",
+         "value": "client_credentials"
+        },
+        {
+         "key": "client_id",
+         "value": "scm-test-po-acme-manager2"
+        },
+        {
+         "key": "client_secret",
+         "value": "{{acmeManager2Secret}}"
+        }
+       ]
+      },
+      "url": {
+       "raw": "{{tokenUrl}}",
+       "host": [
+        "{{tokenUrl}}"
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      },
+      "description": "client_credentials token for `scm-test-po-acme-manager2`. The secret is injected from infrastructure/.env by tools/api-testing/run-purchase-order-service.sh."
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const t = pm.response.json().access_token;",
+         "pm.collectionVariables.set(\"tMgr2\", t);",
+         "const claims = JSON.parse(Buffer.from(t.split('.')[1], 'base64').toString());",
+         "pm.test(\"audience includes scm-purchase-order-service\", () => pm.expect([].concat(claims.aud)).to.include(\"scm-purchase-order-service\"));",
+         "pm.test(\"roles include procurement-manager\", () => pm.expect(claims.roles).to.include(\"procurement-manager\"));",
+         "pm.test(\"tenant_id claim\", () => pm.expect(claims.tenant_id).to.eql(\"7c9e6679-7425-40de-944b-e07fc1f90ae7\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Token: ACME finance analyst",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/x-www-form-urlencoded"
+       }
+      ],
+      "body": {
+       "mode": "urlencoded",
+       "urlencoded": [
+        {
+         "key": "grant_type",
+         "value": "client_credentials"
+        },
+        {
+         "key": "client_id",
+         "value": "scm-test-po-acme-finance"
+        },
+        {
+         "key": "client_secret",
+         "value": "{{acmeFinanceSecret}}"
+        }
+       ]
+      },
+      "url": {
+       "raw": "{{tokenUrl}}",
+       "host": [
+        "{{tokenUrl}}"
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      },
+      "description": "client_credentials token for `scm-test-po-acme-finance`. The secret is injected from infrastructure/.env by tools/api-testing/run-purchase-order-service.sh."
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const t = pm.response.json().access_token;",
+         "pm.collectionVariables.set(\"tFin\", t);",
+         "const claims = JSON.parse(Buffer.from(t.split('.')[1], 'base64').toString());",
+         "pm.test(\"audience includes scm-purchase-order-service\", () => pm.expect([].concat(claims.aud)).to.include(\"scm-purchase-order-service\"));",
+         "pm.test(\"roles include finance-analyst\", () => pm.expect(claims.roles).to.include(\"finance-analyst\"));",
+         "pm.test(\"tenant_id claim\", () => pm.expect(claims.tenant_id).to.eql(\"7c9e6679-7425-40de-944b-e07fc1f90ae7\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Token: ACME receiver",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/x-www-form-urlencoded"
+       }
+      ],
+      "body": {
+       "mode": "urlencoded",
+       "urlencoded": [
+        {
+         "key": "grant_type",
+         "value": "client_credentials"
+        },
+        {
+         "key": "client_id",
+         "value": "scm-test-po-acme-receiver"
+        },
+        {
+         "key": "client_secret",
+         "value": "{{acmeReceiverSecret}}"
+        }
+       ]
+      },
+      "url": {
+       "raw": "{{tokenUrl}}",
+       "host": [
+        "{{tokenUrl}}"
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      },
+      "description": "client_credentials token for `scm-test-po-acme-receiver`. The secret is injected from infrastructure/.env by tools/api-testing/run-purchase-order-service.sh."
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const t = pm.response.json().access_token;",
+         "pm.collectionVariables.set(\"tRecv\", t);",
+         "const claims = JSON.parse(Buffer.from(t.split('.')[1], 'base64').toString());",
+         "pm.test(\"audience includes scm-purchase-order-service\", () => pm.expect([].concat(claims.aud)).to.include(\"scm-purchase-order-service\"));",
+         "pm.test(\"roles include warehouse-associate\", () => pm.expect(claims.roles).to.include(\"warehouse-associate\"));",
+         "pm.test(\"tenant_id claim\", () => pm.expect(claims.tenant_id).to.eql(\"7c9e6679-7425-40de-944b-e07fc1f90ae7\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Token: ACME tenant-admin",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/x-www-form-urlencoded"
+       }
+      ],
+      "body": {
+       "mode": "urlencoded",
+       "urlencoded": [
+        {
+         "key": "grant_type",
+         "value": "client_credentials"
+        },
+        {
+         "key": "client_id",
+         "value": "scm-test-po-acme-admin"
+        },
+        {
+         "key": "client_secret",
+         "value": "{{acmeAdminSecret}}"
+        }
+       ]
+      },
+      "url": {
+       "raw": "{{tokenUrl}}",
+       "host": [
+        "{{tokenUrl}}"
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      },
+      "description": "client_credentials token for `scm-test-po-acme-admin`. The secret is injected from infrastructure/.env by tools/api-testing/run-purchase-order-service.sh."
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const t = pm.response.json().access_token;",
+         "pm.collectionVariables.set(\"tAdmin\", t);",
+         "const claims = JSON.parse(Buffer.from(t.split('.')[1], 'base64').toString());",
+         "pm.test(\"audience includes scm-purchase-order-service\", () => pm.expect([].concat(claims.aud)).to.include(\"scm-purchase-order-service\"));",
+         "pm.test(\"roles include tenant-admin\", () => pm.expect(claims.roles).to.include(\"tenant-admin\"));",
+         "pm.test(\"tenant_id claim\", () => pm.expect(claims.tenant_id).to.eql(\"7c9e6679-7425-40de-944b-e07fc1f90ae7\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Token: ACME viewer",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/x-www-form-urlencoded"
+       }
+      ],
+      "body": {
+       "mode": "urlencoded",
+       "urlencoded": [
+        {
+         "key": "grant_type",
+         "value": "client_credentials"
+        },
+        {
+         "key": "client_id",
+         "value": "scm-test-po-acme-viewer"
+        },
+        {
+         "key": "client_secret",
+         "value": "{{acmeViewerSecret}}"
+        }
+       ]
+      },
+      "url": {
+       "raw": "{{tokenUrl}}",
+       "host": [
+        "{{tokenUrl}}"
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      },
+      "description": "client_credentials token for `scm-test-po-acme-viewer`. The secret is injected from infrastructure/.env by tools/api-testing/run-purchase-order-service.sh."
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const t = pm.response.json().access_token;",
+         "pm.collectionVariables.set(\"tViewer\", t);",
+         "const claims = JSON.parse(Buffer.from(t.split('.')[1], 'base64').toString());",
+         "pm.test(\"audience includes scm-purchase-order-service\", () => pm.expect([].concat(claims.aud)).to.include(\"scm-purchase-order-service\"));",
+         "pm.test(\"roles include tenant-viewer\", () => pm.expect(claims.roles).to.include(\"tenant-viewer\"));",
+         "pm.test(\"tenant_id claim\", () => pm.expect(claims.tenant_id).to.eql(\"7c9e6679-7425-40de-944b-e07fc1f90ae7\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Token: ACME steward",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/x-www-form-urlencoded"
+       }
+      ],
+      "body": {
+       "mode": "urlencoded",
+       "urlencoded": [
+        {
+         "key": "grant_type",
+         "value": "client_credentials"
+        },
+        {
+         "key": "client_id",
+         "value": "scm-test-po-acme-steward"
+        },
+        {
+         "key": "client_secret",
+         "value": "{{acmeStewardSecret}}"
+        }
+       ]
+      },
+      "url": {
+       "raw": "{{tokenUrl}}",
+       "host": [
+        "{{tokenUrl}}"
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      },
+      "description": "client_credentials token for `scm-test-po-acme-steward`. The secret is injected from infrastructure/.env by tools/api-testing/run-purchase-order-service.sh."
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const t = pm.response.json().access_token;",
+         "pm.collectionVariables.set(\"tSteward\", t);",
+         "const claims = JSON.parse(Buffer.from(t.split('.')[1], 'base64').toString());",
+         "pm.test(\"audience includes scm-purchase-order-service\", () => pm.expect([].concat(claims.aud)).to.include(\"scm-purchase-order-service\"));",
+         "pm.test(\"roles include mdm-data-steward\", () => pm.expect(claims.roles).to.include(\"mdm-data-steward\"));",
+         "pm.test(\"tenant_id claim\", () => pm.expect(claims.tenant_id).to.eql(\"7c9e6679-7425-40de-944b-e07fc1f90ae7\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Token: ACME approver",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/x-www-form-urlencoded"
+       }
+      ],
+      "body": {
+       "mode": "urlencoded",
+       "urlencoded": [
+        {
+         "key": "grant_type",
+         "value": "client_credentials"
+        },
+        {
+         "key": "client_id",
+         "value": "scm-test-po-acme-approver"
+        },
+        {
+         "key": "client_secret",
+         "value": "{{acmeApproverSecret}}"
+        }
+       ]
+      },
+      "url": {
+       "raw": "{{tokenUrl}}",
+       "host": [
+        "{{tokenUrl}}"
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      },
+      "description": "client_credentials token for `scm-test-po-acme-approver`. The secret is injected from infrastructure/.env by tools/api-testing/run-purchase-order-service.sh."
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const t = pm.response.json().access_token;",
+         "pm.collectionVariables.set(\"tApprover\", t);",
+         "const claims = JSON.parse(Buffer.from(t.split('.')[1], 'base64').toString());",
+         "pm.test(\"audience includes scm-purchase-order-service\", () => pm.expect([].concat(claims.aud)).to.include(\"scm-purchase-order-service\"));",
+         "pm.test(\"roles include mdm-approver\", () => pm.expect(claims.roles).to.include(\"mdm-approver\"));",
+         "pm.test(\"tenant_id claim\", () => pm.expect(claims.tenant_id).to.eql(\"7c9e6679-7425-40de-944b-e07fc1f90ae7\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Token: GLOBEX buyer",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/x-www-form-urlencoded"
+       }
+      ],
+      "body": {
+       "mode": "urlencoded",
+       "urlencoded": [
+        {
+         "key": "grant_type",
+         "value": "client_credentials"
+        },
+        {
+         "key": "client_id",
+         "value": "scm-test-po-globex-buyer"
+        },
+        {
+         "key": "client_secret",
+         "value": "{{globexBuyerSecret}}"
+        }
+       ]
+      },
+      "url": {
+       "raw": "{{tokenUrl}}",
+       "host": [
+        "{{tokenUrl}}"
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      },
+      "description": "client_credentials token for `scm-test-po-globex-buyer`. The secret is injected from infrastructure/.env by tools/api-testing/run-purchase-order-service.sh."
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const t = pm.response.json().access_token;",
+         "pm.collectionVariables.set(\"tGlobex\", t);",
+         "const claims = JSON.parse(Buffer.from(t.split('.')[1], 'base64').toString());",
+         "pm.test(\"audience includes scm-purchase-order-service\", () => pm.expect([].concat(claims.aud)).to.include(\"scm-purchase-order-service\"));",
+         "pm.test(\"roles include procurement-buyer\", () => pm.expect(claims.roles).to.include(\"procurement-buyer\"));",
+         "pm.test(\"tenant_id claim\", () => pm.expect(claims.tenant_id).to.eql(\"3f2b8e1a-5d4c-4b9a-8e7f-1a2b3c4d5e6f\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Token: INITECH viewer",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/x-www-form-urlencoded"
+       }
+      ],
+      "body": {
+       "mode": "urlencoded",
+       "urlencoded": [
+        {
+         "key": "grant_type",
+         "value": "client_credentials"
+        },
+        {
+         "key": "client_id",
+         "value": "scm-test-po-initech-viewer"
+        },
+        {
+         "key": "client_secret",
+         "value": "{{initechViewerSecret}}"
+        }
+       ]
+      },
+      "url": {
+       "raw": "{{tokenUrl}}",
+       "host": [
+        "{{tokenUrl}}"
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      },
+      "description": "client_credentials token for `scm-test-po-initech-viewer`. The secret is injected from infrastructure/.env by tools/api-testing/run-purchase-order-service.sh."
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const t = pm.response.json().access_token;",
+         "pm.collectionVariables.set(\"tInitech\", t);",
+         "const claims = JSON.parse(Buffer.from(t.split('.')[1], 'base64').toString());",
+         "pm.test(\"audience includes scm-purchase-order-service\", () => pm.expect([].concat(claims.aud)).to.include(\"scm-purchase-order-service\"));",
+         "pm.test(\"roles include tenant-viewer\", () => pm.expect(claims.roles).to.include(\"tenant-viewer\"));",
+         "pm.test(\"tenant_id claim\", () => pm.expect(claims.tenant_id).to.eql(\"9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6d\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Token: platform steward",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/x-www-form-urlencoded"
+       }
+      ],
+      "body": {
+       "mode": "urlencoded",
+       "urlencoded": [
+        {
+         "key": "grant_type",
+         "value": "client_credentials"
+        },
+        {
+         "key": "client_id",
+         "value": "scm-test-po-platform-steward"
+        },
+        {
+         "key": "client_secret",
+         "value": "{{platformStewardSecret}}"
+        }
+       ]
+      },
+      "url": {
+       "raw": "{{tokenUrl}}",
+       "host": [
+        "{{tokenUrl}}"
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      },
+      "description": "client_credentials token for `scm-test-po-platform-steward`. The secret is injected from infrastructure/.env by tools/api-testing/run-purchase-order-service.sh."
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const t = pm.response.json().access_token;",
+         "pm.collectionVariables.set(\"tPStew\", t);",
+         "const claims = JSON.parse(Buffer.from(t.split('.')[1], 'base64').toString());",
+         "pm.test(\"audience includes scm-purchase-order-service\", () => pm.expect([].concat(claims.aud)).to.include(\"scm-purchase-order-service\"));",
+         "pm.test(\"roles include mdm-data-steward\", () => pm.expect(claims.roles).to.include(\"mdm-data-steward\"));",
+         "pm.test(\"no tenant_id claim\", () => pm.expect(claims.tenant_id).to.be.undefined);"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Token: platform approver",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/x-www-form-urlencoded"
+       }
+      ],
+      "body": {
+       "mode": "urlencoded",
+       "urlencoded": [
+        {
+         "key": "grant_type",
+         "value": "client_credentials"
+        },
+        {
+         "key": "client_id",
+         "value": "scm-test-po-platform-approver"
+        },
+        {
+         "key": "client_secret",
+         "value": "{{platformApproverSecret}}"
+        }
+       ]
+      },
+      "url": {
+       "raw": "{{tokenUrl}}",
+       "host": [
+        "{{tokenUrl}}"
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      },
+      "description": "client_credentials token for `scm-test-po-platform-approver`. The secret is injected from infrastructure/.env by tools/api-testing/run-purchase-order-service.sh."
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const t = pm.response.json().access_token;",
+         "pm.collectionVariables.set(\"tPAppr\", t);",
+         "const claims = JSON.parse(Buffer.from(t.split('.')[1], 'base64').toString());",
+         "pm.test(\"audience includes scm-purchase-order-service\", () => pm.expect([].concat(claims.aud)).to.include(\"scm-purchase-order-service\"));",
+         "pm.test(\"roles include mdm-approver\", () => pm.expect(claims.roles).to.include(\"mdm-approver\"));",
+         "pm.test(\"no tenant_id claim\", () => pm.expect(claims.tenant_id).to.be.undefined);"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Token: platform admin",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/x-www-form-urlencoded"
+       }
+      ],
+      "body": {
+       "mode": "urlencoded",
+       "urlencoded": [
+        {
+         "key": "grant_type",
+         "value": "client_credentials"
+        },
+        {
+         "key": "client_id",
+         "value": "scm-test-po-platform-admin"
+        },
+        {
+         "key": "client_secret",
+         "value": "{{platformAdminSecret}}"
+        }
+       ]
+      },
+      "url": {
+       "raw": "{{tokenUrl}}",
+       "host": [
+        "{{tokenUrl}}"
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      },
+      "description": "client_credentials token for `scm-test-po-platform-admin`. The secret is injected from infrastructure/.env by tools/api-testing/run-purchase-order-service.sh."
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const t = pm.response.json().access_token;",
+         "pm.collectionVariables.set(\"tPAdmin\", t);",
+         "const claims = JSON.parse(Buffer.from(t.split('.')[1], 'base64').toString());",
+         "pm.test(\"audience includes scm-purchase-order-service\", () => pm.expect([].concat(claims.aud)).to.include(\"scm-purchase-order-service\"));",
+         "pm.test(\"roles include platform-admin\", () => pm.expect(claims.roles).to.include(\"platform-admin\"));",
+         "pm.test(\"no tenant_id claim\", () => pm.expect(claims.tenant_id).to.be.undefined);"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Token: platform support",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/x-www-form-urlencoded"
+       }
+      ],
+      "body": {
+       "mode": "urlencoded",
+       "urlencoded": [
+        {
+         "key": "grant_type",
+         "value": "client_credentials"
+        },
+        {
+         "key": "client_id",
+         "value": "scm-test-po-platform-support"
+        },
+        {
+         "key": "client_secret",
+         "value": "{{platformSupportSecret}}"
+        }
+       ]
+      },
+      "url": {
+       "raw": "{{tokenUrl}}",
+       "host": [
+        "{{tokenUrl}}"
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      },
+      "description": "client_credentials token for `scm-test-po-platform-support`. The secret is injected from infrastructure/.env by tools/api-testing/run-purchase-order-service.sh."
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const t = pm.response.json().access_token;",
+         "pm.collectionVariables.set(\"tPSupport\", t);",
+         "const claims = JSON.parse(Buffer.from(t.split('.')[1], 'base64').toString());",
+         "pm.test(\"audience includes scm-purchase-order-service\", () => pm.expect([].concat(claims.aud)).to.include(\"scm-purchase-order-service\"));",
+         "pm.test(\"roles include platform-support\", () => pm.expect(claims.roles).to.include(\"platform-support\"));",
+         "pm.test(\"no tenant_id claim\", () => pm.expect(claims.tenant_id).to.be.undefined);"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Token: audit reader (security-admin)",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/x-www-form-urlencoded"
+       }
+      ],
+      "body": {
+       "mode": "urlencoded",
+       "urlencoded": [
+        {
+         "key": "grant_type",
+         "value": "client_credentials"
+        },
+        {
+         "key": "client_id",
+         "value": "scm-test-security-admin"
+        },
+        {
+         "key": "client_secret",
+         "value": "{{auditSecurityAdminSecret}}"
+        }
+       ]
+      },
+      "url": {
+       "raw": "{{tokenUrl}}",
+       "host": [
+        "{{tokenUrl}}"
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "pm.collectionVariables.set(\"tAuditReader\", pm.response.json().access_token);"
+        ]
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "1 Tenant scope & roles",
+   "item": [
+    {
+     "name": "NEG No token",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "auth": {
+       "type": "noauth"
+      },
+      "url": "{{baseUrl}}/api/v1/purchase-orders"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 401\", () => pm.response.to.have.status(401));",
+         "pm.test(\"errorCode AUTHENTICATION_REQUIRED\", () => pm.expect(pm.response.json().errorCode).to.eql(\"AUTHENTICATION_REQUIRED\"));",
+         "pm.test(\"RFC 9457 problem+json\", () => pm.expect(pm.response.headers.get(\"Content-Type\")).to.include(\"application/problem+json\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Who am I: buyer (capabilities)",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tBuyer}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/me"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "pm.test(\"j.tenantId = 7c9e6679-7425-40de-944b-e07fc1f90ae7\", () => pm.expect(j.tenantId).to.eql(\"7c9e6679-7425-40de-944b-e07fc1f90ae7\"));",
+         "pm.test(\"j.scope = OWN_TENANT\", () => pm.expect(j.scope).to.eql(\"OWN_TENANT\"));",
+         "pm.test(\"buyer may BUY and APPROVE (stage 1)\", () => pm.expect([\"BUY\",\"APPROVE\"].every(c => j.capabilities.includes(c))).to.be.true);",
+         "pm.test(\"but not high-value approval, cancellations or receiving\", () => pm.expect(!j.capabilities.includes(\"APPROVE_HIGH_VALUE\") && !j.capabilities.includes(\"APPROVE_CANCELLATION\") && !j.capabilities.includes(\"RECEIVE\")).to.be.true);"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Who am I: procurement manager",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tMgr}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/me"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "pm.test(\"manager: setup, buy, both stages, cancellations, holds\", () => pm.expect([\"SETUP_EDIT\",\"SETUP_APPROVE\",\"BUY\",\"APPROVE\",\"APPROVE_HIGH_VALUE\",\"APPROVE_CANCELLATION\",\"HOLD\"].every(c => j.capabilities.includes(c))).to.be.true);"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Who am I: receiver",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tRecv}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/me"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "pm.test(\"receiver may RECEIVE only\", () => pm.expect(j.capabilities.includes(\"RECEIVE\") && !j.capabilities.includes(\"BUY\")).to.be.true);"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "NEG viewer cannot create (security filter)",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Idempotency-Key",
+        "value": "po-v-{{runId}}"
+       },
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tViewer}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/purchase-orders",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"poNumber\": \"PM-{{runId}}-A\",\n  \"orderTypeCode\": \"STANDARD\",\n  \"organizationCode\": \"ACME-NA-PROC\",\n  \"legalEntityCode\": \"ACME-US\",\n  \"supplierCode\": \"SUP-CANCO\",\n  \"supplierSiteCode\": \"DET-PLANT\",\n  \"currencyCode\": \"USD\",\n  \"incotermCode\": \"FOB\",\n  \"orderDate\": \"{{today}}\",\n  \"lines\": [\n    {\n      \"itemCode\": \"COLA-330-CAN\",\n      \"supplierSku\": \"CC-330-24\",\n      \"quantity\": 600,\n      \"uomCode\": \"CS24\",\n      \"facilityCode\": \"DC-CHI\",\n      \"deliveryDate\": \"{{d20}}\"\n    }\n  ]\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 403\", () => pm.response.to.have.status(403));",
+         "pm.test(\"errorCode ACCESS_DENIED\", () => pm.expect(pm.response.json().errorCode).to.eql(\"ACCESS_DENIED\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "NEG finance analyst cannot buy",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Idempotency-Key",
+        "value": "po-f-{{runId}}"
+       },
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tFin}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/purchase-orders",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"poNumber\": \"PM-{{runId}}-A\",\n  \"orderTypeCode\": \"STANDARD\",\n  \"organizationCode\": \"ACME-NA-PROC\",\n  \"legalEntityCode\": \"ACME-US\",\n  \"supplierCode\": \"SUP-CANCO\",\n  \"supplierSiteCode\": \"DET-PLANT\",\n  \"currencyCode\": \"USD\",\n  \"incotermCode\": \"FOB\",\n  \"orderDate\": \"{{today}}\",\n  \"lines\": [\n    {\n      \"itemCode\": \"COLA-330-CAN\",\n      \"supplierSku\": \"CC-330-24\",\n      \"quantity\": 600,\n      \"uomCode\": \"CS24\",\n      \"facilityCode\": \"DC-CHI\",\n      \"deliveryDate\": \"{{d20}}\"\n    }\n  ]\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 403\", () => pm.response.to.have.status(403));",
+         "pm.test(\"errorCode BUY_ROLE_REQUIRED\", () => pm.expect(pm.response.json().errorCode).to.eql(\"BUY_ROLE_REQUIRED\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "NEG platform admin: no orders in the template",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Idempotency-Key",
+        "value": "po-pa-{{runId}}"
+       },
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tPAdmin}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/purchase-orders",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"poNumber\": \"PM-{{runId}}-A\",\n  \"orderTypeCode\": \"STANDARD\",\n  \"organizationCode\": \"ACME-NA-PROC\",\n  \"legalEntityCode\": \"ACME-US\",\n  \"supplierCode\": \"SUP-CANCO\",\n  \"supplierSiteCode\": \"DET-PLANT\",\n  \"currencyCode\": \"USD\",\n  \"incotermCode\": \"FOB\",\n  \"orderDate\": \"{{today}}\",\n  \"lines\": [\n    {\n      \"itemCode\": \"COLA-330-CAN\",\n      \"supplierSku\": \"CC-330-24\",\n      \"quantity\": 600,\n      \"uomCode\": \"CS24\",\n      \"facilityCode\": \"DC-CHI\",\n      \"deliveryDate\": \"{{d20}}\"\n    }\n  ]\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 422\", () => pm.response.to.have.status(422));",
+         "pm.test(\"errorCode NO_ORDERS_IN_TEMPLATE\", () => pm.expect(pm.response.json().errorCode).to.eql(\"NO_ORDERS_IN_TEMPLATE\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "NEG platform admin may read ACME but never buy for it",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Idempotency-Key",
+        "value": "po-pa2-{{runId}}"
+       },
+       {
+        "key": "X-Tenant-Id",
+        "value": "7c9e6679-7425-40de-944b-e07fc1f90ae7"
+       },
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tPAdmin}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/purchase-orders",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"poNumber\": \"PM-{{runId}}-A\",\n  \"orderTypeCode\": \"STANDARD\",\n  \"organizationCode\": \"ACME-NA-PROC\",\n  \"legalEntityCode\": \"ACME-US\",\n  \"supplierCode\": \"SUP-CANCO\",\n  \"supplierSiteCode\": \"DET-PLANT\",\n  \"currencyCode\": \"USD\",\n  \"incotermCode\": \"FOB\",\n  \"orderDate\": \"{{today}}\",\n  \"lines\": [\n    {\n      \"itemCode\": \"COLA-330-CAN\",\n      \"supplierSku\": \"CC-330-24\",\n      \"quantity\": 600,\n      \"uomCode\": \"CS24\",\n      \"facilityCode\": \"DC-CHI\",\n      \"deliveryDate\": \"{{d20}}\"\n    }\n  ]\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 403\", () => pm.response.to.have.status(403));",
+         "pm.test(\"errorCode TENANT_DATA_OWNED_BY_TENANT\", () => pm.expect(pm.response.json().errorCode).to.eql(\"TENANT_DATA_OWNED_BY_TENANT\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "platform support reads ACME orders",
+     "request": {
+      "method": "GET",
+      "header": [
+       {
+        "key": "X-Tenant-Id",
+        "value": "7c9e6679-7425-40de-944b-e07fc1f90ae7"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tPSupport}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/purchase-orders?size=5"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "pm.test(\"ACME has the demo orders\", () => pm.expect(j.totalElements >= 2).to.be.true);"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "NEG ACME user names GLOBEX",
+     "request": {
+      "method": "GET",
+      "header": [
+       {
+        "key": "X-Tenant-Id",
+        "value": "3f2b8e1a-5d4c-4b9a-8e7f-1a2b3c4d5e6f"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tBuyer}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/purchase-orders"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 403\", () => pm.response.to.have.status(403));",
+         "pm.test(\"errorCode TENANT_SCOPE_VIOLATION\", () => pm.expect(pm.response.json().errorCode).to.eql(\"TENANT_SCOPE_VIOLATION\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "NEG INITECH has no purchasing yet",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tInitech}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/purchase-orders"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 403\", () => pm.response.to.have.status(403));",
+         "pm.test(\"errorCode TENANT_NOT_PROVISIONED\", () => pm.expect(pm.response.json().errorCode).to.eql(\"TENANT_NOT_PROVISIONED\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "NEG GLOBEX cannot see ACME's demo order",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tGlobex}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/purchase-orders/PO-DEMO-0002"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 404\", () => pm.response.to.have.status(404));",
+         "pm.test(\"errorCode RESOURCE_NOT_FOUND\", () => pm.expect(pm.response.json().errorCode).to.eql(\"RESOURCE_NOT_FOUND\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "NEG creating needs an Idempotency-Key",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tBuyer}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/purchase-orders",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"poNumber\": \"PM-{{runId}}-A\",\n  \"orderTypeCode\": \"STANDARD\",\n  \"organizationCode\": \"ACME-NA-PROC\",\n  \"legalEntityCode\": \"ACME-US\",\n  \"supplierCode\": \"SUP-CANCO\",\n  \"supplierSiteCode\": \"DET-PLANT\",\n  \"currencyCode\": \"USD\",\n  \"incotermCode\": \"FOB\",\n  \"orderDate\": \"{{today}}\",\n  \"lines\": [\n    {\n      \"itemCode\": \"COLA-330-CAN\",\n      \"supplierSku\": \"CC-330-24\",\n      \"quantity\": 600,\n      \"uomCode\": \"CS24\",\n      \"facilityCode\": \"DC-CHI\",\n      \"deliveryDate\": \"{{d20}}\"\n    }\n  ]\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 428\", () => pm.response.to.have.status(428));",
+         "pm.test(\"errorCode IDEMPOTENCY_KEY_REQUIRED\", () => pm.expect(pm.response.json().errorCode).to.eql(\"IDEMPOTENCY_KEY_REQUIRED\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "NEG bean validation: negative quantity",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Idempotency-Key",
+        "value": "po-val-{{runId}}"
+       },
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tBuyer}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/purchase-orders",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"poNumber\": \"PM-{{runId}}-A\",\n  \"orderTypeCode\": \"STANDARD\",\n  \"organizationCode\": \"ACME-NA-PROC\",\n  \"legalEntityCode\": \"ACME-US\",\n  \"supplierCode\": \"SUP-CANCO\",\n  \"supplierSiteCode\": \"DET-PLANT\",\n  \"currencyCode\": \"USD\",\n  \"incotermCode\": \"FOB\",\n  \"orderDate\": \"{{today}}\",\n  \"lines\": [\n    {\n      \"itemCode\": \"COLA-330-CAN\",\n      \"supplierSku\": \"CC-330-24\",\n      \"quantity\": -1,\n      \"uomCode\": \"CS24\",\n      \"facilityCode\": \"DC-CHI\",\n      \"deliveryDate\": \"{{d20}}\"\n    }\n  ]\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 400\", () => pm.response.to.have.status(400));",
+         "pm.test(\"errorCode VALIDATION_FAILED\", () => pm.expect(pm.response.json().errorCode).to.eql(\"VALIDATION_FAILED\"));"
+        ]
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "2 Read models (seeded orders)",
+   "item": [
+    {
+     "name": "Demo order PO-DEMO-0002 (issued, seeded)",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tViewer}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/purchase-orders/PO-DEMO-0002"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "pm.test(\"j.status = ISSUED\", () => pm.expect(j.status).to.eql(\"ISSUED\"));",
+         "pm.test(\"j.supplierCode = SUP-PRAIRIE\", () => pm.expect(j.supplierCode).to.eql(\"SUP-PRAIRIE\"));",
+         "pm.test(\"j.lines.length = 1\", () => pm.expect(Number(j.lines.length)).to.eql(1));",
+         "pm.test(\"j.lines[0].uomCode = CS12\", () => pm.expect(j.lines[0].uomCode).to.eql(\"CS12\"));",
+         "pm.test(\"j.grandTotal = 3270\", () => pm.expect(Number(j.grandTotal)).to.eql(3270));",
+         "pm.test(\"j.revisions.length = 1\", () => pm.expect(Number(j.revisions.length)).to.eql(1));",
+         "pm.test(\"ETag header\", () => pm.expect(pm.response.headers.get(\"ETag\") !== undefined).to.be.true);"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Its revision 1 still matches its hash",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tViewer}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/purchase-orders/PO-DEMO-0002/revisions/1"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "pm.test(\"j.reason = ORIGINAL\", () => pm.expect(j.reason).to.eql(\"ORIGINAL\"));",
+         "pm.test(\"sha256Verified\", () => pm.expect(j.sha256Verified).to.be.true);",
+         "pm.test(\"j.order.poNumber = PO-DEMO-0002\", () => pm.expect(j.order.poNumber).to.eql(\"PO-DEMO-0002\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Expected receipts at DC-CHI include it",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tRecv}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/expected-receipts?facility=DC-CHI&size=100"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "pm.test(\"PO-DEMO-0002 open, base units = cases x 12\", () => pm.expect(j.content.some(e => e.poNumber === \"PO-DEMO-0002\" && Number(e.openQty) > 0 && Number(e.openBaseQty) === Number(e.openQty) * 12)).to.be.true);"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Demo draft PO-DEMO-0001",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tBuyer}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/purchase-orders/PO-DEMO-0001"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "pm.test(\"j.status = DRAFT\", () => pm.expect(j.status).to.eql(\"DRAFT\"));",
+         "pm.test(\"j.lines[0].unitPrice = 9.2\", () => pm.expect(Number(j.lines[0].unitPrice)).to.eql(9.2));",
+         "pm.test(\"j.lines[0].contractUnitPrice = 9.2\", () => pm.expect(Number(j.lines[0].contractUnitPrice)).to.eql(9.2));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Order types of ACME (template copy)",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tViewer}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/purchase-order-types?status=ACTIVE&size=50"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "pm.test(\"the four platform types\", () => pm.expect([\"STANDARD\",\"REPLENISHMENT\",\"SPOT\",\"SAMPLE\"].every(c => j.content.some(t => t.code === c))).to.be.true);"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Dashboard",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tViewer}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/dashboard"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "pm.test(\"every dashboard figure\", () => pm.expect([\"ordersByStatus\",\"valuePendingApproval\",\"valueOpen\",\"awaitingMyApproval\",\"overdueDeliveries\",\"openDiscrepancies\",\"activeHolds\",\"pendingCancellations\"].every(k => k in j)).to.be.true);",
+         "pm.test(\"at least one ISSUED order\", () => pm.expect(j.ordersByStatus.ISSUED >= 1).to.be.true);"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "NEG unknown order",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tBuyer}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/purchase-orders/PO-NOPE"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 404\", () => pm.response.to.have.status(404));",
+         "pm.test(\"errorCode RESOURCE_NOT_FOUND\", () => pm.expect(pm.response.json().errorCode).to.eql(\"RESOURCE_NOT_FOUND\"));"
+        ]
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "3 Create and edit a draft",
+   "item": [
+    {
+     "name": "NEG unknown supplier",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Idempotency-Key",
+        "value": "po-c1-{{runId}}"
+       },
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tBuyer}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/purchase-orders",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"poNumber\": \"PM-{{runId}}-A\",\n  \"orderTypeCode\": \"STANDARD\",\n  \"organizationCode\": \"ACME-NA-PROC\",\n  \"legalEntityCode\": \"ACME-US\",\n  \"supplierCode\": \"SUP-NOPE\",\n  \"supplierSiteCode\": \"DET-PLANT\",\n  \"currencyCode\": \"USD\",\n  \"incotermCode\": \"FOB\",\n  \"orderDate\": \"{{today}}\",\n  \"lines\": [\n    {\n      \"itemCode\": \"COLA-330-CAN\",\n      \"supplierSku\": \"CC-330-24\",\n      \"quantity\": 600,\n      \"uomCode\": \"CS24\",\n      \"facilityCode\": \"DC-CHI\",\n      \"deliveryDate\": \"{{d20}}\"\n    }\n  ]\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 422\", () => pm.response.to.have.status(422));",
+         "pm.test(\"errorCode INVALID_REFERENCE\", () => pm.expect(pm.response.json().errorCode).to.eql(\"INVALID_REFERENCE\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "NEG site of another supplier",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Idempotency-Key",
+        "value": "po-c2-{{runId}}"
+       },
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tBuyer}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/purchase-orders",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"poNumber\": \"PM-{{runId}}-A\",\n  \"orderTypeCode\": \"STANDARD\",\n  \"organizationCode\": \"ACME-NA-PROC\",\n  \"legalEntityCode\": \"ACME-US\",\n  \"supplierCode\": \"SUP-CANCO\",\n  \"supplierSiteCode\": \"NWK-DC\",\n  \"currencyCode\": \"USD\",\n  \"incotermCode\": \"FOB\",\n  \"orderDate\": \"{{today}}\",\n  \"lines\": [\n    {\n      \"itemCode\": \"COLA-330-CAN\",\n      \"supplierSku\": \"CC-330-24\",\n      \"quantity\": 600,\n      \"uomCode\": \"CS24\",\n      \"facilityCode\": \"DC-CHI\",\n      \"deliveryDate\": \"{{d20}}\"\n    }\n  ]\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 422\", () => pm.response.to.have.status(422));",
+         "pm.test(\"errorCode UNKNOWN_SUPPLIER_SITE\", () => pm.expect(pm.response.json().errorCode).to.eql(\"UNKNOWN_SUPPLIER_SITE\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "NEG SKU of another supplier",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Idempotency-Key",
+        "value": "po-c3-{{runId}}"
+       },
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tBuyer}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/purchase-orders",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"poNumber\": \"PM-{{runId}}-A\",\n  \"orderTypeCode\": \"STANDARD\",\n  \"organizationCode\": \"ACME-NA-PROC\",\n  \"legalEntityCode\": \"ACME-US\",\n  \"supplierCode\": \"SUP-CANCO\",\n  \"supplierSiteCode\": \"DET-PLANT\",\n  \"currencyCode\": \"USD\",\n  \"incotermCode\": \"FOB\",\n  \"orderDate\": \"{{today}}\",\n  \"lines\": [\n    {\n      \"itemCode\": \"COLA-330-CAN\",\n      \"supplierSku\": \"ABP-330-PAL\",\n      \"quantity\": 10,\n      \"uomCode\": \"PL2400\",\n      \"facilityCode\": \"DC-CHI\",\n      \"deliveryDate\": \"{{d20}}\"\n    }\n  ]\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 422\", () => pm.response.to.have.status(422));",
+         "pm.test(\"errorCode SUPPLIER_ITEM_MISMATCH\", () => pm.expect(pm.response.json().errorCode).to.eql(\"SUPPLIER_ITEM_MISMATCH\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "NEG unit other than the purchase unit",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Idempotency-Key",
+        "value": "po-c4-{{runId}}"
+       },
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tBuyer}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/purchase-orders",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"poNumber\": \"PM-{{runId}}-A\",\n  \"orderTypeCode\": \"STANDARD\",\n  \"organizationCode\": \"ACME-NA-PROC\",\n  \"legalEntityCode\": \"ACME-US\",\n  \"supplierCode\": \"SUP-CANCO\",\n  \"supplierSiteCode\": \"DET-PLANT\",\n  \"currencyCode\": \"USD\",\n  \"incotermCode\": \"FOB\",\n  \"orderDate\": \"{{today}}\",\n  \"lines\": [\n    {\n      \"itemCode\": \"COLA-330-CAN\",\n      \"supplierSku\": \"CC-330-24\",\n      \"quantity\": 600,\n      \"uomCode\": \"EA\",\n      \"facilityCode\": \"DC-CHI\",\n      \"deliveryDate\": \"{{d20}}\"\n    }\n  ]\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 422\", () => pm.response.to.have.status(422));",
+         "pm.test(\"errorCode PURCHASE_UNIT_MISMATCH\", () => pm.expect(pm.response.json().errorCode).to.eql(\"PURCHASE_UNIT_MISMATCH\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "NEG delivery before the order date",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Idempotency-Key",
+        "value": "po-c5-{{runId}}"
+       },
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tBuyer}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/purchase-orders",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"poNumber\": \"PM-{{runId}}-A\",\n  \"orderTypeCode\": \"STANDARD\",\n  \"organizationCode\": \"ACME-NA-PROC\",\n  \"legalEntityCode\": \"ACME-US\",\n  \"supplierCode\": \"SUP-CANCO\",\n  \"supplierSiteCode\": \"DET-PLANT\",\n  \"currencyCode\": \"USD\",\n  \"incotermCode\": \"FOB\",\n  \"orderDate\": \"{{today}}\",\n  \"lines\": [\n    {\n      \"itemCode\": \"COLA-330-CAN\",\n      \"supplierSku\": \"CC-330-24\",\n      \"quantity\": 600,\n      \"uomCode\": \"CS24\",\n      \"facilityCode\": \"DC-CHI\",\n      \"deliveryDate\": \"{{yesterday}}\"\n    }\n  ]\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 422\", () => pm.response.to.have.status(422));",
+         "pm.test(\"errorCode DELIVERY_BEFORE_ORDER\", () => pm.expect(pm.response.json().errorCode).to.eql(\"DELIVERY_BEFORE_ORDER\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "NEG unknown currency",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Idempotency-Key",
+        "value": "po-c6-{{runId}}"
+       },
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tBuyer}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/purchase-orders",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"poNumber\": \"PM-{{runId}}-A\",\n  \"orderTypeCode\": \"STANDARD\",\n  \"organizationCode\": \"ACME-NA-PROC\",\n  \"legalEntityCode\": \"ACME-US\",\n  \"supplierCode\": \"SUP-CANCO\",\n  \"supplierSiteCode\": \"DET-PLANT\",\n  \"currencyCode\": \"XXX\",\n  \"incotermCode\": \"FOB\",\n  \"orderDate\": \"{{today}}\",\n  \"lines\": [\n    {\n      \"itemCode\": \"COLA-330-CAN\",\n      \"supplierSku\": \"CC-330-24\",\n      \"quantity\": 600,\n      \"uomCode\": \"CS24\",\n      \"facilityCode\": \"DC-CHI\",\n      \"deliveryDate\": \"{{d20}}\"\n    }\n  ]\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 422\", () => pm.response.to.have.status(422));",
+         "pm.test(\"errorCode INVALID_REFERENCE\", () => pm.expect(pm.response.json().errorCode).to.eql(\"INVALID_REFERENCE\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "NEG duplicate line number",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Idempotency-Key",
+        "value": "po-c7-{{runId}}"
+       },
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tBuyer}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/purchase-orders",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"poNumber\": \"PM-{{runId}}-A\",\n  \"orderTypeCode\": \"STANDARD\",\n  \"organizationCode\": \"ACME-NA-PROC\",\n  \"legalEntityCode\": \"ACME-US\",\n  \"supplierCode\": \"SUP-CANCO\",\n  \"supplierSiteCode\": \"DET-PLANT\",\n  \"currencyCode\": \"USD\",\n  \"incotermCode\": \"FOB\",\n  \"orderDate\": \"{{today}}\",\n  \"lines\": [\n    {\n      \"itemCode\": \"COLA-330-CAN\",\n      \"supplierSku\": \"CC-330-24\",\n      \"quantity\": 600,\n      \"uomCode\": \"CS24\",\n      \"facilityCode\": \"DC-CHI\",\n      \"deliveryDate\": \"{{d20}}\",\n      \"lineNumber\": 1\n    },\n    {\n      \"itemCode\": \"COLA-330-CAN\",\n      \"supplierSku\": \"CC-330-24\",\n      \"quantity\": 100,\n      \"uomCode\": \"CS24\",\n      \"facilityCode\": \"DC-CHI\",\n      \"deliveryDate\": \"{{d20}}\",\n      \"lineNumber\": 1\n    }\n  ]\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 422\", () => pm.response.to.have.status(422));",
+         "pm.test(\"errorCode DUPLICATE_LINE_NUMBER\", () => pm.expect(pm.response.json().errorCode).to.eql(\"DUPLICATE_LINE_NUMBER\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Buyer creates PM-{{runId}}-A (contract price, supplier payment term)",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Idempotency-Key",
+        "value": "po-a-{{runId}}"
+       },
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tBuyer}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/purchase-orders",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"poNumber\": \"PM-{{runId}}-A\",\n  \"orderTypeCode\": \"STANDARD\",\n  \"organizationCode\": \"ACME-NA-PROC\",\n  \"legalEntityCode\": \"ACME-US\",\n  \"supplierCode\": \"SUP-CANCO\",\n  \"supplierSiteCode\": \"DET-PLANT\",\n  \"currencyCode\": \"USD\",\n  \"incotermCode\": \"FOB\",\n  \"orderDate\": \"{{today}}\",\n  \"lines\": [\n    {\n      \"itemCode\": \"COLA-330-CAN\",\n      \"supplierSku\": \"CC-330-24\",\n      \"quantity\": 600,\n      \"uomCode\": \"CS24\",\n      \"facilityCode\": \"DC-CHI\",\n      \"deliveryDate\": \"{{d20}}\"\n    }\n  ]\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 201\", () => pm.response.to.have.status(201));",
+         "const j = pm.response.json();",
+         "pm.test(\"j.poNumber = PM-{{runId}}-A\", () => pm.expect(j.poNumber).to.eql(pm.variables.replaceIn(\"PM-{{runId}}-A\")));",
+         "pm.test(\"j.status = DRAFT\", () => pm.expect(j.status).to.eql(\"DRAFT\"));",
+         "pm.test(\"j.revision = 1\", () => pm.expect(Number(j.revision)).to.eql(1));",
+         "pm.test(\"j.lines[0].unitPrice = 9.2\", () => pm.expect(Number(j.lines[0].unitPrice)).to.eql(9.2));",
+         "pm.test(\"j.paymentTermCode = NET30\", () => pm.expect(j.paymentTermCode).to.eql(\"NET30\"));",
+         "pm.test(\"j.lines[0].baseUnitsPerUom = 24\", () => pm.expect(Number(j.lines[0].baseUnitsPerUom)).to.eql(24));",
+         "pm.test(\"j.grandTotal = 5520\", () => pm.expect(Number(j.grandTotal)).to.eql(5520));",
+         "pm.test(\"pm.response.headers.get(\\\"Idempotent-Replayed\\\") = false\", () => pm.expect(pm.response.headers.get(\"Idempotent-Replayed\")).to.eql(\"false\"));",
+         "pm.collectionVariables.set(\"etagA\", pm.response.headers.get(\"ETag\"));",
+         "pm.test(\"history: created as DRAFT\", () => pm.expect(j.history.length === 1 && j.history[0].to === \"DRAFT\").to.be.true);"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Same request again: idempotent replay",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Idempotency-Key",
+        "value": "po-a-{{runId}}"
+       },
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tBuyer}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/purchase-orders",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"poNumber\": \"PM-{{runId}}-A\",\n  \"orderTypeCode\": \"STANDARD\",\n  \"organizationCode\": \"ACME-NA-PROC\",\n  \"legalEntityCode\": \"ACME-US\",\n  \"supplierCode\": \"SUP-CANCO\",\n  \"supplierSiteCode\": \"DET-PLANT\",\n  \"currencyCode\": \"USD\",\n  \"incotermCode\": \"FOB\",\n  \"orderDate\": \"{{today}}\",\n  \"lines\": [\n    {\n      \"itemCode\": \"COLA-330-CAN\",\n      \"supplierSku\": \"CC-330-24\",\n      \"quantity\": 600,\n      \"uomCode\": \"CS24\",\n      \"facilityCode\": \"DC-CHI\",\n      \"deliveryDate\": \"{{d20}}\"\n    }\n  ]\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 201\", () => pm.response.to.have.status(201));",
+         "const j = pm.response.json();",
+         "pm.test(\"j.poNumber = PM-{{runId}}-A\", () => pm.expect(j.poNumber).to.eql(pm.variables.replaceIn(\"PM-{{runId}}-A\")));",
+         "pm.test(\"pm.response.headers.get(\\\"Idempotent-Replayed\\\") = true\", () => pm.expect(pm.response.headers.get(\"Idempotent-Replayed\")).to.eql(\"true\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "NEG same key, different body",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Idempotency-Key",
+        "value": "po-a-{{runId}}"
+       },
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tBuyer}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/purchase-orders",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"poNumber\": \"PM-{{runId}}-A\",\n  \"orderTypeCode\": \"STANDARD\",\n  \"organizationCode\": \"ACME-NA-PROC\",\n  \"legalEntityCode\": \"ACME-US\",\n  \"supplierCode\": \"SUP-CANCO\",\n  \"supplierSiteCode\": \"DET-PLANT\",\n  \"currencyCode\": \"USD\",\n  \"incotermCode\": \"FOB\",\n  \"orderDate\": \"{{today}}\",\n  \"lines\": [\n    {\n      \"itemCode\": \"COLA-330-CAN\",\n      \"supplierSku\": \"CC-330-24\",\n      \"quantity\": 700,\n      \"uomCode\": \"CS24\",\n      \"facilityCode\": \"DC-CHI\",\n      \"deliveryDate\": \"{{d20}}\"\n    }\n  ]\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 422\", () => pm.response.to.have.status(422));",
+         "pm.test(\"errorCode IDEMPOTENCY_KEY_REUSED\", () => pm.expect(pm.response.json().errorCode).to.eql(\"IDEMPOTENCY_KEY_REUSED\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "NEG order number taken",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Idempotency-Key",
+        "value": "po-a2-{{runId}}"
+       },
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tBuyer}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/purchase-orders",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"poNumber\": \"PM-{{runId}}-A\",\n  \"orderTypeCode\": \"STANDARD\",\n  \"organizationCode\": \"ACME-NA-PROC\",\n  \"legalEntityCode\": \"ACME-US\",\n  \"supplierCode\": \"SUP-CANCO\",\n  \"supplierSiteCode\": \"DET-PLANT\",\n  \"currencyCode\": \"USD\",\n  \"incotermCode\": \"FOB\",\n  \"orderDate\": \"{{today}}\",\n  \"lines\": [\n    {\n      \"itemCode\": \"COLA-330-CAN\",\n      \"supplierSku\": \"CC-330-24\",\n      \"quantity\": 600,\n      \"uomCode\": \"CS24\",\n      \"facilityCode\": \"DC-CHI\",\n      \"deliveryDate\": \"{{d20}}\"\n    }\n  ]\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 409\", () => pm.response.to.have.status(409));",
+         "pm.test(\"errorCode PO_NUMBER_EXISTS\", () => pm.expect(pm.response.json().errorCode).to.eql(\"PO_NUMBER_EXISTS\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "NEG edit without If-Match",
+     "request": {
+      "method": "PUT",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tBuyer}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/purchase-orders/PM-{{runId}}-A",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"poNumber\": \"PM-{{runId}}-A\",\n  \"orderTypeCode\": \"STANDARD\",\n  \"organizationCode\": \"ACME-NA-PROC\",\n  \"legalEntityCode\": \"ACME-US\",\n  \"supplierCode\": \"SUP-CANCO\",\n  \"supplierSiteCode\": \"DET-PLANT\",\n  \"currencyCode\": \"USD\",\n  \"incotermCode\": \"FOB\",\n  \"orderDate\": \"{{today}}\",\n  \"lines\": [\n    {\n      \"itemCode\": \"COLA-330-CAN\",\n      \"supplierSku\": \"CC-330-24\",\n      \"quantity\": 700,\n      \"uomCode\": \"CS24\",\n      \"facilityCode\": \"DC-CHI\",\n      \"deliveryDate\": \"{{d20}}\"\n    }\n  ]\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 428\", () => pm.response.to.have.status(428));",
+         "pm.test(\"errorCode IF_MATCH_REQUIRED\", () => pm.expect(pm.response.json().errorCode).to.eql(\"IF_MATCH_REQUIRED\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "NEG edit with a stale If-Match",
+     "request": {
+      "method": "PUT",
+      "header": [
+       {
+        "key": "If-Match",
+        "value": "\"999\""
+       },
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tBuyer}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/purchase-orders/PM-{{runId}}-A",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"poNumber\": \"PM-{{runId}}-A\",\n  \"orderTypeCode\": \"STANDARD\",\n  \"organizationCode\": \"ACME-NA-PROC\",\n  \"legalEntityCode\": \"ACME-US\",\n  \"supplierCode\": \"SUP-CANCO\",\n  \"supplierSiteCode\": \"DET-PLANT\",\n  \"currencyCode\": \"USD\",\n  \"incotermCode\": \"FOB\",\n  \"orderDate\": \"{{today}}\",\n  \"lines\": [\n    {\n      \"itemCode\": \"COLA-330-CAN\",\n      \"supplierSku\": \"CC-330-24\",\n      \"quantity\": 700,\n      \"uomCode\": \"CS24\",\n      \"facilityCode\": \"DC-CHI\",\n      \"deliveryDate\": \"{{d20}}\"\n    }\n  ]\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 412\", () => pm.response.to.have.status(412));",
+         "pm.test(\"errorCode VERSION_MISMATCH\", () => pm.expect(pm.response.json().errorCode).to.eql(\"VERSION_MISMATCH\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Edit the draft: 700 cases and 8 % sales tax",
+     "request": {
+      "method": "PUT",
+      "header": [
+       {
+        "key": "If-Match",
+        "value": "{{etagA}}"
+       },
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tBuyer}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/purchase-orders/PM-{{runId}}-A",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"poNumber\": \"PM-{{runId}}-A\",\n  \"orderTypeCode\": \"STANDARD\",\n  \"organizationCode\": \"ACME-NA-PROC\",\n  \"legalEntityCode\": \"ACME-US\",\n  \"supplierCode\": \"SUP-CANCO\",\n  \"supplierSiteCode\": \"DET-PLANT\",\n  \"currencyCode\": \"USD\",\n  \"incotermCode\": \"FOB\",\n  \"orderDate\": \"{{today}}\",\n  \"lines\": [\n    {\n      \"itemCode\": \"COLA-330-CAN\",\n      \"supplierSku\": \"CC-330-24\",\n      \"quantity\": 700,\n      \"uomCode\": \"CS24\",\n      \"facilityCode\": \"DC-CHI\",\n      \"deliveryDate\": \"{{d20}}\",\n      \"taxes\": [\n        {\n          \"taxCode\": \"SALES\",\n          \"jurisdictionCode\": \"US-IL\",\n          \"rate\": 0.08\n        }\n      ]\n    }\n  ]\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "pm.test(\"j.lines[0].orderedQty = 700\", () => pm.expect(Number(j.lines[0].orderedQty)).to.eql(700));",
+         "pm.test(\"j.subtotal = 6440\", () => pm.expect(Number(j.subtotal)).to.eql(6440));",
+         "pm.test(\"j.taxTotal = 515.2\", () => pm.expect(Number(j.taxTotal)).to.eql(515.2));",
+         "pm.test(\"j.grandTotal = 6955.2\", () => pm.expect(Number(j.grandTotal)).to.eql(6955.2));",
+         "pm.collectionVariables.set(\"etagA\", pm.response.headers.get(\"ETag\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "NEG the number cannot change",
+     "request": {
+      "method": "PUT",
+      "header": [
+       {
+        "key": "If-Match",
+        "value": "{{etagA}}"
+       },
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tBuyer}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/purchase-orders/PM-{{runId}}-A",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"poNumber\": \"PM-OTHER-{{runId}}\",\n  \"orderTypeCode\": \"STANDARD\",\n  \"organizationCode\": \"ACME-NA-PROC\",\n  \"legalEntityCode\": \"ACME-US\",\n  \"supplierCode\": \"SUP-CANCO\",\n  \"supplierSiteCode\": \"DET-PLANT\",\n  \"currencyCode\": \"USD\",\n  \"incotermCode\": \"FOB\",\n  \"orderDate\": \"{{today}}\",\n  \"lines\": [\n    {\n      \"itemCode\": \"COLA-330-CAN\",\n      \"supplierSku\": \"CC-330-24\",\n      \"quantity\": 700,\n      \"uomCode\": \"CS24\",\n      \"facilityCode\": \"DC-CHI\",\n      \"deliveryDate\": \"{{d20}}\"\n    }\n  ]\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 422\", () => pm.response.to.have.status(422));",
+         "pm.test(\"errorCode PO_NUMBER_IMMUTABLE\", () => pm.expect(pm.response.json().errorCode).to.eql(\"PO_NUMBER_IMMUTABLE\"));"
+        ]
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "4 Approval, issue, acknowledgment",
+   "item": [
+    {
+     "name": "Buyer submits PM-{{runId}}-A",
+     "request": {
+      "method": "POST",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tBuyer}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/purchase-orders/PM-{{runId}}-A/submit"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "pm.test(\"j.status = PENDING_APPROVAL\", () => pm.expect(j.status).to.eql(\"PENDING_APPROVAL\"));",
+         "pm.test(\"j.approvals.length = 1\", () => pm.expect(Number(j.approvals.length)).to.eql(1));",
+         "pm.test(\"j.approvals[0].decision = PENDING\", () => pm.expect(j.approvals[0].decision).to.eql(\"PENDING\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "NEG buyer cannot approve their own order",
+     "request": {
+      "method": "POST",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tBuyer}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/purchase-orders/PM-{{runId}}-A/approve"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 403\", () => pm.response.to.have.status(403));",
+         "pm.test(\"errorCode FOUR_EYES_REQUIRED\", () => pm.expect(pm.response.json().errorCode).to.eql(\"FOUR_EYES_REQUIRED\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "NEG viewer cannot approve",
+     "request": {
+      "method": "POST",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tViewer}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/purchase-orders/PM-{{runId}}-A/approve"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 403\", () => pm.response.to.have.status(403));",
+         "pm.test(\"errorCode ACCESS_DENIED\", () => pm.expect(pm.response.json().errorCode).to.eql(\"ACCESS_DENIED\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "NEG finance analyst cannot approve",
+     "request": {
+      "method": "POST",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tFin}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/purchase-orders/PM-{{runId}}-A/approve"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 403\", () => pm.response.to.have.status(403));",
+         "pm.test(\"errorCode APPROVE_ROLE_REQUIRED\", () => pm.expect(pm.response.json().errorCode).to.eql(\"APPROVE_ROLE_REQUIRED\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "It waits for the second buyer",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tBuyer2}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/purchase-orders/awaiting-my-approval"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "pm.test(\"PM-{{runId}}-A stage 1 for buyer2\", () => pm.expect(j.some(o => o.poNumber === pm.variables.replaceIn(\"PM-{{runId}}-A\") && o.stage === 1)).to.be.true);"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "...but not for its own buyer",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tBuyer}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/purchase-orders/awaiting-my-approval"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "pm.test(\"not listed for the buyer\", () => pm.expect(!j.some(o => o.poNumber === pm.variables.replaceIn(\"PM-{{runId}}-A\"))).to.be.true);"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "NEG reject needs a comment",
+     "request": {
+      "method": "POST",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tBuyer2}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/purchase-orders/PM-{{runId}}-A/reject"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 422\", () => pm.response.to.have.status(422));",
+         "pm.test(\"errorCode COMMENT_REQUIRED\", () => pm.expect(pm.response.json().errorCode).to.eql(\"COMMENT_REQUIRED\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Second buyer rejects",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tBuyer2}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/purchase-orders/PM-{{runId}}-A/reject",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"comment\": \"Use the 2000-case price break\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "pm.test(\"j.status = DRAFT\", () => pm.expect(j.status).to.eql(\"DRAFT\"));",
+         "pm.test(\"j.approvals[0].decision = REJECTED\", () => pm.expect(j.approvals[0].decision).to.eql(\"REJECTED\"));",
+         "pm.test(\"history: REJECTED\", () => pm.expect(j.history.some(h => h.reason === \"REJECTED\")).to.be.true);"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Buyer submits again (new revision)",
+     "request": {
+      "method": "POST",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tBuyer}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/purchase-orders/PM-{{runId}}-A/submit"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "pm.test(\"j.status = PENDING_APPROVAL\", () => pm.expect(j.status).to.eql(\"PENDING_APPROVAL\"));",
+         "pm.test(\"j.revision = 2\", () => pm.expect(Number(j.revision)).to.eql(2));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Second buyer approves",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tBuyer2}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/purchase-orders/PM-{{runId}}-A/approve",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"comment\": \"ok\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "pm.test(\"j.status = APPROVED\", () => pm.expect(j.status).to.eql(\"APPROVED\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Read the approved order (current version)",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tBuyer}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/purchase-orders/PM-{{runId}}-A"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "pm.test(\"j.status = APPROVED\", () => pm.expect(j.status).to.eql(\"APPROVED\"));",
+         "pm.collectionVariables.set(\"etagA\", pm.response.headers.get(\"ETag\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "NEG an approved order is not edited (change it instead)",
+     "request": {
+      "method": "PUT",
+      "header": [
+       {
+        "key": "If-Match",
+        "value": "{{etagA}}"
+       },
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tBuyer}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/purchase-orders/PM-{{runId}}-A",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"poNumber\": \"PM-{{runId}}-A\",\n  \"orderTypeCode\": \"STANDARD\",\n  \"organizationCode\": \"ACME-NA-PROC\",\n  \"legalEntityCode\": \"ACME-US\",\n  \"supplierCode\": \"SUP-CANCO\",\n  \"supplierSiteCode\": \"DET-PLANT\",\n  \"currencyCode\": \"USD\",\n  \"incotermCode\": \"FOB\",\n  \"orderDate\": \"{{today}}\",\n  \"lines\": [\n    {\n      \"itemCode\": \"COLA-330-CAN\",\n      \"supplierSku\": \"CC-330-24\",\n      \"quantity\": 700,\n      \"uomCode\": \"CS24\",\n      \"facilityCode\": \"DC-CHI\",\n      \"deliveryDate\": \"{{d20}}\"\n    }\n  ]\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 409\", () => pm.response.to.have.status(409));",
+         "pm.test(\"errorCode INVALID_TRANSITION\", () => pm.expect(pm.response.json().errorCode).to.eql(\"INVALID_TRANSITION\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Buyer issues it to the supplier",
+     "request": {
+      "method": "POST",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tBuyer}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/purchase-orders/PM-{{runId}}-A/issue"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "pm.test(\"j.status = ISSUED\", () => pm.expect(j.status).to.eql(\"ISSUED\"));",
+         "pm.test(\"j.revisions.length = 1\", () => pm.expect(Number(j.revisions.length)).to.eql(1));",
+         "pm.test(\"j.revisions[0].reason = ORIGINAL\", () => pm.expect(j.revisions[0].reason).to.eql(\"ORIGINAL\"));",
+         "pm.test(\"j.revisions[0].revision = 2\", () => pm.expect(Number(j.revisions[0].revision)).to.eql(2));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "What the supplier received (revision 2)",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tViewer}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/purchase-orders/PM-{{runId}}-A/revisions/2"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "pm.test(\"hash verified\", () => pm.expect(j.sha256Verified).to.be.true);",
+         "pm.test(\"j.order.status = ISSUED\", () => pm.expect(j.order.status).to.eql(\"ISSUED\"));",
+         "pm.test(\"j.order.grandTotal = 6955.2\", () => pm.expect(Number(j.order.grandTotal)).to.eql(6955.2));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Supplier accepts, confirms delivery +25 days",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "X-Source-System",
+        "value": "supplier-portal"
+       },
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tBuyer}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/purchase-orders/PM-{{runId}}-A/acknowledgments",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"ackReference\": \"SO-{{runId}}\",\n  \"status\": \"ACCEPTED\",\n  \"lines\": [\n    {\n      \"lineNumber\": 1,\n      \"acceptedQty\": 700,\n      \"proposedDeliveryDate\": \"{{d25}}\"\n    }\n  ]\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "pm.test(\"j.status = ACKNOWLEDGED\", () => pm.expect(j.status).to.eql(\"ACKNOWLEDGED\"));",
+         "pm.test(\"j.lines[0].schedules[0].confirmedDeliveryDate = {{d25}}\", () => pm.expect(j.lines[0].schedules[0].confirmedDeliveryDate).to.eql(pm.variables.replaceIn(\"{{d25}}\")));",
+         "pm.test(\"j.acknowledgments[0].sourceSystem = SUPPLIER-PORTAL\", () => pm.expect(j.acknowledgments[0].sourceSystem).to.eql(\"SUPPLIER-PORTAL\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "NEG the same acknowledgment twice",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "X-Source-System",
+        "value": "supplier-portal"
+       },
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tBuyer}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/purchase-orders/PM-{{runId}}-A/acknowledgments",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"ackReference\": \"SO-{{runId}}\",\n  \"status\": \"ACCEPTED\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 409\", () => pm.response.to.have.status(409));",
+         "pm.test(\"errorCode ACK_ALREADY_RECORDED\", () => pm.expect(pm.response.json().errorCode).to.eql(\"ACK_ALREADY_RECORDED\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "NEG acknowledging more than ordered",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tBuyer}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/purchase-orders/PM-{{runId}}-A/acknowledgments",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"ackReference\": \"SO2-{{runId}}\",\n  \"status\": \"PARTIAL\",\n  \"lines\": [\n    {\n      \"lineNumber\": 1,\n      \"acceptedQty\": 800\n    }\n  ]\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 422\", () => pm.response.to.have.status(422));",
+         "pm.test(\"errorCode ACK_QUANTITY_EXCEEDS_LINE\", () => pm.expect(pm.response.json().errorCode).to.eql(\"ACK_QUANTITY_EXCEEDS_LINE\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Receiving expects it on the confirmed date",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tRecv}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/expected-receipts?facility=DC-CHI&from={{d25}}&to={{d25}}&size=100"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "pm.test(\"PM-{{runId}}-A: 700 cases = 16800 cans, confirmed\", () => pm.expect(j.content.some(e => e.poNumber === pm.variables.replaceIn(\"PM-{{runId}}-A\") && e.confirmed && Number(e.openQty) === 700 && Number(e.openBaseQty) === 16800)).to.be.true);"
+        ]
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "5 Receipts, holds, discrepancies, close",
+   "item": [
+    {
+     "name": "NEG a buyer does not receive",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tBuyer}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/purchase-orders/PM-{{runId}}-A/receipts",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"receiptId\": \"{{rc1}}\",\n  \"receiptLineRef\": \"L1\",\n  \"lineNumber\": 1,\n  \"movementType\": \"RECEIPT\",\n  \"quantity\": 300,\n  \"uomCode\": \"CS24\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 403\", () => pm.response.to.have.status(403));",
+         "pm.test(\"errorCode RECEIVE_ROLE_REQUIRED\", () => pm.expect(pm.response.json().errorCode).to.eql(\"RECEIVE_ROLE_REQUIRED\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "NEG receipt in another unit",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tRecv}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/purchase-orders/PM-{{runId}}-A/receipts",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"receiptId\": \"{{rc1}}\",\n  \"receiptLineRef\": \"L1\",\n  \"lineNumber\": 1,\n  \"movementType\": \"RECEIPT\",\n  \"quantity\": 300,\n  \"uomCode\": \"EA\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 422\", () => pm.response.to.have.status(422));",
+         "pm.test(\"errorCode RECEIPT_UNIT_MISMATCH\", () => pm.expect(pm.response.json().errorCode).to.eql(\"RECEIPT_UNIT_MISMATCH\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Receive 300 cases",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tRecv}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/purchase-orders/PM-{{runId}}-A/receipts",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"receiptId\": \"{{rc1}}\",\n  \"receiptLineRef\": \"L1\",\n  \"lineNumber\": 1,\n  \"movementType\": \"RECEIPT\",\n  \"quantity\": 300,\n  \"uomCode\": \"CS24\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 201\", () => pm.response.to.have.status(201));",
+         "const j = pm.response.json();",
+         "pm.test(\"j.status = PARTIALLY_RECEIVED\", () => pm.expect(j.status).to.eql(\"PARTIALLY_RECEIVED\"));",
+         "pm.test(\"j.lines[0].receivedQty = 300\", () => pm.expect(Number(j.lines[0].receivedQty)).to.eql(300));",
+         "pm.test(\"j.lines[0].openQty = 400\", () => pm.expect(Number(j.lines[0].openQty)).to.eql(400));",
+         "pm.test(\"j.lines[0].schedules[0].status = PARTIAL\", () => pm.expect(j.lines[0].schedules[0].status).to.eql(\"PARTIAL\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "The same receipt line again counts once",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tRecv}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/purchase-orders/PM-{{runId}}-A/receipts",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"receiptId\": \"{{rc1}}\",\n  \"receiptLineRef\": \"L1\",\n  \"lineNumber\": 1,\n  \"movementType\": \"RECEIPT\",\n  \"quantity\": 300,\n  \"uomCode\": \"CS24\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "pm.test(\"pm.response.headers.get(\\\"Idempotent-Replayed\\\") = true\", () => pm.expect(pm.response.headers.get(\"Idempotent-Replayed\")).to.eql(\"true\"));",
+         "pm.test(\"j.lines[0].receivedQty = 300\", () => pm.expect(Number(j.lines[0].receivedQty)).to.eql(300));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "NEG same receipt line, other quantity",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tRecv}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/purchase-orders/PM-{{runId}}-A/receipts",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"receiptId\": \"{{rc1}}\",\n  \"receiptLineRef\": \"L1\",\n  \"lineNumber\": 1,\n  \"movementType\": \"RECEIPT\",\n  \"quantity\": 310,\n  \"uomCode\": \"CS24\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 422\", () => pm.response.to.have.status(422));",
+         "pm.test(\"errorCode RECEIPT_REF_REUSED\", () => pm.expect(pm.response.json().errorCode).to.eql(\"RECEIPT_REF_REUSED\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "NEG beyond the 5 % over-receipt tolerance (STANDARD refuses)",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tRecv}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/purchase-orders/PM-{{runId}}-A/receipts",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"receiptId\": \"{{rc2}}\",\n  \"receiptLineRef\": \"L1\",\n  \"lineNumber\": 1,\n  \"movementType\": \"RECEIPT\",\n  \"quantity\": 450,\n  \"uomCode\": \"CS24\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 422\", () => pm.response.to.have.status(422));",
+         "pm.test(\"errorCode OVER_RECEIPT_NOT_ALLOWED\", () => pm.expect(pm.response.json().errorCode).to.eql(\"OVER_RECEIPT_NOT_ALLOWED\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Receive 380, 5 of them damaged",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tRecv}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/purchase-orders/PM-{{runId}}-A/receipts",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"receiptId\": \"{{rc3}}\",\n  \"receiptLineRef\": \"L1\",\n  \"lineNumber\": 1,\n  \"movementType\": \"RECEIPT\",\n  \"quantity\": 380,\n  \"uomCode\": \"CS24\",\n  \"damagedQty\": 5\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 201\", () => pm.response.to.have.status(201));",
+         "const j = pm.response.json();",
+         "pm.test(\"j.lines[0].receivedQty = 680\", () => pm.expect(Number(j.lines[0].receivedQty)).to.eql(680));",
+         "pm.test(\"j.status = PARTIALLY_RECEIVED\", () => pm.expect(j.status).to.eql(\"PARTIALLY_RECEIVED\"));",
+         "pm.test(\"DAMAGE discrepancy opened\", () => pm.expect(j.discrepancies.some(d => d.type === \"DAMAGE\" && Number(d.quantity) === 5 && d.resolution === \"OPEN\")).to.be.true);",
+         "pm.collectionVariables.set('damageId', j.discrepancies.find(d => d.type === 'DAMAGE').id);"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "NEG reversing more than was received",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tRecv}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/purchase-orders/PM-{{runId}}-A/receipts",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"receiptId\": \"{{rc4}}\",\n  \"receiptLineRef\": \"L1\",\n  \"lineNumber\": 1,\n  \"movementType\": \"REVERSAL\",\n  \"quantity\": 1000,\n  \"uomCode\": \"CS24\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 422\", () => pm.response.to.have.status(422));",
+         "pm.test(\"errorCode RECEIPT_REVERSAL_TOO_LARGE\", () => pm.expect(pm.response.json().errorCode).to.eql(\"RECEIPT_REVERSAL_TOO_LARGE\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Reverse 100 booked by mistake",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tRecv}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/purchase-orders/PM-{{runId}}-A/receipts",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"receiptId\": \"{{rc4}}\",\n  \"receiptLineRef\": \"L1\",\n  \"lineNumber\": 1,\n  \"movementType\": \"REVERSAL\",\n  \"quantity\": 100,\n  \"uomCode\": \"CS24\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 201\", () => pm.response.to.have.status(201));",
+         "const j = pm.response.json();",
+         "pm.test(\"j.lines[0].receivedQty = 580\", () => pm.expect(Number(j.lines[0].receivedQty)).to.eql(580));",
+         "pm.test(\"j.lines[0].openQty = 120\", () => pm.expect(Number(j.lines[0].openQty)).to.eql(120));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "NEG close: 120 still open, more than the 5 % tolerance",
+     "request": {
+      "method": "POST",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tBuyer}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/purchase-orders/PM-{{runId}}-A/close"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 422\", () => pm.response.to.have.status(422));",
+         "pm.test(\"errorCode ORDER_NOT_FULLY_RECEIVED\", () => pm.expect(pm.response.json().errorCode).to.eql(\"ORDER_NOT_FULLY_RECEIVED\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "NEG a buyer does not place holds",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tBuyer}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/purchase-orders/PM-{{runId}}-A/holds",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"holdType\": \"FINANCE\",\n  \"reasonCode\": \"X\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 403\", () => pm.response.to.have.status(403));",
+         "pm.test(\"errorCode HOLD_ROLE_REQUIRED\", () => pm.expect(pm.response.json().errorCode).to.eql(\"HOLD_ROLE_REQUIRED\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Finance places a FINANCE hold",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tFin}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/purchase-orders/PM-{{runId}}-A/holds",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"holdType\": \"FINANCE\",\n  \"reasonCode\": \"INVOICE_DISPUTE\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "pm.test(\"active FINANCE hold\", () => pm.expect(j.holds.some(h => h.active && h.holdType === \"FINANCE\")).to.be.true);",
+         "pm.collectionVariables.set('holdId', j.holds.find(h => h.active).id);"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "NEG the same hold twice",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tFin}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/purchase-orders/PM-{{runId}}-A/holds",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"holdType\": \"FINANCE\",\n  \"reasonCode\": \"AGAIN\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 409\", () => pm.response.to.have.status(409));",
+         "pm.test(\"errorCode HOLD_ALREADY_ACTIVE\", () => pm.expect(pm.response.json().errorCode).to.eql(\"HOLD_ALREADY_ACTIVE\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "NEG no receipts while on hold",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tRecv}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/purchase-orders/PM-{{runId}}-A/receipts",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"receiptId\": \"{{rc5}}\",\n  \"receiptLineRef\": \"L1\",\n  \"lineNumber\": 1,\n  \"movementType\": \"RECEIPT\",\n  \"quantity\": 90,\n  \"uomCode\": \"CS24\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 422\", () => pm.response.to.have.status(422));",
+         "pm.test(\"errorCode ORDER_ON_HOLD\", () => pm.expect(pm.response.json().errorCode).to.eql(\"ORDER_ON_HOLD\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Finance releases the hold",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tFin}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/purchase-orders/PM-{{runId}}-A/holds/{{holdId}}/release",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"comment\": \"settled\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "pm.test(\"no active hold\", () => pm.expect(!j.holds.some(h => h.active)).to.be.true);"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Receive 90 more (30 short, within tolerance)",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tRecv}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/purchase-orders/PM-{{runId}}-A/receipts",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"receiptId\": \"{{rc5}}\",\n  \"receiptLineRef\": \"L1\",\n  \"lineNumber\": 1,\n  \"movementType\": \"RECEIPT\",\n  \"quantity\": 90,\n  \"uomCode\": \"CS24\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 201\", () => pm.response.to.have.status(201));",
+         "const j = pm.response.json();",
+         "pm.test(\"j.lines[0].receivedQty = 670\", () => pm.expect(Number(j.lines[0].receivedQty)).to.eql(670));",
+         "pm.test(\"j.lines[0].openQty = 30\", () => pm.expect(Number(j.lines[0].openQty)).to.eql(30));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Open discrepancies",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tBuyer}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/discrepancies?status=OPEN&size=100"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "pm.test(\"the DAMAGE of PM-{{runId}}-A\", () => pm.expect(j.content.some(d => d.poNumber === pm.variables.replaceIn(\"PM-{{runId}}-A\") && d.type === \"DAMAGE\")).to.be.true);"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "NEG resolving needs a note",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tBuyer}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/discrepancies/{{damageId}}/resolve",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"resolution\": \"RESOLVED\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 422\", () => pm.response.to.have.status(422));",
+         "pm.test(\"errorCode NOTE_REQUIRED\", () => pm.expect(pm.response.json().errorCode).to.eql(\"NOTE_REQUIRED\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Buyer investigates",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tBuyer}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/discrepancies/{{damageId}}/resolve",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"resolution\": \"INVESTIGATING\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "pm.test(\"j.resolution = INVESTIGATING\", () => pm.expect(j.resolution).to.eql(\"INVESTIGATING\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "...and resolves it (credit note)",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tBuyer}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/discrepancies/{{damageId}}/resolve",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"resolution\": \"RESOLVED\",\n  \"note\": \"Credit note CN-{{runId}}\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "pm.test(\"j.resolution = RESOLVED\", () => pm.expect(j.resolution).to.eql(\"RESOLVED\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "NEG a resolved discrepancy stays closed",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tBuyer}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/discrepancies/{{damageId}}/resolve",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"resolution\": \"WAIVED\",\n  \"note\": \"x\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 409\", () => pm.response.to.have.status(409));",
+         "pm.test(\"errorCode DISCREPANCY_CLOSED\", () => pm.expect(pm.response.json().errorCode).to.eql(\"DISCREPANCY_CLOSED\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Buyer closes the order short",
+     "request": {
+      "method": "POST",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tBuyer}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/purchase-orders/PM-{{runId}}-A/close"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "pm.test(\"j.status = CLOSED\", () => pm.expect(j.status).to.eql(\"CLOSED\"));",
+         "pm.test(\"closed short\", () => pm.expect(j.history.some(h => h.reason === \"CLOSED_SHORT\")).to.be.true);",
+         "pm.test(\"30 SHORTAGE waived\", () => pm.expect(j.discrepancies.some(d => d.type === \"SHORTAGE\" && Number(d.quantity) === 30 && d.resolution === \"WAIVED\")).to.be.true);",
+         "pm.test(\"j.lines[0].status = CLOSED\", () => pm.expect(j.lines[0].status).to.eql(\"CLOSED\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "NEG nothing is received on a closed order",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tRecv}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/purchase-orders/PM-{{runId}}-A/receipts",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"receiptId\": \"{{rc6}}\",\n  \"receiptLineRef\": \"L1\",\n  \"lineNumber\": 1,\n  \"movementType\": \"RECEIPT\",\n  \"quantity\": 1,\n  \"uomCode\": \"CS24\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 409\", () => pm.response.to.have.status(409));",
+         "pm.test(\"errorCode ORDER_NOT_RECEIVABLE\", () => pm.expect(pm.response.json().errorCode).to.eql(\"ORDER_NOT_RECEIVABLE\"));"
+        ]
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "6 Two-stage approval, change, cancellations",
+   "item": [
+    {
+     "name": "Buyer creates PM-{{runId}}-B: 3000 cases at the 2000+ break (8.85)",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Idempotency-Key",
+        "value": "po-b-{{runId}}"
+       },
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tBuyer}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/purchase-orders",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"poNumber\": \"PM-{{runId}}-B\",\n  \"orderTypeCode\": \"STANDARD\",\n  \"organizationCode\": \"ACME-NA-PROC\",\n  \"legalEntityCode\": \"ACME-US\",\n  \"supplierCode\": \"SUP-CANCO\",\n  \"supplierSiteCode\": \"DET-PLANT\",\n  \"currencyCode\": \"USD\",\n  \"incotermCode\": \"FOB\",\n  \"orderDate\": \"{{today}}\",\n  \"lines\": [\n    {\n      \"itemCode\": \"COLA-330-CAN\",\n      \"supplierSku\": \"CC-330-24\",\n      \"quantity\": 3000,\n      \"uomCode\": \"CS24\",\n      \"facilityCode\": \"DC-CHI\",\n      \"deliveryDate\": \"{{d20}}\"\n    }\n  ]\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 201\", () => pm.response.to.have.status(201));",
+         "const j = pm.response.json();",
+         "pm.test(\"j.lines[0].unitPrice = 8.85\", () => pm.expect(Number(j.lines[0].unitPrice)).to.eql(8.85));",
+         "pm.test(\"j.grandTotal = 26550\", () => pm.expect(Number(j.grandTotal)).to.eql(26550));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Submit: above the 25000 threshold, two stages",
+     "request": {
+      "method": "POST",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tBuyer}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/purchase-orders/PM-{{runId}}-B/submit"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "pm.test(\"j.approvals.length = 2\", () => pm.expect(Number(j.approvals.length)).to.eql(2));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Manager approves stage 1",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tMgr}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/purchase-orders/PM-{{runId}}-B/approve",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"comment\": \"stage 1\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "pm.test(\"j.status = PENDING_APPROVAL\", () => pm.expect(j.status).to.eql(\"PENDING_APPROVAL\"));",
+         "pm.test(\"j.approvals[0].decision = APPROVED\", () => pm.expect(j.approvals[0].decision).to.eql(\"APPROVED\"));",
+         "pm.test(\"j.approvals[1].decision = PENDING\", () => pm.expect(j.approvals[1].decision).to.eql(\"PENDING\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "NEG the same manager cannot approve stage 2",
+     "request": {
+      "method": "POST",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tMgr}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/purchase-orders/PM-{{runId}}-B/approve"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 403\", () => pm.response.to.have.status(403));",
+         "pm.test(\"errorCode FOUR_EYES_REQUIRED\", () => pm.expect(pm.response.json().errorCode).to.eql(\"FOUR_EYES_REQUIRED\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "NEG a buyer cannot approve stage 2",
+     "request": {
+      "method": "POST",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tBuyer2}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/purchase-orders/PM-{{runId}}-B/approve"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 403\", () => pm.response.to.have.status(403));",
+         "pm.test(\"errorCode HIGH_VALUE_APPROVER_REQUIRED\", () => pm.expect(pm.response.json().errorCode).to.eql(\"HIGH_VALUE_APPROVER_REQUIRED\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Stage 2 waits for the second manager only",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tMgr2}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/purchase-orders/awaiting-my-approval"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "pm.test(\"PM-{{runId}}-B stage 2\", () => pm.expect(j.some(o => o.poNumber === pm.variables.replaceIn(\"PM-{{runId}}-B\") && o.stage === 2)).to.be.true);"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Second manager approves stage 2",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tMgr2}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/purchase-orders/PM-{{runId}}-B/approve",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"comment\": \"stage 2\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "pm.test(\"j.status = APPROVED\", () => pm.expect(j.status).to.eql(\"APPROVED\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Buyer issues PM-{{runId}}-B",
+     "request": {
+      "method": "POST",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tBuyer}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/purchase-orders/PM-{{runId}}-B/issue"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "pm.test(\"j.status = ISSUED\", () => pm.expect(j.status).to.eql(\"ISSUED\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "NEG a change needs something to change",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tBuyer}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/purchase-orders/PM-{{runId}}-B/changes",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"reasonCode\": \"X\",\n  \"lines\": []\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 422\", () => pm.response.to.have.status(422));",
+         "pm.test(\"errorCode NOTHING_TO_CHANGE\", () => pm.expect(pm.response.json().errorCode).to.eql(\"NOTHING_TO_CHANGE\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Change: 2000 cases instead of 3000 (new revision, approval again)",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tBuyer}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/purchase-orders/PM-{{runId}}-B/changes",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"reasonCode\": \"VOLUME\",\n  \"comment\": \"forecast down\",\n  \"lines\": [\n    {\n      \"lineNumber\": 1,\n      \"quantity\": 2000\n    }\n  ]\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "pm.test(\"j.status = PENDING_APPROVAL\", () => pm.expect(j.status).to.eql(\"PENDING_APPROVAL\"));",
+         "pm.test(\"j.revision = 2\", () => pm.expect(Number(j.revision)).to.eql(2));",
+         "pm.test(\"j.grandTotal = 17700\", () => pm.expect(Number(j.grandTotal)).to.eql(17700));",
+         "pm.test(\"17700 is below the threshold: one stage\", () => pm.expect(j.approvals.filter(a => a.revision === 2).length === 1).to.be.true);"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Second buyer approves the change",
+     "request": {
+      "method": "POST",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tBuyer2}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/purchase-orders/PM-{{runId}}-B/approve"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "pm.test(\"j.status = APPROVED\", () => pm.expect(j.status).to.eql(\"APPROVED\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Buyer issues revision 2",
+     "request": {
+      "method": "POST",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tBuyer}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/purchase-orders/PM-{{runId}}-B/issue"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "pm.test(\"j.status = ISSUED\", () => pm.expect(j.status).to.eql(\"ISSUED\"));",
+         "pm.test(\"j.revisions.length = 2\", () => pm.expect(Number(j.revisions.length)).to.eql(2));",
+         "pm.test(\"j.revisions[1].reason = CHANGE\", () => pm.expect(j.revisions[1].reason).to.eql(\"CHANGE\"));",
+         "pm.test(\"history: REISSUED\", () => pm.expect(j.history.some(h => h.reason === \"REISSUED\")).to.be.true);"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Buyer asks to cancel 500 cases",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Idempotency-Key",
+        "value": "po-pcr-{{runId}}"
+       },
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tBuyer}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/purchase-orders/PM-{{runId}}-B/cancellation-requests",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"lineNumber\": 1,\n  \"quantity\": 500,\n  \"reasonCode\": \"OVERSTOCK\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 201\", () => pm.response.to.have.status(201));",
+         "const j = pm.response.json();",
+         "pm.test(\"j.status = REQUESTED\", () => pm.expect(j.status).to.eql(\"REQUESTED\"));",
+         "pm.test(\"j.requestedQty = 500\", () => pm.expect(Number(j.requestedQty)).to.eql(500));",
+         "pm.collectionVariables.set(\"pcr\", j.requestNumber);"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "NEG asking for more than is open",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Idempotency-Key",
+        "value": "po-pcr2-{{runId}}"
+       },
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tBuyer}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/purchase-orders/PM-{{runId}}-B/cancellation-requests",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"lineNumber\": 1,\n  \"quantity\": 1600,\n  \"reasonCode\": \"OVERSTOCK\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 422\", () => pm.response.to.have.status(422));",
+         "pm.test(\"errorCode CANCEL_MORE_THAN_OPEN\", () => pm.expect(pm.response.json().errorCode).to.eql(\"CANCEL_MORE_THAN_OPEN\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "NEG a buyer cannot approve cancellations",
+     "request": {
+      "method": "POST",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tBuyer2}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/cancellation-requests/{{pcr}}/approve"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 403\", () => pm.response.to.have.status(403));",
+         "pm.test(\"errorCode APPROVE_CANCELLATION_ROLE_REQUIRED\", () => pm.expect(pm.response.json().errorCode).to.eql(\"APPROVE_CANCELLATION_ROLE_REQUIRED\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "NEG an issued order with nothing received cannot be closed",
+     "request": {
+      "method": "POST",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tBuyer}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/purchase-orders/PM-{{runId}}-B/close"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 409\", () => pm.response.to.have.status(409));",
+         "pm.test(\"errorCode INVALID_TRANSITION\", () => pm.expect(pm.response.json().errorCode).to.eql(\"INVALID_TRANSITION\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Manager approves and applies it",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tMgr}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/cancellation-requests/{{pcr}}/approve",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"comment\": \"ok\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "pm.test(\"j.lines[0].cancelledQty = 500\", () => pm.expect(Number(j.lines[0].cancelledQty)).to.eql(500));",
+         "pm.test(\"j.lines[0].openQty = 1500\", () => pm.expect(Number(j.lines[0].openQty)).to.eql(1500));",
+         "pm.test(\"j.grandTotal = 13275\", () => pm.expect(Number(j.grandTotal)).to.eql(13275));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Cancellation requests: APPLIED",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tMgr}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/cancellation-requests?status=APPLIED&size=100"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "pm.test(\"applied 500\", () => pm.expect(j.content.some(c => c.requestNumber === pm.collectionVariables.get(\"pcr\") && Number(c.approvedQty) === 500)).to.be.true);"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "NEG cancelling needs a comment",
+     "request": {
+      "method": "POST",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tBuyer}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/purchase-orders/PM-{{runId}}-B/cancel"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 422\", () => pm.response.to.have.status(422));",
+         "pm.test(\"errorCode COMMENT_REQUIRED\", () => pm.expect(pm.response.json().errorCode).to.eql(\"COMMENT_REQUIRED\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Buyer cancels the rest of PM-{{runId}}-B",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tBuyer}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/purchase-orders/PM-{{runId}}-B/cancel",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"comment\": \"Supplier capacity issue\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "pm.test(\"j.status = CANCELLED\", () => pm.expect(j.status).to.eql(\"CANCELLED\"));",
+         "pm.test(\"j.lines[0].status = CANCELLED\", () => pm.expect(j.lines[0].status).to.eql(\"CANCELLED\"));",
+         "pm.test(\"j.grandTotal = 0\", () => pm.expect(Number(j.grandTotal)).to.eql(0));"
+        ]
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "7 No-approval types, supplier readiness, sourcing",
+   "item": [
+    {
+     "name": "SAMPLE order PM-{{runId}}-C",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Idempotency-Key",
+        "value": "po-c-{{runId}}"
+       },
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tBuyer}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/purchase-orders",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"poNumber\": \"PM-{{runId}}-C\",\n  \"orderTypeCode\": \"SAMPLE\",\n  \"organizationCode\": \"ACME-NA-PROC\",\n  \"legalEntityCode\": \"ACME-US\",\n  \"supplierCode\": \"SUP-CANCO\",\n  \"supplierSiteCode\": \"DET-PLANT\",\n  \"currencyCode\": \"USD\",\n  \"incotermCode\": \"FOB\",\n  \"orderDate\": \"{{today}}\",\n  \"lines\": [\n    {\n      \"itemCode\": \"COLA-330-CAN\",\n      \"supplierSku\": \"CC-330-24\",\n      \"quantity\": 100,\n      \"uomCode\": \"CS24\",\n      \"facilityCode\": \"DC-CHI\",\n      \"deliveryDate\": \"{{d20}}\"\n    }\n  ]\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 201\", () => pm.response.to.have.status(201));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "A SAMPLE needs no approval",
+     "request": {
+      "method": "POST",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tBuyer}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/purchase-orders/PM-{{runId}}-C/submit"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "pm.test(\"j.status = APPROVED\", () => pm.expect(j.status).to.eql(\"APPROVED\"));",
+         "pm.test(\"j.approvals.length = 0\", () => pm.expect(Number(j.approvals.length)).to.eql(0));",
+         "pm.test(\"NO_APPROVAL_REQUIRED\", () => pm.expect(j.history.some(h => h.reason === \"NO_APPROVAL_REQUIRED\")).to.be.true);"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Cancel it",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tBuyer}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/purchase-orders/PM-{{runId}}-C/cancel",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"comment\": \"test\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "pm.test(\"j.status = CANCELLED\", () => pm.expect(j.status).to.eql(\"CANCELLED\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "SPOT order PM-{{runId}}-D from SUP-MIDCHEM (qualification SUSPENDED)",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Idempotency-Key",
+        "value": "po-d-{{runId}}"
+       },
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tBuyer}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/purchase-orders",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"poNumber\": \"PM-{{runId}}-D\",\n  \"orderTypeCode\": \"SPOT\",\n  \"organizationCode\": \"ACME-NA-PROC\",\n  \"legalEntityCode\": \"ACME-US\",\n  \"supplierCode\": \"SUP-MIDCHEM\",\n  \"supplierSiteCode\": \"JOL-PLANT\",\n  \"currencyCode\": \"USD\",\n  \"incotermCode\": \"FOB\",\n  \"orderDate\": \"{{today}}\",\n  \"lines\": [\n    {\n      \"itemCode\": \"CLEANER-500ML\",\n      \"supplierSku\": \"MC-CLN500-12\",\n      \"quantity\": 50,\n      \"uomCode\": \"CS12\",\n      \"facilityCode\": \"DC-CHI\",\n      \"deliveryDate\": \"{{d20}}\",\n      \"unitPrice\": 20\n    }\n  ]\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 201\", () => pm.response.to.have.status(201));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "NEG cannot be submitted: the supplier may not be ordered from",
+     "request": {
+      "method": "POST",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tBuyer}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/purchase-orders/PM-{{runId}}-D/submit"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 422\", () => pm.response.to.have.status(422));",
+         "pm.test(\"errorCode SUPPLIER_CANNOT_ORDER\", () => pm.expect(pm.response.json().errorCode).to.eql(\"SUPPLIER_CANNOT_ORDER\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Cancel it",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tBuyer}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/purchase-orders/PM-{{runId}}-D/cancel",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"comment\": \"test\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "pm.test(\"j.status = CANCELLED\", () => pm.expect(j.status).to.eql(\"CANCELLED\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "PM-{{runId}}-E: 55 cases at a quoted price (below the minimum, not a multiple)",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Idempotency-Key",
+        "value": "po-e-{{runId}}"
+       },
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tBuyer}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/purchase-orders",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"poNumber\": \"PM-{{runId}}-E\",\n  \"orderTypeCode\": \"STANDARD\",\n  \"organizationCode\": \"ACME-NA-PROC\",\n  \"legalEntityCode\": \"ACME-US\",\n  \"supplierCode\": \"SUP-CANCO\",\n  \"supplierSiteCode\": \"DET-PLANT\",\n  \"currencyCode\": \"USD\",\n  \"incotermCode\": \"FOB\",\n  \"orderDate\": \"{{today}}\",\n  \"lines\": [\n    {\n      \"itemCode\": \"COLA-330-CAN\",\n      \"supplierSku\": \"CC-330-24\",\n      \"quantity\": 55,\n      \"uomCode\": \"CS24\",\n      \"facilityCode\": \"DC-CHI\",\n      \"deliveryDate\": \"{{d20}}\",\n      \"unitPrice\": 9.6\n    }\n  ]\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 201\", () => pm.response.to.have.status(201));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "NEG submit lists both sourcing problems",
+     "request": {
+      "method": "POST",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tBuyer}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/purchase-orders/PM-{{runId}}-E/submit"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 422\", () => pm.response.to.have.status(422));",
+         "pm.test(\"errorCode ORDER_NOT_ORDERABLE\", () => pm.expect(pm.response.json().errorCode).to.eql(\"ORDER_NOT_ORDERABLE\"));",
+         "const j = pm.response.json();",
+         "pm.test(\"minimum and multiple named\", () => pm.expect(j.detail.includes(\"minimum order\") && j.detail.includes(\"multiple of 10\")).to.be.true);"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Cancel it",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tBuyer}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/purchase-orders/PM-{{runId}}-E/cancel",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"comment\": \"test\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "pm.test(\"j.status = CANCELLED\", () => pm.expect(j.status).to.eql(\"CANCELLED\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Orders of this run",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tViewer}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/purchase-orders?q=PM-{{runId}}&size=50"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "pm.test(\"j.totalElements = 5\", () => pm.expect(Number(j.totalElements)).to.eql(5));",
+         "pm.test(\"4 cancelled, 1 closed\", () => pm.expect(j.content.filter(o => o.status === \"CANCELLED\").length === 4).to.be.true);"
+        ]
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "8 Order types and the platform template",
+   "item": [
+    {
+     "name": "NEG a threshold needs approval",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Idempotency-Key",
+        "value": "po-t0-{{runId}}"
+       },
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tSteward}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/purchase-order-types",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"code\": \"X{{runId}}\",\n  \"name\": \"x\",\n  \"requiresApproval\": false,\n  \"approvalThreshold\": 100,\n  \"allowOverReceipt\": false,\n  \"overReceiptPct\": 0,\n  \"underReceiptPct\": 0\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 422\", () => pm.response.to.have.status(422));",
+         "pm.test(\"errorCode THRESHOLD_WITHOUT_APPROVAL\", () => pm.expect(pm.response.json().errorCode).to.eql(\"THRESHOLD_WITHOUT_APPROVAL\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "NEG platform support cannot edit the template",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Idempotency-Key",
+        "value": "po-t1-{{runId}}"
+       },
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tPSupport}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/purchase-order-types",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"code\": \"PM{{runId}}\",\n  \"name\": \"x\",\n  \"requiresApproval\": true,\n  \"allowOverReceipt\": false,\n  \"overReceiptPct\": 0,\n  \"underReceiptPct\": 0\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 403\", () => pm.response.to.have.status(403));",
+         "pm.test(\"errorCode ACCESS_DENIED\", () => pm.expect(pm.response.json().errorCode).to.eql(\"ACCESS_DENIED\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Platform steward drafts template type PM{{runId}}",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Idempotency-Key",
+        "value": "po-t2-{{runId}}"
+       },
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tPStew}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/purchase-order-types",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"code\": \"PM{{runId}}\",\n  \"name\": \"Capital expenditure {{runId}}\",\n  \"requiresApproval\": true,\n  \"approvalThreshold\": 10000,\n  \"allowOverReceipt\": false,\n  \"overReceiptPct\": 0,\n  \"underReceiptPct\": 0\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 201\", () => pm.response.to.have.status(201));",
+         "const j = pm.response.json();",
+         "pm.test(\"j.status = DRAFT\", () => pm.expect(j.status).to.eql(\"DRAFT\"));",
+         "pm.collectionVariables.set(\"tplEtag\", pm.response.headers.get(\"ETag\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "NEG a steward cannot approve (approver role needed)",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "If-Match",
+        "value": "{{tplEtag}}"
+       },
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tPStew}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/purchase-order-types/PM{{runId}}/approve",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"comment\": \"x\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 403\", () => pm.response.to.have.status(403));",
+         "pm.test(\"errorCode APPROVER_ROLE_REQUIRED\", () => pm.expect(pm.response.json().errorCode).to.eql(\"APPROVER_ROLE_REQUIRED\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Platform approver approves it",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "If-Match",
+        "value": "{{tplEtag}}"
+       },
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tPAppr}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/purchase-order-types/PM{{runId}}/approve",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"comment\": \"ok\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "pm.test(\"j.status = ACTIVE\", () => pm.expect(j.status).to.eql(\"ACTIVE\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "NEG a tenant cannot apply the template",
+     "request": {
+      "method": "POST",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tAdmin}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/tenants/3f2b8e1a-5d4c-4b9a-8e7f-1a2b3c4d5e6f/apply-template"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 403\", () => pm.response.to.have.status(403));",
+         "pm.test(\"errorCode PLATFORM_ADMIN_REQUIRED\", () => pm.expect(pm.response.json().errorCode).to.eql(\"PLATFORM_ADMIN_REQUIRED\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Platform admin applies the template to GLOBEX",
+     "request": {
+      "method": "POST",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tPAdmin}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/tenants/3f2b8e1a-5d4c-4b9a-8e7f-1a2b3c4d5e6f/apply-template"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "pm.test(\"the new type copied\", () => pm.expect(j.purchase_order_type >= 1).to.be.true);"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "GLOBEX has it now",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tGlobex}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/purchase-order-types/PM{{runId}}"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "pm.test(\"j.code = PM{{runId}}\", () => pm.expect(j.code).to.eql(pm.variables.replaceIn(\"PM{{runId}}\")));",
+         "pm.test(\"j.approvalThreshold = 10000\", () => pm.expect(Number(j.approvalThreshold)).to.eql(10000));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Tenants with order counts (platform admin)",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tPAdmin}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/tenants"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "const list = Array.isArray(j) ? j : j.content;",
+         "pm.test(\"ACME has orders\", () => pm.expect(list.some(t => t.tenantCode === \"ACME\" && t.activeCounts[\"purchase-orders\"] >= 2)).to.be.true);"
+        ]
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "9 Audit evidence",
+   "item": [
+    {
+     "name": "Order changes are audit evidence (polls audit-service)",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tAuditReader}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{auditUrl}}/api/v1/audit-events?sourceService=purchase-order-service&category=BUSINESS&size=200"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const types = (pm.response.json().content || []).map(i => i.eventType);",
+         "const wanted = [\"PurchaseOrderCreated\", \"PurchaseOrderUpdated\", \"PurchaseOrderSubmitted\", \"PurchaseOrderRejected\", \"PurchaseOrderApprovalRecorded\", \"PurchaseOrderApproved\", \"PurchaseOrderIssued\", \"PurchaseOrderAcknowledged\", \"PurchaseOrderReceiptRecorded\", \"PurchaseOrderHoldPlaced\", \"PurchaseOrderHoldReleased\", \"PurchaseOrderDiscrepancyUpdated\", \"PurchaseOrderClosed\", \"PurchaseOrderChanged\", \"PurchaseOrderCancellationRequested\", \"PurchaseOrderLineCancelled\", \"PurchaseOrderCancelled\"];",
+         "const missing = wanted.filter(w => !types.includes(w));",
+         "const polls = Number(pm.collectionVariables.get('auditPolls') || 0);",
+         "if (missing.length && polls < 15) { pm.collectionVariables.set('auditPolls', polls + 1); const until = Date.now() + 1000; while (Date.now() < until) {} pm.execution.setNextRequest(pm.info.requestName); return; }",
+         "pm.collectionVariables.set('auditPolls', 0);",
+         "pm.test('in the audit trail: ' + wanted.join(', '), () => pm.expect(missing).to.eql([]));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Template application is configuration evidence",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tAuditReader}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{auditUrl}}/api/v1/audit-events?sourceService=purchase-order-service&category=CONFIGURATION&size=200"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const types = (pm.response.json().content || []).map(i => i.eventType);",
+         "const polls = Number(pm.collectionVariables.get('auditPolls') || 0);",
+         "if (!types.includes('PurchaseOrderTemplateApplied') && polls < 15) { pm.collectionVariables.set('auditPolls', polls + 1); const until = Date.now() + 1000; while (Date.now() < until) {} pm.execution.setNextRequest(pm.info.requestName); return; }",
+         "pm.collectionVariables.set('auditPolls', 0);",
+         "pm.test('PurchaseOrderTemplateApplied recorded', () => pm.expect(types).to.include('PurchaseOrderTemplateApplied'));"
+        ]
+       }
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "variable": [
+  {
+   "key": "runId",
+   "value": ""
+  }
+ ]
+}

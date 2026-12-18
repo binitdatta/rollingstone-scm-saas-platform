@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org" xmlns:layout="http://www.ultraq.net.nz/thymeleaf/layout"
+      layout:decorate="~{layout/main}">
+<head><title>Revision</title></head>
+<body>
+<header layout:fragment="band" th:replace="~{fragments/components :: band('Issued revision', 'bi-file-earmark-lock', 'Exactly what the supplier received at this issue, stored once and never changed (a database trigger refuses updates).')}"></header>
+<div layout:fragment="content">
+    <div th:replace="~{fragments/components :: scope}"></div>
+    <div class="card mb-3">
+        <div class="card-body">
+            <dl class="row mb-0 small">
+                <dt class="col-sm-3">Order</dt><dd class="col-sm-9"><a th:href="@{/ui/orders/{n}(n=${r['poNumber']})}" th:text="${r['poNumber']}">PO</a> revision <b th:text="${r['revision']}">1</b> (<span th:text="${r['reason']}">ORIGINAL</span>)</dd>
+                <dt class="col-sm-3">Issued</dt><dd class="col-sm-9"><span th:replace="~{fragments/components :: ts(${r['issuedAt']})}"></span> by <span th:text="${r['issuedBy']}">who</span></dd>
+                <dt class="col-sm-3">SHA-256</dt><dd class="col-sm-9"><code th:text="${r['sha256']}">hash</code>
+                    <span th:replace="~{fragments/components :: status(${r['sha256Verified'] ? 'VALID' : 'TAMPERED'})}"></span>
+                    <div class="text-secondary" th:text="|of ${r['sha256Of']}|">of</div></dd>
+            </dl>
+        </div>
+    </div>
+    <div class="card"><div class="card-header">Snapshot</div><div class="card-body"><pre th:replace="~{fragments/components :: json(${r['order']})}"></pre></div></div>
+</div>
+</body>
+</html>

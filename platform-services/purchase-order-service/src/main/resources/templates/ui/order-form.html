@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org" xmlns:layout="http://www.ultraq.net.nz/thymeleaf/layout"
+      layout:decorate="~{layout/main}">
+<head><title>New purchase order</title></head>
+<body>
+<header layout:fragment="band" th:replace="~{fragments/components :: band('New purchase order', 'bi-plus-lg', 'A DRAFT; you become its buyer. Leave a price empty to take the supplier contract price; leave the payment term empty to take the supplier term for the legal entity and currency.')}"></header>
+<div layout:fragment="content">
+    <div th:replace="~{fragments/components :: scope}"></div>
+    <form th:action="@{/ui/orders}" method="post">
+        <input type="hidden" name="formKey" th:value="${formKey}">
+        <div class="card mb-3">
+            <div class="card-header">Header</div>
+            <div class="card-body row g-3">
+                <div class="col-md-3"><label class="form-label" for="poNumber">Order number</label>
+                    <input class="form-control" id="poNumber" name="poNumber" th:value="${values['poNumber']}" placeholder="generated when empty"></div>
+                <div class="col-md-3"><label class="form-label" for="orderTypeCode">Order type</label>
+                    <select class="form-select" id="orderTypeCode" name="orderTypeCode" required>
+                        <option th:each="t : ${types}" th:value="${t}" th:text="${t}" th:selected="${t == values['orderTypeCode']}">STANDARD</option></select></div>
+                <div class="col-md-3"><label class="form-label" for="organizationCode">Buying organization</label>
+                    <input class="form-control" id="organizationCode" name="organizationCode" th:value="${values['organizationCode'] ?: 'ACME-NA-PROC'}" required></div>
+                <div class="col-md-3"><label class="form-label" for="legalEntityCode">Legal entity</label>
+                    <input class="form-control" id="legalEntityCode" name="legalEntityCode" th:value="${values['legalEntityCode'] ?: 'ACME-US'}" required></div>
+                <div class="col-md-3"><label class="form-label" for="supplierCode">Supplier</label>
+                    <input class="form-control" id="supplierCode" name="supplierCode" th:value="${values['supplierCode'] ?: 'SUP-CANCO'}" required></div>
+                <div class="col-md-3"><label class="form-label" for="supplierSiteCode">Supplier site</label>
+                    <input class="form-control" id="supplierSiteCode" name="supplierSiteCode" th:value="${values['supplierSiteCode'] ?: 'DET-PLANT'}" required></div>
+                <div class="col-md-2"><label class="form-label" for="currencyCode">Currency</label>
+                    <input class="form-control" id="currencyCode" name="currencyCode" th:value="${values['currencyCode'] ?: 'USD'}" required maxlength="3"></div>
+                <div class="col-md-2"><label class="form-label" for="paymentTermCode">Payment term</label>
+                    <input class="form-control" id="paymentTermCode" name="paymentTermCode" th:value="${values['paymentTermCode']}" placeholder="from supplier"></div>
+                <div class="col-md-2"><label class="form-label" for="incotermCode">Incoterm</label>
+                    <input class="form-control" id="incotermCode" name="incotermCode" th:value="${values['incotermCode'] ?: 'FOB'}"></div>
+                <div class="col-md-3"><label class="form-label" for="orderDate">Order date</label>
+                    <input class="form-control" type="date" id="orderDate" name="orderDate" th:value="${values['orderDate']}"></div>
+            </div>
+        </div>
+        <div class="card mb-3">
+            <div class="card-header">Lines <span class="small text-secondary">- one delivery each here; the API takes several deliveries, taxes and charges</span></div>
+            <div class="tc-table-wrap">
+                <table class="table table-tc align-middle">
+                    <thead><tr><th>#</th><th>Item</th><th>Supplier SKU</th><th>Quantity</th><th>Unit</th><th>Unit price</th><th>Deliver to</th><th>Delivery date</th></tr></thead>
+                    <tbody>
+                    <tr th:each="i : ${#numbers.sequence(1, formLines)}">
+                        <td class="tc-num" th:text="${i}">1</td>
+                        <td><input class="form-control form-control-sm" th:name="${'item' + i}" th:value="${values['item' + i] ?: (i == 1 ? 'COLA-330-CAN' : '')}"></td>
+                        <td><input class="form-control form-control-sm" th:name="${'sku' + i}" th:value="${values['sku' + i] ?: (i == 1 ? 'CC-330-24' : '')}"></td>
+                        <td><input class="form-control form-control-sm" th:name="${'qty' + i}" th:value="${values['qty' + i] ?: (i == 1 ? '600' : '')}"></td>
+                        <td><input class="form-control form-control-sm" th:name="${'uom' + i}" th:value="${values['uom' + i] ?: (i == 1 ? 'CS24' : '')}" placeholder="from source"></td>
+                        <td><input class="form-control form-control-sm" th:name="${'price' + i}" th:value="${values['price' + i]}" placeholder="contract"></td>
+                        <td><input class="form-control form-control-sm" th:name="${'facility' + i}" th:value="${values['facility' + i] ?: (i == 1 ? 'DC-CHI' : '')}"></td>
+                        <td><input class="form-control form-control-sm" type="date" th:name="${'delivery' + i}" th:value="${values['delivery' + i]}"></td>
+                    </tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+        <button class="btn btn-primary" type="submit" th:disabled="${!canBuy}"><i class="bi bi-save me-1"></i>Create draft</button>
+        <span th:if="${!canBuy}" class="small text-secondary ms-2">Needs procurement-buyer or procurement-manager in this tenant.</span>
+    </form>
+</div>
+</body>
+</html>
