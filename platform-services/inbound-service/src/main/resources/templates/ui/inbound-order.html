@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org" xmlns:layout="http://www.ultraq.net.nz/thymeleaf/layout"
+      layout:decorate="~{layout/main}">
+<head><title th:text="${o['inboundNumber']}">Inbound order</title></head>
+<body>
+<header layout:fragment="band" th:replace="~{fragments/components :: band(${o['inboundNumber']}, 'bi-clipboard-check', ${o['orderTypeCode'] + ' inbound order to ' + o['facilityCode'] + ' from ' + (o['sourceType'] == 'ASN' ? 'ASN ' : 'purchase order ') + o['sourceNumber']})}"></header>
+<div layout:fragment="content" th:with="st=${o['status']}, openReceipt=${#lists.size(o['receipts'].?[status == 'OPEN']) > 0},
+        anyReceipt=${#lists.size(o['receipts'].?[status != 'CANCELLED']) > 0}">
+    <div th:replace="~{fragments/components :: scope}"></div>
+    <div class="row g-3 mb-3">
+        <div class="col-lg-7">
+            <div class="card h-100">
+                <div class="card-header d-flex align-items-center gap-2">Inbound order <span th:replace="~{fragments/components :: status(${st})}"></span>
+                    <a class="ms-auto small" th:href="@{/api/v1/inbound-orders/{n}(n=${o['inboundNumber']})}" target="_blank">JSON</a></div>
+                <div class="card-body">
+                    <dl class="row mb-0 small">
+                        <dt class="col-sm-4">Source</dt><dd class="col-sm-8">
+                            <a th:if="${o['sourceType'] == 'ASN'}" th:href="@{/ui/asns/{n}(n=${o['sourceNumber']})}" th:text="|ASN ${o['sourceNumber']}|">ASN</a>
+                            <a th:unless="${o['sourceType'] == 'ASN'}" th:href="${ui.purchaseOrderUiUrl.replace('/ui/dashboard', '/ui/orders/') + o['sourceNumber']}" target="_blank"
+                               th:text="|purchase order ${o['sourceNumber']}|">PO</a></dd>
+                        <dt class="col-sm-4">Facility</dt><dd class="col-sm-8" th:text="${o['facilityCode']}">DC</dd>
+                        <dt class="col-sm-4">Supplier</dt><dd class="col-sm-8" th:text="${o['supplierCode'] ?: '-'}">SUP</dd>
+                        <dt class="col-sm-4">Type</dt><dd class="col-sm-8" th:text="|${o['orderTypeCode']} · ${o['putawayRequired'] ? 'putaway after receipt' : 'no putaway (received where it stays)'}|">type</dd>
+                        <dt class="col-sm-4">Expected</dt><dd class="col-sm-8"><span th:replace="~{fragments/components :: ts(${o['expectedAt']})}"></span></dd>
+                        <dt class="col-sm-4">Planned by</dt><dd class="col-sm-8" th:text="${o['createdBy']}">who</dd>
+                    </dl>
+                </div>
+            </div>
+        </div>
+        <div class="col-lg-5">
+            <div class="card h-100">
+                <div class="card-header">What you can do now</div>
+                <div class="card-body d-flex flex-column gap-2">
+                    <form th:if="${canReceive and (st == 'OPEN' or st == 'RECEIVING') and !openReceipt}" th:action="@{/ui/inbound-orders/{n}/receipts(n=${o['inboundNumber']})}"
+                          method="post" class="d-flex gap-2">
+                        <input type="hidden" name="formKey" th:value="${formKey}">
+                        <input class="form-control form-control-sm" name="dockCode" placeholder="Dock (optional)" aria-label="Dock">
+                        <button class="btn btn-sm btn-primary text-nowrap" type="submit"><i class="bi bi-box-arrow-in-down me-1"></i>Open receipt</button></form>
+                    <a th:if="${openReceipt}" class="btn btn-sm btn-outline-primary align-self-start"
+                       th:href="@{/ui/receipts/{n}(n=${o['receipts'].?[status == 'OPEN'][0]['receiptNumber']})}"><i class="bi bi-list-check me-1"></i>Continue the open receipt</a>
+                    <form th:if="${canSupervise and (st == 'RECEIVING' or st == 'RECEIVED')}" th:action="@{/ui/inbound-orders/{n}/close(n=${o['inboundNumber']})}" method="post" class="d-flex gap-2">
+                        <input class="form-control form-control-sm" name="comment" placeholder="Comment (required when short)" aria-label="Comment">
+                        <button class="btn btn-sm btn-success text-nowrap" type="submit"><i class="bi bi-check2-all me-1"></i>Close</button></form>
+                    <form th:if="${canSupervise and st == 'OPEN' and !anyReceipt}" th:action="@{/ui/inbound-orders/{n}/cancel(n=${o['inboundNumber']})}" method="post" class="d-flex gap-2">
+                        <input class="form-control form-control-sm" name="comment" placeholder="Why cancel? (required)" required aria-label="Why cancel">
+                        <button class="btn btn-sm btn-outline-danger text-nowrap" type="submit">Cancel order</button></form>
+                    <span th:if="${!canOperate}" class="small text-secondary">Read only: receiving is done by the tenant's own people.</span>
+                    <span th:if="${canOperate and !canReceive and !canSupervise}" class="small text-secondary">Your role reads inbound orders; receiving needs a warehouse role.</span>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="card mb-3">
+        <div class="card-header">Expected lines <span class="small text-secondary">- quantities in the purchase order's unit</span></div>
+        <div class="tc-table-wrap">
+            <table class="table table-tc align-middle">
+                <thead><tr><th>#</th><th>Item</th><th>Owner</th><th>Purchase order</th><th class="text-end">Expected</th><th class="text-end">Received</th><th class="text-end">Open</th><th class="text-end">Over-receipt</th><th class="text-end">Stock units</th></tr></thead>
+                <tbody>
+                <tr th:each="l : ${o['lines']}">
+                    <td class="tc-num" th:text="${l['lineNumber']}">1</td>
+                    <td class="small fw-semibold" th:text="${l['itemCode']}">ITEM</td>
+                    <td class="small" th:text="${l['ownerCode']}">OWNER</td>
+                    <td class="small" th:text="${l['poNumber'] == null ? '-' : l['poNumber'] + ' line ' + l['poLineNumber'] + ' / ' + l['scheduleNumber']}">PO</td>
+                    <td class="text-end tc-num" th:text="|${l['expectedQty']} ${l['uomCode']}|">0</td>
+                    <td class="text-end tc-num" th:text="${l['receivedQty']}">0</td>
+                    <td class="text-end tc-num" th:text="${l['openQty']}">0</td>
+                    <td class="text-end tc-num small" th:text="|${l['overReceiptPct']} %|">0 %</td>
+                    <td class="text-end tc-num small" th:text="|× ${l['baseUnitsPerUom']}|">× 1</td>
+                </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <div class="card">
+        <div class="card-header">Receipts</div>
+        <div class="tc-table-wrap">
+            <table class="table table-tc align-middle">
+                <thead><tr><th>Receipt</th><th>Status</th><th>Opened (UTC)</th></tr></thead>
+                <tbody>
+                <tr th:each="r : ${o['receipts']}">
+                    <td><a class="fw-semibold" th:href="@{/ui/receipts/{n}(n=${r['receiptNumber']})}" th:text="${r['receiptNumber']}">RCV</a></td>
+                    <td><span th:replace="~{fragments/components :: status(${r['status']})}"></span></td>
+                    <td class="small"><span th:replace="~{fragments/components :: ts(${r['openedAt']})}"></span></td>
+                </tr>
+                <tr th:if="${#lists.isEmpty(o['receipts'])}"><td colspan="3" class="scm-empty">Nothing received yet.</td></tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+</body>
+</html>

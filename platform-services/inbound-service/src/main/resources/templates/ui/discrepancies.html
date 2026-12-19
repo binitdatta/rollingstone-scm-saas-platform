@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org" xmlns:layout="http://www.ultraq.net.nz/thymeleaf/layout"
+      layout:decorate="~{layout/main}">
+<head><title>Discrepancies</title></head>
+<body>
+<header layout:fragment="band" th:replace="~{fragments/components :: band('Receiving discrepancies', 'bi-exclamation-triangle', 'Damage at the dock, more than expected, or an order closed short. A supervisor investigates and resolves or waives each one.')}"></header>
+<div layout:fragment="content">
+    <div th:replace="~{fragments/components :: scope}"></div>
+    <div class="card mb-3">
+        <div class="card-body">
+            <form class="row g-2 align-items-end scm-filter" method="get" th:action="@{/ui/discrepancies}">
+                <div class="col-md-3">
+                    <label class="form-label" for="status">Status</label>
+                    <select class="form-select form-select-sm" id="status" name="status">
+                        <option value="" th:selected="${status == null or status == ''}">Any</option>
+                        <option th:each="s : ${statuses}" th:value="${s}" th:text="${s}" th:selected="${s.name() == status}">OPEN</option>
+                    </select>
+                </div>
+                <div class="col-md-3"><button class="btn btn-sm btn-primary" type="submit"><i class="bi bi-funnel me-1"></i>Filter</button></div>
+            </form>
+        </div>
+    </div>
+    <div class="card">
+        <div class="tc-table-wrap">
+            <table class="table table-tc align-middle">
+                <thead><tr><th>#</th><th>Type</th><th>Status</th><th>Receipt / line</th><th class="text-end">Expected</th><th class="text-end">Actual</th><th>Resolution</th><th>Decide</th></tr></thead>
+                <tbody>
+                <tr th:each="d : ${page.content()}" th:with="closed=${d['status'] == 'RESOLVED' or d['status'] == 'WAIVED'}">
+                    <td class="tc-num small" th:text="${d['id']}">1</td>
+                    <td><span th:replace="~{fragments/components :: status(${d['type']})}"></span></td>
+                    <td><span th:replace="~{fragments/components :: status(${d['status']})}"></span></td>
+                    <td class="small"><a th:href="@{/ui/receipts/{n}(n=${d['receiptNumber']})}" th:text="${d['receiptNumber']}">RCV</a>
+                        <span th:if="${d['receiptLineNumber'] != null}" th:text="|/ ${d['receiptLineNumber']}|">/1</span></td>
+                    <td class="text-end tc-num" th:text="${d['expectedQty']}">0</td>
+                    <td class="text-end tc-num" th:text="${d['actualQty']}">0</td>
+                    <td class="small"><span th:text="${d['resolutionCode'] ?: '-'}">code</span><div class="text-secondary" th:text="${d['updatedBy']}">who</div></td>
+                    <td>
+                        <form th:if="${canSupervise and !closed}" th:action="@{/ui/discrepancies/{id}/resolve(id=${d['id']})}" method="post" class="d-flex gap-1 flex-wrap">
+                            <input type="hidden" name="back" th:value="${'/ui/discrepancies?status=' + (status ?: '')}">
+                            <select class="form-select form-select-sm w-auto" name="resolution" th:attr="aria-label='Resolution for ' + ${d['id']}">
+                                <option value="INVESTIGATING">INVESTIGATING</option><option value="RESOLVED">RESOLVED</option><option value="WAIVED">WAIVED</option></select>
+                            <input class="form-control form-control-sm w-auto" name="resolutionCode" placeholder="Code" size="10" th:attr="aria-label='Resolution code for ' + ${d['id']}">
+                            <input class="form-control form-control-sm w-auto" name="note" placeholder="Note (needed to close)" th:attr="aria-label='Note for ' + ${d['id']}">
+                            <button class="btn btn-sm btn-outline-primary" type="submit">Save</button></form>
+                    </td>
+                </tr>
+                <tr th:if="${#lists.isEmpty(page.content())}"><td colspan="8" class="scm-empty">No discrepancies match.</td></tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+    <div th:replace="~{fragments/components :: apager(${page}, ${'/ui/discrepancies?status=' + (status ?: '')})}"></div>
+</div>
+</body>
+</html>

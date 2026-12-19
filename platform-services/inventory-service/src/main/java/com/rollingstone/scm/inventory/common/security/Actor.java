@@ -31,6 +31,11 @@ public record Actor(String issuer, String subject, String displayName, String cl
                 || hasRole(Roles.MDM_DATA_STEWARD) || hasRole(Roles.MDM_APPROVER));
     }
 
+    /** A trusted service (inbound-service): no tenant, a service account with scm-integration. */
+    public boolean isIntegration() {
+        return tenantId == null && actorType == ActorType.SERVICE && hasRole(Roles.SCM_INTEGRATION);
+    }
+
     /** True when this actor wrote {@code auditName} (created_by / updated_by contain the subject in brackets). */
     public boolean wrote(String auditName) {
         return auditName != null && subject != null && auditName.endsWith("(" + subject + ")");

@@ -132,4 +132,19 @@ class TenantContextTest {
         as(null, "platform-admin");
         assertThat(code(() -> tenants.read("acme'; drop"))).isEqualTo("INVALID_TENANT_ID");
     }
+
+    @Test
+    void theTrustedServiceMayOnlyRecordReceiptsInTheTenantItNames() {
+        when(current.get()).thenReturn(new Actor("iss", "svc-1", "service-account-scm-inbound-service", "scm-inbound-service",
+                Actor.ActorType.SERVICE, java.util.Set.of("SCM_INTEGRATION", "PLATFORM_SUPPORT"), null));
+        assertThat(code(() -> tenants.operate(ACME, com.rollingstone.scm.inventory.common.security.Permission.HANDLE_STOCK, "receive"))).isEqualTo("OK");
+        assertThat(code(() -> tenants.operate(ACME, com.rollingstone.scm.inventory.common.security.Permission.HANDLE_STOCK, "something-else"))).isEqualTo("INTEGRATION_NOT_ALLOWED");
+        assertThat(code(() -> tenants.operate(ACME, com.rollingstone.scm.inventory.common.security.Permission.HANDLE_STOCK))).isEqualTo("INTEGRATION_NOT_ALLOWED");
+        assertThat(code(() -> tenants.operate(GLOBEX, com.rollingstone.scm.inventory.common.security.Permission.HANDLE_STOCK, "receive"))).isNotEqualTo("OK");
+        assertThat(code(() -> tenants.write(ACME))).isEqualTo("TENANT_DATA_OWNED_BY_TENANT");
+        // a service account without scm-integration is still refused
+        when(current.get()).thenReturn(new Actor("iss", "svc-2", "service-account-other", "other",
+                Actor.ActorType.SERVICE, java.util.Set.of("PLATFORM_SUPPORT"), null));
+        assertThat(code(() -> tenants.operate(ACME, com.rollingstone.scm.inventory.common.security.Permission.HANDLE_STOCK, "receive"))).isEqualTo("TENANT_DATA_OWNED_BY_TENANT");
+    }
 }

@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org" xmlns:layout="http://www.ultraq.net.nz/thymeleaf/layout"
+      layout:decorate="~{layout/main}">
+<head><title>Receipts</title></head>
+<body>
+<header layout:fragment="band" th:replace="~{fragments/components :: band('Receipts', 'bi-list-check', 'What was counted at the dock, newest first. Open one to see what inventory and the purchase order answered.')}"></header>
+<div layout:fragment="content">
+    <div th:replace="~{fragments/components :: scope}"></div>
+    <div class="card mb-3">
+        <div class="card-body">
+            <form class="row g-2 align-items-end scm-filter" method="get" th:action="@{/ui/receipts}">
+                <div class="col-md-3">
+                    <label class="form-label" for="status">Status</label>
+                    <select class="form-select form-select-sm" id="status" name="status">
+                        <option value="" th:selected="${status == null or status == ''}">Any</option>
+                        <option th:each="s : ${statuses}" th:value="${s}" th:text="${s}" th:selected="${s.name() == status}">OPEN</option>
+                    </select>
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label" for="q">Receipt number contains</label>
+                    <input class="form-control form-control-sm" id="q" name="q" th:value="${q}">
+                </div>
+                <div class="col-md-3"><button class="btn btn-sm btn-primary" type="submit"><i class="bi bi-funnel me-1"></i>Filter</button></div>
+            </form>
+        </div>
+    </div>
+    <div class="card">
+        <div class="tc-table-wrap">
+            <table class="table table-tc align-middle">
+                <thead><tr><th>Receipt</th><th>Status</th><th>Inbound order</th><th>From</th><th>Facility</th><th>Dock</th><th>Opened (UTC)</th><th>Closed (UTC)</th><th>By</th></tr></thead>
+                <tbody>
+                <tr th:each="r : ${page.content()}">
+                    <td><a class="fw-semibold" th:href="@{/ui/receipts/{n}(n=${r['receiptNumber']})}" th:text="${r['receiptNumber']}">RCV</a></td>
+                    <td><span th:replace="~{fragments/components :: status(${r['status']})}"></span></td>
+                    <td class="small"><a th:href="@{/ui/inbound-orders/{n}(n=${r['inboundNumber']})}" th:text="${r['inboundNumber']}">IB</a></td>
+                    <td class="small" th:text="${r['sourceNumber']}">src</td>
+                    <td class="small" th:text="${r['facilityCode']}">DC</td>
+                    <td class="small" th:text="${r['dockCode'] ?: '-'}">dock</td>
+                    <td class="small"><span th:replace="~{fragments/components :: ts(${r['openedAt']})}"></span></td>
+                    <td class="small"><span th:replace="~{fragments/components :: ts(${r['closedAt']})}"></span></td>
+                    <td class="small" th:text="${r['createdBy']}">who</td>
+                </tr>
+                <tr th:if="${#lists.isEmpty(page.content())}"><td colspan="9" class="scm-empty">No receipts match.</td></tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+    <div th:replace="~{fragments/components :: apager(${page}, ${'/ui/receipts?status=' + (status ?: '') + '&q=' + (q ?: '')})}"></div>
+</div>
+</body>
+</html>

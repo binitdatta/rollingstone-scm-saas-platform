@@ -38,6 +38,7 @@ carrier:7109:carrier-master-service
 store:7110:store-master-service
 inventory:7111:inventory-service
 purchase-order:7112:purchase-order-service
+inbound:7113:inbound-service
 "
 
 if [ -t 1 ]; then G=$'\e[32m'; R=$'\e[31m'; Y=$'\e[33m'; B=$'\e[1m'; N=$'\e[0m'; else G=; R=; Y=; B=; N=; fi

@@ -102,20 +102,46 @@ public class TenantContext {
      * the platform template is refused, and only the tenant's own users with the permission may act.
      */
     public Scope operate(String requestedTenant, Permission permission) {
+        return operate(requestedTenant, permission, null);
+    }
+
+    /**
+     * As {@link #operate(String, Permission)}, naming the command. A trusted service ({@link Actor#isIntegration()})
+     * may run only the commands in {@link #INTEGRATION_OPERATIONS}, in the tenant it names with {@value #HEADER}.
+     */
+    public Scope operate(String requestedTenant, Permission permission, String operation) {
         Actor a = currentActor.get();
         Scope scope = resolve(a, requestedTenant);
         if (scope.template()) {
             throw new ApiException.BusinessRule("NO_STOCK_IN_TEMPLATE",
                     "The platform template holds stock statuses only; stock lives in a tenant (sign in as a tenant user)");
         }
-        requireTenantUser(a);
-        if (!permission.allows(a)) {
-            throw new ApiException.Forbidden(permission.name() + "_ROLE_REQUIRED", "This needs " + permission.roleNames());
+        if (a.isIntegration()) {
+            requireIntegrationOperation(permission, operation);
+        } else {
+            requireTenantUser(a);
+            if (!permission.allows(a)) {
+                throw new ApiException.Forbidden(permission.name() + "_ROLE_REQUIRED", "This needs " + permission.roleNames());
+            }
         }
         if (scope.status() != TenantRegistry.Status.ACTIVE) {
             throw closed(scope);
         }
         return scope;
+    }
+
+    /** What the trusted service (inbound-service) may do inside a tenant: record receipts, nothing else. */
+    static final java.util.Set<Permission> INTEGRATION_PERMISSIONS = java.util.EnumSet.of(Permission.HANDLE_STOCK);
+    /** Command names; one ending in ":" is a prefix (the command carries the record number). */
+    static final java.util.List<String> INTEGRATION_OPERATIONS = java.util.List.of("receive", "move", "move-confirm:", "move-unit:");
+
+    private static void requireIntegrationOperation(Permission permission, String operation) {
+        boolean allowed = operation != null && INTEGRATION_PERMISSIONS.contains(permission)
+                && INTEGRATION_OPERATIONS.stream().anyMatch(o -> o.endsWith(":") ? operation.startsWith(o) : operation.equals(o));
+        if (!allowed) {
+            throw new ApiException.Forbidden("INTEGRATION_NOT_ALLOWED",
+                    "A trusted service account may only run " + INTEGRATION_OPERATIONS + " here; everything else needs a tenant user");
+        }
     }
 
     private static void requireTenantUser(Actor a) {
@@ -150,7 +176,7 @@ public class TenantContext {
             tenantId = a.tenantId();
         } else {
             tenantId = requested == null ? TenantRegistry.PLATFORM : requested;
-            if (!TenantRegistry.PLATFORM.equals(tenantId) && !a.isPlatformStaff()) {
+            if (!TenantRegistry.PLATFORM.equals(tenantId) && !a.isPlatformStaff() && !a.isIntegration()) {
                 throw new ApiException.Forbidden("TENANT_SCOPE_VIOLATION", "Only platform staff may read other tenants");
             }
         }

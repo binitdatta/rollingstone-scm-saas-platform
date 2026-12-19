@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org" xmlns:layout="http://www.ultraq.net.nz/thymeleaf/layout"
+      layout:decorate="~{layout/main}">
+<head><title>Inbound orders</title></head>
+<body>
+<header layout:fragment="band" th:replace="~{fragments/components :: band('Inbound orders', 'bi-clipboard-check', 'What each facility expects to receive, planned from an ASN or straight from a purchase order - the document the dock works from.')}"></header>
+<div layout:fragment="content">
+    <div th:replace="~{fragments/components :: scope}"></div>
+    <div class="card mb-3" th:if="${canReceive}">
+        <div class="card-header"><i class="bi bi-plus-lg me-1"></i>Plan an inbound order
+            <span class="small text-secondary">- from an ASN, or from a purchase order's open deliveries to one facility</span></div>
+        <div class="card-body">
+            <form class="row g-2 align-items-end" method="post" th:action="@{/ui/inbound-orders}">
+                <input type="hidden" name="formKey" th:value="${formKey}">
+                <div class="col-md-2"><label class="form-label" for="asnNumber">ASN number</label>
+                    <input class="form-control form-control-sm" id="asnNumber" name="asnNumber" placeholder="ASN-..."></div>
+                <div class="col-md-2"><label class="form-label" for="poNumber">or PO number</label>
+                    <input class="form-control form-control-sm" id="poNumber" name="poNumber" placeholder="PO-DEMO-0002"></div>
+                <div class="col-md-2"><label class="form-label" for="facilityCode">Facility (for a PO)</label>
+                    <input class="form-control form-control-sm" id="facilityCode" name="facilityCode" placeholder="DC-CHI"></div>
+                <div class="col-md-2"><label class="form-label" for="orderTypeCode">Type</label>
+                    <select class="form-select form-select-sm" id="orderTypeCode" name="orderTypeCode">
+                        <option th:each="t : ${orderTypes}" th:value="${t}" th:text="${t}" th:selected="${t == 'STANDARD'}">STANDARD</option></select></div>
+                <div class="col-md-2"><label class="form-label" for="inboundNumber">Number (optional)</label>
+                    <input class="form-control form-control-sm" id="inboundNumber" name="inboundNumber" placeholder="generated"></div>
+                <div class="col-md-2"><button class="btn btn-sm btn-primary" type="submit"><i class="bi bi-clipboard-check me-1"></i>Plan</button></div>
+            </form>
+        </div>
+    </div>
+    <div class="card mb-3">
+        <div class="card-body">
+            <form class="row g-2 align-items-end scm-filter" method="get" th:action="@{/ui/inbound-orders}">
+                <div class="col-md-3">
+                    <label class="form-label" for="status">Status</label>
+                    <select class="form-select form-select-sm" id="status" name="status">
+                        <option value="" th:selected="${status == null or status == ''}">Any</option>
+                        <option th:each="s : ${statuses}" th:value="${s}" th:text="${s}" th:selected="${s.name() == status}">OPEN</option>
+                    </select>
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label" for="q">Number contains</label>
+                    <input class="form-control form-control-sm" id="q" name="q" th:value="${q}">
+                </div>
+                <div class="col-md-3"><button class="btn btn-sm btn-primary" type="submit"><i class="bi bi-funnel me-1"></i>Filter</button></div>
+            </form>
+        </div>
+    </div>
+    <div class="card">
+        <div class="tc-table-wrap">
+            <table class="table table-tc align-middle">
+                <thead><tr><th>Inbound order</th><th>Status</th><th>Type</th><th>Facility</th><th>From</th><th>Supplier</th><th>Expected (UTC)</th><th>Planned by</th></tr></thead>
+                <tbody>
+                <tr th:each="o : ${page.content()}">
+                    <td><a class="fw-semibold" th:href="@{/ui/inbound-orders/{n}(n=${o['inboundNumber']})}" th:text="${o['inboundNumber']}">IB-1</a></td>
+                    <td><span th:replace="~{fragments/components :: status(${o['status']})}"></span></td>
+                    <td class="small" th:text="${o['orderTypeCode']}">STANDARD</td>
+                    <td class="small" th:text="${o['facilityCode']}">DC</td>
+                    <td class="small"><span class="text-secondary" th:text="${o['sourceType'] == 'ASN' ? 'ASN' : 'PO'}">ASN</span> <span th:text="${o['sourceNumber']}">n</span></td>
+                    <td class="small" th:text="${o['supplierCode'] ?: '-'}">SUP</td>
+                    <td class="small"><span th:replace="~{fragments/components :: ts(${o['expectedAt']})}"></span></td>
+                    <td class="small" th:text="${o['createdBy']}">who</td>
+                </tr>
+                <tr th:if="${#lists.isEmpty(page.content())}"><td colspan="8" class="scm-empty">No inbound orders match.</td></tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+    <div th:replace="~{fragments/components :: apager(${page}, ${'/ui/inbound-orders?status=' + (status ?: '') + '&q=' + (q ?: '')})}"></div>
+</div>
+</body>
+</html>

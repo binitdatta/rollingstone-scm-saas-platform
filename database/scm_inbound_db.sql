@@ -1,5 +1,7 @@
 -- Rollingstone SCM SaaS | 18 | scm_inbound_db
 -- Receiving, quality and directed putaway; stock mutations committed only by inventory engine.
+-- References to other services hold their codes (facility, supplier, item, owner, dock, locations); ids for
+-- records with no code (ASN, purchase order, inventory transaction and balance). inbound-service, 2026-12-19.
 -- MySQL 8.0.16+ / 8.4; run once on empty schema. UTC; external references are logical.
 CREATE DATABASE IF NOT EXISTS `scm_inbound_db` CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;
 USE `scm_inbound_db`;
@@ -15,14 +17,39 @@ CREATE TABLE tenant_registry (
   PRIMARY KEY (tenant_id), UNIQUE KEY (tenant_code)
 ) ENGINE=InnoDB;
 
+-- Governed setup: a kind of inbound order and the receiving rules it follows (inbound-service, 2026-12-19).
+-- requires_asn: receipts only against an advance shipping notice; putaway_required: received stock gets putaway tasks.
+CREATE TABLE `inbound_order_type` (
+  tenant_id VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `code` VARCHAR(64) NOT NULL,
+  `name` VARCHAR(200) NOT NULL,
+  `requires_asn` TINYINT UNSIGNED NOT NULL,
+  `putaway_required` TINYINT UNSIGNED NOT NULL,
+  lifecycle_status ENUM('ACTIVE','INACTIVE','DRAFT','ARCHIVED') NOT NULL DEFAULT 'ACTIVE',
+  row_version BIGINT UNSIGNED NOT NULL DEFAULT 0,
+  created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+  created_by VARCHAR(255) NOT NULL,
+  updated_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6) ON UPDATE CURRENT_TIMESTAMP(6),
+  updated_by VARCHAR(255) NOT NULL,
+  PRIMARY KEY (tenant_id, id),
+  UNIQUE KEY (id),
+  KEY ix_tenant_lifecycle (tenant_id, lifecycle_status, id),
+  FOREIGN KEY (tenant_id) REFERENCES tenant_registry(tenant_id),
+  UNIQUE KEY (tenant_id, `code`),
+  CHECK (requires_asn IN (0,1) AND putaway_required IN (0,1))
+) ENGINE=InnoDB;
+
 CREATE TABLE `inbound_order` (
   tenant_id VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
   id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
-  `facility_ref` BIGINT UNSIGNED NOT NULL,
+  `facility_ref` VARCHAR(64) NOT NULL,
   `inbound_number` VARCHAR(64) NOT NULL,
+  `order_type_id` BIGINT UNSIGNED NOT NULL,
+  `source_number` VARCHAR(64) NOT NULL,
   `source_type` VARCHAR(64) NOT NULL,
   `source_ref` BIGINT UNSIGNED NOT NULL,
-  `supplier_ref` BIGINT UNSIGNED NULL,
+  `supplier_ref` VARCHAR(64) NULL,
   `asn_ref` BIGINT UNSIGNED NULL,
   `status` VARCHAR(64) NOT NULL,
   `expected_at` DATETIME(6) NULL,
@@ -37,7 +64,8 @@ CREATE TABLE `inbound_order` (
   KEY ix_tenant_lifecycle (tenant_id, lifecycle_status, id),
   FOREIGN KEY (tenant_id) REFERENCES tenant_registry(tenant_id),
   UNIQUE KEY (tenant_id, `inbound_number`),
-  KEY (tenant_id, `facility_ref`, `status`, `expected_at`)
+  KEY (tenant_id, `facility_ref`, `status`, `expected_at`),
+  FOREIGN KEY (tenant_id, `order_type_id`) REFERENCES `inbound_order_type` (tenant_id, id)
 ) ENGINE=InnoDB;
 
 CREATE TABLE `inbound_order_line` (
@@ -45,13 +73,17 @@ CREATE TABLE `inbound_order_line` (
   id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
   `order_id` BIGINT UNSIGNED NOT NULL,
   `line_number` INT UNSIGNED NOT NULL,
-  `item_ref` BIGINT UNSIGNED NOT NULL,
-  `owner_ref` BIGINT UNSIGNED NOT NULL,
+  `item_ref` VARCHAR(64) NOT NULL,
+  `owner_ref` VARCHAR(64) NOT NULL,
   `po_line_ref` BIGINT UNSIGNED NULL,
   `po_schedule_ref` BIGINT UNSIGNED NULL,
+  `po_number` VARCHAR(64) NULL,
+  `asn_line_ref` BIGINT UNSIGNED NULL,
+  `over_receipt_pct` DECIMAL(7,4) NOT NULL DEFAULT 0,
   `expected_qty` DECIMAL(20,6) NOT NULL,
   `received_qty` DECIMAL(20,6) NOT NULL,
   `uom_code` VARCHAR(64) NOT NULL,
+  `base_units_per_uom` DECIMAL(20,6) NOT NULL DEFAULT 1 COMMENT 'stock units (the item base unit) in one uom_code, from the PO line',
   lifecycle_status ENUM('ACTIVE','INACTIVE','DRAFT','ARCHIVED') NOT NULL DEFAULT 'ACTIVE',
   row_version BIGINT UNSIGNED NOT NULL DEFAULT 0,
   created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
@@ -74,7 +106,7 @@ CREATE TABLE `receipt` (
   `order_id` BIGINT UNSIGNED NOT NULL,
   `receipt_number` VARCHAR(64) NOT NULL,
   `appointment_ref` BIGINT UNSIGNED NULL,
-  `dock_ref` BIGINT UNSIGNED NULL,
+  `dock_ref` VARCHAR(64) NULL,
   `status` VARCHAR(64) NOT NULL,
   `opened_at` DATETIME(6) NOT NULL,
   `closed_at` DATETIME(6) NULL,
@@ -106,7 +138,7 @@ CREATE TABLE `receipt_line` (
   `rejected_qty` DECIMAL(20,6) NOT NULL,
   `lot_code` VARCHAR(64) NULL,
   `expires_on` DATE NULL,
-  `receiving_location_ref` BIGINT UNSIGNED NOT NULL,
+  `receiving_location_ref` VARCHAR(64) NOT NULL,
   `status` VARCHAR(64) NOT NULL,
   lifecycle_status ENUM('ACTIVE','INACTIVE','DRAFT','ARCHIVED') NOT NULL DEFAULT 'ACTIVE',
   row_version BIGINT UNSIGNED NOT NULL DEFAULT 0,
@@ -345,6 +377,10 @@ CREATE TABLE `receipt_inventory_command` (
   `inventory_transaction_ref` BIGINT UNSIGNED NULL,
   `submitted_at` DATETIME(6) NOT NULL,
   `confirmed_at` DATETIME(6) NULL,
+  `target_reference` VARCHAR(64) NULL,
+  `attempts` INT UNSIGNED NOT NULL DEFAULT 0,
+  `last_error` VARCHAR(1000) NULL,
+  `next_attempt_at` DATETIME(6) NULL,
   lifecycle_status ENUM('ACTIVE','INACTIVE','DRAFT','ARCHIVED') NOT NULL DEFAULT 'ACTIVE',
   row_version BIGINT UNSIGNED NOT NULL DEFAULT 0,
   created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
@@ -357,7 +393,8 @@ CREATE TABLE `receipt_inventory_command` (
   FOREIGN KEY (tenant_id) REFERENCES tenant_registry(tenant_id),
   FOREIGN KEY (tenant_id, `receipt_line_id`) REFERENCES `receipt_line` (tenant_id, id),
   UNIQUE KEY (tenant_id, `command_id`),
-  CHECK (quantity > 0)
+  CHECK (quantity > 0),
+  KEY (tenant_id, `status`, `next_attempt_at`)
 ) ENGINE=InnoDB;
 
 CREATE TABLE `quarantine_request` (
@@ -412,12 +449,15 @@ CREATE TABLE `putaway_work` (
   `plan_id` BIGINT UNSIGNED NOT NULL,
   `receipt_line_id` BIGINT UNSIGNED NOT NULL,
   `hu_id` BIGINT UNSIGNED NULL,
-  `source_location_ref` BIGINT UNSIGNED NOT NULL,
-  `destination_location_ref` BIGINT UNSIGNED NOT NULL,
+  `source_location_ref` VARCHAR(64) NOT NULL,
+  `destination_location_ref` VARCHAR(64) NULL,
   `planned_qty` DECIMAL(20,6) NOT NULL,
   `confirmed_qty` DECIMAL(20,6) NOT NULL,
+  `uom_code` VARCHAR(64) NULL COMMENT 'the stock (base) unit of planned/confirmed qty; set when inventory confirms the receipt',
   `task_ref` BIGINT UNSIGNED NULL,
   `status` VARCHAR(64) NOT NULL,
+  `work_number` VARCHAR(64) NOT NULL,
+  `balance_ref` BIGINT UNSIGNED NULL,
   lifecycle_status ENUM('ACTIVE','INACTIVE','DRAFT','ARCHIVED') NOT NULL DEFAULT 'ACTIVE',
   row_version BIGINT UNSIGNED NOT NULL DEFAULT 0,
   created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
@@ -435,7 +475,8 @@ CREATE TABLE `putaway_work` (
   FOREIGN KEY (tenant_id, receipt_id,plan_id) REFERENCES `putaway_plan` (tenant_id, receipt_id,id),
   FOREIGN KEY (tenant_id, receipt_id,receipt_line_id) REFERENCES `receipt_line` (tenant_id, receipt_id,id),
   FOREIGN KEY (tenant_id, receipt_id,hu_id) REFERENCES `receipt_hu` (tenant_id, receipt_id,id),
-  CHECK (planned_qty > 0 AND confirmed_qty BETWEEN 0 AND planned_qty)
+  CHECK (planned_qty > 0 AND confirmed_qty BETWEEN 0 AND planned_qty),
+  UNIQUE KEY (tenant_id, `work_number`)
 ) ENGINE=InnoDB;
 
 CREATE TABLE `putaway_confirmation` (
@@ -447,6 +488,10 @@ CREATE TABLE `putaway_confirmation` (
   `confirmed_qty` DECIMAL(20,6) NOT NULL,
   `status` VARCHAR(64) NOT NULL,
   `confirmed_at` DATETIME(6) NULL,
+  `destination_location_ref` VARCHAR(64) NOT NULL,
+  `attempts` INT UNSIGNED NOT NULL DEFAULT 0,
+  `last_error` VARCHAR(1000) NULL,
+  `next_attempt_at` DATETIME(6) NULL,
   lifecycle_status ENUM('ACTIVE','INACTIVE','DRAFT','ARCHIVED') NOT NULL DEFAULT 'ACTIVE',
   row_version BIGINT UNSIGNED NOT NULL DEFAULT 0,
   created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
@@ -459,7 +504,8 @@ CREATE TABLE `putaway_confirmation` (
   FOREIGN KEY (tenant_id) REFERENCES tenant_registry(tenant_id),
   FOREIGN KEY (tenant_id, `work_id`) REFERENCES `putaway_work` (tenant_id, id),
   UNIQUE KEY (tenant_id, `command_id`),
-  CHECK (confirmed_qty > 0)
+  CHECK (confirmed_qty > 0),
+  KEY (tenant_id, `status`, `next_attempt_at`)
 ) ENGINE=InnoDB;
 
 CREATE TABLE `crossdock_plan` (

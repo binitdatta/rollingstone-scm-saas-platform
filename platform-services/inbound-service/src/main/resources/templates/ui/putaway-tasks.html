@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org" xmlns:layout="http://www.ultraq.net.nz/thymeleaf/layout"
+      layout:decorate="~{layout/main}">
+<head><title>Putaway tasks</title></head>
+<body>
+<header layout:fragment="band" th:replace="~{fragments/components :: band('Putaway tasks', 'bi-arrow-right-square', 'Received stock to move from the dock to storage. A task opens once inventory confirms the stock is on hand; each scan becomes an inventory move.')}"></header>
+<div layout:fragment="content">
+    <div th:replace="~{fragments/components :: scope}"></div>
+    <div class="card mb-3">
+        <div class="card-body">
+            <form class="row g-2 align-items-end scm-filter" method="get" th:action="@{/ui/putaway-tasks}">
+                <div class="col-md-3">
+                    <label class="form-label" for="status">Status</label>
+                    <select class="form-select form-select-sm" id="status" name="status">
+                        <option value="" th:selected="${status == null or status == ''}">Any</option>
+                        <option th:each="s : ${statuses}" th:value="${s}" th:text="${s}" th:selected="${s.name() == status}">OPEN</option>
+                    </select>
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label" for="q">Task number contains</label>
+                    <input class="form-control form-control-sm" id="q" name="q" th:value="${q}">
+                </div>
+                <div class="col-md-3"><button class="btn btn-sm btn-primary" type="submit"><i class="bi bi-funnel me-1"></i>Filter</button></div>
+            </form>
+        </div>
+    </div>
+    <div class="card">
+        <div class="tc-table-wrap">
+            <table class="table table-tc align-middle">
+                <thead><tr><th>Task</th><th>Status</th><th>Receipt</th><th>Item</th><th>Lot</th><th>From</th><th>To</th><th class="text-end">Planned</th><th class="text-end">Done</th></tr></thead>
+                <tbody>
+                <tr th:each="w : ${page.content()}">
+                    <td><a class="fw-semibold" th:href="@{/ui/putaway-tasks/{n}(n=${w['workNumber']})}" th:text="${w['workNumber']}">PW</a></td>
+                    <td><span th:replace="~{fragments/components :: status(${w['status']})}"></span></td>
+                    <td class="small"><a th:href="@{/ui/receipts/{n}(n=${w['receiptNumber']})}" th:text="${w['receiptNumber']}">RCV</a></td>
+                    <td class="small fw-semibold" th:text="${w['itemCode']}">ITEM</td>
+                    <td class="small" th:text="${w['lotCode'] ?: '-'}">lot</td>
+                    <td class="small" th:text="${w['fromLocationCode']}">from</td>
+                    <td class="small" th:text="${w['toLocationCode'] ?: '-'}">to</td>
+                    <td class="text-end tc-num" th:text="|${w['plannedQty']} ${w['uomCode'] ?: ''}|">0</td>
+                    <td class="text-end tc-num" th:text="${w['confirmedQty']}">0</td>
+                </tr>
+                <tr th:if="${#lists.isEmpty(page.content())}"><td colspan="9" class="scm-empty">No putaway tasks match.</td></tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+    <div th:replace="~{fragments/components :: apager(${page}, ${'/ui/putaway-tasks?status=' + (status ?: '') + '&q=' + (q ?: '')})}"></div>
+</div>
+</body>
+</html>

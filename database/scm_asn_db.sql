@@ -1,5 +1,7 @@
 -- Rollingstone SCM SaaS | 15 | scm_asn_db
 -- Authoritative ASN, shipment contents and packaging hierarchy; receipts are projections only.
+-- References to other services hold their codes (supplier, site, facility, carrier, item); po_ref is the
+-- purchase order id, po_line_ref / po_schedule_ref its line and schedule numbers (inbound-service, 2026-12-19).
 -- MySQL 8.0.16+ / 8.4; run once on empty schema. UTC; external references are logical.
 CREATE DATABASE IF NOT EXISTS `scm_asn_db` CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;
 USE `scm_asn_db`;
@@ -19,10 +21,10 @@ CREATE TABLE `asn_header` (
   tenant_id VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
   id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
   `asn_number` VARCHAR(64) NOT NULL,
-  `supplier_ref` BIGINT UNSIGNED NOT NULL,
-  `supplier_site_ref` BIGINT UNSIGNED NOT NULL,
-  `destination_facility_ref` BIGINT UNSIGNED NOT NULL,
-  `carrier_ref` BIGINT UNSIGNED NULL,
+  `supplier_ref` VARCHAR(64) NOT NULL,
+  `supplier_site_ref` VARCHAR(64) NOT NULL,
+  `destination_facility_ref` VARCHAR(64) NOT NULL,
+  `carrier_ref` VARCHAR(64) NULL,
   `shipment_reference` VARCHAR(64) NOT NULL,
   `status` VARCHAR(64) NOT NULL,
   `revision` INT UNSIGNED NOT NULL,
@@ -94,7 +96,7 @@ CREATE TABLE `asn_line` (
   `line_number` INT UNSIGNED NOT NULL,
   `po_line_ref` BIGINT UNSIGNED NULL,
   `po_schedule_ref` BIGINT UNSIGNED NULL,
-  `item_ref` BIGINT UNSIGNED NOT NULL,
+  `item_ref` VARCHAR(64) NOT NULL,
   `shipped_qty` DECIMAL(20,6) NOT NULL,
   `uom_code` VARCHAR(64) NOT NULL,
   `lot_code` VARCHAR(64) NULL,

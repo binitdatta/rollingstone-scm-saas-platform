@@ -18,6 +18,8 @@ public final class Roles {
     public static final String PLATFORM_SUPPORT = "PLATFORM_SUPPORT";
     public static final String TENANT_ADMIN = "TENANT_ADMIN";
     public static final String TENANT_VIEWER = "TENANT_VIEWER";
+    /** A trusted service account (no tenant) that records receipts for the tenant it names; see TenantContext. */
+    public static final String SCM_INTEGRATION = "SCM_INTEGRATION";
     public static final String MDM_DATA_STEWARD = "MDM_DATA_STEWARD";
     public static final String MDM_APPROVER = "MDM_APPROVER";
     public static final String PROCUREMENT_BUYER = "PROCUREMENT_BUYER";
@@ -32,7 +34,8 @@ public final class Roles {
     /** Roles that may send a write request at all (the URL layer); Permission and TenantContext decide the rest. */
     public static final String[] WRITERS = {PLATFORM_ADMIN, TENANT_ADMIN, MDM_DATA_STEWARD, MDM_APPROVER, PROCUREMENT_BUYER,
             PROCUREMENT_MANAGER, FINANCE_ANALYST, QUALITY_INSPECTOR, INVENTORY_CONTROLLER, WAREHOUSE_MANAGER, WAREHOUSE_SUPERVISOR,
-            WAREHOUSE_ASSOCIATE};
+            WAREHOUSE_ASSOCIATE,
+            SCM_INTEGRATION};   // the trusted service path: TenantContext allows it only the listed receipt operations
 
     private Roles() {
     }

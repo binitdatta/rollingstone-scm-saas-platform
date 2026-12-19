@@ -81,7 +81,7 @@ public class CommandRunner {
      */
     public Result run(String tenant, Permission permission, String operation, String idempotencyKey, String source, String reference,
                       Object body, Function<Ctx, Long> command) {
-        TenantContext.Scope scope = tenants.operate(tenant, permission);
+        TenantContext.Scope scope = tenants.operate(tenant, permission, operation);
         byte[] hash = json.sha256OfJson(body);
         IdempotencyService.Outcome o = idempotency.execute(scope.tenantId(), operation, idempotencyKey, body, 201,
                 () -> command.apply(new Ctx(scope.tenantId(), currentActor.get(), clock.instant(), source(source),
@@ -103,7 +103,7 @@ public class CommandRunner {
             });
             return inner[0] == null ? r : new Result(r.id(), r.replayed() || inner[0].replayed());
         }
-        TenantContext.Scope scope = tenants.operate(tenant, permission);
+        TenantContext.Scope scope = tenants.operate(tenant, permission, operation);
         byte[] hash = json.sha256OfJson(body);
         return tx.execute(s -> command.apply(new Ctx(scope.tenantId(), currentActor.get(), clock.instant(), source(source),
                 reference, hash)));

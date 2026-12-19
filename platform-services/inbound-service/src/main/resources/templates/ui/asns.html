@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org" xmlns:layout="http://www.ultraq.net.nz/thymeleaf/layout"
+      layout:decorate="~{layout/main}">
+<head><title>ASNs</title></head>
+<body>
+<header layout:fragment="band" th:replace="~{fragments/components :: band('Advance shipping notices', 'bi-file-earmark-text', 'What suppliers say they have shipped, against which purchase orders, to which facility - newest first.')}"></header>
+<div layout:fragment="content">
+    <div th:replace="~{fragments/components :: scope}"></div>
+    <div class="card mb-3">
+        <div class="card-body">
+            <form class="row g-2 align-items-end scm-filter" method="get" th:action="@{/ui/asns}">
+                <div class="col-md-3">
+                    <label class="form-label" for="status">Status</label>
+                    <select class="form-select form-select-sm" id="status" name="status">
+                        <option value="" th:selected="${status == null or status == ''}">Any</option>
+                        <option th:each="s : ${statuses}" th:value="${s}" th:text="${s}" th:selected="${s.name() == status}">ANNOUNCED</option>
+                    </select>
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label" for="supplier">Supplier code</label>
+                    <input class="form-control form-control-sm" id="supplier" name="supplier" th:value="${supplier}" placeholder="SUP-CANCO">
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label" for="q">ASN number contains</label>
+                    <input class="form-control form-control-sm" id="q" name="q" th:value="${q}">
+                </div>
+                <div class="col-md-3 d-flex gap-2">
+                    <button class="btn btn-sm btn-primary" type="submit"><i class="bi bi-funnel me-1"></i>Filter</button>
+                    <a class="btn btn-sm btn-outline-primary" th:if="${canAsn}" th:href="@{/ui/asns/new}"><i class="bi bi-plus-lg me-1"></i>New ASN</a>
+                </div>
+            </form>
+        </div>
+    </div>
+    <div class="card">
+        <div class="tc-table-wrap">
+            <table class="table table-tc align-middle">
+                <thead><tr><th>ASN</th><th>Status</th><th>Supplier</th><th>Facility</th><th>Shipment</th><th>Shipped (UTC)</th><th>Expected (UTC)</th><th>Rev</th></tr></thead>
+                <tbody>
+                <tr th:each="a : ${page.content()}">
+                    <td><a class="fw-semibold" th:href="@{/ui/asns/{n}(n=${a['asnNumber']})}" th:text="${a['asnNumber']}">ASN-1</a></td>
+                    <td><span th:replace="~{fragments/components :: status(${a['status']})}"></span></td>
+                    <td class="small"><span th:text="${a['supplierCode']}">SUP</span> <span class="text-secondary" th:text="${a['supplierSiteCode']}">site</span></td>
+                    <td class="small" th:text="${a['facilityCode']}">DC</td>
+                    <td class="small"><span th:text="${a['shipmentReference']}">ref</span> <span class="text-secondary" th:text="${a['transportMode']}">TRUCK</span></td>
+                    <td class="small"><span th:replace="~{fragments/components :: ts(${a['shippedAt']})}"></span></td>
+                    <td class="small"><span th:replace="~{fragments/components :: ts(${a['expectedArrival']})}"></span></td>
+                    <td class="tc-num small" th:text="${a['revision']}">1</td>
+                </tr>
+                <tr th:if="${#lists.isEmpty(page.content())}"><td colspan="8" class="scm-empty">No ASNs match.</td></tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+    <div th:replace="~{fragments/components :: apager(${page}, ${'/ui/asns?status=' + (status ?: '') + '&supplier=' + (supplier ?: '') + '&q=' + (q ?: '')})}"></div>
+</div>
+</body>
+</html>

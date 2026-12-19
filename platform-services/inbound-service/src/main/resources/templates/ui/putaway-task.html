@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org" xmlns:layout="http://www.ultraq.net.nz/thymeleaf/layout"
+      layout:decorate="~{layout/main}">
+<head><title th:text="${w['workNumber']}">Putaway task</title></head>
+<body>
+<header layout:fragment="band" th:replace="~{fragments/components :: band(${w['workNumber']}, 'bi-arrow-right-square', ${'Put away ' + w['itemCode'] + (w['lotCode'] == null ? '' : ' lot ' + w['lotCode']) + ' from ' + w['fromLocationCode']})}"></header>
+<div layout:fragment="content" th:with="st=${w['status']}, failedMoves=${#lists.size(w['moves'].?[status == 'FAILED'])}">
+    <div th:replace="~{fragments/components :: scope}"></div>
+    <div class="alert alert-info d-flex gap-2 align-items-center" th:if="${st == 'WAITING_STOCK'}">
+        <i class="bi bi-hourglass-split"></i><div>Waiting for inventory to confirm the receipt of this stock; then it can be moved.
+            <a th:href="@{/ui/receipts/{n}(n=${w['receiptNumber']})}">See the receipt's commands</a></div></div>
+    <div class="row g-3 mb-3">
+        <div class="col-lg-6">
+            <div class="card h-100">
+                <div class="card-header d-flex align-items-center gap-2">Task <span th:replace="~{fragments/components :: status(${st})}"></span>
+                    <a class="ms-auto small" th:href="@{/api/v1/putaway-tasks/{n}(n=${w['workNumber']})}" target="_blank">JSON</a></div>
+                <div class="card-body">
+                    <dl class="row mb-0 small">
+                        <dt class="col-sm-5">Receipt</dt><dd class="col-sm-7"><a th:href="@{/ui/receipts/{n}(n=${w['receiptNumber']})}" th:text="${w['receiptNumber']}">RCV</a></dd>
+                        <dt class="col-sm-5">Item / lot</dt><dd class="col-sm-7" th:text="|${w['itemCode']} / ${w['lotCode'] ?: '-'}|">item</dd>
+                        <dt class="col-sm-5">From</dt><dd class="col-sm-7" th:text="${w['fromLocationCode']}">from</dd>
+                        <dt class="col-sm-5">Planned</dt><dd class="col-sm-7 tc-num"
+                            th:text="|${w['plannedQty']} ${w['uomCode'] ?: 'stock units'} (${w['orderUomCode']} × ${w['baseUnitsPerUom']})|">q</dd>
+                        <dt class="col-sm-5">Done / open</dt><dd class="col-sm-7 tc-num" th:text="|${w['confirmedQty']} / ${w['openQty']}|">q</dd>
+                        <dt class="col-sm-5">Inventory balance</dt><dd class="col-sm-7 tc-num" th:text="${w['inventoryBalanceId'] ?: '-'}">id</dd>
+                    </dl>
+                </div>
+            </div>
+        </div>
+        <div class="col-lg-6">
+            <div class="card h-100">
+                <div class="card-header"><i class="bi bi-upc-scan me-1"></i>Scan at the destination</div>
+                <div class="card-body d-flex flex-column gap-2">
+                    <form th:if="${canPutaway and (st == 'OPEN' or st == 'IN_PROGRESS')}" th:action="@{/ui/putaway-tasks/{n}/confirm(n=${w['workNumber']})}" method="post" class="row g-2">
+                        <input type="hidden" name="formKey" th:value="${formKey}">
+                        <div class="col-md-7"><label class="form-label" for="toLocationCode">Destination location</label>
+                            <input class="form-control form-control-sm" id="toLocationCode" name="toLocationCode" required placeholder="location barcode"></div>
+                        <div class="col-md-5"><label class="form-label" for="quantity">Quantity (stock units)</label>
+                            <input class="form-control form-control-sm" id="quantity" name="quantity" th:placeholder="|all ${w['openQty']} open|"></div>
+                        <div class="col-12"><button class="btn btn-sm btn-primary" type="submit"><i class="bi bi-check2 me-1"></i>Confirm move</button>
+                            <span class="small text-secondary">inventory checks the location (usable, lot and item mixing, capacity)</span></div>
+                    </form>
+                    <form th:if="${canSupervise and failedMoves > 0}" th:action="@{/ui/putaway-tasks/{n}/resend(n=${w['workNumber']})}" method="post">
+                        <button class="btn btn-sm btn-outline-danger" type="submit"><i class="bi bi-arrow-repeat me-1"></i>Send failed moves again</button></form>
+                    <span th:if="${st == 'COMPLETED'}" class="small text-secondary">Everything is in storage.</span>
+                    <span th:if="${!canPutaway and st != 'COMPLETED'}" class="small text-secondary">Putting away needs a warehouse associate, supervisor or manager.</span>
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="card">
+        <div class="card-header">Moves <span class="small text-secondary">- each scan is one inventory move, sent with its own Idempotency-Key</span></div>
+        <div class="tc-table-wrap">
+            <table class="table table-tc align-middle">
+                <thead><tr><th>Status</th><th>To</th><th class="text-end">Quantity</th><th>Inventory movement</th><th>Confirmed (UTC)</th><th>By</th></tr></thead>
+                <tbody>
+                <tr th:each="m : ${w['moves']}">
+                    <td><span th:replace="~{fragments/components :: status(${m['status']})}"></span></td>
+                    <td class="small" th:text="${m['toLocationCode']}">loc</td>
+                    <td class="text-end tc-num" th:text="${m['quantity']}">0</td>
+                    <td class="small"><span class="tc-num" th:text="${m['inventoryMovementId'] ?: '-'}">id</span>
+                        <div class="text-danger" th:if="${m['lastError'] != null}" th:text="${m['lastError']}">why</div></td>
+                    <td class="small"><span th:replace="~{fragments/components :: ts(${m['confirmedAt']})}"></span></td>
+                    <td class="small" th:text="${m['by']}">who</td>
+                </tr>
+                <tr th:if="${#lists.isEmpty(w['moves'])}"><td colspan="6" class="scm-empty">No scans yet.</td></tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+</body>
+</html>

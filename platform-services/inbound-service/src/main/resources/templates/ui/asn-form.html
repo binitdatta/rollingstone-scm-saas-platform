@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org" xmlns:layout="http://www.ultraq.net.nz/thymeleaf/layout"
+      layout:decorate="~{layout/main}">
+<head><title>New ASN</title></head>
+<body>
+<header layout:fragment="band" th:replace="~{fragments/components :: band('New ASN', 'bi-file-earmark-plus', 'Key the shipping notice a supplier sent. Each line names the purchase order line (and delivery) it ships; the service checks them against the live orders.')}"></header>
+<div layout:fragment="content">
+    <div th:replace="~{fragments/components :: scope}"></div>
+    <div class="alert alert-light border small" th:unless="${canAsn}">Read only: ASNs are keyed by the tenant's buyers and warehouse supervisors.</div>
+    <form th:if="${canAsn}" method="post" th:action="@{/ui/asns}" class="card">
+        <input type="hidden" name="formKey" th:value="${formKey}">
+        <div class="card-body">
+            <div class="row g-2 mb-3">
+                <div class="col-md-3"><label class="form-label" for="asnNumber">ASN number</label>
+                    <input class="form-control form-control-sm" id="asnNumber" name="asnNumber" th:value="${values['asnNumber']}" required placeholder="ASN-CANCO-0001"></div>
+                <div class="col-md-3"><label class="form-label" for="supplierCode">Supplier</label>
+                    <input class="form-control form-control-sm" id="supplierCode" name="supplierCode" th:value="${values['supplierCode']}" required placeholder="SUP-CANCO"></div>
+                <div class="col-md-3"><label class="form-label" for="supplierSiteCode">Ship-from site</label>
+                    <input class="form-control form-control-sm" id="supplierSiteCode" name="supplierSiteCode" th:value="${values['supplierSiteCode']}" placeholder="DET-PLANT"></div>
+                <div class="col-md-3"><label class="form-label" for="facilityCode">Ship-to facility</label>
+                    <input class="form-control form-control-sm" id="facilityCode" name="facilityCode" th:value="${values['facilityCode']}" required placeholder="DC-CHI"></div>
+                <div class="col-md-3"><label class="form-label" for="shipmentReference">Shipment / BOL reference</label>
+                    <input class="form-control form-control-sm" id="shipmentReference" name="shipmentReference" th:value="${values['shipmentReference']}" required></div>
+                <div class="col-md-2"><label class="form-label" for="transportMode">Transport</label>
+                    <select class="form-select form-select-sm" id="transportMode" name="transportMode">
+                        <option th:each="m : ${modes}" th:value="${m}" th:text="${m}" th:selected="${m == values['transportMode']}">TRUCK</option></select></div>
+                <div class="col-md-2"><label class="form-label" for="carrierCode">Carrier</label>
+                    <input class="form-control form-control-sm" id="carrierCode" name="carrierCode" th:value="${values['carrierCode']}"></div>
+                <div class="col-md-2"><label class="form-label" for="shippedAt">Shipped (UTC)</label>
+                    <input class="form-control form-control-sm" type="datetime-local" id="shippedAt" name="shippedAt" th:value="${values['shippedAt']}"></div>
+                <div class="col-md-3"><label class="form-label" for="expectedArrival">Expected arrival (UTC)</label>
+                    <input class="form-control form-control-sm" type="datetime-local" id="expectedArrival" name="expectedArrival" th:value="${values['expectedArrival']}"></div>
+            </div>
+            <h2 class="h6 fw-bold">Lines <span class="small text-secondary fw-normal">- empty rows are skipped; quantity in the order line's unit</span></h2>
+            <div class="tc-table-wrap">
+                <table class="table table-tc align-middle">
+                    <thead><tr><th>#</th><th>PO number</th><th>PO line</th><th>Delivery</th><th>Quantity</th><th>Unit</th><th>Lot</th><th>Expiry</th></tr></thead>
+                    <tbody>
+                    <tr th:each="i : ${#numbers.sequence(1, formLines)}">
+                        <td class="tc-num" th:text="${i}">1</td>
+                        <td><input class="form-control form-control-sm" th:name="'po' + ${i}" th:value="${values['po' + i]}" th:attr="aria-label='Line ' + ${i} + ' PO number'"></td>
+                        <td><input class="form-control form-control-sm" type="number" min="1" th:name="'poLine' + ${i}" th:value="${values['poLine' + i]}" th:attr="aria-label='Line ' + ${i} + ' PO line'"></td>
+                        <td><input class="form-control form-control-sm" type="number" min="1" th:name="'schedule' + ${i}" th:value="${values['schedule' + i]}" placeholder="auto" th:attr="aria-label='Line ' + ${i} + ' delivery'"></td>
+                        <td><input class="form-control form-control-sm" th:name="'qty' + ${i}" th:value="${values['qty' + i]}" th:attr="aria-label='Line ' + ${i} + ' quantity'"></td>
+                        <td><input class="form-control form-control-sm" th:name="'uom' + ${i}" th:value="${values['uom' + i]}" placeholder="CS24" th:attr="aria-label='Line ' + ${i} + ' unit'"></td>
+                        <td><input class="form-control form-control-sm" th:name="'lot' + ${i}" th:value="${values['lot' + i]}" th:attr="aria-label='Line ' + ${i} + ' lot'"></td>
+                        <td><input class="form-control form-control-sm" type="date" th:name="'expiry' + ${i}" th:value="${values['expiry' + i]}" th:attr="aria-label='Line ' + ${i} + ' expiry'"></td>
+                    </tr>
+                    </tbody>
+                </table>
+            </div>
+            <p class="small text-secondary mb-0">Pallets and cases (SSCC, contents) can be sent with the API: <code>POST /api/v1/asns</code>, field <code>packages</code>.</p>
+        </div>
+        <div class="card-footer d-flex gap-2">
+            <button class="btn btn-sm btn-primary" type="submit"><i class="bi bi-send me-1"></i>Announce</button>
+            <a class="btn btn-sm btn-outline-secondary" th:href="@{/ui/asns}">Back</a>
+        </div>
+    </form>
+</div>
+</body>
+</html>

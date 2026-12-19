@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org" xmlns:layout="http://www.ultraq.net.nz/thymeleaf/layout"
+      layout:decorate="~{layout/main}">
+<head><title>Failed commands</title></head>
+<body>
+<header layout:fragment="band" th:replace="~{fragments/components :: band('Failed commands', 'bi-exclamation-octagon', 'Receipt commands inventory or the purchase order refused. Each needs a person: read the reason, fix the cause, then send the receipt again.')}"></header>
+<div layout:fragment="content">
+    <div th:replace="~{fragments/components :: scope}"></div>
+    <div class="card">
+        <div class="tc-table-wrap">
+            <table class="table table-tc align-middle">
+                <thead><tr><th>Receipt / line</th><th>Target</th><th class="text-end">Quantity</th><th>Attempts</th><th>Why</th></tr></thead>
+                <tbody>
+                <tr th:each="c : ${page.content()}">
+                    <td class="small"><a class="fw-semibold" th:href="@{/ui/receipts/{n}(n=${c['receiptNumber']})}" th:text="${c['receiptNumber']}">RCV</a>
+                        <span th:text="|/ ${c['receiptLineNumber']}|">/1</span></td>
+                    <td class="small" th:text="${c['target'] == 'INVENTORY' ? 'inventory' : 'purchase order'}">target</td>
+                    <td class="text-end tc-num" th:text="${c['quantity']}">0</td>
+                    <td class="tc-num" th:text="${c['attempts']}">1</td>
+                    <td class="small text-danger" th:text="${c['lastError']}">why</td>
+                </tr>
+                <tr th:if="${#lists.isEmpty(page.content())}"><td colspan="5" class="scm-empty">Nothing failed. Every receipt reached inventory and its purchase order.</td></tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+    <div th:replace="~{fragments/components :: apager(${page}, '/ui/receipt-commands/failed?x=')}"></div>
+</div>
+</body>
+</html>

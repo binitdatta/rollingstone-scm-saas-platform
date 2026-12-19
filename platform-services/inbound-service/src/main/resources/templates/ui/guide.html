@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org" xmlns:layout="http://www.ultraq.net.nz/thymeleaf/layout"
+      layout:decorate="~{layout/main}">
+<head><title>Intern guide</title></head>
+<body>
+<header layout:fragment="band" class="ai-hero">
+    <div class="container-xxl">
+        <div class="ai-kicker">Intern demo guide · inbound-service</div>
+        <h1>From the supplier's truck to a storage location</h1>
+        <p>Five short exercises on receiving: announce a shipment against a live purchase order, plan and count it at the dock, watch
+            inventory and the purchase order confirm, put the stock away, and settle what did not match.</p>
+        <div class="d-flex flex-wrap gap-2">
+            <span class="hero-pill"><i class="bi bi-arrow-repeat"></i>Nothing is lost between services</span>
+            <span class="hero-pill"><i class="bi bi-diagram-3"></i>Keycloak · Kafka · MySQL · inventory · purchase-order</span>
+            <span class="hero-pill"><i class="bi bi-braces"></i>Postman collection in <code>postman/inbound-service</code></span>
+        </div>
+    </div>
+</header>
+
+<div layout:fragment="content">
+    <div class="dg-card">
+        <div class="dg-card-head"><span><i class="bi bi-arrow-repeat"></i>The rules every receipt follows</span></div>
+        <ol class="scm-pipeline">
+            <li><span><b>An ASN is checked against the live orders.</b> Every line names a purchase order line (and delivery). The order must be ISSUED,
+                ACKNOWLEDGED or PARTIALLY_RECEIVED, from the same supplier, delivering to the same facility, in the same unit, and the ASN may not ship more
+                than is open plus the order's over-receipt tolerance. ASNs live in their own database, <code>scm_asn_db</code>.</span></li>
+            <li><span><b>The dock works from an inbound order.</b> It is planned from an ASN or straight from a purchase order's open deliveries; one open
+                inbound order per ASN or order. Its type says whether an ASN is required and whether stock is put away after receipt.</span></li>
+            <li><span><b>Confirming a receipt writes a command log.</b> In the same transaction as the receipt: an <code>INVENTORY_RECEIPT</code> (accepted
+                quantity in the item's base unit - 390 CS24 is 9 360 EA) and a <code>PO_RECEIPT</code> (everything that arrived, damage included). They are
+                sent at once, with the command id as Idempotency-Key, and a background job retries until each target confirms. A refusal is FAILED and
+                waits for a supervisor.</span></li>
+            <li><span><b>Inbound acts for the person.</b> It calls inventory and purchase-order with its own Keycloak service account (realm role
+                <code>scm-integration</code>), which may only record receipts and moves in the tenant it names. Their records read
+                "scm-inbound-service for &lt;who counted it&gt;".</span></li>
+            <li><span><b>Putaway is an inventory move.</b> A task waits until inventory holds the stock, then each scan at the destination becomes a move
+                that inventory checks (usable location, lot and item mixing). Damage, overage and closing short become discrepancies a supervisor settles.</span></li>
+        </ol>
+    </div>
+
+    <div class="dg-card">
+        <div class="dg-card-head"><span><i class="bi bi-people"></i>Who to sign in as</span>
+            <small>password: <code>SCM_DEMO_USER_PASSWORD</code> in <code>infrastructure/.env</code></small></div>
+        <table class="table table-tc align-middle mb-0">
+            <thead><tr><th>User</th><th>Role</th><th>Tenant</th><th>What they do here</th></tr></thead>
+            <tbody>
+            <tr><td><span class="dg-user">acme.buyer</span></td><td><code>procurement-buyer</code></td><td>ACME</td><td>Key ASNs for suppliers.</td></tr>
+            <tr><td><span class="dg-user">acme.associate</span></td><td><code>warehouse-associate</code></td><td>ACME</td><td>Plan inbound orders, open and count receipts, put away.</td></tr>
+            <tr><td><span class="dg-user">acme.supervisor</span></td><td><code>warehouse-supervisor</code></td><td>ACME</td><td>Everything on the floor, plus close, cancel, resend and discrepancies.</td></tr>
+            <tr><td><span class="dg-user">acme.manager</span></td><td><code>warehouse-manager</code></td><td>ACME</td><td>Inbound order types (with an approver).</td></tr>
+            <tr><td><span class="dg-user">acme.controller</span></td><td><code>inventory-controller</code></td><td>ACME</td><td>Receive and settle discrepancies; no putaway.</td></tr>
+            <tr><td><span class="dg-user">acme.viewer</span> / <span class="dg-user">platform.support</span></td><td><code>tenant-viewer</code> / <code>platform-support</code></td><td>ACME / -</td><td>Read only.</td></tr>
+            </tbody>
+        </table>
+    </div>
+
+    <div class="dg-card">
+        <div class="dg-card-head"><span><i class="bi bi-list-ol"></i>Exercises</span></div>
+
+        <div class="dg-step"><span class="dg-step-no">1</span><div>
+            <h3>Announce the shipment</h3>
+            <ol><li>As <span class="dg-user">acme.buyer</span>, <em>Arrivals → New ASN</em>: supplier <code>SUP-PRAIRIE</code> / <code>MAD-PLANT</code> to
+                    <code>DC-CHI</code>, one line: <code>PO-DEMO-0002</code> line 1, 300 <code>CS12</code>, lot <code>L-MILK-DEMO</code>.</li>
+                <li>Try 400 cases (<code>ASN_QUANTITY_EXCEEDS_OPEN</code>), unit <code>EA</code> (<code>ASN_UNIT_MISMATCH</code>) and supplier
+                    <code>SUP-CANCO</code> (<code>SUPPLIER_MISMATCH</code>). Each refusal names the rule.</li></ol>
+        </div></div>
+
+        <div class="dg-step"><span class="dg-step-no">2</span><div>
+            <h3>Plan and count at the dock</h3>
+            <ol><li>As <span class="dg-user">acme.associate</span> open the ASN and <em>Plan inbound order</em>. The order line shows the owner
+                    (<code>ACME-US</code>), the 10 % tolerance and "× 12" stock units per case, all taken from the purchase order.</li>
+                <li><em>Open receipt</em> (the ASN becomes ARRIVED). Count 200 cases with 5 damaged at <code>WH-CHI-RCV-RCV-01</code>, lot
+                    <code>L-MILK-DEMO</code>, expiry a few weeks out. Then try 400: <code>OVER_RECEIPT_NOT_ALLOWED</code> (300 + 10 %).</li></ol>
+        </div></div>
+
+        <div class="dg-step"><span class="dg-step-no">3</span><div>
+            <h3>Confirm and follow the commands</h3>
+            <ol><li><em>Confirm receipt</em>. Each line shows what it sent: inventory 2 340 EA (195 × 12) and the purchase order 200 CS12, each CONFIRMED
+                    with the target's reference. A DAMAGE discrepancy appears.</li>
+                <li>Open <code>PO-DEMO-0002</code> in the purchase-order UI: 200 received, PARTIALLY_RECEIVED. In the inventory UI the stock is at the
+                    receiving lane, created by "scm-inbound-service for acme.associate".</li>
+                <li>Stop inventory-service and confirm another receipt: its command stays PENDING and is retried; start it again and watch it turn CONFIRMED.</li></ol>
+        </div></div>
+
+        <div class="dg-step"><span class="dg-step-no">4</span><div>
+            <h3>Put it away</h3>
+            <ol><li><em>Dock &amp; putaway → Putaway tasks</em>: the task is OPEN once inventory holds the stock. Scan <code>WH-CHI-COLD-1-C-01</code> with
+                    1 000 units: IN_PROGRESS. Scan again without a quantity: COMPLETED.</li>
+                <li>Try a pallet-rack position that holds another lot (<code>WH-CHI-RES-A-R01-01-1</code>): inventory refuses it, the move is FAILED with
+                    the reason, and the task stays open.</li></ol>
+        </div></div>
+
+        <div class="dg-step"><span class="dg-step-no">5</span><div>
+            <h3>Close and settle</h3>
+            <ol><li>As <span class="dg-user">acme.supervisor</span> close the inbound order short with a comment: a SHORTAGE discrepancy records the 100
+                    missing cases and the ASN is CLOSED.</li>
+                <li><em>Discrepancies</em>: set the DAMAGE one to INVESTIGATING, then RESOLVED with a code and a note (a note is required to close).
+                    Every step is on <code>scm.inbound.events.v1</code> and in the audit UI.</li></ol>
+        </div></div>
+    </div>
+</div>
+</body>
+</html>
