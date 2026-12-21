@@ -4,26 +4,30 @@
 - MySQL on 3306 and Keycloak on 8080 (standalone).
 - Kafka in Docker (`localhost:9094`).
 - platform-management-service on 7101 and audit-service on 7102 (tenant events and the audit trail).
-- reference-data-service on 7103: currencies, payment terms, incoterms, countries.
-- enterprise-service on 7104: buying organizations, legal entities, facilities (delivery destinations).
-- item-service on 7105: items.
-- supplier-service on 7106: suppliers, sites, sourcing (SKU, purchase unit, minimum, multiple), contract prices,
-  payment terms and whether the supplier may be ordered from today.
+- enterprise-service on 7104: facilities.
+- warehouse-config-service on 7107: docks and locations (receiving locations, putaway destinations).
+- inventory-service on 7111 **with the trusted service path**: receives the stock and confirms putaway moves.
+- purchase-order-service on 7112 **with the trusted service path**: the orders that ASNs and inbound orders point at,
+  and the receipts recorded against them.
+- For the API tests also item-service (7105) and supplier-service (7106), because the tests buy their own purchase orders.
 
-## 1. One-time: add the purchase-order clients and people to Keycloak
+Both `scm_inbound_db` and `scm_asn_db` must be on the **same MySQL server**: one transaction spans both.
+
+## 1. One-time: add the inbound clients to Keycloak
+
+New realm role **scm-integration**: the trusted service path. inventory- and purchase-order-service let a client with
+this role record receipts and moves for the tenant it names (see the README).
 
 New clients:
-- `scm-inbound-service`: the audience of this API, and this service's own identity when it calls reference-data-,
-  enterprise-, item- and supplier-service (client credentials; audiences `scm-reference-service`,
-  `scm-enterprise-service`, `scm-item-service`, `scm-supplier-service`; role platform-support).
+- `scm-inbound-service`: the audience of this API, and this service's own identity when it calls enterprise-,
+  warehouse-config-, inventory- and purchase-order-service (client credentials; role scm-integration).
 - `scm-inbound-web`: the UI login, for ports 7113 and 17113.
-- 16 test clients `scm-test-po-*`, one per role used by the API tests.
+- 16 test clients `scm-test-inb-*`, one per role used by the API tests.
 
-New people (tenant ACME, password `SCM_DEMO_USER_PASSWORD`): `acme.buyer`, `acme.buyer2` (procurement-buyer),
-`acme.procurement`, `acme.procurement2` (procurement-manager), `acme.finance` (finance-analyst). Receiving and quality
-use the existing `acme.associate` and `acme.quality`.
+No new people: the UI uses the existing ACME users (`acme.buyer`, `acme.associate`, `acme.supervisor`, `acme.manager`,
+`acme.controller`, `acme.viewer`) and `platform.support`, password `SCM_DEMO_USER_PASSWORD`.
 
-The secrets were generated into `infrastructure/.env`.
+The secrets were generated into `infrastructure/.env` by `tools/codegen/gen-inbound-realm-additions.py`.
 
 ```bash
 python3 infrastructure/keycloak/render-realm.py
@@ -35,12 +39,16 @@ To import:
 3. Browse to `infrastructure/keycloak/generated/rollingstone-scm-inbound-additions.json`.
 4. Set *If a resource exists* to **Skip**, then click **Import**.
 
-Expect 18 clients and 22 users (17 service accounts, 5 people) to be added.
+Expect 1 realm role, 18 clients and 17 service-account users to be added. Keycloak refuses a client description
+longer than 255 characters.
 
 ## 2. Start
 
+inventory- and purchase-order-service must run a build that has the trusted service path (commit 2242031 or later).
+Rebuild them only while they are stopped: rebuilding a jar a running service uses breaks it.
+
 ```bash
-tools/scm-services.sh start purchase-order
+tools/scm-services.sh start inbound
 ```
 
 or by hand:
@@ -51,29 +59,39 @@ mvn -q -DskipTests package
 java -jar target/inbound-service-1.0.0-SNAPSHOT.jar
 ```
 
-Start it from its folder, because it reads `../../infrastructure/.env`. The first start creates `scm_inbound_db` and logs:
-- Flyway: 3 migrations (schema, template order types, append-only triggers on history, revisions and receipts) and the
-  dev seed (order types for ACME and GLOBEX, demo orders `PO-DEMO-0001` and `PO-DEMO-0002` for ACME).
-- For every ACTIVE tenant found on `scm.platform.events.v1`: the tenant becomes ACTIVE here and the template is applied.
+Start it from its folder, because it reads `../../infrastructure/.env`. The first start creates both databases and logs:
+- Flyway on `scm_asn_db`: 2 migrations (schema, append-only triggers on ASN status history and the receipt projection).
+- Flyway on `scm_inbound_db`: 4 migrations (schema, template order types STANDARD / ASN_REQUIRED / DIRECT, append-only
+  receipt history, stock units) and the dev seed (ACME and GLOBEX registered in both databases, with the order types).
+- For every ACTIVE tenant found on `scm.platform.events.v1`: the tenant becomes ACTIVE here (and in `scm_asn_db`) and
+  the template is applied.
 - `Started InboundApplication`.
+
+To point it at other ports (a smoke run): `SCM_INVENTORY_URL`, `SCM_PURCHASE_ORDER_URL`, `SCM_ENTERPRISE_URL`,
+`SCM_WAREHOUSE_URL`. `SCM_DISPATCH_ENABLED=false` stops the background resend job (commands are still sent once at
+confirm).
 
 **Check**
 - <http://localhost:7113/actuator/health> returns `UP`.
-- `GET /api/v1/purchase-orders/PO-DEMO-0002/revisions/1` shows `"sha256Verified": true`.
+- `GET /api/v1/inbound-order-types` as an ACME user lists STANDARD, ASN_REQUIRED and DIRECT.
 
 ## 3. Use it
 
 Open <http://localhost:7113> and sign in.
 
-- **Overview**: orders by status, value waiting for approval and open, what waits for my approval, overdue deliveries,
-  open discrepancies, holds and cancellation requests; then the setup type and the latest changes.
-- **Orders**: the list (filters), a new-order form, one order with every action its state and your roles allow
-  (submit, approve / reject, issue, acknowledge, change, receive, ask for a cancellation, hold, cancel, close), its
-  revisions, receipts and history; *Awaiting my approval*.
-- **Follow-up**: expected receipts by facility and date, cancellation requests (approve / reject), receipt
-  discrepancies (investigate, resolve, waive).
-- **Setup**: purchase order types (governed, *Approvals*).
-- **Intern guide**: five exercises (create, approve with four eyes, issue and acknowledge, receive, change and cancel).
+- **Overview**: ASNs, inbound orders, open receipts, putaway tasks and open discrepancies by status, and commands or
+  moves that FAILED.
+- **ASNs**: the list, *New ASN* (supplier, facility, purchase order lines, packages), one ASN with its revisions,
+  arrive and cancel.
+- **Inbound orders**: the list, *plan* from an ASN or a purchase order, one order with open receipt, close and cancel.
+- **Receipts**: count lines, remove a line, confirm, cancel; after confirm, each line's INVENTORY_RECEIPT and PO_RECEIPT
+  command with its status, attempts and last error; *Resend* for a supervisor.
+- **Putaway**: the tasks (WAITING_STOCK until inventory confirms), confirm to a destination, resend failed moves.
+- **Discrepancies**: DAMAGE, OVERAGE and SHORTAGE; investigate, resolve or waive.
+- **Failed commands**: everything a supervisor must look at.
+- **Setup**: inbound order types (governed, *Approvals*).
+- **Intern guide**: five exercises (announce the shipment, plan and count at the dock, confirm and follow the
+  commands, put it away, close and settle).
 
 ## 4. API tests
 
@@ -81,44 +99,72 @@ Open <http://localhost:7113> and sign in.
 cd tools/api-testing && ./run-inbound-service.sh
 ```
 
-**Coverage** (134 requests, `postman/inbound-service`):
-- tokens for 16 test clients and the audit reader;
-- tenant scope and roles: no token, `me` and capabilities, wrong roles refused, the template without orders, platform
-  users read-only, other tenants, INITECH not provisioned, `Idempotency-Key` required, bean validation;
-- the seeded orders (read only): revision hash, expected receipts, contract price, order types, dashboard;
-- a draft: unknown supplier, foreign site, foreign SKU, wrong unit, delivery before order, unknown currency, duplicate
-  line; contract price and supplier payment term defaulted; replay, key reuse, number taken; ETag-guarded edit with tax;
-- one-stage approval: four eyes, wrong roles, *awaiting my approval*, rejection with comment, re-submission (new
-  revision), issue with hash, acknowledgment (replay, too much), expected receipts on the confirmed date;
-- receipts: role, unit, partial, replay, ref reuse, over-receipt refused, damage discrepancy, reversal (too large /
-  ok), close refused, FINANCE hold blocks receipts, release, discrepancy resolution, close short;
-- two-stage approval (same manager refused, buyer refused), change → re-approval → re-issue, line cancellation request
-  (too much, wrong role) approved by a manager, cancel the rest;
-- a SAMPLE order without approval, a supplier that may not be ordered from, minimum and multiple on submit;
-- template type under four eyes propagated to GLOBEX; the audit trail (polls audit-service).
+Against a smoke instance: `./run-inbound-service.sh --env-var baseUrl=http://localhost:17113 --env-var poUrl=http://localhost:17112`
+(`inventoryUrl` likewise). The collection is generated: edit
+`tools/api-testing/builders/build-inbound-service-collection.py`, not the JSON.
 
-reference-data-, enterprise-, item-, supplier- and audit-service must be running. The report is
-`tools/api-testing/reports/inbound-service.html`.
+**Coverage** (152 requests, `postman/inbound-service`):
+- tokens for 16 test clients, two purchase-order buyers, an inventory associate and the audit reader;
+- tenant scope and roles: no token, `me`, wrong roles refused, platform users read-only, other tenants, INITECH not
+  provisioned, `Idempotency-Key` required;
+- buy: three purchase orders created, approved with four eyes and issued in purchase-order-service;
+- ASNs: wrong supplier, a line the order does not have, more than open + 5 %, another unit, arriving before it
+  shipped, pallets holding more than shipped, unknown order; replay, number taken, revision 2 with If-Match (stale one
+  refused), cancel with a reason code, GLOBEX cannot see it;
+- receive against the ASN: a source required, the ASN planned once (then neither revised nor cancelled), one open
+  receipt per order, over-receipt, unknown location / package / line, more rejected than counted, a buyer cannot
+  count; 400 cases with 10 crushed, confirm, both commands CONFIRMED (polled), 400 received in purchase-order-service;
+- putaway: 9360 EA in inventory at the receiving location, wrong roles, same location, more than open; a pallet-rack
+  slot holding another lot is refused by inventory (the move FAILED, the task stays open); a partial move
+  (IN_PROGRESS), a replayed scan, the rest by a second associate (COMPLETED);
+- a second receipt (order and ASN RECEIVED, 600 received in purchase-order-service), close (closes the ASN),
+  discrepancies (investigate, resolve with a note);
+- straight from a purchase order (ASN_REQUIRED refused), a line removed, a receipt cancelled, close short with a
+  SHORTAGE of 40 cases;
+- DIRECT type (no putaway task), cancel an order nothing was received against, nothing to resend, the failed list and
+  the dashboard;
+- an inbound order type under four eyes; the audit trail (polls audit-service).
 
-**Re-runnable**: each run uses its own order numbers (`PM-<run>-A..E`) and type (`PM<run>`); it leaves one CLOSED and
-four CANCELLED orders and an ACTIVE template type. The demo orders are only read.
+The report is `tools/api-testing/reports/inbound-service.html`. To list only the failing requests and their response
+bodies, run newman with a JSON reporter as well (`./run-inbound-service.sh --reporters cli,htmlextra,json --reporter-json-export reports/inbound-service.json`: the last `--reporters` wins, so keep htmlextra in it)
+and then `python3 tools/api-testing/newman-failures.py tools/api-testing/reports/inbound-service.json`.
 
-## 5. Troubleshooting
+**Re-runnable**: every run carries its own id. Each run buys three purchase orders (`PI-<run>-A..C`, 750 CS24 cola in
+all), receives 710 cases into DC-CHI stock (owner ACME-US) and leaves a template type `IB<run>`.
+
+## 5. UI check
+
+```bash
+python3 tools/ui-testing/crawl-inbound-ui.py                              # acme.supervisor on :7113, every page
+python3 tools/ui-testing/crawl-inbound-ui.py --user acme.viewer
+python3 tools/ui-testing/crawl-inbound-ui.py --user platform.support --tenant ACME
+python3 tools/ui-testing/crawl-inbound-ui.py --forms --po-url http://localhost:7112
+```
+
+A page passes when it answers 200 without an error text. Record numbers are looked up through the API, so run the API
+tests once first. `--forms` **changes data**: it buys purchase order `UI-<time>` and receives it through the forms
+(announce, plan, count with damage, confirm, put away, close short, resolve). It leaves `PO-DEMO-0002` alone for the
+intern guide.
+
+## 6. Troubleshooting
 
 | Symptom | Cause / fix |
 |---|---|
-| `401 AUTHENTICATION_REQUIRED` with a valid token | the token lacks audience `scm-inbound-service`: import step 1, use an `scm-test-po-*` client |
-| `503 *_SERVICE_UNAVAILABLE` | that owner service is down, or `scm-inbound-service` is not in Keycloak (step 1); the log says which. Locally you may set `SCM_REMOTE_VALIDATION_ENABLED=false` |
-| `422 NO_ORDERS_IN_TEMPLATE` | you are signed in without a tenant; orders live in a tenant |
+| `401 AUTHENTICATION_REQUIRED` with a valid token | the token lacks audience `scm-inbound-service`: import step 1, use an `scm-test-inb-*` client |
+| `503 *_SERVICE_UNAVAILABLE` | enterprise-, warehouse-config- or purchase-order-service is down, or `scm-inbound-service` is not in Keycloak; the log says which |
+| Command FAILED with `403 INTEGRATION_NOT_ALLOWED` | inventory or purchase-order runs a build without the trusted service path, or the operation is not on its allowlist |
+| Command FAILED with `401` / `403 ..._ROLE_REQUIRED` from a target | `scm-inbound-service` lacks realm role `scm-integration` (import step 1), or the target does not treat it as a writer |
+| Command FAILED with `UOM_NOT_BASE` | inventory keeps stock in the base unit; the order line's `base_units_per_uom` is wrong (it comes from the PO line) |
+| Command FAILED, location refused by inventory | the location is blocked or a pallet-rack slot already holds another lot; fix it, then *Resend* on the receipt or task |
+| Commands stay PENDING | the target is down (retried with back-off) or `SCM_DISPATCH_ENABLED=false`; see `attempts` and `last_error` |
+| `422 PUTAWAY_WAITING_FOR_STOCK` | inventory has not confirmed the receipt yet; look at the receipt's INVENTORY_RECEIPT command |
+| `422 OVER_RECEIPT_NOT_ALLOWED` | more than expected + the purchase order's over-receipt tolerance |
+| `422 ASN_REQUIRED` | the order type receives only against an ASN; give `asnNumber` |
+| `422 SOURCE_REQUIRED` | give exactly one of `asnNumber` or `poNumber` |
+| `422 ASN_HAS_INBOUND_ORDER` | an inbound order is open for the ASN: cancel that first |
 | `403 <PERMISSION>_ROLE_REQUIRED` | the role table in the README; `GET /api/v1/me` lists your capabilities |
-| `403 FOUR_EYES_REQUIRED` | you bought, submitted or approved the earlier stage of this order (or asked for the cancellation); someone else decides |
-| `403 HIGH_VALUE_APPROVER_REQUIRED` | the order is above its type's threshold: stage 2 needs a procurement manager |
-| `422 SUPPLIER_CANNOT_ORDER` | supplier-service says the supplier is not qualified or has no contract in force today |
-| `422 ORDER_ON_HOLD` | release every active hold first |
-| `422 OVER_RECEIPT_NOT_ALLOWED` | more than ordered + tolerance on a type that refuses over-receipts |
-| `422 ORDER_NOT_FULLY_RECEIVED` | more is open than the under-receipt tolerance; ask for a cancellation of the rest, then close |
-| `428 IDEMPOTENCY_KEY_REQUIRED` / `422 IDEMPOTENCY_KEY_REUSED` | create and cancellation requests need a fresh key; a key is bound to its first body |
-| `SIGNAL 45000 ... append-only` in the log | something tried to UPDATE or DELETE status history, a revision or a receipt |
+| `428 IDEMPOTENCY_KEY_REQUIRED` / `422 IDEMPOTENCY_KEY_REUSED` | creates, counts and putaway scans need a fresh key; a key is bound to its first body |
 | `403 TENANT_NOT_PROVISIONED` | the tenant is not ACTIVE on the platform yet (INITECH is PENDING) |
-| Hibernate `Schema-validation` error at start | the DB differs from `V1`; this service owns only `scm_inbound_db` - never edit it by hand |
+| `SIGNAL 45000 ... append-only` in the log | something tried to UPDATE or DELETE status history or the ASN receipt projection |
+| Hibernate `Schema-validation` error at start | a database differs from its migrations; this service owns `scm_inbound_db` and `scm_asn_db` - never edit them by hand |
 | Events not in the audit UI | outbox counts on the *Overview* page (platform users); `FAILED` rows carry `last_error` |
