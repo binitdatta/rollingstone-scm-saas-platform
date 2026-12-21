@@ -16,7 +16,7 @@ import com.rollingstone.scm.inbound.common.error.ApiException;
 
 /**
  * Copies the platform template (every ACTIVE inbound order type of the PLATFORM pseudo-tenant) into a tenant, in one
- * transaction, so a new tenant can buy at once. Orders and everything on them are never in the
+ * transaction, so a new tenant can receive at once. ASNs, inbound orders, receipts and putaway are never in the
  * template: every tenant has its own.
  *
  * <p>Idempotent and additive: a row is copied only when the tenant has nothing with the same code, whatever its status.
@@ -36,10 +36,8 @@ public class TemplateProvisioner {
 
     static {
         STATEMENTS.put("inbound_order_type", """
-                INSERT INTO `inbound_order_type` (tenant_id, code, name, requires_approval, allow_over_receipt, approval_threshold,
-                       over_receipt_pct, under_receipt_pct, lifecycle_status, created_by, updated_by)
-                SELECT :t, s.code, s.name, s.requires_approval, s.allow_over_receipt, s.approval_threshold, s.over_receipt_pct,
-                       s.under_receipt_pct, 'ACTIVE', :by, :by FROM `inbound_order_type` s
+                INSERT INTO `inbound_order_type` (tenant_id, code, name, requires_asn, putaway_required, lifecycle_status, created_by, updated_by)
+                SELECT :t, s.code, s.name, s.requires_asn, s.putaway_required, 'ACTIVE', :by, :by FROM `inbound_order_type` s
                  WHERE s.tenant_id = :p AND s.lifecycle_status = 'ACTIVE'
                    AND NOT EXISTS (SELECT 1 FROM `inbound_order_type` x WHERE x.tenant_id = :t AND x.code = s.code)""");
     }
