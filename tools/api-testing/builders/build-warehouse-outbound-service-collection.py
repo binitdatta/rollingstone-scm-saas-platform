@@ -11,8 +11,9 @@ The run drives the whole outbound loop through both services and Kafka:
   warehouse-outbound makes outbound order A (OutboundAccepted -> the hand-off in order-management is ACCEPTED) ->
   holds, release to picking (pick run, work per location, a pick line per reserved balance) -> claims, a short pick of
   2 EA (inventory releases them from the balance; order-management shrinks the line and backorders 2 EA) and pick
-  confirms into one tote (inventory issues each pick) -> hand-off to staging -> ship -> order-management counts it
-  shipped; it then cancels the backordered 2 EA and closes the order.
+  confirms into one tote (inventory issues each pick) -> hand-off to staging: STAGED -> OutboundStaged -> shipping-service
+  makes the shipment; the run books it with SBX/GROUND, manifests it and closes the manifest -> ShipmentShipped -> the
+  order is SHIPPED here and order-management counts it shipped; it then cancels the backordered 2 EA and closes the order.
   Order B (3 EA) shows cancellations before picking: one EA of its line, then the whole order (stock given back).
 Which balances hold the stock changes from run to run, so the picks are found at run time (pm.sendRequest over the
 work of the order). Each run issues 28 EA of COLA-330-CAN at DC-CHI. Python standard library only.
@@ -111,6 +112,7 @@ def skip_unless(var):
 # ----------------------------------------------------------------------------------------------- tokens
 WO = "scm-warehouse-outbound-service"
 OM = "scm-order-management-service"
+SHIP = "scm-shipping-service"
 TOKENS = [  # (label, var, client id, secret var, role, tenant, audience)
     ("ACME warehouse associate", "tAssoc", "scm-test-wo-acme-associate", "acmeAssociateSecret", "warehouse-associate", ACME, WO),
     ("ACME second associate", "tAssoc2", "scm-test-wo-acme-associate2", "acmeAssociate2Secret", "warehouse-associate", ACME, WO),
@@ -129,6 +131,8 @@ TOKENS = [  # (label, var, client id, secret var, role, tenant, audience)
     ("order manager (order-management)", "tOrders", "scm-test-om-acme-orders", "omOrdersSecret", "order-manager", ACME, OM),
     ("inventory associate (reads stock)", "tInv", "scm-test-inventory-acme-associate", "invAssociateSecret", "warehouse-associate", ACME,
      "scm-inventory-service"),
+    ("shipping associate (shipping-service)", "tShipAssoc", "scm-test-ship-acme-associate", "shipAssociateSecret", "warehouse-associate", ACME, SHIP),
+    ("shipping supervisor (shipping-service)", "tShipSup", "scm-test-ship-acme-supervisor", "shipSupervisorSecret", "warehouse-supervisor", ACME, SHIP),
 ]
 
 RUN_PRE = [
@@ -177,12 +181,21 @@ def poll(name, path, token, cond, tests=(), base="{{baseUrl}}", tries=25):
                 "pm.collectionVariables.set('polls', 0);", ok("done", "reached: " + cond)] + list(tests), base=base)
 
 
+def poll_found(name, path, token, tests=(), base="{{baseUrl}}", tries=25):
+    """GET until it stops answering 404 (another service has not made it yet), then expect 200 and run the tests."""
+    return req(name, "GET", path, token, None,
+               ["const n = Number(pm.collectionVariables.get('polls') || 0);",
+                f"if (pm.response.code === 404 && n < {tries}) {{ pm.collectionVariables.set('polls', n + 1); const until = Date.now() + 1000; while (Date.now() < until) {{}} pm.execution.setNextRequest(pm.info.requestName); return; }}",
+                "pm.collectionVariables.set('polls', 0);", st(200), J] + list(tests), base=base)
+
+
 R = "{{runId}}"
 A, B = ("SO-" + R + "-W" + x for x in "AB")
 OB = "/api/v1/outbound-orders"
 PW = "/api/v1/pick-work"
 OMU = "{{omUrl}}"
 INV = "{{inventoryUrl}}"
+SHU = "{{shippingUrl}}"
 TOTE = "T" + R
 SHIP_TO = {"name": "Midwest Grocers DC", "line1": "2400 Channahon Rd", "city": "Joliet", "subdivision": "US-IL", "postalCode": "60436",
            "countryCode": "US"}
@@ -219,15 +232,15 @@ scope = [
         [st(401), err("AUTHENTICATION_REQUIRED"),
          'pm.test("RFC 9457 problem+json", () => pm.expect(pm.response.headers.get("Content-Type")).to.include("application/problem+json"));']),
     req("Who am I: associate", "GET", "/api/v1/me", "tAssoc", None,
-        [st(200), J, eq("j.tenantId", ACME), ok('["PICK","SHIP"].every(c => j.capabilities.includes(c))', "picks and ships"),
+        [st(200), J, eq("j.tenantId", ACME), ok('j.capabilities.includes("PICK") && !j.capabilities.includes("SHIP")', "picks; shipping is shipping-service's"),
          ok('!j.capabilities.includes("RELEASE") && !j.capabilities.includes("SUPERVISE")', "does not release or supervise")]),
     req("Who am I: supervisor", "GET", "/api/v1/me", "tSup", None,
-        [st(200), J, ok('["RELEASE","PICK","SHIP","SUPERVISE"].every(c => j.capabilities.includes(c))', "releases, picks, ships, supervises"),
+        [st(200), J, ok('["RELEASE","PICK","SUPERVISE"].every(c => j.capabilities.includes(c))', "releases, picks, supervises"),
          ok('!j.capabilities.includes("SETUP_EDIT")', "no setup")]),
     req("Who am I: manager", "GET", "/api/v1/me", "tMgr", None,
-        [st(200), J, ok('["SETUP_EDIT","SETUP_APPROVE","RELEASE","PICK","SHIP","SUPERVISE"].every(c => j.capabilities.includes(c))', "everything")]),
+        [st(200), J, ok('["SETUP_EDIT","SETUP_APPROVE","RELEASE","PICK","SUPERVISE"].every(c => j.capabilities.includes(c))', "everything")]),
     req("Who am I: viewer", "GET", "/api/v1/me", "tViewer", None,
-        [st(200), J, ok('!["RELEASE","PICK","SHIP"].some(c => j.capabilities.includes(c))', "reads only")]),
+        [st(200), J, ok('!["RELEASE","PICK"].some(c => j.capabilities.includes(c))', "reads only")]),
     req("Dashboard (supervisor)", "GET", "/api/v1/dashboard", "tSup", None,
         [st(200), J, ok('j.outboundOrders !== undefined && j.pickWork !== undefined && j.inventoryCommands !== undefined', "outbound, picking, commands")]),
     req("GLOBEX sees none of ACME's outbound orders", "GET", OB + "?size=100", "tGlobex", None,
@@ -413,9 +426,9 @@ picking = [
     neg("a finished work cannot be unassigned", "POST", PW + "/{{wS}}/unassign", "tSup", 409, "INVALID_TRANSITION", {}),
 ]
 
-# ----------------------------------------------------------------------------------------------- 6 hand-off and ship
+# ----------------------------------------------------------------------------------------------- 6 hand-off, shipped by shipping-service
+SH = "/api/v1/shipments/{{shipA}}"
 ship = [
-    neg("not shipped before staging", "POST", OB + "/{{obA}}/ship", "tAssoc", 409, "INVALID_TRANSITION", {"carrierCode": "UPS"}),
     neg("unknown container", "POST", "/api/v1/containers/NOPE-" + R + "/handoff", "tAssoc", 404, "RESOURCE_NOT_FOUND", {}),
     neg("a staging location of another kind is refused", "POST", "/api/v1/containers/" + TOTE + "/handoff", "tAssoc", 422, "UNKNOWN_LOCATION",
         {"location": "WH-CHI-NOPE-" + R}),
@@ -423,11 +436,31 @@ ship = [
          tests=[eq("j.status", "STAGED"), ok('j.pickRuns[0].containers.some(c => c.barcode === pm.variables.replaceIn("' + TOTE + '") && c.status === "HANDED_OFF" '
                                              '&& c.stagedAt === "WH-CHI-STG-OUT-STG-01")', "tote HANDED_OFF at WH-CHI-STG-OUT-STG-01")]),
     neg("handed off twice", "POST", "/api/v1/containers/" + TOTE + "/handoff", "tAssoc", 404, "RESOURCE_NOT_FOUND", {}),
-    neg("a viewer cannot ship (URL rule)", "POST", OB + "/{{obA}}/ship", "tViewer", 403, "ACCESS_DENIED", {"carrierCode": "UPS"}),
-    post("Associate ships A", OB + "/{{obA}}/ship", "tAssoc", {"carrierCode": "ups", "trackingNumber": "1Z" + R, "comment": "dock 3"},
-         tests=[eq("j.status", "SHIPPED"), num("j.shipments.length", 1), eq("j.shipments[0].carrierCode", "UPS"),
-                num(LINE1 + ".shipped", 24), num(LINE2 + ".shipped", 4)]),
-    neg("shipped twice", "POST", OB + "/{{obA}}/ship", "tAssoc", 409, "INVALID_TRANSITION", {"carrierCode": "UPS"}),
+    neg("a STAGED order is shipping-service's: no hold here", "POST", OB + "/{{obA}}/holds", "tSup", 409, "ALREADY_STAGED",
+        {"holdType": "MANUAL", "reasonCode": "LATE_CHANGE"}),
+    req("The stand-in ship is gone", "POST", OB + "/{{obA}}/ship", "tAssoc", {"carrierCode": "UPS"},
+        ['pm.test("no such endpoint (404 or 405)", () => pm.expect([404, 405]).to.include(pm.response.code));']),
+    poll_found("shipping-service made the shipment of A (OutboundStaged over Kafka)", "/api/v1/shipments/by-outbound/{{obA}}", "tShipAssoc",
+               [eq("j.status", "OPEN"), num("j.packages.length", 1), eq("j.packages[0].packageCode", TOTE),
+                                      eq("j.shipTo.city", "Joliet"), num(LINE1 + ".planned", 24), num(LINE2 + ".planned", 4),
+                                      setv("shipA", "j.shipmentNumber")], base=SHU),
+    poll("The outbound order shows the shipment (ShipmentCreated)", OB + "/{{obA}}", "tViewer",
+         'j.shipments.length === 1 && j.shipments[0].status === "OPEN"', [eq("j.shipments[0].shipmentNumber", "{{shipA}}")]),
+    req("shipping: SBX / GROUND", "PUT", SH + "/carrier", "tShipAssoc", {"carrierCode": "sbx", "serviceCode": "ground"},
+        [st(200), J, eq("j.carrierCode", "SBX"), eq("j.serviceCode", "GROUND")], base=SHU),
+    post("shipping: the tote weighs 9.5 kg", SH + "/packages/" + TOTE + "/weight", "tShipAssoc", {"weight": 9.5, "weightUom": "KG"},
+         tests=[eq("j.packages[0].status", "WEIGHED")], base=SHU),
+    post("shipping: book (label, tracking number)", SH + "/book", "tShipAssoc", None,
+         tests=[eq("j.status", "BOOKED"), ok('j.packages[0].trackingNumber.startsWith("SBX")', "SBX tracking number"), setv("trkA", "j.packages[0].trackingNumber")],
+         base=SHU),
+    poll("The outbound order shows it BOOKED with its tracking number", OB + "/{{obA}}", "tViewer",
+         'j.shipments[0].status === "BOOKED" && j.shipments[0].trackingNumber === pm.collectionVariables.get("trkA")'),
+    post("shipping: on the SBX manifest", SH + "/manifest", "tShipAssoc", None, tests=[eq("j.status", "MANIFESTED"), setv("mfA", "j.manifestNumber")], base=SHU),
+    post("shipping: the supervisor closes the manifest (the carrier collected)", "/api/v1/manifests/{{mfA}}/close", "tShipSup", {"comment": "trailer left"},
+         tests=[eq("j.status", "CLOSED")], base=SHU),
+    poll("A is SHIPPED here (ShipmentShipped)", OB + "/{{obA}}", "tViewer", 'j.status === "SHIPPED"',
+         [num("j.shipments.length", 1), eq("j.shipments[0].status", "SHIPPED"), eq("j.shipments[0].carrierCode", "SBX"),
+          eq("j.shipments[0].trackingNumber", "{{trkA}}"), num(LINE1 + ".shipped", 24), num(LINE2 + ".shipped", 4)]),
     poll("order-management: A shipped from the warehouse (OutboundShipped)", "/api/v1/orders/" + A, "tOrders",
          'j.status === "PARTIALLY_SHIPPED"',
          [num(LINE1 + ".shippedQty", 1, "line 1: 1 CS24 shipped"), num(LINE2 + ".shippedQty", 4, "line 2: 4 EA shipped, 2 backordered")], base=OMU),
@@ -478,7 +511,7 @@ lists = [
 
 # ----------------------------------------------------------------------------------------------- 9 audit
 WANTED = ["OutboundAccepted", "OutboundHoldPlaced", "OutboundHoldReleased", "OutboundReleasedToPicking", "PickWorkAssigned", "PickConfirmed",
-          "PickShorted", "OutboundPicked", "OutboundShorted", "ContainerHandedOff", "OutboundShipped", "OutboundStatusChanged"]
+          "PickShorted", "OutboundPicked", "OutboundShorted", "ContainerHandedOff", "OutboundStaged", "OutboundShipped", "OutboundStatusChanged"]
 audit = [
     req("Outbound events are audit evidence (polls audit-service)", "GET",
         "/api/v1/audit-events?sourceService=warehouse-outbound-service&category=BUSINESS&size=200", "tAuditReader", None,
@@ -502,7 +535,7 @@ audit = [
 ]
 
 folders = [("0 Tokens", tokens), ("1 Tenant scope & roles", scope), ("2 Pick strategies", setup), ("3 Intake from order-management", intake),
-           ("4 Holds and release to picking", release), ("5 Picking", picking), ("6 Hand-off and ship", ship),
+           ("4 Holds and release to picking", release), ("5 Picking", picking), ("6 Hand-off, shipped by shipping-service", ship),
            ("7 Cancel before picking", cancel), ("8 Lists", lists), ("9 Audit evidence", audit)]
 
 coll = {"info": {"name": "warehouse-outbound-service",
@@ -510,7 +543,7 @@ coll = {"info": {"name": "warehouse-outbound-service",
                                 "released by order-management arriving over Kafka and accepted back; holds; release to picking (pick run, work "
                                 "per location, a pick line per reserved balance); claims, wrong lot / LPN, over-picks, a short pick released in "
                                 "inventory and backordered in order-management, idempotent pick confirms issuing stock in inventory; hand-off to "
-                                "staging; ship, counted in order-management; cancellations giving stock back; audit evidence. Run with "
+                                "staging; shipped through shipping-service (OutboundStaged, ShipmentShipped), counted in order-management; cancellations giving stock back; audit evidence. Run with "
                                 "tools/api-testing/run-warehouse-outbound-service.sh (secrets from infrastructure/.env).",
                  "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"},
         "item": [{"name": n, "item": items} for n, items in folders],
@@ -520,6 +553,7 @@ env = {"name": "warehouse-outbound-service local", "values": [
     {"key": "baseUrl", "value": "http://localhost:7115", "enabled": True},
     {"key": "omUrl", "value": "http://localhost:7114", "enabled": True},
     {"key": "inventoryUrl", "value": "http://localhost:7111", "enabled": True},
+    {"key": "shippingUrl", "value": "http://localhost:7116", "enabled": True},
     {"key": "auditUrl", "value": "http://localhost:7102", "enabled": True},
     {"key": "tokenUrl", "value": "http://localhost:8080/realms/rollingstone-scm/protocol/openid-connect/token", "enabled": True}]
     + [{"key": t[3], "value": "", "type": "secret", "enabled": True} for t in TOKENS]

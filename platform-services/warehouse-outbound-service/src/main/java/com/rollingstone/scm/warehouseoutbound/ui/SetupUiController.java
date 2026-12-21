@@ -132,7 +132,6 @@ public class SetupUiController {
         boolean live = own && s.status() == TenantRegistry.Status.ACTIVE;
         model.addAttribute("canRelease", live && caps.contains("RELEASE"));
         model.addAttribute("canPick", live && caps.contains("PICK"));
-        model.addAttribute("canShip", live && caps.contains("SHIP"));
         model.addAttribute("canSupervise", live && caps.contains("SUPERVISE"));
         model.addAttribute("workerName", live ? a.worker() : null);
         model.addAttribute("canSwitch", tenants.canSeeAllTenants());

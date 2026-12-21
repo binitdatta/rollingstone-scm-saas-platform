@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org" xmlns:layout="http://www.ultraq.net.nz/thymeleaf/layout"
+      layout:decorate="~{layout/main}">
+<head><title th:text="${m['manifestNumber']}">Manifest</title></head>
+<body>
+<header layout:fragment="band" th:replace="~{fragments/components :: band(${m['manifestNumber']}, 'bi-clipboard-check', ${'Carrier ' + m['carrierCode'] + ' at ' + m['facilityCode']})}"></header>
+<div layout:fragment="content" th:with="n=${m['manifestNumber']}">
+    <div th:replace="~{fragments/components :: scope}"></div>
+    <div class="row g-3 mb-3">
+        <div class="col-lg-5">
+            <div class="card h-100">
+                <div class="card-header d-flex align-items-center gap-2">Manifest <span th:replace="~{fragments/components :: status(${m['status']})}"></span>
+                    <a class="ms-auto small" th:href="@{/api/v1/manifests/{n}(n=${n})}" target="_blank">JSON</a></div>
+                <div class="card-body">
+                    <dl class="row mb-0 small">
+                        <dt class="col-sm-5">Carrier</dt><dd class="col-sm-7 fw-semibold" th:text="${m['carrierCode']}">SBX</dd>
+                        <dt class="col-sm-5">Facility</dt><dd class="col-sm-7" th:text="${m['facilityCode']}">DC-CHI</dd>
+                        <dt class="col-sm-5">Shipments / packages</dt><dd class="col-sm-7 tc-num" th:text="|${m['shipmentCount']} / ${m['packageCount']}|">1 / 2</dd>
+                        <dt class="col-sm-5">Total weight</dt><dd class="col-sm-7 tc-num" th:text="|${m['totalWeightKg']} kg|">12 kg</dd>
+                        <dt class="col-sm-5">Opened</dt><dd class="col-sm-7"><span th:replace="~{fragments/components :: ts(${m['createdAt']})}"></span></dd>
+                        <dt class="col-sm-5">Closed</dt><dd class="col-sm-7"><span th:replace="~{fragments/components :: ts(${m['closedAt']})}"></span>
+                            <span th:if="${m['closedBy'] != null}" th:text="|by ${m['closedBy']}|">by</span></dd>
+                    </dl>
+                    <form th:if="${m['status'] == 'OPEN' and canSupervise}" th:action="@{/ui/manifests/{n}/close(n=${n})}" method="post" class="d-flex gap-2 mt-3">
+                        <input class="form-control form-control-sm" name="comment" placeholder="Comment (e.g. trailer collected 16:40)" aria-label="Comment">
+                        <button class="btn btn-sm btn-primary text-nowrap" type="submit" th:disabled="${m['packageCount'] == 0}">
+                            <i class="bi bi-truck me-1"></i>Close and ship</button></form>
+                    <div th:if="${m['status'] == 'OPEN'}" class="small text-secondary mt-2">Closing confirms every shipment on it as SHIPPED: the warehouse marks
+                        its outbound order shipped and order management records the fulfillment. It cannot be undone.</div>
+                </div>
+            </div>
+        </div>
+        <div class="col-lg-7">
+            <div class="card h-100">
+                <div class="card-header"><i class="bi bi-box2 me-1"></i>Shipments on this manifest</div>
+                <div class="tc-table-wrap">
+                    <table class="table table-tc align-middle">
+                        <thead><tr><th>Shipment</th><th>Status</th><th>Outbound</th><th>Service</th><th>Packages</th></tr></thead>
+                        <tbody>
+                        <tr th:each="s : ${m['shipments']}">
+                            <td class="fw-semibold"><a th:href="@{/ui/shipments/{x}(x=${s['shipmentNumber']})}" th:text="${s['shipmentNumber']}">SH</a></td>
+                            <td><span th:replace="~{fragments/components :: status(${s['status']})}"></span></td>
+                            <td class="small" th:text="${s['outboundNumber']}">OB</td>
+                            <td class="small" th:text="${s['serviceCode']}">GROUND</td>
+                            <td class="small"><div th:each="p : ${s['packages']}"><b th:text="${p['packageCode']}">TOTE</b>
+                                <code th:text="${p['trackingNumber']}">SBX</code> <span class="tc-num" th:text="|${p['weight']} ${p['weightUom']}|">12 KG</span></div></td>
+                        </tr>
+                        <tr th:if="${#lists.isEmpty(m['shipments'])}"><td colspan="5" class="scm-empty">Nothing on this manifest.</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+</body>
+</html>

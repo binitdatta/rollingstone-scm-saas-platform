@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org" xmlns:layout="http://www.ultraq.net.nz/thymeleaf/layout"
+      xmlns:sec="http://www.thymeleaf.org/extras/spring-security" layout:decorate="~{layout/main}">
+<head><title>Welcome</title></head>
+<body>
+<div layout:fragment="content">
+    <section class="tc-hero mb-4">
+        <div class="row g-4 align-items-center">
+            <div class="col-lg-8">
+                <div class="tc-eyebrow tc-eyebrow-light">Rollingstone SCM · shipping service</div>
+                <h1>Book, label, manifest and ship</h1>
+                <p class="lead mb-3">Every outbound order the warehouse stages becomes a shipment, one package per tote. The pack bench weighs
+                    each package, picks a parcel carrier service from carrier-master, books it (labels with tracking numbers), puts it on that
+                    carrier's manifest - and closing the manifest when the truck leaves confirms every shipment on it as shipped.</p>
+                <a sec:authorize="!isAuthenticated()" class="btn btn-light btn-lg" th:href="@{/oauth2/authorization/keycloak}">
+                    <i class="bi bi-shield-lock me-1"></i>Sign in with Keycloak</a>
+                <a sec:authorize="isAuthenticated()" class="btn btn-light btn-lg" th:href="@{/ui/dashboard}">
+                    <i class="bi bi-speedometer2 me-1"></i>Open the overview</a>
+                <a class="btn btn-outline-light btn-lg ms-2" th:href="@{/swagger-ui.html}"><i class="bi bi-braces me-1"></i>API docs</a>
+            </div>
+            <div class="col-lg-4">
+                <div class="row g-2">
+                    <div class="col-6"><div class="tc-hero-stat scm-hero-stat"><b>Intake</b><span>Kafka · each staged order once</span></div></div>
+                    <div class="col-6"><div class="tc-hero-stat scm-hero-stat"><b>Packages</b><span>one per tote · weighed</span></div></div>
+                    <div class="col-6"><div class="tc-hero-stat scm-hero-stat"><b>Booking</b><span>carrier simulator · labels</span></div></div>
+                    <div class="col-6"><div class="tc-hero-stat scm-hero-stat"><b>Manifest</b><span>per carrier · close = ship</span></div></div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <div class="row g-3">
+        <div class="col-md-4">
+            <div class="card h-100"><div class="card-body">
+                <div class="d-flex gap-3"><span class="tc-tile-icon"><i class="bi bi-inbox"></i></span>
+                    <div><h2 class="h6 fw-bold mb-1">Each staged order once</h2>
+                        <p class="text-secondary small mb-0">warehouse-outbound-service announces an order once its totes are staged. Shipping keeps
+                            the ship-to address, the picked lines and the totes; a resent announcement is recognised, never a second shipment.</p></div></div>
+            </div></div>
+        </div>
+        <div class="col-md-4">
+            <div class="card h-100"><div class="card-body">
+                <div class="d-flex gap-3"><span class="tc-tile-icon"><i class="bi bi-upc-scan"></i></span>
+                    <div><h2 class="h6 fw-bold mb-1">Checked with carrier-master</h2>
+                        <p class="text-secondary small mb-0">Only an ACTIVE parcel service of an ACTIVE carrier can be booked, within its weight limit.
+                            A refusal is kept with a shipping exception for the supervisor; a booking can be voided until it is on a manifest.</p></div></div>
+            </div></div>
+        </div>
+        <div class="col-md-4">
+            <div class="card h-100"><div class="card-body">
+                <div class="d-flex gap-3"><span class="tc-tile-icon"><i class="bi bi-truck"></i></span>
+                    <div><h2 class="h6 fw-bold mb-1">Shipped means confirmed</h2>
+                        <p class="text-secondary small mb-0">Closing a manifest writes a ship confirmation per shipment and announces ShipmentShipped;
+                            the warehouse marks its order SHIPPED and order management records the fulfillment as shipped.</p></div></div>
+            </div></div>
+        </div>
+    </div>
+</div>
+</body>
+</html>

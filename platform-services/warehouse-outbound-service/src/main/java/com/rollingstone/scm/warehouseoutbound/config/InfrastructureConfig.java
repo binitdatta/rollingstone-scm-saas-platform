@@ -52,8 +52,8 @@ public class InfrastructureConfig {
                                 + "fulfillment orders order-management-service releases (Kafka), holds, cancellations; release to picking "
                                 + "builds a pick run with pick work per source location from what inventory-service reserved; pick "
                                 + "confirmations into containers and short picks write a command log that issues or releases the stock in "
-                                + "inventory (retried until confirmed); containers handed off to staging; a stand-in shipment until "
-                                + "shipping-service exists. What happens is published on scm.warehouse-outbound.events.v1 for order "
+                                + "inventory (retried until confirmed); containers handed off to staging; a staged order "
+                                + "goes to shipping-service (OutboundStaged) and is SHIPPED when it reports ShipmentShipped. What happens is published on scm.warehouse-outbound.events.v1 for order "
                                 + "management. Requires a Keycloak access token whose aud contains scm-warehouse-outbound-service. "
                                 + "Commands that create records require an Idempotency-Key header."))
                 .components(new Components().addSecuritySchemes("bearer-jwt",

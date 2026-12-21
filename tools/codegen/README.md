@@ -1,6 +1,6 @@
 # Code generators used to build purchase-order-service, inbound-service and order-management-service
 
-Kept as starting points for the next services (warehouse-outbound, ...). Copy one, change the spec at
+Kept as starting points for the next services. Copy one, change the spec at
 its top, run it once, then review and commit what it wrote. Python standard library only.
 
 The service code is the source of truth now: re-running a generator overwrites hand edits made since.
@@ -74,6 +74,23 @@ service's files exactly. The realm script was not re-run (it would add secrets t
 Written by hand in other services for this one: inventory's `release` takes an optional `balanceId` (a short pick gives
 back that balance only); order-management's `FulfillmentReleased` carries owner, customer, channel, promise, ship-to and
 base units, its stand-in shipment is gone, and `engine/OutboundEvents` follows this service's events.
+
+## shipping-service (7116)
+
+Run in this order. Checked on 2026-12-21 in a scratch copy of the repository: the schema-edits script run on main's
+`database/scm_shipping_db.sql` reproduces the committed schema exactly and, run again, finds its own edits and changes
+nothing; the migrations and entities scripts reproduce the service's files exactly. The realm script was not re-run (it
+would add secrets to `.env`).
+
+| Script | Writes | Run |
+|---|---|---|
+| `gen-shipping-schema-edits.py` | edits `database/scm_shipping_db.sql` in place: codes kept as references (facility, owner, customer, item, carrier, carrier service), the shipment's owner, service level, outbound / order / fulfillment numbers and one shipment per outbound order, order line numbers, packages weighed later (weight nullable), the simulator's booking columns (carrier, service, reason, detail, booked at) and label text, one OPEN manifest per facility and carrier (generated `open_manifest_key`), a package on one manifest, one ship confirmation per shipment, exception reason / comment / resolved at. **Run once, on the original schema**: it asserts on the text it changes | `python3 tools/codegen/gen-shipping-schema-edits.py` |
+| `gen-shipping-migrations.py` | `db/migration` V1 (= `database/scm_shipping_db.sql`), V2 platform tenant, V3 append-only history and ship confirmations, and `db/seed-dev/R__dev_tenants.sql` | `python3 tools/codegen/gen-shipping-migrations.py` |
+| `gen-shipping-entities.py` | the JPA entities and repositories of package `shipment`. Reuses the helpers of `gen-purchase-order-entities.py` | `python3 tools/codegen/gen-shipping-entities.py platform-services/shipping-service` |
+| `gen-shipping-realm-additions.py` | `infrastructure/keycloak/realm/rollingstone-scm-shipping-additions.json` (service client with carrier-master's audience, web and 10 `scm-test-ship-*` clients) from the warehouse-outbound additions, and any missing secrets into `infrastructure/.env` (never printed) | `python3 tools/codegen/gen-shipping-realm-additions.py`, then `python3 infrastructure/keycloak/render-realm.py` |
+
+Written by hand in warehouse-outbound-service for this one: `OutboundStaged` (in `engine/OutboundState`), the
+`engine/ShipmentFeedback` listener on `scm.shipping.events.v1`, and the stand-in ship removed.
 
 ## Other tools
 

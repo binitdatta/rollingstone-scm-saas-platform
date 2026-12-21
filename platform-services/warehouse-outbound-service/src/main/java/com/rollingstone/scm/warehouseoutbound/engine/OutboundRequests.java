@@ -80,11 +80,4 @@ public final class OutboundRequests {
     /** Put a container down at a staging location (barcode); empty = the pick strategy's staging location. */
     public record HandoffBody(@Pattern(regexp = CODE, message = CODE_MESSAGE) String location) {
     }
-
-    /** The stand-in shipment of a staged outbound order: carrier and tracking number, both optional. */
-    public record ShipBody(
-            @Pattern(regexp = CODE, message = CODE_MESSAGE) String carrierCode,
-            @Size(max = 100) @Pattern(regexp = EXTERNAL, message = EXTERNAL_MESSAGE) String trackingNumber,
-            @Size(max = 1000) String comment) {
-    }
 }

@@ -1,0 +1,723 @@
+{
+  "realm": "rollingstone-scm",
+  "ifResourceExists": "SKIP",
+  "clients": [
+    {
+      "clientId": "scm-shipping-service",
+      "name": "Shipping Service",
+      "description": "Shipping service: audience of its API; its own identity (client credentials, roles platform-support + scm-integration) to read carriers and their services in carrier-master",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "${SCM_SHIPPING_SERVICE_CLIENT_SECRET}",
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true,
+      "frontchannelLogout": false,
+      "fullScopeAllowed": true,
+      "attributes": {
+        "access.token.lifespan": "300",
+        "client_credentials.use_refresh_token": "false"
+      },
+      "protocolMappers": [
+        {
+          "name": "audience scm-carrier-master-service",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.client.audience": "scm-carrier-master-service",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
+        }
+      ],
+      "defaultClientScopes": [
+        "basic",
+        "acr",
+        "service_account",
+        "scm-claims"
+      ],
+      "optionalClientScopes": []
+    },
+    {
+      "clientId": "scm-shipping-web",
+      "name": "Shipping - Thymeleaf UI",
+      "description": "Confidential OIDC client for the shipping UI (authorization code + PKCE S256). 17116 is the spare port used for smoke tests.",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "${SCM_SHIPPING_WEB_CLIENT_SECRET}",
+      "standardFlowEnabled": true,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
+      "frontchannelLogout": false,
+      "rootUrl": "http://localhost:7116",
+      "baseUrl": "/",
+      "redirectUris": [
+        "http://localhost:7116/login/oauth2/code/keycloak",
+        "http://localhost:17116/login/oauth2/code/keycloak"
+      ],
+      "webOrigins": [
+        "http://localhost:7116",
+        "http://localhost:17116"
+      ],
+      "attributes": {
+        "pkce.code.challenge.method": "S256",
+        "post.logout.redirect.uris": "http://localhost:7116/##http://localhost:17116/",
+        "use.refresh.tokens": "true",
+        "backchannel.logout.session.required": "true"
+      },
+      "fullScopeAllowed": true,
+      "protocolMappers": [
+        {
+          "name": "audience scm-shipping-service",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.client.audience": "scm-shipping-service",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
+        }
+      ],
+      "defaultClientScopes": [
+        "basic",
+        "acr",
+        "web-origins",
+        "profile",
+        "email",
+        "scm-claims"
+      ],
+      "optionalClientScopes": []
+    },
+    {
+      "clientId": "scm-test-ship-platform-support",
+      "name": "scm-test-ship-platform-support",
+      "description": "NON-PRODUCTION API test identity: platform support (reads every tenant)",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "${SCM_TEST_SHIP_PLATFORM_SUPPORT_SECRET}",
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true,
+      "frontchannelLogout": false,
+      "fullScopeAllowed": true,
+      "attributes": {
+        "access.token.lifespan": "300",
+        "client_credentials.use_refresh_token": "false"
+      },
+      "protocolMappers": [
+        {
+          "name": "audience scm-shipping-service",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.client.audience": "scm-shipping-service",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
+        }
+      ],
+      "defaultClientScopes": [
+        "basic",
+        "acr",
+        "service_account",
+        "scm-claims"
+      ],
+      "optionalClientScopes": []
+    },
+    {
+      "clientId": "scm-test-ship-platform-admin",
+      "name": "scm-test-ship-platform-admin",
+      "description": "NON-PRODUCTION API test identity: platform admin (no tenant: reads, no shipping work)",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "${SCM_TEST_SHIP_PLATFORM_ADMIN_SECRET}",
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true,
+      "frontchannelLogout": false,
+      "fullScopeAllowed": true,
+      "attributes": {
+        "access.token.lifespan": "300",
+        "client_credentials.use_refresh_token": "false"
+      },
+      "protocolMappers": [
+        {
+          "name": "audience scm-shipping-service",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.client.audience": "scm-shipping-service",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
+        }
+      ],
+      "defaultClientScopes": [
+        "basic",
+        "acr",
+        "service_account",
+        "scm-claims"
+      ],
+      "optionalClientScopes": []
+    },
+    {
+      "clientId": "scm-test-ship-acme-admin",
+      "name": "scm-test-ship-acme-admin",
+      "description": "NON-PRODUCTION API test identity: ACME tenant admin (everything in ACME)",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "${SCM_TEST_SHIP_ACME_ADMIN_SECRET}",
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true,
+      "frontchannelLogout": false,
+      "fullScopeAllowed": true,
+      "attributes": {
+        "access.token.lifespan": "300",
+        "client_credentials.use_refresh_token": "false"
+      },
+      "protocolMappers": [
+        {
+          "name": "audience scm-shipping-service",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.client.audience": "scm-shipping-service",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
+        },
+        {
+          "name": "hardcoded tenant id",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-hardcoded-claim-mapper",
+          "consentRequired": false,
+          "config": {
+            "claim.name": "tenant_id",
+            "claim.value": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+            "jsonType.label": "String",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "userinfo.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
+        }
+      ],
+      "defaultClientScopes": [
+        "basic",
+        "acr",
+        "service_account",
+        "scm-claims"
+      ],
+      "optionalClientScopes": []
+    },
+    {
+      "clientId": "scm-test-ship-acme-viewer",
+      "name": "scm-test-ship-acme-viewer",
+      "description": "NON-PRODUCTION API test identity: ACME viewer (read only)",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "${SCM_TEST_SHIP_ACME_VIEWER_SECRET}",
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true,
+      "frontchannelLogout": false,
+      "fullScopeAllowed": true,
+      "attributes": {
+        "access.token.lifespan": "300",
+        "client_credentials.use_refresh_token": "false"
+      },
+      "protocolMappers": [
+        {
+          "name": "audience scm-shipping-service",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.client.audience": "scm-shipping-service",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
+        },
+        {
+          "name": "hardcoded tenant id",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-hardcoded-claim-mapper",
+          "consentRequired": false,
+          "config": {
+            "claim.name": "tenant_id",
+            "claim.value": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+            "jsonType.label": "String",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "userinfo.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
+        }
+      ],
+      "defaultClientScopes": [
+        "basic",
+        "acr",
+        "service_account",
+        "scm-claims"
+      ],
+      "optionalClientScopes": []
+    },
+    {
+      "clientId": "scm-test-ship-acme-manager",
+      "name": "scm-test-ship-acme-manager",
+      "description": "NON-PRODUCTION API test identity: ACME warehouse manager (ship, supervise)",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "${SCM_TEST_SHIP_ACME_MANAGER_SECRET}",
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true,
+      "frontchannelLogout": false,
+      "fullScopeAllowed": true,
+      "attributes": {
+        "access.token.lifespan": "300",
+        "client_credentials.use_refresh_token": "false"
+      },
+      "protocolMappers": [
+        {
+          "name": "audience scm-shipping-service",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.client.audience": "scm-shipping-service",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
+        },
+        {
+          "name": "hardcoded tenant id",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-hardcoded-claim-mapper",
+          "consentRequired": false,
+          "config": {
+            "claim.name": "tenant_id",
+            "claim.value": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+            "jsonType.label": "String",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "userinfo.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
+        }
+      ],
+      "defaultClientScopes": [
+        "basic",
+        "acr",
+        "service_account",
+        "scm-claims"
+      ],
+      "optionalClientScopes": []
+    },
+    {
+      "clientId": "scm-test-ship-acme-supervisor",
+      "name": "scm-test-ship-acme-supervisor",
+      "description": "NON-PRODUCTION API test identity: ACME warehouse supervisor (void, resolve, close manifests)",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "${SCM_TEST_SHIP_ACME_SUPERVISOR_SECRET}",
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true,
+      "frontchannelLogout": false,
+      "fullScopeAllowed": true,
+      "attributes": {
+        "access.token.lifespan": "300",
+        "client_credentials.use_refresh_token": "false"
+      },
+      "protocolMappers": [
+        {
+          "name": "audience scm-shipping-service",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.client.audience": "scm-shipping-service",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
+        },
+        {
+          "name": "hardcoded tenant id",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-hardcoded-claim-mapper",
+          "consentRequired": false,
+          "config": {
+            "claim.name": "tenant_id",
+            "claim.value": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+            "jsonType.label": "String",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "userinfo.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
+        }
+      ],
+      "defaultClientScopes": [
+        "basic",
+        "acr",
+        "service_account",
+        "scm-claims"
+      ],
+      "optionalClientScopes": []
+    },
+    {
+      "clientId": "scm-test-ship-acme-associate",
+      "name": "scm-test-ship-acme-associate",
+      "description": "NON-PRODUCTION API test identity: ACME warehouse associate (carrier, weigh, book, manifest)",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "${SCM_TEST_SHIP_ACME_ASSOCIATE_SECRET}",
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true,
+      "frontchannelLogout": false,
+      "fullScopeAllowed": true,
+      "attributes": {
+        "access.token.lifespan": "300",
+        "client_credentials.use_refresh_token": "false"
+      },
+      "protocolMappers": [
+        {
+          "name": "audience scm-shipping-service",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.client.audience": "scm-shipping-service",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
+        },
+        {
+          "name": "hardcoded tenant id",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-hardcoded-claim-mapper",
+          "consentRequired": false,
+          "config": {
+            "claim.name": "tenant_id",
+            "claim.value": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+            "jsonType.label": "String",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "userinfo.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
+        }
+      ],
+      "defaultClientScopes": [
+        "basic",
+        "acr",
+        "service_account",
+        "scm-claims"
+      ],
+      "optionalClientScopes": []
+    },
+    {
+      "clientId": "scm-test-ship-acme-orders",
+      "name": "scm-test-ship-acme-orders",
+      "description": "NON-PRODUCTION API test identity: ACME order manager (no shipping role)",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "${SCM_TEST_SHIP_ACME_ORDERS_SECRET}",
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true,
+      "frontchannelLogout": false,
+      "fullScopeAllowed": true,
+      "attributes": {
+        "access.token.lifespan": "300",
+        "client_credentials.use_refresh_token": "false"
+      },
+      "protocolMappers": [
+        {
+          "name": "audience scm-shipping-service",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.client.audience": "scm-shipping-service",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
+        },
+        {
+          "name": "hardcoded tenant id",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-hardcoded-claim-mapper",
+          "consentRequired": false,
+          "config": {
+            "claim.name": "tenant_id",
+            "claim.value": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+            "jsonType.label": "String",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "userinfo.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
+        }
+      ],
+      "defaultClientScopes": [
+        "basic",
+        "acr",
+        "service_account",
+        "scm-claims"
+      ],
+      "optionalClientScopes": []
+    },
+    {
+      "clientId": "scm-test-ship-globex-manager",
+      "name": "scm-test-ship-globex-manager",
+      "description": "NON-PRODUCTION API test identity: GLOBEX warehouse manager (tenant isolation)",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "${SCM_TEST_SHIP_GLOBEX_MANAGER_SECRET}",
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true,
+      "frontchannelLogout": false,
+      "fullScopeAllowed": true,
+      "attributes": {
+        "access.token.lifespan": "300",
+        "client_credentials.use_refresh_token": "false"
+      },
+      "protocolMappers": [
+        {
+          "name": "audience scm-shipping-service",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.client.audience": "scm-shipping-service",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
+        },
+        {
+          "name": "hardcoded tenant id",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-hardcoded-claim-mapper",
+          "consentRequired": false,
+          "config": {
+            "claim.name": "tenant_id",
+            "claim.value": "3f2b8e1a-5d4c-4b9a-8e7f-1a2b3c4d5e6f",
+            "jsonType.label": "String",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "userinfo.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
+        }
+      ],
+      "defaultClientScopes": [
+        "basic",
+        "acr",
+        "service_account",
+        "scm-claims"
+      ],
+      "optionalClientScopes": []
+    },
+    {
+      "clientId": "scm-test-ship-initech-viewer",
+      "name": "scm-test-ship-initech-viewer",
+      "description": "NON-PRODUCTION API test identity: INITECH viewer (tenant without shipping data)",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "${SCM_TEST_SHIP_INITECH_VIEWER_SECRET}",
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true,
+      "frontchannelLogout": false,
+      "fullScopeAllowed": true,
+      "attributes": {
+        "access.token.lifespan": "300",
+        "client_credentials.use_refresh_token": "false"
+      },
+      "protocolMappers": [
+        {
+          "name": "audience scm-shipping-service",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.client.audience": "scm-shipping-service",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
+        },
+        {
+          "name": "hardcoded tenant id",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-hardcoded-claim-mapper",
+          "consentRequired": false,
+          "config": {
+            "claim.name": "tenant_id",
+            "claim.value": "9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6d",
+            "jsonType.label": "String",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "userinfo.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
+        }
+      ],
+      "defaultClientScopes": [
+        "basic",
+        "acr",
+        "service_account",
+        "scm-claims"
+      ],
+      "optionalClientScopes": []
+    }
+  ],
+  "users": [
+    {
+      "username": "service-account-scm-shipping-service",
+      "enabled": true,
+      "serviceAccountClientId": "scm-shipping-service",
+      "realmRoles": [
+        "platform-support",
+        "scm-integration"
+      ]
+    },
+    {
+      "username": "service-account-scm-test-ship-platform-support",
+      "enabled": true,
+      "serviceAccountClientId": "scm-test-ship-platform-support",
+      "realmRoles": [
+        "platform-support"
+      ]
+    },
+    {
+      "username": "service-account-scm-test-ship-platform-admin",
+      "enabled": true,
+      "serviceAccountClientId": "scm-test-ship-platform-admin",
+      "realmRoles": [
+        "platform-admin"
+      ]
+    },
+    {
+      "username": "service-account-scm-test-ship-acme-admin",
+      "enabled": true,
+      "serviceAccountClientId": "scm-test-ship-acme-admin",
+      "realmRoles": [
+        "tenant-admin"
+      ]
+    },
+    {
+      "username": "service-account-scm-test-ship-acme-viewer",
+      "enabled": true,
+      "serviceAccountClientId": "scm-test-ship-acme-viewer",
+      "realmRoles": [
+        "tenant-viewer"
+      ]
+    },
+    {
+      "username": "service-account-scm-test-ship-acme-manager",
+      "enabled": true,
+      "serviceAccountClientId": "scm-test-ship-acme-manager",
+      "realmRoles": [
+        "warehouse-manager"
+      ]
+    },
+    {
+      "username": "service-account-scm-test-ship-acme-supervisor",
+      "enabled": true,
+      "serviceAccountClientId": "scm-test-ship-acme-supervisor",
+      "realmRoles": [
+        "warehouse-supervisor"
+      ]
+    },
+    {
+      "username": "service-account-scm-test-ship-acme-associate",
+      "enabled": true,
+      "serviceAccountClientId": "scm-test-ship-acme-associate",
+      "realmRoles": [
+        "warehouse-associate"
+      ]
+    },
+    {
+      "username": "service-account-scm-test-ship-acme-orders",
+      "enabled": true,
+      "serviceAccountClientId": "scm-test-ship-acme-orders",
+      "realmRoles": [
+        "order-manager"
+      ]
+    },
+    {
+      "username": "service-account-scm-test-ship-globex-manager",
+      "enabled": true,
+      "serviceAccountClientId": "scm-test-ship-globex-manager",
+      "realmRoles": [
+        "warehouse-manager"
+      ]
+    },
+    {
+      "username": "service-account-scm-test-ship-initech-viewer",
+      "enabled": true,
+      "serviceAccountClientId": "scm-test-ship-initech-viewer",
+      "realmRoles": [
+        "tenant-viewer"
+      ]
+    }
+  ]
+}

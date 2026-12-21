@@ -50,13 +50,10 @@
                             <input class="form-control form-control-sm" name="comment" placeholder="Why cancel everything? (required)" required aria-label="Why cancel">
                             <button class="btn btn-sm btn-outline-danger text-nowrap" type="submit">Cancel order</button></form>
                     </div>
-                    <form class="d-flex flex-wrap gap-2 mt-3" th:if="${st == 'STAGED' and canShip}" th:action="@{/ui/outbound/{n}/ship(n=${n})}" method="post">
-                        <input class="form-control form-control-sm" name="carrierCode" placeholder="Carrier (optional)" aria-label="Carrier" style="max-width: 9rem">
-                        <input class="form-control form-control-sm" name="trackingNumber" placeholder="Tracking number (optional)" aria-label="Tracking" style="max-width: 13rem">
-                        <button class="btn btn-sm btn-primary text-nowrap" type="submit" th:disabled="${o['onHold'] or pending > 0 or failed > 0}">
-                            <i class="bi bi-truck me-1"></i>Ship (stand-in)</button>
-                        <div class="small text-secondary w-100">Stand-in until shipping-service: everything picked leaves; order management records it as shipped.</div>
-                    </form>
+                    <div class="small mt-3" th:if="${st == 'STAGED' or st == 'SHIPPED'}">
+                        <i class="bi bi-truck me-1"></i>Shipping-service ships it:
+                        <a th:href="${#strings.replace(ui.shippingUiUrl, '/ui/dashboard', '') + '/ui/shipments/by-outbound/' + n}" target="_blank">open its shipment</a>
+                        <span class="text-secondary" th:if="${st == 'STAGED'}">(weigh, book, manifest; closing the manifest ships it here)</span></div>
                 </div>
             </div>
         </div>
@@ -86,7 +83,7 @@
                         <tr th:if="${#lists.isEmpty(o['holds'])}"><td colspan="6" class="text-secondary">No holds.</td></tr>
                         </tbody>
                     </table>
-                    <form th:if="${canRelease and st != 'SHIPPED' and st != 'CANCELLED' and st != 'SHORTED'}" method="post"
+                    <form th:if="${canRelease and st != 'STAGED' and st != 'SHIPPED' and st != 'CANCELLED' and st != 'SHORTED'}" method="post"
                           th:action="@{/ui/outbound/{n}/hold(n=${n})}" class="row g-2 align-items-end">
                         <div class="col-sm-3"><label class="form-label small" for="holdType">Hold type</label>
                             <select class="form-select form-select-sm" id="holdType" name="holdType">

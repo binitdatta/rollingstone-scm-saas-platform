@@ -145,7 +145,8 @@ Picking and shipping are warehouse-outbound's permissions (PICK, SHIP there).
 - **Inventory owner = the order's legal entity.** Inventory's owner codes are the legal entity codes (owner ACME-US).
 - **The facility is chosen, not sourced**: the delivery group's ship-from, or the channel's default.
 - **Prices are given on the line**: no price lists, promotions or tax engine; tax, freight and discount are order totals.
-- **The shipment comes from warehouse-outbound's stand-in Ship** until shipping-service exists. A backorder opened by a
+- **The shipment is reported by warehouse-outbound** (`OutboundShipped`), sent once shipping-service closes the manifest the
+  shipment is on; order management does not talk to shipping-service. A backorder opened by a
   warehouse short is reallocated or cancelled here by an order manager (no automatic re-release).
 - **Credit is customer-master's word**: no credit exposure is computed here.
 

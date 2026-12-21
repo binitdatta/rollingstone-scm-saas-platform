@@ -11,8 +11,8 @@ import com.rollingstone.scm.warehouseoutbound.model.GovernedEntity;
 import com.rollingstone.scm.warehouseoutbound.model.GovernedRepository;
 
 /**
- * A shipment of an outbound order. Recorded by the stand-in ship until shipping-service exists, which will own
- * shipments and feed this projection.
+ * The shipment shipping-service made of an outbound order, as its events report it (ShipmentFeedback): status
+ * OPEN, BOOKED, MANIFESTED or SHIPPED, carrier and first tracking number. shipping-service owns the shipment.
  */
 @Entity
 @Table(name = "shipment_projection")

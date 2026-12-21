@@ -26,7 +26,7 @@
                     <ul class="dropdown-menu tc-menu">
                         <li><a class="dropdown-item" th:href="@{/ui/outbound}"><i class="bi bi-box-seam"></i>Outbound orders</a></li>
                         <li><a class="dropdown-item" th:href="@{/ui/outbound(status='RECEIVED')}"><i class="bi bi-inbox"></i>Waiting for release</a></li>
-                        <li><a class="dropdown-item" th:href="@{/ui/outbound(status='STAGED')}"><i class="bi bi-truck"></i>Staged, ready to ship</a></li>
+                        <li><a class="dropdown-item" th:href="@{/ui/outbound(status='STAGED')}"><i class="bi bi-truck"></i>Staged, at shipping</a></li>
                         <li><a class="dropdown-item" th:href="@{/ui/failed}"><i class="bi bi-exclamation-octagon"></i>Failed inventory commands</a></li>
                     </ul>
                 </li>
@@ -80,6 +80,7 @@
                         <li><a class="dropdown-item" th:href="${ui.purchaseOrderUiUrl}" target="_blank" rel="noopener"><i class="bi bi-cart-check"></i>Purchase orders</a></li>
                         <li><a class="dropdown-item" th:href="${ui.inboundUiUrl}" target="_blank" rel="noopener"><i class="bi bi-box-arrow-in-down"></i>Inbound (receiving)</a></li>
                         <li><a class="dropdown-item" th:href="${ui.orderManagementUiUrl}" target="_blank" rel="noopener"><i class="bi bi-receipt"></i>Order management</a></li>
+                        <li><a class="dropdown-item" th:href="${ui.shippingUiUrl}" target="_blank" rel="noopener"><i class="bi bi-truck"></i>Shipping</a></li>
                         <li><a class="dropdown-item" th:href="${ui.gatewayUiUrl}" target="_blank" rel="noopener"><i class="bi bi-signpost-split"></i>API gateway</a></li>
                         <li sec:authorize="hasRole('PLATFORM_ADMIN')"><a class="dropdown-item" th:href="${ui.keycloakAdminUrl}" target="_blank" rel="noopener"><i class="bi bi-shield-lock"></i>Keycloak admin console</a></li>
                     </ul>

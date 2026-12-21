@@ -23,8 +23,8 @@ import com.rollingstone.scm.warehouseoutbound.model.GovernedRepository;
  * What one facility must ship for one released fulfillment order of order-management-service (fulfillment_ref = its
  * fulfillment number, source_command_id = the hand-off's command id, so a redelivered FulfillmentReleased event is
  * recognised). Owner = the selling legal entity, also the inventory owner of the reserved stock. RECEIVED -> RELEASED
- * (pick run built) -> PICKING -> PICKED -> STAGED (every picked container handed off) -> SHIPPED (stand-in until
- * shipping-service); SHORTED when nothing could be picked; CANCELLED.
+ * (pick run built) -> PICKING -> PICKED -> STAGED (every picked container handed off) -> SHIPPED (shipping-service
+ * closed the manifest it was on); SHORTED when nothing could be picked; CANCELLED.
  */
 @Entity
 @Table(name = "outbound_order")

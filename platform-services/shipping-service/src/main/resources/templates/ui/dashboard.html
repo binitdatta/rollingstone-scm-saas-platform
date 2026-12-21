@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org" xmlns:layout="http://www.ultraq.net.nz/thymeleaf/layout"
+      layout:decorate="~{layout/main}">
+<head><title>Overview</title></head>
+<body>
+<header layout:fragment="band" th:replace="~{fragments/components :: band('Overview', 'bi-speedometer2', 'Shipments of the tenant you are looking at by status, open manifests, carrier refusals waiting for a supervisor and what changed last.')}"></header>
+<div layout:fragment="content">
+    <div th:replace="~{fragments/components :: scope}"></div>
+
+    <div class="alert alert-info d-flex gap-2 align-items-center" th:if="${shipping == null}">
+        <i class="bi bi-info-circle"></i><div>The platform itself has no shipments. Choose a tenant above to look at its shipping.</div>
+    </div>
+
+    <div th:if="${shipping != null}" class="mb-4">
+        <h2 class="h6 text-uppercase text-secondary fw-bold mb-2">Needs attention</h2>
+        <div class="row g-2 mb-2">
+            <div class="col-6 col-md-4 col-xl-3"><a class="scm-type-tile" th:href="@{/ui/shipments(status='OPEN')}">
+                <div class="small fw-semibold"><i class="bi bi-box-seam me-1"></i>To weigh and book</div>
+                <div class="scm-count tc-num mt-1" th:text="${shipping['shipments']['OPEN']}">0</div>
+                <div class="small text-secondary">staged, no labels yet</div></a></div>
+            <div class="col-6 col-md-4 col-xl-3"><a class="scm-type-tile" th:href="@{/ui/shipments(status='BOOKED')}">
+                <div class="small fw-semibold"><i class="bi bi-upc-scan me-1"></i>To manifest</div>
+                <div class="scm-count tc-num mt-1" th:text="${shipping['shipments']['BOOKED']}">0</div>
+                <div class="small text-secondary">labelled, not on a manifest</div></a></div>
+            <div class="col-6 col-md-4 col-xl-3"><a class="scm-type-tile" th:href="@{/ui/manifests(status='OPEN')}">
+                <div class="small fw-semibold"><i class="bi bi-clipboard-check me-1"></i>Open manifests</div>
+                <div class="scm-count tc-num mt-1" th:text="${shipping['openManifests']}">0</div>
+                <div class="small text-secondary" th:text="|${shipping['shipments']['MANIFESTED']} shipment(s) waiting for the truck|">waiting</div></a></div>
+            <div class="col-6 col-md-4 col-xl-3"><a class="scm-type-tile" th:href="@{/ui/exceptions}">
+                <div class="small fw-semibold"><i class="bi bi-exclamation-octagon me-1"></i>Open exceptions</div>
+                <div class="scm-count tc-num mt-1" th:text="${shipping['openExceptions']}">0</div>
+                <div class="small text-secondary">carrier refusals</div></a></div>
+        </div>
+        <h2 class="h6 text-uppercase text-secondary fw-bold mb-2 mt-3">Shipments</h2>
+        <div class="row g-2">
+            <div class="col-6 col-md-3" th:each="e : ${shipping['shipments']}">
+                <a class="scm-type-tile" th:href="@{/ui/shipments(status=${e.key})}">
+                    <span th:replace="~{fragments/components :: status(${e.key})}"></span>
+                    <div class="scm-count tc-num mt-1" th:text="${e.value}">0</div></a></div>
+        </div>
+    </div>
+
+    <div class="row g-3">
+        <div class="col-lg-8">
+            <div class="card h-100">
+                <div class="card-header"><i class="bi bi-clock-history me-1"></i>Recent changes
+                    <span class="small text-secondary">- business_audit of this tenant; each one is also an event on Kafka</span></div>
+                <div class="tc-table-wrap">
+                    <table class="table table-tc align-middle">
+                        <thead><tr><th>When (UTC)</th><th>Type</th><th>Record id</th><th>Change</th><th>By</th></tr></thead>
+                        <tbody>
+                        <tr th:each="a : ${recent}">
+                            <td class="small"><span th:replace="~{fragments/components :: ts(${a.occurredAt})}"></span></td>
+                            <td class="small" th:text="${a.entityType}">Shipment</td>
+                            <td class="tc-num small" th:text="${a.entityId}">1</td>
+                            <td><span th:replace="~{fragments/components :: status(${a.operation.name()})}"></span></td>
+                            <td class="small" th:text="${a.actorSubject}">who</td>
+                        </tr>
+                        <tr th:if="${#lists.isEmpty(recent)}"><td colspan="5" class="scm-empty">No changes recorded yet.</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+        <div class="col-lg-4">
+            <div class="card h-100" th:if="${outbox != null}">
+                <div class="card-header"><i class="bi bi-send me-1"></i>Outbox <span class="small text-secondary">- all tenants</span></div>
+                <div class="card-body">
+                    <p class="small text-secondary">Each change is written to <code>outbox_event</code> in the same transaction,
+                        then relayed to <code>scm.shipping.events.v1</code> and, as an audit envelope, to <code>scm.audit.events.v1</code>.</p>
+                    <div class="d-flex justify-content-between border-bottom py-1" th:each="e : ${outbox}">
+                        <span th:replace="~{fragments/components :: status(${e.key})}"></span>
+                        <span class="tc-num fw-semibold" th:text="${e.value}">0</span>
+                    </div>
+                </div>
+            </div>
+            <div class="card h-100" th:if="${outbox == null}">
+                <div class="card-header"><i class="bi bi-info-circle me-1"></i>Your access</div>
+                <div class="card-body small">
+                    <div class="d-flex flex-wrap gap-1 mb-2"><span th:each="c : ${caps}" class="badge text-bg-light border" th:text="${c}">CAP</span></div>
+                    <a th:href="@{/ui/me}">See your token and roles</a>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+</body>
+</html>

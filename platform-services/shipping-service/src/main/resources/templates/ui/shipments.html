@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org" xmlns:layout="http://www.ultraq.net.nz/thymeleaf/layout"
+      layout:decorate="~{layout/main}">
+<head><title>Shipments</title></head>
+<body>
+<header layout:fragment="band" th:replace="~{fragments/components :: band('Shipments', 'bi-box2', 'One shipment per staged outbound order, one package per tote. Newest first.')}"></header>
+<div layout:fragment="content">
+    <div th:replace="~{fragments/components :: scope}"></div>
+    <form class="row g-2 align-items-end mb-3" th:action="@{/ui/shipments}" method="get">
+        <div class="col-sm-3 col-lg-2"><label class="form-label small" for="status">Status</label>
+            <select class="form-select form-select-sm" id="status" name="status">
+                <option value="">Any</option>
+                <option th:each="st : ${statuses}" th:value="${st}" th:text="${st}" th:selected="${st.name() == status}">OPEN</option>
+            </select></div>
+        <div class="col-sm-3 col-lg-2"><label class="form-label small" for="carrier">Carrier</label>
+            <input class="form-control form-control-sm" id="carrier" name="carrier" th:value="${carrier}" placeholder="SBX"></div>
+        <div class="col-sm-4 col-lg-3"><label class="form-label small" for="q">Search</label>
+            <input class="form-control form-control-sm" id="q" name="q" th:value="${q}" placeholder="Shipment number or customer"></div>
+        <div class="col-auto"><button class="btn btn-sm btn-primary" type="submit"><i class="bi bi-funnel me-1"></i>Filter</button>
+            <a class="btn btn-sm btn-outline-secondary" th:href="@{/ui/shipments}">Clear</a></div>
+    </form>
+    <div class="card">
+        <div class="tc-table-wrap">
+            <table class="table table-tc align-middle">
+                <thead><tr><th>Shipment</th><th>Status</th><th>Outbound / order</th><th>Facility</th><th>Customer</th><th>Carrier / service</th><th>Ship by</th><th>Shipped</th></tr></thead>
+                <tbody>
+                <tr th:each="s : ${page.content()}">
+                    <td class="fw-semibold"><a th:href="@{/ui/shipments/{n}(n=${s['shipmentNumber']})}" th:text="${s['shipmentNumber']}">SH-1</a></td>
+                    <td><span th:replace="~{fragments/components :: status(${s['status']})}"></span></td>
+                    <td class="small"><span th:text="${s['outboundNumber']}">OB</span><div class="text-secondary" th:text="${s['orderNumber']}">SO</div></td>
+                    <td class="small" th:text="${s['facilityCode']}">DC-CHI</td>
+                    <td class="small" th:text="${s['customerCode'] ?: '-'}">acct</td>
+                    <td class="small" th:text="${s['carrierCode'] == null ? '-' : s['carrierCode'] + ' / ' + s['serviceCode']}">SBX / GROUND</td>
+                    <td class="small"><span th:replace="~{fragments/components :: ts(${s['shipBy']})}"></span></td>
+                    <td class="small"><span th:replace="~{fragments/components :: ts(${s['shippedAt']})}"></span></td>
+                </tr>
+                <tr th:if="${#lists.isEmpty(page.content())}"><td colspan="8" class="scm-empty">No shipments match. Shipments appear when the warehouse stages an outbound order.</td></tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+    <nav th:replace="~{fragments/components :: apager(${page}, ${'/ui/shipments?status=' + (status ?: '') + '&carrier=' + (carrier ?: '') + '&q=' + (q ?: '')})}"></nav>
+</div>
+</body>
+</html>

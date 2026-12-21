@@ -10,6 +10,7 @@ import java.util.Map;
 import org.springframework.stereotype.Component;
 
 import com.rollingstone.scm.warehouseoutbound.change.BusinessAudit;
+import com.rollingstone.scm.warehouseoutbound.outbound.OutboundAddress;
 import com.rollingstone.scm.warehouseoutbound.outbound.OutboundLine;
 import com.rollingstone.scm.warehouseoutbound.outbound.OutboundOrder;
 import com.rollingstone.scm.warehouseoutbound.picking.PickBatch;
@@ -24,7 +25,8 @@ import com.rollingstone.scm.warehouseoutbound.picking.PickWork;
  * cancelled and shipped quantities, the pick run and its containers. Called after every change that may move a
  * status, inside that change's transaction; writes history rows and, when the order's status moved, an
  * OutboundStatusChanged event. Callers record their own event on the order BEFORE calling it (the outbox needs a new
- * row version per event of one aggregate).
+ * row version per event of one aggregate). When the order becomes STAGED it also announces OutboundStaged: what
+ * shipping-service needs to make the shipment (ship-to, the picked lines, every filled container and what is in it).
  *
  * <p>Line: CANCELLED (all cancelled), SHIPPED (something shipped), PICKED (nothing open, something picked), SHORT
  * (nothing open, nothing picked), PICKING (part picked or short), RELEASED (on a pick run), OPEN.</p>
@@ -46,11 +48,13 @@ public class OutboundState {
     private final PickLine.Repository pickLines;
     private final PickContainer.Repository containers;
     private final PickConfirmation.Repository confirmations;
+    private final OutboundAddress.Repository addresses;
     private final OutboundJournal journal;
 
     public OutboundState(OutboundOrder.Repository orders, OutboundLine.Repository lines, PickRun.Repository runs, PickBatch.Repository batches,
                          PickWork.Repository works, PickLine.Repository pickLines, PickContainer.Repository containers,
-                         PickConfirmation.Repository confirmations, OutboundJournal journal) {
+                         PickConfirmation.Repository confirmations, OutboundAddress.Repository addresses, OutboundJournal journal) {
+        this.addresses = addresses;
         this.orders = orders;
         this.lines = lines;
         this.runs = runs;
@@ -263,7 +267,76 @@ public class OutboundState {
             data.put("to", after.name());
             journal.event(ctx.tenantId(), "OutboundOrder", o.getId(), o.version(), o.getOutboundNumber(), "OutboundStatusChanged",
                     BusinessAudit.Operation.UPDATE, "status", after.name(), comment, data);
+            if (after == OutboundOrder.Status.STAGED) {
+                // same row version, other event type: the outbox key is (aggregate, version, event type)
+                journal.event(ctx.tenantId(), "OutboundOrder", o.getId(), o.version(), o.getOutboundNumber(), "OutboundStaged",
+                        BusinessAudit.Operation.UPDATE, "staged", after.name(), comment, staged(o, ls, rs));
+            }
         }
+    }
+
+    /**
+     * The OutboundStaged payload: the order, ship-to, every line with what was picked (base unit) and every container
+     * with something in it, with what each holds per line. Picks whose ISSUE inventory refused are left out.
+     */
+    Map<String, Object> staged(OutboundOrder o, List<OutboundLine> ls, List<PickRun> rs) {
+        Map<String, Object> data = InventoryDispatcher.header(o);
+        data.put("outboundId", o.getId());
+        data.put("ownerCode", o.getOwnerRef());
+        data.put("customerCode", o.getDestinationRef());
+        data.put("serviceLevel", o.getServiceLevel());
+        data.put("shipBy", o.getShipBy() == null ? null : o.getShipBy().toString());
+        addresses.findByTenantIdAndOrderIdOrderById(o.getTenantId(), o.getId()).stream()
+                .filter(a -> "SHIP_TO".equals(a.getRoleCode())).findFirst().ifPresent(a -> {
+                    Map<String, Object> m = new LinkedHashMap<>();
+                    m.put("name", a.getRecipient());
+                    m.put("line1", a.getLine1());
+                    m.put("line2", a.getLine2());
+                    m.put("city", a.getCity());
+                    m.put("subdivision", a.getSubdivision());
+                    m.put("postalCode", a.getPostalCode());
+                    m.put("countryCode", a.getCountryCode());
+                    data.put("shipTo", m);
+                });
+        List<Map<String, Object>> lv = new ArrayList<>();
+        for (OutboundLine l : ls) {
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("outboundLineId", l.getId());
+            m.put("lineNumber", l.getOrderLineNumber());
+            m.put("itemCode", l.getItemRef());
+            m.put("pickedQuantity", OutboundJournal.plain(l.getPickedQty().subtract(l.getShippedQty())));
+            m.put("baseUomCode", l.getBaseUom());
+            lv.add(m);
+        }
+        data.put("lines", lv);
+        Map<Long, Long> lineOfPick = new LinkedHashMap<>();
+        pickLines.findByTenantIdAndOutboundOrderRefOrderById(o.getTenantId(), o.getId()).forEach(pl -> lineOfPick.put(pl.getId(), pl.getOutboundLineRef()));
+        List<Map<String, Object>> cv = new ArrayList<>();
+        for (PickRun r : rs) {
+            for (PickContainer c : containers.findByTenantIdAndRunIdOrderById(o.getTenantId(), r.getId())) {
+                Map<Long, BigDecimal> held = new LinkedHashMap<>();
+                for (PickConfirmation pc : confirmations.findByTenantIdAndContainerIdOrderById(o.getTenantId(), c.getId())) {
+                    if (pc.getStatus() != PickConfirmation.Status.FAILED && lineOfPick.containsKey(pc.getPickLineId())) {
+                        held.merge(lineOfPick.get(pc.getPickLineId()), pc.getQty(), BigDecimal::add);
+                    }
+                }
+                if (held.isEmpty()) {
+                    continue;
+                }
+                Map<String, Object> m = new LinkedHashMap<>();
+                m.put("containerId", c.getId());
+                m.put("barcode", c.getBarcode());
+                m.put("lines", held.entrySet().stream().map(e -> {
+                    Map<String, Object> x = new LinkedHashMap<>();
+                    x.put("outboundLineId", e.getKey());
+                    x.put("quantity", OutboundJournal.plain(e.getValue()));
+                    return x;
+                }).toList());
+                cv.add(m);
+            }
+        }
+        data.put("containers", cv);
+        return data;
     }
 
     /** The order's lines by id (for callers that already locked them). */

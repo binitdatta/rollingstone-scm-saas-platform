@@ -17,8 +17,6 @@ import java.util.Locale;
  *       released</td><td>warehouse-supervisor, warehouse-manager</td></tr>
  *   <tr><td>PICK</td><td>claim pick work, confirm picks into containers, report short picks, hand containers off</td>
  *       <td>warehouse-associate, -supervisor, -manager</td></tr>
- *   <tr><td>SHIP</td><td>confirm the shipment of a staged outbound order (stand-in until shipping-service)</td>
- *       <td>warehouse-associate, -supervisor, -manager</td></tr>
  *   <tr><td>SUPERVISE</td><td>give pick work to another picker, resend FAILED inventory commands, resolve exceptions</td>
  *       <td>warehouse-supervisor, warehouse-manager</td></tr>
  * </table>
@@ -28,7 +26,6 @@ public enum Permission {
     SETUP_APPROVE(Roles.WAREHOUSE_MANAGER, Roles.MDM_APPROVER),
     RELEASE(Roles.WAREHOUSE_SUPERVISOR, Roles.WAREHOUSE_MANAGER),
     PICK(Roles.WAREHOUSE_ASSOCIATE, Roles.WAREHOUSE_SUPERVISOR, Roles.WAREHOUSE_MANAGER),
-    SHIP(Roles.WAREHOUSE_ASSOCIATE, Roles.WAREHOUSE_SUPERVISOR, Roles.WAREHOUSE_MANAGER),
     SUPERVISE(Roles.WAREHOUSE_SUPERVISOR, Roles.WAREHOUSE_MANAGER);
 
     private final List<String> roles;

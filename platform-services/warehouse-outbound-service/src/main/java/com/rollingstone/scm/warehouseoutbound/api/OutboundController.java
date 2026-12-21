@@ -28,7 +28,6 @@ import com.rollingstone.scm.warehouseoutbound.engine.OutboundRequests.CommentBod
 import com.rollingstone.scm.warehouseoutbound.engine.OutboundRequests.ConfirmBody;
 import com.rollingstone.scm.warehouseoutbound.engine.OutboundRequests.HandoffBody;
 import com.rollingstone.scm.warehouseoutbound.engine.OutboundRequests.HoldBody;
-import com.rollingstone.scm.warehouseoutbound.engine.OutboundRequests.ShipBody;
 import com.rollingstone.scm.warehouseoutbound.engine.OutboundRequests.ShortBody;
 import com.rollingstone.scm.warehouseoutbound.engine.OutboundService;
 import com.rollingstone.scm.warehouseoutbound.engine.PickingService;
@@ -37,7 +36,7 @@ import com.rollingstone.scm.warehouseoutbound.tenant.TenantContext;
 @RestController
 @RequestMapping("/api/v1")
 @Tag(name = "Outbound", description = "Outbound orders from order management: holds, cancel, release to picking, pick work (claim, confirm, short),"
-        + " hand-off to staging, stand-in ship")
+        + " hand-off to staging; shipping-service ships")
 public class OutboundController {
 
     private static final String KEY = "Idempotency-Key";
@@ -127,13 +126,6 @@ public class OutboundController {
     public ResponseEntity<Map<String, Object>> release(@PathVariable String number, @Valid @RequestBody(required = false) CommentBody body,
                                                        @RequestHeader(value = TENANT, required = false) String tenant) {
         return withVersion(queries.orderById(outbound.release(tenant, number, comment(body))));
-    }
-
-    @PostMapping("/outbound-orders/{number}/ship")
-    @Operation(summary = "Stand-in shipment of a STAGED order (until shipping-service): everything picked ships; order management hears OutboundShipped (SHIP)")
-    public ResponseEntity<Map<String, Object>> ship(@PathVariable String number, @RequestBody(required = false) ShipBody body,
-                                                    @RequestHeader(value = TENANT, required = false) String tenant) {
-        return withVersion(queries.orderById(outbound.ship(tenant, number, body == null ? new ShipBody(null, null, null) : body)));
     }
 
     @PostMapping("/outbound-orders/{number}/resend")

@@ -1,8 +1,8 @@
 # warehouse-outbound-service
 
 Port **7115** · databases **scm_warehouse_outbound_order_db** and **scm_picking_db** (one datasource, one transaction,
-same MySQL) · Kafka **scm.warehouse-outbound.events.v1** (owner), consumes **scm.order.events.v1** and
-**scm.platform.events.v1**, publishes audit envelopes to **scm.audit.events.v1** · reads from **enterprise-service**
+same MySQL) · Kafka **scm.warehouse-outbound.events.v1** (owner), consumes **scm.order.events.v1**,
+**scm.shipping.events.v1** and **scm.platform.events.v1**, publishes audit envelopes to **scm.audit.events.v1** · reads from **enterprise-service**
 (7104) and **warehouse-config-service** (7107) · reads allocations from, and sends issues and give-backs to,
 **inventory-service** (7111) through a command log.
 
@@ -10,7 +10,8 @@ The warehouse side of a customer order: the fulfillment orders that **order-mana
 over Kafka and become **outbound orders**; they are held, cancelled before picking, **released to picking** (a pick run,
 pick work per location, a pick line per reserved balance), **picked** into containers (each pick takes the stock off
 hand in inventory), reported **short** (the reservation goes back and order management backorders it), **handed off**
-to staging and **shipped** (a stand-in until shipping-service exists). Every step is reported back to order management.
+to staging. A staged order goes to **shipping-service** (7116, `OutboundStaged`), which books, manifests and ships it;
+its `ShipmentShipped` marks the order **SHIPPED** here. Every step is reported back to order management.
 
 ## What it does
 
@@ -57,10 +58,23 @@ reservation back, then `OutboundShorted` kind CANCELLED tells order management.
 | short | the worker or a supervisor | at most what is open (`SHORT_MORE_THAN_OPEN`), a reason (NOT_FOUND, DAMAGED, QUALITY, WRONG_ITEM, OTHER); a short pick, a shortage and a **RELEASE** command for that balance only |
 | unassign | supervisor | back to OPEN; not once COMPLETED |
 | hand off | associate | an OPEN container with picks (`CONTAINER_EMPTY`) to a usable location of the facility (default: the strategy's staging location; `NO_STAGING_LOCATION`) |
-| ship (stand-in) | associate | a STAGED order, no hold, every ISSUE confirmed (`INVENTORY_NOT_CONFIRMED`); a shipment projection (`SH...`), carrier code upper case |
 
 Order status, recomputed after every step: RECEIVED → RELEASED → PICKING → PICKED → STAGED (every container with picks
-handed off) → SHIPPED; SHORTED when nothing at all was picked; CANCELLED.
+handed off) → SHIPPED; SHORTED when nothing at all was picked; CANCELLED. A STAGED order is shipping-service's: it
+can no longer be held here (`409 ALREADY_STAGED`; void its booking in shipping instead).
+
+### Shipping (`engine/OutboundState`, `engine/ShipmentFeedback`)
+
+On the move to STAGED the order publishes **`OutboundStaged`**: header, owner, customer, service level, ship-by, ship-to,
+every line with what was picked (base unit) and every container with picks and what it holds per line (picks whose ISSUE
+inventory refused are left out). shipping-service makes one shipment of it, one package per container.
+
+A Kafka listener (group `warehouse-outbound-shipping-events`) on `scm.shipping.events.v1` follows that shipment:
+`ShipmentCreated`, `ShipmentBooked`, `ShipmentBookingVoided` and `ShipmentManifested` move the shipment projection shown on
+the order (status, carrier, first tracking number). **`ShipmentShipped`** (its manifest was closed) adds the shipped
+quantity to every line, records a shipment line per line (source event id derived from shipping's confirmation id and the
+line: once only), publishes **`OutboundShipped`** (same payload as before, plus service, booking reference and manifest)
+and the order becomes SHIPPED. Inbox dedupe on the event id; a shipment already SHIPPED here is not applied twice.
 
 ### The command log to inventory (`engine/CommandLog`, `engine/InventoryDispatcher`)
 
@@ -82,7 +96,7 @@ allocation totals (reserved, issued, released) for order management to mirror.
 
 `OutboundAccepted`, `OutboundHoldPlaced`, `OutboundHoldReleased`, `OutboundReleasedToPicking`, `PickWorkAssigned`,
 `PickConfirmed`, `PickShorted`, `OutboundPicked`, `OutboundShorted` (SHORT_PICK, CANCELLED, NOT_RESERVED),
-`ContainerHandedOff`, `OutboundShipped`, `OutboundStatusChanged`, `InventoryCommandFailed`, `InventoryCommandResent`.
+`ContainerHandedOff`, `OutboundStaged` (shipping-service), `OutboundShipped`, `OutboundStatusChanged`, `InventoryCommandFailed`, `InventoryCommandResent`.
 order-management-service follows Accepted, Picked, Shorted and Shipped (its `engine/OutboundEvents`).
 
 ## Trusted service path
@@ -100,7 +114,6 @@ of a short pick, inventory's `release` takes an optional `balanceId` (added with
 | SETUP_APPROVE | approve / reject / reactivate them (not your own edit) | warehouse-manager, mdm-approver |
 | RELEASE | holds, cancel before release, release to picking | warehouse-supervisor, warehouse-manager |
 | PICK | claim, confirm, short, hand off | warehouse-associate, warehouse-supervisor, warehouse-manager |
-| SHIP | ship (stand-in) | warehouse-associate, warehouse-supervisor, warehouse-manager |
 | SUPERVISE | others' work, assign, unassign, resend failed commands | warehouse-supervisor, warehouse-manager |
 
 ## POC shortcuts (documented on purpose)
@@ -113,7 +126,8 @@ of a short pick, inventory's `release` takes an optional `balanceId` (added with
   `pick_verification`), reallocation, reversals and metrics (`pick_reallocation`, `pick_reversal`, `pick_metric`).
   They exist for later and are not used.
 - **DISCRETE only**: one order per run, one batch per run.
-- **Ship is a stand-in** until shipping-service exists: no carrier booking, label or manifest; the carrier code is free text.
+- **Shipping is shipping-service's**: carrier booking, labels and manifests live there; this service only announces the
+  staged order and applies `ShipmentShipped`.
 - **Stock is issued at pick**, not at ship; a short pick gives back that balance only. Nothing is re-allocated here: order
   management backorders the shortfall and an order manager reallocates.
 - **Cancel only before release.** Once picking started, a line is short-picked instead.
@@ -124,8 +138,8 @@ of a short pick, inventory's `release` takes an optional `balanceId` (added with
 catalog/      MasterType (PICK_STRATEGY), FieldSpec, Requests, TypeHandler, handlers/PickStrategyHandler
 change/       MasterDataService (setup life cycle), ChangeRecorder (business_audit + outbox)
 engine/       CommandRunner (tenant, permission, idempotency), OutboundIntake (Kafka), OutboundService (holds, cancel,
-              release + plan, ship), PickingService (claim, confirm, short, hand-off), CommandLog + InventoryDispatcher
-              (command log), OutboundState (line, pick line, work and order status), OutboundQueries, OutboundJournal,
+              release + plan), ShipmentFeedback (Kafka from shipping-service), PickingService (claim, confirm, short, hand-off), CommandLog + InventoryDispatcher
+              (command log), OutboundState (line, pick line, work and order status, OutboundStaged), OutboundQueries, OutboundJournal,
               OutboundRequests, BodyCheck, Numbers
 outbound/     outbound orders, lines, addresses, holds, cancellations, shortages, release eligibility / requests /
               lines, allocation and shipment projections, status history (JPA, scm_warehouse_outbound_order_db)

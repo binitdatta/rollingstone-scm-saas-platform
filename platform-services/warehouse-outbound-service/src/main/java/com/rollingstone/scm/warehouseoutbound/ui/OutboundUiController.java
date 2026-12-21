@@ -27,7 +27,6 @@ import com.rollingstone.scm.warehouseoutbound.engine.OutboundRequests.ClaimBody;
 import com.rollingstone.scm.warehouseoutbound.engine.OutboundRequests.ConfirmBody;
 import com.rollingstone.scm.warehouseoutbound.engine.OutboundRequests.HandoffBody;
 import com.rollingstone.scm.warehouseoutbound.engine.OutboundRequests.HoldBody;
-import com.rollingstone.scm.warehouseoutbound.engine.OutboundRequests.ShipBody;
 import com.rollingstone.scm.warehouseoutbound.engine.OutboundRequests.ShortBody;
 import com.rollingstone.scm.warehouseoutbound.engine.OutboundService;
 import com.rollingstone.scm.warehouseoutbound.engine.PickingService;
@@ -138,16 +137,6 @@ public class OutboundUiController {
         return command(redirect, "/ui/outbound/" + number, () -> {
             picking.handoff(tenant(session), barcode, new HandoffBody(upper(text(location))));
             return "Container " + barcode.trim().toUpperCase(Locale.ROOT) + " handed off to staging";
-        });
-    }
-
-    @PostMapping("/ui/outbound/{number}/ship")
-    public String ship(@PathVariable String number, @RequestParam(required = false) String carrierCode,
-                       @RequestParam(required = false) String trackingNumber, @RequestParam(required = false) String comment,
-                       HttpSession session, RedirectAttributes redirect) {
-        return command(redirect, "/ui/outbound/" + number, () -> {
-            outbound.ship(tenant(session), number, new ShipBody(upper(text(carrierCode)), text(trackingNumber), text(comment)));
-            return number + " shipped; order management is told";
         });
     }
 

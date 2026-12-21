@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org" xmlns:layout="http://www.ultraq.net.nz/thymeleaf/layout"
+      layout:decorate="~{layout/main}">
+<head><title>Manifests</title></head>
+<body>
+<header layout:fragment="band" th:replace="~{fragments/components :: band('Manifests', 'bi-clipboard-check', 'One OPEN manifest per carrier per facility collects its booked shipments; closing it when the carrier collects ships them all.')}"></header>
+<div layout:fragment="content">
+    <div th:replace="~{fragments/components :: scope}"></div>
+    <form class="row g-2 align-items-end mb-3" th:action="@{/ui/manifests}" method="get">
+        <div class="col-sm-3 col-lg-2"><label class="form-label small" for="status">Status</label>
+            <select class="form-select form-select-sm" id="status" name="status">
+                <option value="">Any</option>
+                <option th:each="st : ${statuses}" th:value="${st}" th:text="${st}" th:selected="${st.name() == status}">OPEN</option>
+            </select></div>
+        <div class="col-sm-3 col-lg-2"><label class="form-label small" for="carrier">Carrier</label>
+            <input class="form-control form-control-sm" id="carrier" name="carrier" th:value="${carrier}" placeholder="SBX"></div>
+        <div class="col-auto"><button class="btn btn-sm btn-primary" type="submit"><i class="bi bi-funnel me-1"></i>Filter</button>
+            <a class="btn btn-sm btn-outline-secondary" th:href="@{/ui/manifests}">Clear</a></div>
+    </form>
+    <div class="card">
+        <div class="tc-table-wrap">
+            <table class="table table-tc align-middle">
+                <thead><tr><th>Manifest</th><th>Status</th><th>Facility</th><th>Carrier</th><th>Packages</th><th>Opened</th><th>Closed</th><th>Closed by</th></tr></thead>
+                <tbody>
+                <tr th:each="m : ${page.content()}">
+                    <td class="fw-semibold"><a th:href="@{/ui/manifests/{n}(n=${m['manifestNumber']})}" th:text="${m['manifestNumber']}">MF-1</a></td>
+                    <td><span th:replace="~{fragments/components :: status(${m['status']})}"></span></td>
+                    <td class="small" th:text="${m['facilityCode']}">DC-CHI</td>
+                    <td class="small" th:text="${m['carrierCode']}">SBX</td>
+                    <td class="tc-num" th:text="${m['packageCount']}">2</td>
+                    <td class="small"><span th:replace="~{fragments/components :: ts(${m['createdAt']})}"></span></td>
+                    <td class="small"><span th:replace="~{fragments/components :: ts(${m['closedAt']})}"></span></td>
+                    <td class="small" th:text="${m['closedBy'] ?: '-'}">who</td>
+                </tr>
+                <tr th:if="${#lists.isEmpty(page.content())}"><td colspan="8" class="scm-empty">No manifests yet. A manifest opens when the first booked shipment of a carrier is put on it.</td></tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+    <nav th:replace="~{fragments/components :: apager(${page}, ${'/ui/manifests?status=' + (status ?: '') + '&carrier=' + (carrier ?: '')})}"></nav>
+</div>
+</body>
+</html>

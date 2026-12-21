@@ -22,7 +22,6 @@ import com.rollingstone.scm.warehouseoutbound.common.security.Permission;
 import com.rollingstone.scm.warehouseoutbound.engine.OutboundRequests.CancelBody;
 import com.rollingstone.scm.warehouseoutbound.engine.OutboundRequests.CancelLineBody;
 import com.rollingstone.scm.warehouseoutbound.engine.OutboundRequests.HoldBody;
-import com.rollingstone.scm.warehouseoutbound.engine.OutboundRequests.ShipBody;
 import com.rollingstone.scm.warehouseoutbound.model.GovernedEntity;
 import com.rollingstone.scm.warehouseoutbound.model.PickStrategy;
 import com.rollingstone.scm.warehouseoutbound.outbound.OutboundCancellation;
@@ -33,8 +32,6 @@ import com.rollingstone.scm.warehouseoutbound.outbound.OutboundShortage;
 import com.rollingstone.scm.warehouseoutbound.outbound.ReleaseEligibility;
 import com.rollingstone.scm.warehouseoutbound.outbound.ReleaseLine;
 import com.rollingstone.scm.warehouseoutbound.outbound.ReleaseRequest;
-import com.rollingstone.scm.warehouseoutbound.outbound.ShipmentLineProjection;
-import com.rollingstone.scm.warehouseoutbound.outbound.ShipmentProjection;
 import com.rollingstone.scm.warehouseoutbound.picking.PickBatch;
 import com.rollingstone.scm.warehouseoutbound.picking.PickInventoryCommand;
 import com.rollingstone.scm.warehouseoutbound.picking.PickLine;
@@ -47,7 +44,8 @@ import com.rollingstone.scm.warehouseoutbound.tenant.TenantContext;
 
 /**
  * Commands on an outbound order: holds, cancelling what is not yet released to picking, release to picking (which
- * builds the pick run from what inventory holds for each line), and the stand-in shipment of a staged order.
+ * builds the pick run from what inventory holds for each line). Shipping a staged order is shipping-service's
+ * work: ShipmentFeedback applies what it reports.
  */
 @Service
 public class OutboundService {
@@ -74,8 +72,6 @@ public class OutboundService {
     private final ReleaseEligibility.Repository eligibility;
     private final ReleaseRequest.Repository releases;
     private final ReleaseLine.Repository releaseLines;
-    private final ShipmentProjection.Repository shipments;
-    private final ShipmentLineProjection.Repository shipmentLines;
     private final PickStrategy.Repository strategies;
     private final PickRun.Repository runs;
     private final PickBatch.Repository batches;
@@ -88,7 +84,6 @@ public class OutboundService {
                            OutboundOrder.Repository orders, OutboundLine.Repository lines, OutboundHold.Repository holds,
                            OutboundCancellation.Repository cancellations, OutboundShortage.Repository shortages,
                            ReleaseEligibility.Repository eligibility, ReleaseRequest.Repository releases, ReleaseLine.Repository releaseLines,
-                           ShipmentProjection.Repository shipments, ShipmentLineProjection.Repository shipmentLines,
                            PickStrategy.Repository strategies, PickRun.Repository runs, PickBatch.Repository batches, PickWork.Repository works,
                            PickLine.Repository pickLines, PickInventoryCommand.Repository commands) {
         this.runner = runner;
@@ -111,8 +106,6 @@ public class OutboundService {
         this.eligibility = eligibility;
         this.releases = releases;
         this.releaseLines = releaseLines;
-        this.shipments = shipments;
-        this.shipmentLines = shipmentLines;
         this.strategies = strategies;
         this.runs = runs;
         this.batches = batches;
@@ -145,6 +138,10 @@ public class OutboundService {
             OutboundOrder o = locked(ctx, number);
             if (finished(o)) {
                 throw new ApiException.Conflict("INVALID_TRANSITION", "Outbound order " + number + " is " + o.getStatus() + ": nothing to hold");
+            }
+            if (o.getStatus() == OutboundOrder.Status.STAGED) {
+                throw new ApiException.Conflict("ALREADY_STAGED", "Outbound order " + number
+                        + " is STAGED: it is shipping-service's shipment now; stop it there (void the booking) instead of holding it here");
             }
             String type = b.holdType().trim().toUpperCase(Locale.ROOT);
             if (!OutboundRequests.HOLD_TYPES.contains(type)) {
@@ -470,71 +467,6 @@ public class OutboundService {
             ReleaseEligibility no = new ReleaseEligibility(r.tenantId(), r.orderId(), r.at(), false, r.reason(), RELEASE_POLICY);
             no.initialize(GovernedEntity.Lifecycle.ACTIVE, r.who(), r.at());
             eligibility.saveAndFlush(no);
-        });
-    }
-
-    // ------------------------------------------------------------------ ship (stand-in)
-
-    /**
-     * What left the building for a STAGED outbound order (stand-in until shipping-service): everything picked ships.
-     * Every ISSUE of its picks must be confirmed by inventory first; not on hold. Order management hears OutboundShipped.
-     */
-    public long ship(String tenant, String number, ShipBody b0) {
-        // carrier codes are upper case; "ups" typed on a dock terminal is UPS
-        ShipBody b = new ShipBody(b0.carrierCode() == null || b0.carrierCode().isBlank() ? null : b0.carrierCode().trim().toUpperCase(Locale.ROOT),
-                b0.trackingNumber() == null || b0.trackingNumber().isBlank() ? null : b0.trackingNumber().trim(), b0.comment());
-        check.valid(b);
-        return runner.decide(tenant, Permission.SHIP, number, b, ctx -> {
-            OutboundOrder o = locked(ctx, number);
-            if (o.getStatus() != OutboundOrder.Status.STAGED) {
-                throw new ApiException.Conflict("INVALID_TRANSITION", "Outbound order " + number + " is " + o.getStatus()
-                        + ": only a STAGED order (picked, every container handed off) is shipped");
-            }
-            if (onHold(o)) {
-                throw new ApiException.Conflict("ON_HOLD", "Outbound order " + number + " is on hold: release the hold first");
-            }
-            long waiting = commands.findByTenantIdAndOutboundOrderRefOrderById(ctx.tenantId(), o.getId()).stream()
-                    .filter(c -> c.getCommandType() == PickInventoryCommand.Type.ISSUE && c.getStatus() != PickInventoryCommand.Status.CONFIRMED).count();
-            if (waiting > 0) {
-                throw new ApiException.Conflict("INVENTORY_NOT_CONFIRMED", waiting + " pick(s) of " + number
-                        + " are not confirmed by inventory yet (PENDING or FAILED): wait, or resend the failed ones");
-            }
-            String carrier = b.carrierCode() == null || b.carrierCode().isBlank() ? null : b.carrierCode().trim().toUpperCase(Locale.ROOT);
-            ShipmentProjection sh = new ShipmentProjection(ctx.tenantId(), o.getId(), numbers.next("SH"));
-            sh.setStatus("SHIPPED");
-            sh.setCarrierRef(carrier);
-            sh.setTrackingNumber(blank(b.trackingNumber()));
-            sh.setShippedAt(ctx.now());
-            sh.initialize(GovernedEntity.Lifecycle.ACTIVE, ctx.who(), ctx.now());
-            shipments.saveAndFlush(sh);
-            List<Map<String, Object>> lv = new ArrayList<>();
-            for (OutboundLine l0 : lines.findByTenantIdAndOrderIdOrderByLineNumber(ctx.tenantId(), o.getId())) {
-                OutboundLine l = lines.lockById(l0.getId());
-                BigDecimal q = l.getPickedQty().subtract(l.getShippedQty());
-                if (q.signum() <= 0) {
-                    continue;
-                }
-                ShipmentLineProjection sl = new ShipmentLineProjection(ctx.tenantId(), o.getId(), sh.getId(), l.getId(),
-                        OutboundJournal.bytes(UUID.randomUUID()), q, ctx.now());
-                sl.initialize(GovernedEntity.Lifecycle.ACTIVE, ctx.who(), ctx.now());
-                shipmentLines.save(sl);
-                l.setShippedQty(l.getShippedQty().add(q));
-                l.touch(ctx.who(), ctx.now());
-                lines.saveAndFlush(l);
-                lv.add(InventoryDispatcher.lineEntry(l, q, null));
-            }
-            o.touch(ctx.who(), ctx.now());
-            orders.saveAndFlush(o);
-            Map<String, Object> data = InventoryDispatcher.header(o);
-            data.put("shipmentNumber", sh.getShipmentRef());
-            data.put("carrierCode", carrier);
-            data.put("trackingNumber", sh.getTrackingNumber());
-            data.put("shippedAt", ctx.now().toString());
-            data.put("lines", lv);
-            journal.event(ctx.tenantId(), "OutboundOrder", o.getId(), o.version(), number, "OutboundShipped", BusinessAudit.Operation.UPDATE,
-                    "ship", "SHIPPED", blank(b.comment()), data);
-            state.refresh(ctx, o, "SHIPPED", blank(b.comment()));
-            return o.getId();
         });
     }
 

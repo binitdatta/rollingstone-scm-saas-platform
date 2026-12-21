@@ -13,6 +13,7 @@ public record ScmOutboundProperties(
         @DefaultValue Outbox outbox,
         @DefaultValue TenantSync tenantSync,
         @DefaultValue OrderEvents orderEvents,
+        @DefaultValue ShippingEvents shippingEvents,
         @DefaultValue Remote remote,
         @DefaultValue Dispatch dispatch,
         @DefaultValue Ui ui) {
@@ -41,6 +42,16 @@ public record ScmOutboundProperties(
     public record OrderEvents(
             @DefaultValue("true") boolean enabled,
             @DefaultValue("scm.order.events.v1") String topic) {
+    }
+
+    /**
+     * What shipping-service reports about the shipments it makes of staged orders (scm.shipping.events.v1):
+     * created, booked, voided and manifested move the shipment shown here; ShipmentShipped ships the order and tells
+     * order management (OutboundShipped). Off = staged orders stay STAGED (tests of the warehouse alone).
+     */
+    public record ShippingEvents(
+            @DefaultValue("true") boolean enabled,
+            @DefaultValue("scm.shipping.events.v1") String topic) {
     }
 
     /**
@@ -92,6 +103,7 @@ public record ScmOutboundProperties(
             @DefaultValue("http://localhost:7111/ui/dashboard") String inventoryUiUrl,
             @DefaultValue("http://localhost:7112/ui/dashboard") String purchaseOrderUiUrl,
             @DefaultValue("http://localhost:7113/ui/dashboard") String inboundUiUrl,
-            @DefaultValue("http://localhost:7114/ui/dashboard") String orderManagementUiUrl) {
+            @DefaultValue("http://localhost:7114/ui/dashboard") String orderManagementUiUrl,
+            @DefaultValue("http://localhost:7116/ui/dashboard") String shippingUiUrl) {
     }
 }

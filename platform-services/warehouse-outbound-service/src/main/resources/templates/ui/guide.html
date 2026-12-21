@@ -33,8 +33,9 @@
             <li><span><b>Short means the reservation goes back.</b> A short pick writes a <code>RELEASE</code> for that balance only; when inventory confirms,
                 order management hears <code>OutboundShorted</code> and backorders the quantity.</span></li>
             <li><span><b>Staged, then shipped.</b> Every tote with picks is handed off to a staging location of the facility (checked in
-                warehouse-config). Once nothing is left to pick and every tote is handed off the order is STAGED; the stand-in <em>Ship</em> (until
-                shipping-service exists) needs every ISSUE confirmed and no hold, and tells order management <code>OutboundShipped</code>.</span></li>
+                warehouse-config). Once nothing is left to pick and every tote is handed off the order is STAGED and <code>OutboundStaged</code> hands it
+                to shipping-service (7116). When shipping closes the manifest it is on, the order is SHIPPED and order management hears
+                <code>OutboundShipped</code>. A STAGED order can no longer be held here.</span></li>
         </ol>
     </div>
 
@@ -44,7 +45,7 @@
         <table class="table table-tc align-middle mb-0">
             <thead><tr><th>User</th><th>Role</th><th>Tenant</th><th>What they do here</th></tr></thead>
             <tbody>
-            <tr><td><span class="dg-user">acme.associate</span> / <span class="dg-user">acme.picker2</span></td><td><code>warehouse-associate</code></td><td>ACME</td><td>Take pick work, confirm picks, report short, hand totes off, ship.</td></tr>
+            <tr><td><span class="dg-user">acme.associate</span> / <span class="dg-user">acme.picker2</span></td><td><code>warehouse-associate</code></td><td>ACME</td><td>Take pick work, confirm picks, report short, hand totes off to staging.</td></tr>
             <tr><td><span class="dg-user">acme.supervisor</span></td><td><code>warehouse-supervisor</code></td><td>ACME</td><td>Release to picking, holds, cancel before release, assign work, resend failed commands.</td></tr>
             <tr><td><span class="dg-user">acme.manager</span></td><td><code>warehouse-manager</code></td><td>ACME</td><td>All of the above, and pick strategies (setup).</td></tr>
             <tr><td><span class="dg-user">acme.orders</span></td><td><code>order-manager</code></td><td>ACME</td><td>In order management (7114): places and releases the orders that arrive here.</td></tr>
@@ -94,8 +95,9 @@
             <h3>Stage and ship</h3>
             <ol><li>On the outbound order, <em>Hand off</em> <code>TOTE-0001</code> (empty location = the strategy's staging lane
                     <code>WH-CHI-STG-OUT-STG-01</code>): STAGED. A location of another warehouse is refused.</li>
-                <li><em>Ship (stand-in)</em> with a carrier and tracking number: SHIPPED. In order management the fulfillment order is SHIPPED with
-                    20 EA. Every step is on <code>scm.warehouse-outbound.events.v1</code> and in the audit UI.</li></ol>
+                <li>Follow <em>open its shipment</em> to shipping (7116): weigh the tote, book <code>SBX</code> / <code>GROUND</code>, put it on the
+                    manifest and close the manifest (its own guide walks through it). Back here the order is SHIPPED with the tracking number;
+                    in order management the fulfillment order is SHIPPED with 20 EA. Every step is on <code>scm.warehouse-outbound.events.v1</code> and in the audit UI.</li></ol>
         </div></div>
     </div>
 </div>

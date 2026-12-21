@@ -117,6 +117,10 @@ scm:
   order-events:
     enabled: ${SCM_ORDER_EVENTS_ENABLED:true}
     topic: scm.order.events.v1
+  # Shipments shipping-service makes of staged orders: ShipmentShipped ships the order here and tells order management.
+  shipping-events:
+    enabled: ${SCM_SHIPPING_EVENTS_ENABLED:true}
+    topic: scm.shipping.events.v1
   # Calls to other services are made as this service (client credentials of scm-warehouse-outbound-service): facilities
   # with enterprise, staging locations with warehouse-config, what an allocation holds with inventory; issues and
   # releases are SENT to inventory through the command log (trusted path: scm-integration role).
@@ -146,6 +150,7 @@ scm:
     purchase-order-ui-url: http://localhost:7112/ui/dashboard
     inbound-ui-url: http://localhost:7113/ui/dashboard
     order-management-ui-url: http://localhost:7114/ui/dashboard
+    shipping-ui-url: http://localhost:7116/ui/dashboard
   # The command log: issues (pick confirmations) and releases (short picks, cancellations) still to send to inventory.
   dispatch:
     enabled: ${SCM_DISPATCH_ENABLED:true}

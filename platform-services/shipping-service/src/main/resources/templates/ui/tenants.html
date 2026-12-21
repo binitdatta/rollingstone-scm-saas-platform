@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org" xmlns:layout="http://www.ultraq.net.nz/thymeleaf/layout"
+      layout:decorate="~{layout/main}">
+<head><title>Tenants</title></head>
+<body>
+<header layout:fragment="band" th:replace="~{fragments/components :: band('Tenants', 'bi-buildings', 'Kept in step with platform-management-service over Kafka. Shipments are taken in only for ACTIVE tenants.')}"></header>
+<div layout:fragment="content">
+    <div class="card">
+        <div class="tc-table-wrap">
+            <table class="table table-tc align-middle">
+                <thead><tr><th>Tenant</th><th>Tenant id</th><th>Status</th><th>Platform version</th><th>Synchronized</th><th>Shipping</th></tr></thead>
+                <tbody>
+                <tr th:each="t : ${tenants}">
+                    <td class="fw-semibold" th:text="${t.template() ? 'PLATFORM' : t.tenantCode()}">ACME</td>
+                    <td class="small"><code th:text="${t.tenantId()}">id</code></td>
+                    <td><span th:replace="~{fragments/components :: status(${t.template() ? 'PLATFORM' : t.status().name()})}"></span></td>
+                    <td class="tc-num" th:text="${t.sourceVersion()}">3</td>
+                    <td class="small"><span th:replace="~{fragments/components :: ts(${t.synchronizedAt()})}"></span></td>
+                    <td class="small"><span th:each="c : ${t.counts()}" class="scm-filter-chip" th:text="|${c.key}: ${c.value}|">shipments: 3</span></td>
+                </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+</body>
+</html>

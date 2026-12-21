@@ -90,7 +90,6 @@ class TenantContextTest {
     void warehouseWorkFollowsTheWarehouseRoles() {
         as(ACME, "warehouse-associate");
         assertThat(code(() -> tenants.operate(null, Permission.PICK))).isEqualTo("OK");
-        assertThat(code(() -> tenants.operate(null, Permission.SHIP))).isEqualTo("OK");
         assertThat(code(() -> tenants.operate(null, Permission.RELEASE))).isEqualTo("RELEASE_ROLE_REQUIRED");
         assertThat(code(() -> tenants.operate(null, Permission.SUPERVISE))).isEqualTo("SUPERVISE_ROLE_REQUIRED");
         assertThat(code(() -> tenants.write(null))).isEqualTo("SETUP_EDIT_ROLE_REQUIRED");              // pick strategies

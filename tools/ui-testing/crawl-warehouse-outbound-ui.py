@@ -10,8 +10,9 @@ pass them on the command line.
 --forms CHANGES DATA in order-management, inventory and warehouse-outbound: order-management (API) releases order
 UIW-<time> (1 CS24 + 3 EA COLA-330-CAN from DC-CHI); by the UI forms acme.supervisor holds the outbound order, is
 refused a release while on hold, lifts the hold and releases it to picking; acme.associate claims the work (acme.picker2
-then gets no form on it), reports 1 EA short, picks the rest into one tote (one form sent twice: counted once), hands the
-tote off and ships. order-management then counts it shipped with 1 EA backordered; the crawl cancels that EA and closes
+then gets no form on it), reports 1 EA short, picks the rest into one tote (one form sent twice: counted once) and hands
+the tote off: STAGED, the page links to its shipment in shipping-service, which the crawl books with SBX/GROUND,
+manifests and closes through shipping's API. The order is SHIPPED and order-management counts it shipped with 1 EA backordered; the crawl cancels that EA and closes
 the order through order-management's API. acme.viewer checks that the same pages offer no forms.
 Python standard library only. Exit code 1 when a page or a step fails.
 """
@@ -21,6 +22,7 @@ ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 ap = argparse.ArgumentParser(description="Crawl the warehouse-outbound UI")
 ap.add_argument("--base", default="http://localhost:7115")
 ap.add_argument("--om", default="http://localhost:7114", help="order-management-service (releases the --forms order)")
+ap.add_argument("--shipping", default="http://localhost:7116", help="shipping-service (ships the --forms order)")
 ap.add_argument("--user", default="acme.supervisor", help="demo user (password SCM_DEMO_USER_PASSWORD)")
 ap.add_argument("--tenant", help="platform staff: switch the session to this tenant code first (the 'Look at' form)")
 ap.add_argument("--pages", nargs="*", help="only these paths (default: every warehouse-outbound page)")
@@ -45,6 +47,7 @@ def client_token(client, secret_key):
 
 BASE = args.base.rstrip("/")
 OM = args.om.rstrip("/")
+SHIPPING = args.shipping.rstrip("/")
 PASSWORD = env("SCM_DEMO_USER_PASSWORD")
 API_TOKEN = client_token("scm-test-wo-acme-supervisor", "SCM_TEST_WO_ACME_SUPERVISOR_SECRET")  # only to find and check records
 
@@ -96,7 +99,7 @@ class Session:
         return url.replace(BASE, ""), (re.sub(r"\s+", " ", flash.group(1)).strip() if flash else None)
 
 
-def call(base, path, token, body=None, key=None):
+def call(base, path, token, body=None, key=None, method=None):
     headers = {"Authorization": "Bearer " + token}
     data = None
     if body is not None:
@@ -104,7 +107,7 @@ def call(base, path, token, body=None, key=None):
         headers["Content-Type"] = "application/json"
     if key:
         headers["Idempotency-Key"] = key
-    req = urllib.request.Request(base + path, data=data, headers=headers, method="POST" if body is not None else "GET")
+    req = urllib.request.Request(base + path, data=data, headers=headers, method=method or ("POST" if body is not None else "GET"))
     with urllib.request.urlopen(req, timeout=30) as r:
         return json.loads(r.read())
 
@@ -243,8 +246,31 @@ check("picked 24 + 2 EA, 1 EA short", [float(l["picked"]) for l in o["lines"]] =
       str([(l["picked"], l["short"]) for l in o["lines"]]))
 url, msg = assoc.form(page, "/handoff", {"barcode": tote, "location": ""})
 check("acme.associate hands the tote off to staging", api(f"/api/v1/outbound-orders/{ob}")["status"] == "STAGED", f"{url} {msg}")
-url, msg = assoc.form(page, "/ship", {"carrierCode": "UPS", "trackingNumber": "1Z-UI-" + t})
-check("acme.associate ships it", api(f"/api/v1/outbound-orders/{ob}")["status"] == "SHIPPED", f"{url} {msg}")
+check("the STAGED page offers no hold and no ship form", sup.find(page, "/hold") is None and assoc.find(page, "/ship") is None)
+check("the STAGED page links to its shipment in shipping-service", "/ui/shipments/by-outbound/" + ob in assoc.get(BASE + page)[2])
+ship_assoc = client_token("scm-test-ship-acme-associate", "SCM_TEST_SHIP_ACME_ASSOCIATE_SECRET")
+ship_sup = client_token("scm-test-ship-acme-supervisor", "SCM_TEST_SHIP_ACME_SUPERVISOR_SECRET")
+
+
+def shipment_of(number):
+    try:
+        return call(SHIPPING, f"/api/v1/shipments/by-outbound/{number}", ship_assoc)
+    except urllib.error.HTTPError:
+        return None
+
+
+sh = wait(lambda: shipment_of(ob), lambda j: j is not None, "shipping-service makes the shipment")
+if sh:
+    n = sh["shipmentNumber"]
+    call(SHIPPING, f"/api/v1/shipments/{n}/carrier", ship_assoc, {"carrierCode": "SBX", "serviceCode": "GROUND"}, method="PUT")
+    for pk in sh["packages"]:
+        call(SHIPPING, f"/api/v1/shipments/{n}/packages/{pk['packageCode']}/weight", ship_assoc, {"weight": 8.2, "weightUom": "KG"})
+    call(SHIPPING, f"/api/v1/shipments/{n}/book", ship_assoc, {})
+    mf = call(SHIPPING, f"/api/v1/shipments/{n}/manifest", ship_assoc, {})["manifestNumber"]
+    call(SHIPPING, f"/api/v1/manifests/{mf}/close", ship_sup, {"comment": "UI crawl"})
+    o = wait(lambda: api(f"/api/v1/outbound-orders/{ob}"), lambda j: j["status"] == "SHIPPED", "ShipmentShipped ships the order here")
+    check("shipping-service shipped it (" + n + " on " + mf + ")", o["status"] == "SHIPPED" and o["shipments"][0]["status"] == "SHIPPED",
+          str(o["shipments"][:1]))
 
 om = wait(lambda: call(OM, f"/api/v1/orders/{so}", om_token), lambda j: j["status"] == "PARTIALLY_SHIPPED", "order-management counts the shipment")
 check("order-management: 1 CS24 + 2 EA shipped, 1 EA backordered",

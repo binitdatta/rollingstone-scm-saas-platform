@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org" xmlns:layout="http://www.ultraq.net.nz/thymeleaf/layout"
+      layout:decorate="~{layout/main}">
+<head><title>Intern guide</title></head>
+<body>
+<header layout:fragment="band" class="ai-hero">
+    <div class="container-xxl">
+        <div class="ai-kicker">Intern demo guide · shipping-service</div>
+        <h1>From staged totes to a shipped, tracked parcel</h1>
+        <p>Five short exercises at the pack bench: a staged outbound order becomes a shipment, the packages are weighed, a parcel carrier
+            service is chosen and booked (labels with tracking numbers), the shipment goes on the carrier's manifest and closing the manifest ships it.</p>
+        <div class="d-flex flex-wrap gap-2">
+            <span class="hero-pill"><i class="bi bi-arrow-repeat"></i>Each staged order once · confirmed shipping</span>
+            <span class="hero-pill"><i class="bi bi-diagram-3"></i>Keycloak · Kafka · MySQL · warehouse-outbound · carrier-master · order management</span>
+            <span class="hero-pill"><i class="bi bi-braces"></i>Postman collection in <code>postman/shipping-service</code></span>
+        </div>
+    </div>
+</header>
+
+<div layout:fragment="content">
+    <div class="dg-card">
+        <div class="dg-card-head"><span><i class="bi bi-arrow-repeat"></i>The rules every shipment follows</span></div>
+        <ol class="scm-pipeline">
+            <li><span><b>It arrives over Kafka.</b> When warehouse-outbound-service stages an order (nothing left to pick, every tote handed off) it publishes
+                <code>OutboundStaged</code> on <code>scm.warehouse-outbound.events.v1</code> with the ship-to address, the picked lines and the totes.
+                This service makes one shipment of it (OPEN), one package per tote, and publishes <code>ShipmentCreated</code> on
+                <code>scm.shipping.events.v1</code>. The same event twice makes one shipment (inbox + one shipment per outbound order).</span></li>
+            <li><span><b>The carrier service is checked with carrier-master.</b> Only an ACTIVE <code>PARCEL</code> service of an ACTIVE carrier can be
+                chosen (<code>CARRIER_NOT_ACTIVE</code>, <code>SERVICE_NOT_OFFERED</code>, <code>MODE_NOT_PARCEL</code> otherwise).</span></li>
+            <li><span><b>Booking needs every package weighed.</b> The carrier simulator checks carrier-master again and each package against the service's
+                weight limit. Booked: a <code>BK-</code> reference, one label with a tracking number per package, BOOKED. Refused: the refusal is kept
+                with a shipping exception and the API answers 422 <code>CARRIER_REFUSED</code>.</span></li>
+            <li><span><b>A booking can be voided until it is on a manifest.</b> A supervisor voids it: the labels are void and the shipment is OPEN
+                again; booking again prints new labels (version 2).</span></li>
+            <li><span><b>Closing the manifest is the ship confirmation.</b> One OPEN manifest per carrier per facility collects the booked shipments. When the
+                carrier collects, a supervisor closes it: every shipment on it gets a ship confirmation and is SHIPPED, <code>ShipmentShipped</code>
+                tells warehouse-outbound (its order becomes SHIPPED) and order management records the fulfillment as shipped. Stock already left
+                inventory when it was picked.</span></li>
+        </ol>
+    </div>
+
+    <div class="dg-card">
+        <div class="dg-card-head"><span><i class="bi bi-people"></i>Who to sign in as</span>
+            <small>password: <code>SCM_DEMO_USER_PASSWORD</code> in <code>infrastructure/.env</code></small></div>
+        <table class="table table-tc align-middle mb-0">
+            <thead><tr><th>User</th><th>Role</th><th>Tenant</th><th>What they do here</th></tr></thead>
+            <tbody>
+            <tr><td><span class="dg-user">acme.associate</span></td><td><code>warehouse-associate</code></td><td>ACME</td><td>Choose the carrier service, weigh, book, put on the manifest.</td></tr>
+            <tr><td><span class="dg-user">acme.supervisor</span> / <span class="dg-user">acme.manager</span></td><td><code>warehouse-supervisor</code> / <code>warehouse-manager</code></td><td>ACME</td><td>All of the above, void a booking, resolve exceptions, close a manifest.</td></tr>
+            <tr><td><span class="dg-user">acme.orders</span></td><td><code>order-manager</code></td><td>ACME</td><td>In order management (7114): places and releases the orders.</td></tr>
+            <tr><td><span class="dg-user">acme.viewer</span> / <span class="dg-user">platform.support</span></td><td><code>tenant-viewer</code> / <code>platform-support</code></td><td>ACME / -</td><td>Read only.</td></tr>
+            </tbody>
+        </table>
+    </div>
+
+    <div class="dg-card">
+        <div class="dg-card-head"><span><i class="bi bi-list-ol"></i>Exercises</span></div>
+
+        <div class="dg-step"><span class="dg-step-no">1</span><div>
+            <h3>A staged order becomes a shipment</h3>
+            <ol><li>In order management (7114) as <span class="dg-user">acme.orders</span>, place an order for <code>COLA-330-CAN</code> 24 <code>EA</code>
+                    from <code>DC-CHI</code> with a ship-to address and release it. In warehouse outbound (7115) release it, pick the 24 into
+                    <code>TOTE-0001</code> and hand the tote off: the outbound order is STAGED.</li>
+                <li>Here, <em>Shipments → To weigh and book</em>: a new shipment, OPEN, with the ship-to address, line 1 with 24 EA and one package
+                    <code>TOTE-0001</code>, not weighed.</li></ol>
+        </div></div>
+
+        <div class="dg-step"><span class="dg-step-no">2</span><div>
+            <h3>Choose a parcel carrier service</h3>
+            <ol><li>As <span class="dg-user">acme.associate</span> try <code>PRF</code> / <code>FTL-REEFER</code> (refused: <code>MODE_NOT_PARCEL</code>) and
+                    <code>LSC</code> / <code>SAME-DAY</code> (refused: <code>CARRIER_NOT_ACTIVE</code>, it is still a draft in carrier-master).</li>
+                <li>Choose <code>SBX</code> / <code>GROUND</code>: the services table shows what carrier-master says, the 68 kg limit and which can be booked.</li></ol>
+        </div></div>
+
+        <div class="dg-step"><span class="dg-step-no">3</span><div>
+            <h3>Weigh and book - the carrier refuses</h3>
+            <ol><li>Weigh <code>TOTE-0001</code> at 70 KG and <em>Book</em>: refused, <code>OVER_WEIGHT_LIMIT</code>. The shipment stays OPEN with a REFUSED
+                    booking and an open shipping exception (also under <em>Exceptions</em>).</li>
+                <li>Weigh it again at 12.5 KG and book: BOOKED, a <code>BK-SBX-</code> reference and a label with an <code>SBX</code> tracking number;
+                    the exception is resolved by the booking.</li></ol>
+        </div></div>
+
+        <div class="dg-step"><span class="dg-step-no">4</span><div>
+            <h3>Void and book again</h3>
+            <ol><li>As <span class="dg-user">acme.associate</span> there is no <em>Void</em> form (the API answers <code>SUPERVISE_ROLE_REQUIRED</code>).</li>
+                <li>As <span class="dg-user">acme.supervisor</span> void it with a comment: OPEN again, label 1 VOID. Book again: label version 2 with a new
+                    tracking number.</li></ol>
+        </div></div>
+
+        <div class="dg-step"><span class="dg-step-no">5</span><div>
+            <h3>Manifest and ship</h3>
+            <ol><li><em>Put on the carrier's manifest</em>: MANIFESTED, on a new OPEN <code>MF-SBX-</code> manifest for DC-CHI (the next SBX shipment joins
+                    the same one).</li>
+                <li>As <span class="dg-user">acme.supervisor</span> open the manifest and <em>Close and ship</em>: the shipment is SHIPPED with a ship
+                    confirmation. In warehouse outbound the order is SHIPPED with the tracking number; in order management the fulfillment order is
+                    SHIPPED with 24 EA. Every step is on <code>scm.shipping.events.v1</code> and in the audit UI.</li></ol>
+        </div></div>
+    </div>
+</div>
+</body>
+</html>

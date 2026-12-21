@@ -1,5 +1,10 @@
 -- Rollingstone SCM SaaS | 29 | scm_shipping_db
 -- Authoritative outbound shipment, load, carrier labels and ship confirmation orchestration.
+-- References to other services hold their codes (facility, owner = legal entity, customer, item, carrier,
+-- carrier service); outbound_*_ref and package_ref are ids in warehouse-outbound-service (shipping-service,
+-- 2026-12-21). active_package_claim, staging_assignment, shipping_load, load_stop, load_shipment, load_package,
+-- loading_task, loading_confirmation, load_verification, trailer_seal, shipping_document, ship_inventory_command,
+-- shipment_asn, load_departure, ship_reconciliation and ship_reversal are kept for later.
 -- MySQL 8.0.16+ / 8.4; run once on empty schema. UTC; external references are logical.
 CREATE DATABASE IF NOT EXISTS `scm_shipping_db` CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;
 USE `scm_shipping_db`;
@@ -18,16 +23,19 @@ CREATE TABLE tenant_registry (
 CREATE TABLE `shipment` (
   tenant_id VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
   id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
-  `facility_ref` BIGINT UNSIGNED NOT NULL,
+  `facility_ref` VARCHAR(64) NOT NULL,
   `shipment_number` VARCHAR(100) NOT NULL,
-  `carrier_ref` BIGINT UNSIGNED NULL,
-  `carrier_service_ref` BIGINT UNSIGNED NULL,
+  `owner_ref` VARCHAR(64) NOT NULL,
+  `service_level` VARCHAR(64) NULL,
+  `carrier_ref` VARCHAR(64) NULL,
+  `carrier_service_ref` VARCHAR(64) NULL,
   `mode` VARCHAR(64) NOT NULL,
   `destination_type` VARCHAR(64) NOT NULL,
-  `destination_ref` BIGINT UNSIGNED NULL,
+  `destination_ref` VARCHAR(64) NULL,
   `status` VARCHAR(64) NOT NULL,
   `ship_by` DATETIME(6) NULL,
   `shipped_at` DATETIME(6) NULL,
+  `comment` VARCHAR(1000) NULL,
   lifecycle_status ENUM('ACTIVE','INACTIVE','DRAFT','ARCHIVED') NOT NULL DEFAULT 'ACTIVE',
   row_version BIGINT UNSIGNED NOT NULL DEFAULT 0,
   created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
@@ -47,6 +55,9 @@ CREATE TABLE `shipment_order` (
   id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
   `shipment_id` BIGINT UNSIGNED NOT NULL,
   `outbound_order_ref` BIGINT UNSIGNED NOT NULL,
+  `outbound_number` VARCHAR(64) NOT NULL,
+  `order_number` VARCHAR(64) NOT NULL,
+  `fulfillment_number` VARCHAR(64) NOT NULL,
   lifecycle_status ENUM('ACTIVE','INACTIVE','DRAFT','ARCHIVED') NOT NULL DEFAULT 'ACTIVE',
   row_version BIGINT UNSIGNED NOT NULL DEFAULT 0,
   created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
@@ -58,7 +69,8 @@ CREATE TABLE `shipment_order` (
   KEY ix_tenant_lifecycle (tenant_id, lifecycle_status, id),
   FOREIGN KEY (tenant_id) REFERENCES tenant_registry(tenant_id),
   FOREIGN KEY (tenant_id, `shipment_id`) REFERENCES `shipment` (tenant_id, id),
-  UNIQUE KEY (tenant_id, `shipment_id`, `outbound_order_ref`)
+  UNIQUE KEY (tenant_id, `shipment_id`, `outbound_order_ref`),
+  UNIQUE KEY (tenant_id, `outbound_order_ref`)
 ) ENGINE=InnoDB;
 
 CREATE TABLE `shipment_line` (
@@ -66,7 +78,8 @@ CREATE TABLE `shipment_line` (
   id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
   `order_id` BIGINT UNSIGNED NOT NULL,
   `outbound_line_ref` BIGINT UNSIGNED NOT NULL,
-  `item_ref` BIGINT UNSIGNED NOT NULL,
+  `order_line_number` INT UNSIGNED NOT NULL,
+  `item_ref` VARCHAR(64) NOT NULL,
   `planned_qty` DECIMAL(20,6) NOT NULL,
   `shipped_qty` DECIMAL(20,6) NOT NULL,
   `uom` VARCHAR(64) NOT NULL,
@@ -112,8 +125,8 @@ CREATE TABLE `shipment_package` (
   `package_ref` BIGINT UNSIGNED NOT NULL,
   `handling_unit_ref` BIGINT UNSIGNED NULL,
   `package_code` VARCHAR(100) NOT NULL,
-  `weight` DECIMAL(20,6) NOT NULL,
-  `weight_uom` VARCHAR(64) NOT NULL,
+  `weight` DECIMAL(20,6) NULL,
+  `weight_uom` VARCHAR(64) NULL,
   `status` VARCHAR(64) NOT NULL,
   lifecycle_status ENUM('ACTIVE','INACTIVE','DRAFT','ARCHIVED') NOT NULL DEFAULT 'ACTIVE',
   row_version BIGINT UNSIGNED NOT NULL DEFAULT 0,
@@ -386,6 +399,11 @@ CREATE TABLE `carrier_booking` (
   `shipment_id` BIGINT UNSIGNED NOT NULL,
   `request_uuid` BINARY(16) NOT NULL,
   `booking_reference` VARCHAR(255) NULL,
+  `carrier_ref` VARCHAR(64) NOT NULL,
+  `carrier_service_ref` VARCHAR(64) NOT NULL,
+  `reason_code` VARCHAR(64) NULL,
+  `detail` VARCHAR(1000) NULL,
+  `booked_at` DATETIME(6) NULL,
   `status` VARCHAR(64) NOT NULL,
   lifecycle_status ENUM('ACTIVE','INACTIVE','DRAFT','ARCHIVED') NOT NULL DEFAULT 'ACTIVE',
   row_version BIGINT UNSIGNED NOT NULL DEFAULT 0,
@@ -398,7 +416,8 @@ CREATE TABLE `carrier_booking` (
   KEY ix_tenant_lifecycle (tenant_id, lifecycle_status, id),
   FOREIGN KEY (tenant_id) REFERENCES tenant_registry(tenant_id),
   FOREIGN KEY (tenant_id, `shipment_id`) REFERENCES `shipment` (tenant_id, id),
-  UNIQUE KEY (tenant_id, `request_uuid`)
+  UNIQUE KEY (tenant_id, `request_uuid`),
+  KEY (tenant_id, `shipment_id`, `status`)
 ) ENGINE=InnoDB;
 
 CREATE TABLE `carrier_label` (
@@ -409,6 +428,7 @@ CREATE TABLE `carrier_label` (
   `label_version` INT UNSIGNED NOT NULL,
   `tracking_number` VARCHAR(255) NULL,
   `object_key` VARCHAR(255) NULL,
+  `label_text` VARCHAR(2000) NULL,
   `status` VARCHAR(64) NOT NULL,
   lifecycle_status ENUM('ACTIVE','INACTIVE','DRAFT','ARCHIVED') NOT NULL DEFAULT 'ACTIVE',
   row_version BIGINT UNSIGNED NOT NULL DEFAULT 0,
@@ -428,11 +448,12 @@ CREATE TABLE `carrier_label` (
 CREATE TABLE `carrier_manifest` (
   tenant_id VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
   id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
-  `facility_ref` BIGINT UNSIGNED NOT NULL,
-  `carrier_ref` BIGINT UNSIGNED NOT NULL,
+  `facility_ref` VARCHAR(64) NOT NULL,
+  `carrier_ref` VARCHAR(64) NOT NULL,
   `manifest_number` VARCHAR(100) NOT NULL,
   `status` VARCHAR(64) NOT NULL,
   `closed_at` DATETIME(6) NULL,
+  `open_manifest_key` VARCHAR(130) GENERATED ALWAYS AS (CASE WHEN `status` = 'OPEN' THEN CONCAT(`facility_ref`, '|', `carrier_ref`) END) STORED,
   lifecycle_status ENUM('ACTIVE','INACTIVE','DRAFT','ARCHIVED') NOT NULL DEFAULT 'ACTIVE',
   row_version BIGINT UNSIGNED NOT NULL DEFAULT 0,
   created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
@@ -443,7 +464,9 @@ CREATE TABLE `carrier_manifest` (
   UNIQUE KEY (id),
   KEY ix_tenant_lifecycle (tenant_id, lifecycle_status, id),
   FOREIGN KEY (tenant_id) REFERENCES tenant_registry(tenant_id),
-  UNIQUE KEY (tenant_id, `facility_ref`, `carrier_ref`, `manifest_number`)
+  UNIQUE KEY (tenant_id, `facility_ref`, `carrier_ref`, `manifest_number`),
+  UNIQUE KEY (tenant_id, `open_manifest_key`),
+  KEY (tenant_id, `status`)
 ) ENGINE=InnoDB;
 
 CREATE TABLE `manifest_package` (
@@ -463,7 +486,8 @@ CREATE TABLE `manifest_package` (
   FOREIGN KEY (tenant_id) REFERENCES tenant_registry(tenant_id),
   FOREIGN KEY (tenant_id, `manifest_id`) REFERENCES `carrier_manifest` (tenant_id, id),
   FOREIGN KEY (tenant_id, `package_id`) REFERENCES `shipment_package` (tenant_id, id),
-  UNIQUE KEY (tenant_id, `manifest_id`, `package_id`)
+  UNIQUE KEY (tenant_id, `manifest_id`, `package_id`),
+  UNIQUE KEY (tenant_id, `package_id`)
 ) ENGINE=InnoDB;
 
 CREATE TABLE `shipping_document` (
@@ -507,7 +531,8 @@ CREATE TABLE `ship_confirmation` (
   KEY ix_tenant_lifecycle (tenant_id, lifecycle_status, id),
   FOREIGN KEY (tenant_id) REFERENCES tenant_registry(tenant_id),
   FOREIGN KEY (tenant_id, `shipment_id`) REFERENCES `shipment` (tenant_id, id),
-  UNIQUE KEY (tenant_id, `confirmation_uuid`)
+  UNIQUE KEY (tenant_id, `confirmation_uuid`),
+  UNIQUE KEY (tenant_id, `shipment_id`)
 ) ENGINE=InnoDB;
 
 CREATE TABLE `ship_inventory_command` (
@@ -589,6 +614,8 @@ CREATE TABLE `shipment_status_history` (
   `to_status` VARCHAR(64) NOT NULL,
   `occurred_at` DATETIME(6) NOT NULL,
   `actor_subject` VARCHAR(255) NOT NULL,
+  `reason_code` VARCHAR(64) NULL,
+  `comment` VARCHAR(1000) NULL,
   lifecycle_status ENUM('ACTIVE','INACTIVE','DRAFT','ARCHIVED') NOT NULL DEFAULT 'ACTIVE',
   row_version BIGINT UNSIGNED NOT NULL DEFAULT 0,
   created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
@@ -610,6 +637,7 @@ CREATE TABLE `shipping_exception` (
   `reason_code` VARCHAR(64) NOT NULL,
   `detail` VARCHAR(1000) NOT NULL,
   `status` VARCHAR(64) NOT NULL,
+  `resolved_at` DATETIME(6) NULL,
   lifecycle_status ENUM('ACTIVE','INACTIVE','DRAFT','ARCHIVED') NOT NULL DEFAULT 'ACTIVE',
   row_version BIGINT UNSIGNED NOT NULL DEFAULT 0,
   created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),

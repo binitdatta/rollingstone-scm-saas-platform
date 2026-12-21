@@ -10,6 +10,8 @@
   allocation holds, issues at pick, gives back short picks and cancellations.
 - order-management-service on 7114: releases the fulfillment orders that arrive here and follows what this service
   reports. Without it nothing arrives (the service itself still starts).
+- shipping-service on 7116 (with carrier-master-service on 7109): ships the staged orders. Without it a staged order
+  stays STAGED.
 
 ## 1. One-time: add the warehouse-outbound clients to Keycloak
 
@@ -78,13 +80,13 @@ Open <http://localhost:7115> and sign in.
 - **Overview**: outbound orders and pick work by status, active holds, open pick exceptions, inventory commands.
 - **Outbound**: the list (status, facility, search) and one order with its lines (and what inventory holds for each),
   holds, cancellations, shortages, pick runs with work and containers, inventory commands, shipments and history; hold,
-  lift, cancel a line, cancel, release to picking, hand off a container, ship, resend - each shown only to the roles that
-  may use it.
+  lift, cancel a line, cancel, release to picking, hand off a container, resend - each shown only to the roles that
+  may use it. A STAGED or SHIPPED order links to its shipment in shipping-service.
 - **Picking**: open pick work, *My work*, one work with its pick lines (location, lot, LPN); take, pick into a container,
   report short, unassign. Work assigned to someone else shows no forms.
 - **Failed commands**: the supervisor's work list.
 - **Setup**: pick strategies (governed, *Approvals*).
-- **Intern guide**: five exercises (an order arrives, hold and release, pick into a tote, the shelf is short, stage and ship).
+- **Intern guide**: five exercises (an order arrives, hold and release, pick into a tote, the shelf is short, stage and ship through shipping-service).
 
 ## 4. API tests
 
@@ -92,12 +94,13 @@ Open <http://localhost:7115> and sign in.
 cd tools/api-testing && ./run-warehouse-outbound-service.sh
 ```
 
-The collection drives both services: order-management-service (7114) must be up. The collection is generated: edit
+The collection drives order-management-service (7114) and shipping-service (7116, with carrier-master 7109): all must be up. The collection is generated: edit
 `tools/api-testing/builders/build-warehouse-outbound-service-collection.py`, not the JSON.
 
-**Coverage** (117 requests in the collection, about 125-132 executed with polls and the pick loop, 324-326 assertions,
-`postman/warehouse-outbound-service`; run on 2026-12-21: 0 failed):
-- tokens for 14 test clients, the order-management order manager, an inventory associate and the audit reader;
+**Coverage** (126 requests in the collection, about 135-140 executed with polls and the pick loop, about 359 assertions,
+`postman/warehouse-outbound-service`; run on 2026-12-21 with shipping-service: 139 executed, 359 assertions, 0 failed):
+- tokens for 14 test clients, the order-management order manager, an inventory associate, shipping's associate and
+  supervisor, and the audit reader;
 - scope and roles: no token, `me` per role, the dashboard, GLOBEX sees none of ACME's orders;
 - pick strategies: the template and DC-CHI-DISCRETE, wrong role, unknown method and container type, staging without a
   facility, an unknown staging location, a draft, four eyes, rejected, no facility in a template;
@@ -110,9 +113,11 @@ The collection drives both services: order-management-service (7114) must be up.
   the rest picked into one tote (barcode upper-cased) and replayed by key, nothing left, then every other pick line;
   every ISSUE and the RELEASE confirmed; inventory issued 24 + 4 and released 2; order management mirrors issued and
   released and backorders 2 EA; a finished work cannot be unassigned;
-- hand-off and ship: not shipped before staging, unknown container, unknown location, handed off at the strategy's
-  staging location, handed off twice, a viewer cannot ship, shipped (carrier upper-cased), shipped twice; order
-  management PARTIALLY_SHIPPED with the fulfillment order SHIPPED, the 2 backordered EA cancelled there, SHIPPED, closed;
+- hand-off and shipping: unknown container, unknown location, handed off at the strategy's staging location (STAGED),
+  handed off twice, no hold on a STAGED order (`ALREADY_STAGED`), the stand-in ship endpoint gone; shipping-service makes
+  the shipment (OutboundStaged) and the order shows it OPEN, BOOKED with the tracking number after SBX/GROUND, a weight and
+  a booking there, then SHIPPED here once the manifest is closed (ShipmentShipped: carrier, tracking, shipped quantities);
+  order management PARTIALLY_SHIPPED with the fulfillment order SHIPPED, the 2 backordered EA cancelled there, SHIPPED, closed;
 - cancel before picking (order B, 3 EA): wrong role, more than open, 1 EA cancelled (RELEASE confirmed, order management
   backorders 1 EA), the rest cancelled, a cancelled order not released, inventory released all 3, the fulfillment order
   CANCELLED there, order B cancelled there;
@@ -141,7 +146,8 @@ A page passes when it answers 200 without an error text. Record numbers are look
 tests once first. `--forms` **changes data**: order management (API) releases `UIW-<time>` (1 CS24 + 3 EA cola);
 acme.supervisor holds the outbound order, is refused a release on hold, lifts and releases it; acme.associate claims the
 work (acme.picker2 then gets no form on it), reports 1 EA short, picks the rest into one tote (one form sent twice,
-counted once), hands it off and ships; order management counts 1 CS24 + 2 EA shipped and 1 EA backordered, which the
+counted once) and hands it off: STAGED, no hold or ship form, a link to the shipment; the crawl ships it through
+shipping-service's API (SBX/GROUND, weight, book, manifest, close) and the order is SHIPPED; order management counts 1 CS24 + 2 EA shipped and 1 EA backordered, which the
 crawl cancels before closing the order; acme.viewer sees no forms.
 
 ## 6. Troubleshooting
@@ -155,7 +161,8 @@ crawl cancels before closing the order; acme.viewer sees no forms.
 | Lines short `NOT_RESERVED` at release | inventory no longer holds that much for the allocation (given back or expired); order management backorders it |
 | Commands stay PENDING | inventory is down (retried with back-off) or `SCM_DISPATCH_ENABLED=false`; see attempts, last error, next attempt on the order |
 | Command FAILED with `403 INTEGRATION_NOT_ALLOWED` | inventory runs a build without `issue:` / `release:` on its scm-integration allowlist |
-| `409 INVENTORY_NOT_CONFIRMED` on ship | an ISSUE is PENDING or FAILED: wait, or resend the failed ones (supervisor) |
+| A STAGED order never becomes SHIPPED | shipping-service is down, its shipment is not on a closed manifest yet, or `SCM_SHIPPING_EVENTS_ENABLED=false`; open its shipment from the order page |
+| `409 ALREADY_STAGED` on a hold | the order is shipping-service's now: void its booking there instead |
 | `409 WORK_ASSIGNED_TO_OTHER` | someone else claimed the work; a supervisor can unassign or pick on it |
 | `409 CONTAINER_IN_OTHER_RUN` | that barcode is an open container of another order's run: use another tote |
 | `422 WRONG_LOT` / `WRONG_LPN` | the scanned label is not the one the pick line names (lot and LPN of the reserved balance) |

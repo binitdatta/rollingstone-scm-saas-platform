@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org" xmlns:layout="http://www.ultraq.net.nz/thymeleaf/layout"
+      layout:decorate="~{layout/main}">
+<head><title>Shipping exceptions</title></head>
+<body>
+<header layout:fragment="band" th:replace="~{fragments/components :: band('Shipping exceptions', 'bi-exclamation-octagon', 'Open carrier refusals, newest first: change the carrier service or the weights and book again; a supervisor marks them resolved (a successful booking resolves them too).')}"></header>
+<div layout:fragment="content">
+    <div th:replace="~{fragments/components :: scope}"></div>
+    <div class="card">
+        <div class="tc-table-wrap">
+            <table class="table table-tc align-middle">
+                <thead><tr><th>Raised (UTC)</th><th>Shipment</th><th>Status</th><th>Carrier / service</th><th>Reason</th><th>Detail</th><th>By</th></tr></thead>
+                <tbody>
+                <tr th:each="x : ${page.content()}">
+                    <td class="small"><span th:replace="~{fragments/components :: ts(${x['createdAt']})}"></span></td>
+                    <td class="fw-semibold"><a th:href="@{/ui/shipments/{n}(n=${x['shipmentNumber']})}" th:text="${x['shipmentNumber']}">SH-1</a></td>
+                    <td><span th:replace="~{fragments/components :: status(${x['shipmentStatus']})}"></span></td>
+                    <td class="small" th:text="${x['carrierCode'] == null ? '-' : x['carrierCode'] + ' / ' + x['serviceCode']}">SBX / GROUND</td>
+                    <td class="small fw-semibold" th:text="${x['reasonCode']}">OVER_WEIGHT_LIMIT</td>
+                    <td class="small" th:text="${x['detail']}">detail</td>
+                    <td class="small" th:text="${x['by']}">who</td>
+                </tr>
+                <tr th:if="${#lists.isEmpty(page.content())}"><td colspan="7" class="scm-empty">No open shipping exceptions.</td></tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+    <nav th:replace="~{fragments/components :: apager(${page}, '/ui/exceptions')}"></nav>
+</div>
+</body>
+</html>
