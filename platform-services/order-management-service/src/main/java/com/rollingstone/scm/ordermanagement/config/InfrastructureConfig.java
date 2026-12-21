@@ -28,7 +28,7 @@ public class InfrastructureConfig {
                                 + "delivery groups taken through a channel, checked with customer-master, item, enterprise and reference "
                                 + "data; placing an order writes a command log that reserves stock in inventory-service (retried until "
                                 + "confirmed; what cannot be reserved is backordered), holds, cancellations, fulfillment orders released per "
-                                + "facility and a stand-in shipment confirmation. Requires a Keycloak access token whose aud contains "
+                                + "facility, followed through warehouse-outbound (picks, short picks, shipments). Requires a Keycloak access token whose aud contains "
                                 + "scm-order-management-service. Commands that create records require an Idempotency-Key header."))
                 .components(new Components().addSecuritySchemes("bearer-jwt",
                         new SecurityScheme().type(SecurityScheme.Type.HTTP).scheme("bearer").bearerFormat("JWT")))

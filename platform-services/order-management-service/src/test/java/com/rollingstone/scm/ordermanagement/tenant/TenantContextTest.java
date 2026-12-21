@@ -99,13 +99,12 @@ class TenantContextTest {
         assertThat(code(() -> tenants.operate(null, Permission.HOLD))).isEqualTo("OK");
         assertThat(code(() -> tenants.write(null))).isEqualTo("OK");
         assertThat(code(() -> tenants.approve(null))).isEqualTo("OK");
-        assertThat(code(() -> tenants.operate(null, Permission.SHIP))).isEqualTo("SHIP_ROLE_REQUIRED");
         as(ACME, "finance-analyst");
         assertThat(code(() -> tenants.operate(null, Permission.HOLD))).isEqualTo("OK");
         assertThat(code(() -> tenants.operate(null, Permission.TAKE_ORDER))).isEqualTo("TAKE_ORDER_ROLE_REQUIRED");
-        as(ACME, "warehouse-associate");
-        assertThat(code(() -> tenants.operate(null, Permission.SHIP))).isEqualTo("OK");
+        as(ACME, "warehouse-associate");   // warehouse work is in warehouse-outbound-service now
         assertThat(code(() -> tenants.operate(null, Permission.MANAGE))).isEqualTo("MANAGE_ROLE_REQUIRED");
+        assertThat(code(() -> tenants.operate(null, Permission.TAKE_ORDER))).isEqualTo("TAKE_ORDER_ROLE_REQUIRED");
     }
 
     @Test

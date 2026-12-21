@@ -9,7 +9,7 @@ import org.springframework.scheduling.annotation.EnableScheduling;
 /**
  * Order management service: customer orders taken through sales channels, stock reserved for them in inventory-service
  * through a command log (what cannot be reserved is backordered), holds, cancellations, and fulfillment orders
- * released per facility, with a stand-in shipment confirmation until warehouse-outbound exists.
+ * released per facility to warehouse-outbound-service, which reports picks, short picks and shipments back over Kafka.
  * Owns scm_order_management_db.
  */
 @SpringBootApplication

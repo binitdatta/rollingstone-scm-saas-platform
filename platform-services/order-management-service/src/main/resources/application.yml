@@ -112,6 +112,11 @@ scm:
   tenant-sync:
     enabled: true
     topic: scm.platform.events.v1
+  # What warehouse-outbound-service (7115) did with the fulfillment orders released here: accepted (hand-off ACCEPTED),
+  # picked (stock issued), shorted (line reduced, backorder opened) and shipped.
+  outbound-events:
+    enabled: true
+    topic: scm.warehouse-outbound.events.v1
   # Calls to other services are made as this service (client credentials of scm-order-management-service): currencies
   # with reference-data, legal entities and facilities with enterprise, items and units with item, whether an account
   # may order with customer-master; allocations are SENT to inventory through the command log (trusted path:

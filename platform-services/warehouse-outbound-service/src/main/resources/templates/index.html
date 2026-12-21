@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org" xmlns:layout="http://www.ultraq.net.nz/thymeleaf/layout"
+      xmlns:sec="http://www.thymeleaf.org/extras/spring-security" layout:decorate="~{layout/main}">
+<head><title>Welcome</title></head>
+<body>
+<div layout:fragment="content">
+    <section class="tc-hero mb-4">
+        <div class="row g-4 align-items-center">
+            <div class="col-lg-8">
+                <div class="tc-eyebrow tc-eyebrow-light">Rollingstone SCM · warehouse outbound service</div>
+                <h1>Pick, stage and ship</h1>
+                <p class="lead mb-3">What a facility must ship for every fulfillment order order management releases: released to picking as
+                    pick work location by location, picked into totes with the stock issued in inventory, short picks backordered, totes handed
+                    off to staging - with every call to inventory retried until it is confirmed.</p>
+                <a sec:authorize="!isAuthenticated()" class="btn btn-light btn-lg" th:href="@{/oauth2/authorization/keycloak}">
+                    <i class="bi bi-shield-lock me-1"></i>Sign in with Keycloak</a>
+                <a sec:authorize="isAuthenticated()" class="btn btn-light btn-lg" th:href="@{/ui/dashboard}">
+                    <i class="bi bi-speedometer2 me-1"></i>Open the overview</a>
+                <a class="btn btn-outline-light btn-lg ms-2" th:href="@{/swagger-ui.html}"><i class="bi bi-braces me-1"></i>API docs</a>
+            </div>
+            <div class="col-lg-4">
+                <div class="row g-2">
+                    <div class="col-6"><div class="tc-hero-stat scm-hero-stat"><b>Intake</b><span>Kafka · each hand-off once</span></div></div>
+                    <div class="col-6"><div class="tc-hero-stat scm-hero-stat"><b>Pick work</b><span>per location · per balance</span></div></div>
+                    <div class="col-6"><div class="tc-hero-stat scm-hero-stat"><b>Command log</b><span>issue · release · retried</span></div></div>
+                    <div class="col-6"><div class="tc-hero-stat scm-hero-stat"><b>Staging</b><span>totes handed off · ship</span></div></div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <div class="row g-3">
+        <div class="col-md-4">
+            <div class="card h-100"><div class="card-body">
+                <div class="d-flex gap-3"><span class="tc-tile-icon"><i class="bi bi-inbox"></i></span>
+                    <div><h2 class="h6 fw-bold mb-1">Each hand-off once</h2>
+                        <p class="text-secondary small mb-0">Fulfillment orders arrive on Kafka from order management. Each becomes one outbound order
+                            in the item's base unit, with the allocation key that holds its stock; a resent hand-off is answered, not duplicated.</p></div></div>
+            </div></div>
+        </div>
+        <div class="col-md-4">
+            <div class="card h-100"><div class="card-body">
+                <div class="d-flex gap-3"><span class="tc-tile-icon"><i class="bi bi-basket"></i></span>
+                    <div><h2 class="h6 fw-bold mb-1">A walk built from reservations</h2>
+                        <p class="text-secondary small mb-0">Release reads what inventory reserved and turns it into pick work per location, a pick line
+                            per balance with its lot and pallet. Pickers take work, confirm into totes, or report what is not there.</p></div></div>
+            </div></div>
+        </div>
+        <div class="col-md-4">
+            <div class="card h-100"><div class="card-body">
+                <div class="d-flex gap-3"><span class="tc-tile-icon"><i class="bi bi-arrow-repeat"></i></span>
+                    <div><h2 class="h6 fw-bold mb-1">Nothing is lost between services</h2>
+                        <p class="text-secondary small mb-0">Every pick (issue) and short (release) is written with the change and sent to inventory at
+                            once, retried until it answers. Order management hears accepted, picked, short and shipped and keeps its order in step.</p></div></div>
+            </div></div>
+        </div>
+    </div>
+</div>
+</body>
+</html>

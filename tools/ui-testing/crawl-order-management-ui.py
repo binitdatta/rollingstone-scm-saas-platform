@@ -13,8 +13,9 @@ infrastructure/.env (SCM_DEMO_USER_PASSWORD, SCM_TEST_OM_ACME_ORDERS_SECRET): ne
 
 --forms CHANGES DATA in order-management and inventory: by the UI forms acme.agent takes order UI-<time> for MW-100045
 (after one refused try with an unknown item) and places it (2 CS24 + 3 EA COLA-330-CAN from DC-CHI, reserved in
-inventory), acme.finance holds it and lifts the hold, acme.orders releases it, acme.associate ships it in two goes (the
-same form sent twice: counted once), acme.orders closes it. acme.viewer then checks that the same pages offer no forms.
+inventory), acme.finance holds it and lifts the hold, acme.orders releases it to warehouse-outbound (the fulfillment page offers no shipment form any more; while the
+hand-off is WAITING acme.orders sends it again), and the order stays RELEASED: picking and shipping it is the
+warehouse-outbound crawl's job. acme.viewer then checks that the same pages offer no forms.
 Python standard library only. Exit code 1 when a page or a step fails.
 """
 import argparse, html, http.cookiejar, json, os, re, sys, time, urllib.error, urllib.parse, urllib.request
@@ -162,7 +163,7 @@ def wait(path, pred, what, tries=30):
     return api(path)
 
 
-print("\nUI forms: one order from the draft to CLOSED")
+print("\nUI forms: one order from the draft to the warehouse")
 t = time.strftime("%H%M%S")
 so = "UI-" + t
 agent, finance, orders, assoc, viewer = (Session(u) for u in ("acme.agent", "acme.finance", "acme.orders", "acme.associate", "acme.viewer"))
@@ -193,18 +194,17 @@ o = api(f"/api/v1/orders/{so}")
 check("acme.orders releases it to the warehouse", o["status"] == "RELEASED" and len(o["fulfillments"]) == 1, f"{url} {msg}")
 fo = o["fulfillments"][0]["fulfillmentNumber"]
 
-url, msg = assoc.form("/ui/fulfillments/" + fo, "/ship", {"ship_1": "2", "ship_2": "1", "trackingNumber": "1Z-UI-" + t})
-again = dict(assoc.last)
-check("acme.associate ships 2 CS24 + 1 EA", url == "/ui/fulfillments/" + fo, f"{url} {msg}")
-url, msg = assoc.post("/ui/fulfillments/" + fo + "/ship", again)
+check("the fulfillment page offers no shipment form (warehouse-outbound ships)", orders.find("/ui/fulfillments/" + fo, "/ship") is None
+      and assoc.find("/ui/fulfillments/" + fo, "/ship") is None)
 f = api(f"/api/v1/fulfillment-orders/{fo}")
-check("the same form sent twice is counted once", [float(l["shippedQty"]) for l in f["lines"]] == [2.0, 1.0], f"{msg}")
-url, msg = assoc.form("/ui/fulfillments/" + fo, "/ship", {"ship_1": "", "ship_2": "2"})
-check("acme.associate ships the last 2 EA", api(f"/api/v1/fulfillment-orders/{fo}")["status"] == "SHIPPED", f"{url} {msg}")
-o = wait(f"/api/v1/orders/{so}", lambda j: j["status"] == "SHIPPED" and j["commandSummary"].get("PENDING", 0) == 0, "inventory issues the stock")
-check("inventory issued 48 + 3 EA", [float(l["reservations"][0]["issued"]) for l in o["lines"]] == [48.0, 3.0])
-url, msg = orders.form("/ui/orders/" + so, "/close", {"comment": "delivered"})
-check("acme.orders closes it", api(f"/api/v1/orders/{so}")["status"] == "CLOSED", f"{url} {msg}")
+if f["handoff"][0]["status"] == "WAITING":
+    url, msg = orders.form("/ui/fulfillments/" + fo, "/resend-handoff", {})
+    check("acme.orders sends the WAITING hand-off again", url == "/ui/fulfillments/" + fo and "again" in (msg or ""), f"{url} {msg}")
+else:
+    check("hand-off accepted by warehouse-outbound: no resend form", orders.find("/ui/fulfillments/" + fo, "/resend-handoff") is None,
+          f["handoff"][0]["status"])
+check("acme.associate gets no resend form", assoc.find("/ui/fulfillments/" + fo, "/resend-handoff") is None)
+check("the order stays RELEASED until the warehouse reports", api(f"/api/v1/orders/{so}")["status"] in ("RELEASED", "PARTIALLY_SHIPPED", "SHIPPED"))
 
 for page in ("/ui/orders/" + so, "/ui/fulfillments/" + fo, "/ui/orders/new", "/ui/ref/sales-channels/WEB"):
     s, url, body = viewer.get(BASE + page)

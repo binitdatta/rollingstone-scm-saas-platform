@@ -116,16 +116,4 @@ public final class OrderRequests {
             @NotBlank @Pattern(regexp = CODE, message = CODE_MESSAGE) String reasonCode,
             @Size(max = 1000) String comment) {
     }
-
-    /** One line of a shipment: how much of a fulfillment line left the building (default: all still open). */
-    public record ShipLineBody(
-            @NotNull @Min(1) Integer lineNumber,
-            @DecimalMin(value = "0.000001") @Digits(integer = 14, fraction = 6) BigDecimal quantity) {
-    }
-
-    /** Confirm a shipment of a released fulfillment order (stand-in for warehouse-outbound). No lines = everything open. */
-    public record ShipBody(
-            @Size(max = 200) List<@Valid ShipLineBody> lines,
-            @Size(max = 200) String trackingNumber) {
-    }
 }

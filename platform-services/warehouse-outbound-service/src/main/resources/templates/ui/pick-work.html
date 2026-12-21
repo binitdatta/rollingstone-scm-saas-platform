@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org" xmlns:layout="http://www.ultraq.net.nz/thymeleaf/layout"
+      layout:decorate="~{layout/main}">
+<head><title th:text="${w['workNumber']}">Pick work</title></head>
+<body>
+<header layout:fragment="band" th:replace="~{fragments/components :: band(${w['workNumber']}, 'bi-basket', ${'Go to ' + w['location'] + ' for outbound order ' + w['outboundNumber'] + ' (pick run ' + w['runNumber'] + ')'})}"></header>
+<div layout:fragment="content" th:with="st=${w['status']}, wn=${w['workNumber']}, mineToo=${w['worker'] == null or w['worker'] == workerName or canSupervise},
+        live=${st != 'COMPLETED' and st != 'CANCELLED'}">
+    <div th:replace="~{fragments/components :: scope}"></div>
+
+    <div class="alert alert-danger d-flex gap-2 align-items-center" th:if="${w['onHold']}">
+        <i class="bi bi-pause-circle"></i><div>Outbound order <b th:text="${w['outboundNumber']}">OB</b> is <b>on hold</b>: stop picking until the hold is released.</div></div>
+    <div class="alert alert-warning d-flex gap-2 align-items-center" th:if="${live and w['worker'] != null and w['worker'] != workerName}">
+        <i class="bi bi-person-lock"></i><div>This work is assigned to <b th:text="${w['worker']}">who</b>.
+        <span th:if="${canSupervise}">As a supervisor you can still work it or give it to someone else.</span></div></div>
+
+    <div class="row g-3 mb-3">
+        <div class="col-lg-4">
+            <div class="card h-100">
+                <div class="card-header d-flex align-items-center gap-2">Pick work <span th:replace="~{fragments/components :: status(${st})}"></span>
+                    <a class="ms-auto small" th:href="@{/api/v1/pick-work/{w}(w=${wn})}" target="_blank">JSON</a></div>
+                <div class="card-body">
+                    <dl class="row mb-0 small">
+                        <dt class="col-sm-5">Location</dt><dd class="col-sm-7"><code th:text="${w['location']}">LOC</code></dd>
+                        <dt class="col-sm-5">Outbound order</dt><dd class="col-sm-7"><a th:href="@{/ui/outbound/{n}(n=${w['outboundNumber']})}" th:text="${w['outboundNumber']}">OB</a>
+                            <span th:replace="~{fragments/components :: status(${w['orderStatus']})}"></span></dd>
+                        <dt class="col-sm-5">Stop</dt><dd class="col-sm-7 tc-num" th:text="${w['sequence']}">10</dd>
+                        <dt class="col-sm-5">Picker</dt><dd class="col-sm-7" th:text="${w['worker'] ?: 'nobody yet'}">who</dd>
+                        <dt class="col-sm-5">Open totes</dt><dd class="col-sm-7"><span th:each="b : ${w['openContainers']}" class="badge text-bg-light border me-1" th:text="${b}">T</span>
+                            <span th:if="${#lists.isEmpty(w['openContainers'])}" class="text-secondary">none - scan an empty tote</span></dd>
+                    </dl>
+                    <div class="d-flex flex-wrap gap-2 mt-3" th:if="${live and canPick}">
+                        <form th:if="${w['worker'] == null}" method="post" th:action="@{/ui/pick-work/{w}/claim(w=${wn})}">
+                            <button class="btn btn-sm btn-primary" type="submit"><i class="bi bi-hand-index me-1"></i>Take this work</button></form>
+                        <form th:if="${st == 'ASSIGNED' and (w['worker'] == workerName or canSupervise)}" method="post" th:action="@{/ui/pick-work/{w}/unassign(w=${wn})}">
+                            <button class="btn btn-sm btn-outline-secondary" type="submit">Give back</button></form>
+                    </div>
+                    <form th:if="${live and canSupervise}" method="post" th:action="@{/ui/pick-work/{w}/claim(w=${wn})}" class="d-flex gap-2 mt-2">
+                        <input class="form-control form-control-sm" name="worker" placeholder="Give to (username)" aria-label="Give to" required>
+                        <button class="btn btn-sm btn-outline-primary text-nowrap" type="submit">Assign</button></form>
+                </div>
+            </div>
+        </div>
+        <div class="col-lg-8">
+            <div class="card h-100">
+                <div class="card-header">What to pick here <span class="small text-secondary">- base unit; the lot and pallet are the ones inventory reserved</span></div>
+                <div class="tc-table-wrap">
+                    <table class="table table-tc align-middle mb-0">
+                        <thead><tr><th>Line</th><th>Item</th><th>Lot / LPN</th><th class="text-end">Expected</th><th class="text-end">Picked</th>
+                            <th class="text-end">Short</th><th class="text-end">Open</th><th>Status</th></tr></thead>
+                        <tbody>
+                        <tr th:each="p : ${w['pickLines']}">
+                            <td class="tc-num" th:text="${p['id']}">1</td>
+                            <td><span class="fw-semibold" th:text="${p['itemCode']}">ITEM</span> <span class="small text-secondary" th:text="|order line ${p['orderLineNumber']}|">l</span></td>
+                            <td class="small" th:text="|${p['lotCode'] ?: '-'} / ${p['lpn'] ?: '-'}|">-</td>
+                            <td class="tc-num text-end" th:text="|${p['expected']} ${p['uom']}|">12 EA</td>
+                            <td class="tc-num text-end" th:text="${p['picked']}">0</td>
+                            <td class="tc-num text-end" th:text="${p['short']}">0</td>
+                            <td class="tc-num text-end fw-semibold" th:text="${p['open']}">12</td>
+                            <td><span th:replace="~{fragments/components :: status(${p['status']})}"></span></td>
+                        </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="row g-3 mb-3" th:if="${live and canPick and mineToo and !#lists.isEmpty(w['pickLines'].?[#this['open'].signum() > 0])}">
+        <div class="col-lg-7">
+            <div class="card h-100">
+                <div class="card-header"><i class="bi bi-check2-circle me-1"></i>Confirm a pick <span class="small text-secondary">- inventory takes it off the location</span></div>
+                <div class="card-body">
+                    <form method="post" th:action="@{/ui/pick-work/{w}/confirm(w=${wn})}" class="row g-2 align-items-end">
+                        <input type="hidden" name="formKey" th:value="${formKey}">
+                        <div class="col-sm-4"><label class="form-label small" for="pickLineId">Pick line</label>
+                            <select class="form-select form-select-sm" id="pickLineId" name="pickLineId">
+                                <option th:each="p : ${w['pickLines'].?[#this['open'].signum() > 0]}" th:value="${p['id']}"
+                                        th:text="|${p['id']}: ${p['itemCode']} (${p['open']} ${p['uom']} open)|">1</option></select></div>
+                        <div class="col-sm-2"><label class="form-label small" for="quantity">Quantity</label>
+                            <input class="form-control form-control-sm" id="quantity" name="quantity" required inputmode="decimal"></div>
+                        <div class="col-sm-3"><label class="form-label small" for="containerBarcode">Tote barcode</label>
+                            <input class="form-control form-control-sm" id="containerBarcode" name="containerBarcode" required
+                                   th:value="${#lists.isEmpty(w['openContainers']) ? '' : w['openContainers'][0]}" placeholder="TOTE-0001"></div>
+                        <div class="col-sm-3"><button class="btn btn-sm btn-primary w-100" type="submit" th:disabled="${w['onHold']}">
+                            <i class="bi bi-check2 me-1"></i>Confirm pick</button></div>
+                        <div class="col-sm-3"><label class="form-label small" for="lotCode">Lot scanned (optional)</label>
+                            <input class="form-control form-control-sm" id="lotCode" name="lotCode"></div>
+                        <div class="col-sm-3"><label class="form-label small" for="lpn">LPN scanned (optional)</label>
+                            <input class="form-control form-control-sm" id="lpn" name="lpn"></div>
+                    </form>
+                </div>
+            </div>
+        </div>
+        <div class="col-lg-5">
+            <div class="card h-100">
+                <div class="card-header"><i class="bi bi-dash-circle me-1"></i>Report short <span class="small text-secondary">- order management backorders it</span></div>
+                <div class="card-body">
+                    <form method="post" th:action="@{/ui/pick-work/{w}/short(w=${wn})}" class="row g-2 align-items-end">
+                        <div class="col-sm-6"><label class="form-label small" for="spl">Pick line</label>
+                            <select class="form-select form-select-sm" id="spl" name="pickLineId">
+                                <option th:each="p : ${w['pickLines'].?[#this['open'].signum() > 0]}" th:value="${p['id']}"
+                                        th:text="|${p['id']}: ${p['itemCode']}|">1</option></select></div>
+                        <div class="col-sm-6"><label class="form-label small" for="sq">Quantity</label>
+                            <input class="form-control form-control-sm" id="sq" name="quantity" placeholder="all open" inputmode="decimal"></div>
+                        <div class="col-sm-6"><label class="form-label small" for="sr">Why</label>
+                            <select class="form-select form-select-sm" id="sr" name="reasonCode">
+                                <option th:each="r : ${shortReasons}" th:value="${r}" th:text="${r}">NOT_FOUND</option></select></div>
+                        <div class="col-sm-6"><button class="btn btn-sm btn-outline-danger w-100" type="submit">Report short</button></div>
+                        <div class="col-12"><input class="form-control form-control-sm" name="comment" placeholder="What did you see? (optional)" aria-label="Comment"></div>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="row g-3">
+        <div class="col-lg-6">
+            <div class="card h-100">
+                <div class="card-header">Picks and shorts</div>
+                <div class="tc-table-wrap">
+                    <table class="table table-tc align-middle mb-0">
+                        <thead><tr><th>When (UTC)</th><th>Line</th><th>What</th><th class="text-end">Qty</th><th>Tote / reason</th><th>Status</th></tr></thead>
+                        <tbody>
+                        <tr th:each="c : ${w['confirmations']}">
+                            <td class="small"><span th:replace="~{fragments/components :: ts(${c['at']})}"></span></td>
+                            <td class="tc-num" th:text="${c['pickLineId']}">1</td><td>Picked</td>
+                            <td class="tc-num text-end" th:text="${c['quantity']}">1</td>
+                            <td class="small" th:text="${c['container']}">T</td>
+                            <td><span th:replace="~{fragments/components :: status(${c['status']})}"></span></td>
+                        </tr>
+                        <tr th:each="s : ${w['shortPicks']}">
+                            <td class="small"><span th:replace="~{fragments/components :: ts(${s['at']})}"></span></td>
+                            <td class="tc-num" th:text="${s['pickLineId']}">1</td><td>Short</td>
+                            <td class="tc-num text-end" th:text="${s['quantity']}">1</td>
+                            <td class="small" th:text="${s['reasonCode']}">NOT_FOUND</td>
+                            <td><span th:replace="~{fragments/components :: status(${s['status']})}"></span></td>
+                        </tr>
+                        <tr th:if="${#lists.isEmpty(w['confirmations']) and #lists.isEmpty(w['shortPicks'])}"><td colspan="6" class="text-secondary small">Nothing picked yet.</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+        <div class="col-lg-6">
+            <div class="card h-100">
+                <div class="card-header">Exceptions and history</div>
+                <div class="card-body small">
+                    <div th:each="e : ${w['exceptions']}" class="mb-2">
+                        <span th:replace="~{fragments/components :: status(${e['status']})}"></span> <b th:text="${e['reasonCode']}">R</b>
+                        <div class="text-danger text-break" th:text="${e['detail']}">d</div></div>
+                    <table class="table table-sm mb-0">
+                        <tbody><tr th:each="h : ${w['history']}">
+                            <td><span th:replace="~{fragments/components :: ts(${h['at']})}"></span></td>
+                            <td th:text="|${h['from'] ?: ''} → ${h['to']}|">OPEN → ASSIGNED</td>
+                            <td th:text="${h['reasonCode']}">R</td>
+                            <td class="text-secondary" th:text="${h['by']}">who</td>
+                        </tr></tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+</body>
+</html>

@@ -22,7 +22,7 @@ import com.rollingstone.scm.ordermanagement.model.GovernedRepository;
 
 /**
  * What one facility is asked to ship for an order: the reserved quantities of one delivery group, released to the
- * warehouse. Until warehouse-outbound exists a warehouse user confirms the shipment here (stand-in).
+ * warehouse. warehouse-outbound-service picks and ships it and reports back (picked, short, shipped).
  */
 @Entity
 @Table(name = "fulfillment_order")

@@ -93,10 +93,14 @@ public final class StockRequests {
             @Size(max = 1000) List<@NotBlank @Size(max = 200) String> serialNumbers) {
     }
 
-    /** Give reserved stock back (order cancelled or shorted). Default: everything still reserved. */
+    /**
+     * Give reserved stock back (order cancelled or shorted). Default: everything still reserved. With balanceId only
+     * what is reserved on that balance (a short pick at one location must not free stock reserved elsewhere).
+     */
     public record ReleaseRequest(
             @DecimalMin(value = "0.000001") @Digits(integer = 14, fraction = 6) BigDecimal quantity,
-            @Pattern(regexp = CODE, message = CODE_MESSAGE) String reasonCode) {
+            @Pattern(regexp = CODE, message = CODE_MESSAGE) String reasonCode,
+            Long balanceId) {
     }
 
     /** Block part of a balance. Default quantity: everything available. */

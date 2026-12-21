@@ -7,9 +7,10 @@ Edit the requests here, not in the JSON: the JSON is overwritten.
     cd tools/api-testing && ./run-order-management-service.sh
 
 The run takes orders from ACME's seeded customers and checks every hand-off in inventory-service: reservations
-(allocations) for placed lines in base units, the shortfall backordered, stock given back on cancel and issued on the
-stand-in shipment. It ships 2 CS24 + 6 EA of COLA-330-CAN from DC-CHI per run (54 cans) and leaves CLOTH-MICROFIBER-3PK
-stock as it found it. Building blocks as in the inbound builder. Python standard library only.
+(allocations) for placed lines in base units, the shortfall backordered and stock given back on cancel. Order A
+(2 CS24 + 6 EA of COLA-330-CAN at DC-CHI, 54 cans) is released to warehouse-outbound and stays RELEASED here: picking,
+short picks and shipping are tested by the warehouse-outbound collection, which runs the whole loop through both
+services. CLOTH-MICROFIBER-3PK stock is left as it was found. Building blocks as in the inbound builder. Python standard library only.
 """
 import json, os, re, sys
 
@@ -200,11 +201,11 @@ scope = [
          ok('!j.capabilities.includes("MANAGE") && !j.capabilities.includes("HOLD")', "but does not manage or hold them")]),
     req("Who am I: order manager", "GET", "/api/v1/me", "tOrders", None,
         [st(200), J, ok('["TAKE_ORDER","MANAGE","HOLD","SETUP_EDIT","SETUP_APPROVE"].every(c => j.capabilities.includes(c))', "order manager does it all"),
-         ok('!j.capabilities.includes("SHIP")', "except shipping")]),
+         ]),
     req("Who am I: finance", "GET", "/api/v1/me", "tFinance", None,
         [st(200), J, ok('j.capabilities.includes("HOLD") && !j.capabilities.includes("TAKE_ORDER")', "finance holds, does not take orders")]),
     req("Who am I: warehouse associate", "GET", "/api/v1/me", "tAssoc", None,
-        [st(200), J, ok('j.capabilities.includes("SHIP") && !j.capabilities.includes("MANAGE")', "associate ships only")]),
+        [st(200), J, ok('!j.capabilities.includes("TAKE_ORDER") && !j.capabilities.includes("MANAGE")', "an associate works in warehouse-outbound, not here")]),
     neg("a viewer cannot write at all (URL rule)", "POST", ORD, "tViewer", 403, "ACCESS_DENIED", order("SO-X-" + R, "MW-100045", A_LINES)),
     neg("finance cannot take orders", "POST", ORD, "tFinance", 403, "TAKE_ORDER_ROLE_REQUIRED", order("SO-X-" + R, "MW-100045", A_LINES),
         idem="om-n-fin-" + R),
@@ -277,7 +278,7 @@ drafts = [
     req("Orders list finds it", "GET", ORD + "?q=" + A + "&status=DRAFT", "tViewer", None, [st(200), J, num("j.totalElements", 1)]),
 ]
 
-# ----------------------------------------------------------------------------------------------- 4 place, release, ship
+# ----------------------------------------------------------------------------------------------- 4 place, hold, release
 place_ship = [
     neg("an associate cannot place orders", "POST", ORD + "/" + A + "/place", "tAssoc", 403, "TAKE_ORDER_ROLE_REQUIRED"),
     post("Agent places " + A + ": inventory reserves both lines", ORD + "/" + A + "/place", "tAgent", {"comment": "customer confirmed by phone"},
@@ -311,36 +312,24 @@ place_ship = [
     req("Fulfillment order (what the warehouse sees)", "GET", "/api/v1/fulfillment-orders/{{fA}}", "tAssoc", None,
         [st(200), J, eq("j.status", "RELEASED"), eq("j.orderNumber", A), num("j.lines.length", 2), num("j.lines[0].quantity", 2)]),
     req("Fulfillment orders list", "GET", "/api/v1/fulfillment-orders?status=RELEASED&q={{fA}}", "tAssoc", None, [st(200), J, num("j.totalElements", 1)]),
-    neg("an order manager cannot confirm shipments", "POST", "/api/v1/fulfillment-orders/{{fA}}/ship", "tOrders", 403, "SHIP_ROLE_REQUIRED",
-        {"lines": [{"lineNumber": 1}]}, idem="om-s0-" + R),
-    neg("ship more than released", "POST", "/api/v1/fulfillment-orders/{{fA}}/ship", "tAssoc", 422, "SHIP_MORE_THAN_RELEASED",
-        {"lines": [{"lineNumber": 2, "quantity": 7}]}, idem="om-s1-" + R),
-    post("Associate ships line 1 and 4 of 6 cans", "/api/v1/fulfillment-orders/{{fA}}/ship", "tAssoc",
-         {"lines": [{"lineNumber": 1}, {"lineNumber": 2, "quantity": 4}], "trackingNumber": "1Z-" + R},
-         tests=[eq("j.status", "PARTIALLY_SHIPPED"), num("j.lines[0].shippedQty", 2), num("j.lines[1].shippedQty", 4)], idem="om-s2-" + R),
-    req("Same shipment again (same key): counted once", "POST", "/api/v1/fulfillment-orders/{{fA}}/ship", "tAssoc",
-        {"lines": [{"lineNumber": 1}, {"lineNumber": 2, "quantity": 4}], "trackingNumber": "1Z-" + R},
-        [st(200), J, ok('pm.response.headers.get("Idempotent-Replayed") === "true"', "Idempotent-Replayed: true"), num("j.lines[1].shippedQty", 4)],
-        idem="om-s2-" + R),
-    poll("Inventory issued the shipped stock", ORD + "/" + A, "tOrders", "j.commandSummary.CONFIRMED === 4",
-         [eq("j.status", "PARTIALLY_SHIPPED"), eq(LINE0 + ".status", "SHIPPED"), eq(LINE1 + ".status", "PARTIALLY_SHIPPED"),
-          num(LINE0 + ".reservations[0].issued", 48), num(LINE1 + ".reservations[0].issued", 4)]),
-    req("inventory-service: 48 EA issued on the allocation", "GET", "/api/v1/allocations/{{keyA1}}", "tInv", None,
-        [st(200), J, num("j.issued", 48)], base=INV),
+    req("NEG the stand-in shipment is gone (warehouse-outbound ships)", "POST", "/api/v1/fulfillment-orders/{{fA}}/ship", "tOrders", {},
+        ['pm.test("no such endpoint (404/405)", () => pm.expect([404, 405]).to.include(pm.response.code));']),
+    neg("an associate cannot resend the hand-off", "POST", "/api/v1/fulfillment-orders/{{fA}}/resend-handoff", "tAssoc", 403,
+        "MANAGE_ROLE_REQUIRED"),
+    neg("resend the hand-off of an unknown fulfillment order", "POST", "/api/v1/fulfillment-orders/F-NONE-" + R + "/resend-handoff", "tOrders", 404,
+        "RESOURCE_NOT_FOUND"),
+    req("Order manager resends the hand-off (200 while WAITING; 409 NOT_WAITING once warehouse-outbound accepted it)", "POST",
+        "/api/v1/fulfillment-orders/{{fA}}/resend-handoff", "tOrders", None,
+        ['pm.test("HTTP 200 or 409", () => pm.expect([200, 409]).to.include(pm.response.code));',
+         "const j = pm.response.json();",
+         'if (pm.response.code === 200) { pm.test("still WAITING, same fulfillment order", () => { pm.expect(j.handoff[0].status).to.eql("WAITING"); '
+         'pm.expect(j.fulfillmentNumber).to.eql(pm.collectionVariables.get("fA")); }); }',
+         'else { pm.test("errorCode NOT_WAITING", () => pm.expect(j.errorCode).to.eql("NOT_WAITING")); }']),
     neg("stock with the warehouse cannot be cancelled here", "POST", ORD + "/" + A + "/cancel-line", "tOrders", 422, "NOTHING_TO_CANCEL",
         {"lineNumber": 2, "reasonCode": "CUSTOMER_REQUEST"}, idem="om-a-c1-" + R),
-    neg("a partly shipped order cannot close", "POST", ORD + "/" + A + "/close", "tOrders", 409, "INVALID_TRANSITION"),
-    post("Associate ships the rest (no lines = everything open)", "/api/v1/fulfillment-orders/{{fA}}/ship", "tAssoc", {},
-         tests=[eq("j.status", "SHIPPED"), num("j.lines[1].shippedQty", 6)], idem="om-s3-" + R),
-    poll("Everything shipped and issued", ORD + "/" + A, "tOrders", 'j.status === "SHIPPED" && j.commandSummary.CONFIRMED === 5',
-         [num(LINE1 + ".shippedQty", 6), ok('j.lines.every(l => l.reservations.every(r => r.status === "ISSUED"))', "every reservation ISSUED")]),
-    neg("nothing left to ship", "POST", "/api/v1/fulfillment-orders/{{fA}}/ship", "tAssoc", 409, "INVALID_TRANSITION", {}, idem="om-s4-" + R),
-    post("Order manager closes " + A, ORD + "/" + A + "/close", "tOrders", {"comment": "delivered"}, tests=[eq("j.status", "CLOSED")]),
-    neg("a closed order cannot be cancelled", "POST", ORD + "/" + A + "/cancel", "tOrders", 409, "INVALID_TRANSITION",
-        {"reasonCode": "CUSTOMER_REQUEST", "comment": "too late"}),
-    req("History tells the whole story", "GET", ORD + "/" + A, "tViewer", None,
-        [st(200), J, ok('["DRAFT","PLACED","ALLOCATED","RELEASED","PARTIALLY_SHIPPED","SHIPPED","CLOSED"].every(s => j.history.some(h => h.to === s))',
-                        "DRAFT > PLACED > ALLOCATED > RELEASED > PARTIALLY_SHIPPED > SHIPPED > CLOSED")]),
+    neg("a released order cannot close (nothing shipped yet)", "POST", ORD + "/" + A + "/close", "tOrders", 409, "INVALID_TRANSITION"),
+    req("History so far", "GET", ORD + "/" + A, "tViewer", None,
+        [st(200), J, ok('["DRAFT","PLACED","ALLOCATED","RELEASED"].every(s => j.history.some(h => h.to === s))', "DRAFT > PLACED > ALLOCATED > RELEASED")]),
 ]
 
 # ----------------------------------------------------------------------------------------------- 5 backorders
@@ -431,15 +420,16 @@ lists = [
     req("Failed inventory commands (the order manager's work list)", "GET", "/api/v1/inventory-commands/failed", "tOrders", None, [st(200), J]),
     neg("nothing to resend on " + C, "POST", ORD + "/" + C + "/resend", "tOrders", 409, "NOTHING_TO_RESEND"),
     req("Orders of this run by status", "GET", ORD + "?q=SO-" + R + "&size=50", "tViewer", None,
-        [st(200), J, num("j.totalElements", 5), ok('j.content.some(o => o.orderNumber === "' + A + '" && o.status === "CLOSED")', A + " CLOSED")]),
+        [st(200), J, num("j.totalElements", 5), ok('j.content.some(o => o.orderNumber === "' + A + '" && ["RELEASED","PARTIALLY_SHIPPED","SHIPPED"].includes(o.status))',
+                                                    A + " with the warehouse")]),
     neg("unknown status filter", "GET", ORD + "?status=LOST", "tViewer", 400, "INVALID_FILTER"),
-    req("Dashboard after the run", "GET", "/api/v1/dashboard", "tOrders", None, [st(200), J, ok("j.orders.CLOSED >= 1", "a closed order")]),
+    req("Dashboard after the run", "GET", "/api/v1/dashboard", "tOrders", None, [st(200), J, ok("j.fulfillmentOrders.RELEASED + j.fulfillmentOrders.SHIPPED >= 1", "fulfillment orders with the warehouse")]),
 ]
 
 # ----------------------------------------------------------------------------------------------- 9 audit
 WANTED = ["OrderCreated", "OrderChanged", "OrderPlaced", "OrderStatusChanged", "OrderHoldPlaced", "OrderHoldReleased", "FulfillmentReleased",
-          "FulfillmentShipped", "InventoryCommandConfirmed", "BackordersReallocated", "OrderLineCancelled", "OrderCancellationRequested",
-          "OrderCancelled", "OrderClosed"]
+          "InventoryCommandConfirmed", "BackordersReallocated", "OrderLineCancelled", "OrderCancellationRequested",
+          "OrderCancelled"]
 audit = [
     req("Order events are audit evidence (polls audit-service)", "GET",
         "/api/v1/audit-events?sourceService=order-management-service&category=BUSINESS&size=200", "tAuditReader", None,
@@ -458,14 +448,14 @@ audit = [
 ]
 
 folders = [("0 Tokens", tokens), ("1 Tenant scope & roles", scope), ("2 Sales channels", channels), ("3 Drafts", drafts),
-           ("4 Place, hold, release, ship, close", place_ship), ("5 Backorders and cancellation", backorders), ("6 Credit hold", credit),
+           ("4 Place, hold, release", place_ship), ("5 Backorders and cancellation", backorders), ("6 Credit hold", credit),
            ("7 Credit review, draft cancel", not_ready), ("8 Lists", lists), ("9 Audit evidence", audit)]
 
 coll = {"info": {"name": "order-management-service",
                  "description": "Rollingstone SCM order management: tenant scope and roles; sales channels (four eyes); drafts checked against the "
                                 "channel, customer-master, enterprise, reference and item (units), idempotent, ETag-guarded; placing with customer "
-                                "readiness, inventory reservations in base units through the command log, holds, release to the warehouse, the "
-                                "stand-in shipment issuing stock in inventory, close; backorders, reallocation and cancellation giving stock back; "
+                                "readiness, inventory reservations in base units through the command log, holds, release to the warehouse "
+                                "(hand-off to warehouse-outbound, resend); backorders, reallocation and cancellation giving stock back; "
                                 "a credit hold from customer-master; an account that cannot order; audit evidence. Run with "
                                 "tools/api-testing/run-order-management-service.sh (secrets from infrastructure/.env).",
                  "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"},

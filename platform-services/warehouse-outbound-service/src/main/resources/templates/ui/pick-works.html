@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org" xmlns:layout="http://www.ultraq.net.nz/thymeleaf/layout"
+      layout:decorate="~{layout/main}">
+<head><title>Pick work</title></head>
+<body>
+<header layout:fragment="band" th:replace="~{fragments/components :: band('Pick work', 'bi-basket', 'One stop of a picker: a location and what to take from it. Most urgent first. Take open work, or open your own and confirm each pick into a tote.')}"></header>
+<div layout:fragment="content">
+    <div th:replace="~{fragments/components :: scope}"></div>
+    <div class="card mb-3">
+        <div class="card-body">
+            <form class="row g-2 align-items-end scm-filter" method="get" th:action="@{/ui/pick-work}">
+                <div class="col-md-2">
+                    <label class="form-label" for="status">Status</label>
+                    <select class="form-select form-select-sm" id="status" name="status">
+                        <option value="" th:selected="${status == null or status == ''}">Any</option>
+                        <option th:each="s : ${statuses}" th:value="${s}" th:text="${s}" th:selected="${s.name() == status}">OPEN</option>
+                    </select>
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label" for="facility">Facility</label>
+                    <input class="form-control form-control-sm" id="facility" name="facility" th:value="${facility}" placeholder="DC-CHI">
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label" for="worker">Picker (username)</label>
+                    <input class="form-control form-control-sm" id="worker" name="worker" th:value="${worker}">
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label" for="q">Work number or location contains</label>
+                    <input class="form-control form-control-sm" id="q" name="q" th:value="${q}">
+                </div>
+                <div class="col-md-1 form-check ms-2 mb-1">
+                    <input class="form-check-input" type="checkbox" id="mine" name="mine" value="true" th:checked="${mine}">
+                    <label class="form-check-label small" for="mine">Mine</label>
+                </div>
+                <div class="col-md-1"><button class="btn btn-sm btn-primary" type="submit"><i class="bi bi-funnel me-1"></i>Filter</button></div>
+            </form>
+        </div>
+    </div>
+    <div class="card">
+        <div class="tc-table-wrap">
+            <table class="table table-tc align-middle">
+                <thead><tr><th>Work</th><th>Status</th><th>Outbound</th><th>Facility</th><th>Location</th><th class="text-end">Priority</th>
+                    <th>Picker</th><th class="text-end">Open lines</th><th></th></tr></thead>
+                <tbody>
+                <tr th:each="w : ${page.content()}">
+                    <td><a class="fw-semibold" th:href="@{/ui/pick-work/{w}(w=${w['workNumber']})}" th:text="${w['workNumber']}">W</a></td>
+                    <td><span th:replace="~{fragments/components :: status(${w['status']})}"></span></td>
+                    <td class="small"><a th:href="@{/ui/outbound/{n}(n=${w['outboundNumber']})}" th:text="${w['outboundNumber']}">OB</a></td>
+                    <td class="small" th:text="${w['facilityCode']}">DC-CHI</td>
+                    <td><code th:text="${w['location']}">LOC</code></td>
+                    <td class="tc-num text-end" th:text="${w['priority']}">50</td>
+                    <td class="small" th:text="${w['worker'] ?: '-'}">who</td>
+                    <td class="tc-num text-end" th:text="|${w['openLines']} / ${w['lines']}|">1/1</td>
+                    <td><form th:if="${canPick and w['status'] == 'OPEN'}" method="post" th:action="@{/ui/pick-work/{w}/claim(w=${w['workNumber']})}">
+                        <button class="btn btn-sm btn-outline-primary text-nowrap" type="submit"><i class="bi bi-hand-index me-1"></i>Take</button></form></td>
+                </tr>
+                <tr th:if="${#lists.isEmpty(page.content())}"><td colspan="9" class="scm-empty">No pick work matches. Work appears when an outbound order is released to picking.</td></tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+    <div th:replace="~{fragments/components :: apager(${page}, ${'/ui/pick-work?status=' + (status ?: '') + '&facility=' + (facility ?: '') + '&worker=' + (worker ?: '') + '&mine=' + mine + '&q=' + (q ?: '')})}"></div>
+</div>
+</body>
+</html>

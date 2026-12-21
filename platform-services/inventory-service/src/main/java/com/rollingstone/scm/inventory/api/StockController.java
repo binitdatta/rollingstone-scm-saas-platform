@@ -298,7 +298,7 @@ public class StockController {
                                                                  @RequestHeader(value = KEY, required = false) String idem,
                                                                  @RequestHeader(value = SOURCE, required = false) String source,
                                                                  @RequestHeader(value = TENANT, required = false) String tenant) {
-        CommandRunner.Result r = allocations.release(tenant, key, body == null ? new ReleaseRequest(null, null) : body, idem, source);
+        CommandRunner.Result r = allocations.release(tenant, key, body == null ? new ReleaseRequest(null, null, null) : body, idem, source);
         return ResponseEntity.ok().header("Idempotent-Replayed", String.valueOf(r.replayed())).body(queries.allocationById(tenant, r.id()));
     }
 

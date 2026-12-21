@@ -1,5 +1,9 @@
 -- Rollingstone SCM SaaS | 20 | scm_warehouse_outbound_order_db
 -- Warehouse fulfillment demand, execution eligibility and shipment reconciliation. No authoritative physical stock mutations.
+-- References to other services hold their codes (facility, owner = legal entity, customer, item, carrier);
+-- fulfillment_ref is order-management's fulfillment number (warehouse-outbound-service, 2026-12-21).
+-- outbound_instruction, outbound_line_instruction, outbound_service_requirement, wave_assignment_projection,
+-- work_projection, packing_projection, outbound_exception and outbound_reconciliation* are kept for later.
 -- MySQL 8.0.16+ / 8.4; run once on empty schema. UTC; external references are logical.
 CREATE DATABASE IF NOT EXISTS `scm_warehouse_outbound_order_db` CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;
 USE `scm_warehouse_outbound_order_db`;
@@ -18,20 +22,24 @@ CREATE TABLE tenant_registry (
 CREATE TABLE `outbound_order` (
   tenant_id VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
   id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
-  `facility_ref` BIGINT UNSIGNED NOT NULL,
-  `owner_ref` BIGINT UNSIGNED NOT NULL,
+  `facility_ref` VARCHAR(64) NOT NULL,
+  `owner_ref` VARCHAR(64) NOT NULL,
   `outbound_number` VARCHAR(64) NOT NULL,
+  `source_order_ref` VARCHAR(64) NOT NULL,
+  `source_command_id` BINARY(16) NOT NULL,
+  `service_level` VARCHAR(64) NULL,
   `source_system` VARCHAR(64) NOT NULL,
-  `fulfillment_ref` BIGINT UNSIGNED NOT NULL,
+  `fulfillment_ref` VARCHAR(64) NOT NULL,
   `order_type` VARCHAR(64) NOT NULL,
   `channel_code` VARCHAR(64) NOT NULL,
   `destination_type` VARCHAR(64) NOT NULL,
-  `destination_ref` BIGINT UNSIGNED NULL,
+  `destination_ref` VARCHAR(64) NULL,
   `priority` INT UNSIGNED NOT NULL,
   `status` VARCHAR(64) NOT NULL,
   `ship_by` DATETIME(6) NULL,
   `delivery_by` DATETIME(6) NULL,
   `partial_allowed` TINYINT UNSIGNED NOT NULL,
+  `comment` VARCHAR(1000) NULL,
   lifecycle_status ENUM('ACTIVE','INACTIVE','DRAFT','ARCHIVED') NOT NULL DEFAULT 'ACTIVE',
   row_version BIGINT UNSIGNED NOT NULL DEFAULT 0,
   created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
@@ -46,7 +54,8 @@ CREATE TABLE `outbound_order` (
   UNIQUE KEY (tenant_id, `source_system`, `fulfillment_ref`),
   UNIQUE KEY (tenant_id, `facility_ref`, `id`),
   KEY (tenant_id, `facility_ref`, `status`, `priority`, `ship_by`),
-  CHECK (partial_allowed IN (0,1))
+  CHECK (partial_allowed IN (0,1)),
+  UNIQUE KEY (tenant_id, `source_command_id`)
 ) ENGINE=InnoDB;
 
 CREATE TABLE `outbound_line` (
@@ -54,11 +63,17 @@ CREATE TABLE `outbound_line` (
   id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
   `order_id` BIGINT UNSIGNED NOT NULL,
   `line_number` INT UNSIGNED NOT NULL,
+  `order_line_number` INT UNSIGNED NOT NULL,
+  `allocation_key` VARCHAR(64) NOT NULL,
+  `uom_code` VARCHAR(64) NOT NULL,
+  `base_units_per_uom` DECIMAL(20,6) NOT NULL DEFAULT 1,
   `fulfillment_line_ref` BIGINT UNSIGNED NULL,
-  `item_ref` BIGINT UNSIGNED NOT NULL,
+  `item_ref` VARCHAR(64) NOT NULL,
   `requested_qty` DECIMAL(20,6) NOT NULL,
   `cancelled_qty` DECIMAL(20,6) NOT NULL,
   `shipped_qty` DECIMAL(20,6) NOT NULL,
+  `picked_qty` DECIMAL(20,6) NOT NULL DEFAULT 0,
+  `short_qty` DECIMAL(20,6) NOT NULL DEFAULT 0,
   `base_uom` VARCHAR(64) NOT NULL,
   `status` VARCHAR(64) NOT NULL,
   lifecycle_status ENUM('ACTIVE','INACTIVE','DRAFT','ARCHIVED') NOT NULL DEFAULT 'ACTIVE',
@@ -74,7 +89,7 @@ CREATE TABLE `outbound_line` (
   FOREIGN KEY (tenant_id, `order_id`) REFERENCES `outbound_order` (tenant_id, id),
   UNIQUE KEY (tenant_id, `order_id`, `line_number`),
   UNIQUE KEY (tenant_id, `order_id`, `id`),
-  CHECK (requested_qty > 0 AND cancelled_qty >= 0 AND shipped_qty >= 0 AND cancelled_qty + shipped_qty <= requested_qty)
+  CHECK (requested_qty > 0 AND cancelled_qty >= 0 AND shipped_qty >= 0 AND picked_qty >= 0 AND short_qty >= 0 AND cancelled_qty + short_qty + picked_qty <= requested_qty AND shipped_qty <= picked_qty AND base_units_per_uom > 0)
 ) ENGINE=InnoDB;
 
 CREATE TABLE `outbound_address` (
@@ -174,6 +189,7 @@ CREATE TABLE `outbound_hold` (
   `order_id` BIGINT UNSIGNED NOT NULL,
   `hold_type` VARCHAR(64) NOT NULL,
   `reason_code` VARCHAR(64) NOT NULL,
+  `comment` VARCHAR(1000) NULL,
   `status` VARCHAR(64) NOT NULL,
   `released_at` DATETIME(6) NULL,
   lifecycle_status ENUM('ACTIVE','INACTIVE','DRAFT','ARCHIVED') NOT NULL DEFAULT 'ACTIVE',
@@ -197,6 +213,7 @@ CREATE TABLE `outbound_status_history` (
   `to_status` VARCHAR(64) NOT NULL,
   `occurred_at` DATETIME(6) NOT NULL,
   `reason_code` VARCHAR(64) NULL,
+  `comment` VARCHAR(1000) NULL,
   lifecycle_status ENUM('ACTIVE','INACTIVE','DRAFT','ARCHIVED') NOT NULL DEFAULT 'ACTIVE',
   row_version BIGINT UNSIGNED NOT NULL DEFAULT 0,
   created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
@@ -332,6 +349,7 @@ CREATE TABLE `allocation_projection` (
   id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
   `line_id` BIGINT UNSIGNED NOT NULL,
   `allocation_ref` BIGINT UNSIGNED NOT NULL,
+  `allocation_key` VARCHAR(64) NOT NULL,
   `allocated_qty` DECIMAL(20,6) NOT NULL,
   `consumed_qty` DECIMAL(20,6) NOT NULL,
   `released_qty` DECIMAL(20,6) NOT NULL,
@@ -348,7 +366,7 @@ CREATE TABLE `allocation_projection` (
   KEY ix_tenant_lifecycle (tenant_id, lifecycle_status, id),
   FOREIGN KEY (tenant_id) REFERENCES tenant_registry(tenant_id),
   FOREIGN KEY (tenant_id, `line_id`) REFERENCES `outbound_line` (tenant_id, id),
-  UNIQUE KEY (tenant_id, `allocation_ref`),
+  UNIQUE KEY (tenant_id, `line_id`, `allocation_ref`),
   CHECK (allocated_qty >= 0 AND consumed_qty >= 0 AND released_qty >= 0 AND consumed_qty + released_qty <= allocated_qty)
 ) ENGINE=InnoDB;
 
@@ -402,9 +420,10 @@ CREATE TABLE `shipment_projection` (
   tenant_id VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
   id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
   `order_id` BIGINT UNSIGNED NOT NULL,
-  `shipment_ref` BIGINT UNSIGNED NOT NULL,
+  `shipment_ref` VARCHAR(64) NOT NULL,
   `status` VARCHAR(64) NOT NULL,
-  `carrier_ref` BIGINT UNSIGNED NULL,
+  `carrier_ref` VARCHAR(64) NULL,
+  `tracking_number` VARCHAR(100) NULL,
   `shipped_at` DATETIME(6) NULL,
   lifecycle_status ENUM('ACTIVE','INACTIVE','DRAFT','ARCHIVED') NOT NULL DEFAULT 'ACTIVE',
   row_version BIGINT UNSIGNED NOT NULL DEFAULT 0,
@@ -457,6 +476,7 @@ CREATE TABLE `outbound_cancellation` (
   `quantity` DECIMAL(20,6) NOT NULL,
   `status` VARCHAR(64) NOT NULL,
   `reason_code` VARCHAR(64) NOT NULL,
+  `comment` VARCHAR(1000) NULL,
   lifecycle_status ENUM('ACTIVE','INACTIVE','DRAFT','ARCHIVED') NOT NULL DEFAULT 'ACTIVE',
   row_version BIGINT UNSIGNED NOT NULL DEFAULT 0,
   created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
@@ -480,6 +500,7 @@ CREATE TABLE `outbound_shortage` (
   `reason_code` VARCHAR(64) NOT NULL,
   `status` VARCHAR(64) NOT NULL,
   `resolution_code` VARCHAR(64) NULL,
+  `short_pick_ref` BIGINT UNSIGNED NULL,
   lifecycle_status ENUM('ACTIVE','INACTIVE','DRAFT','ARCHIVED') NOT NULL DEFAULT 'ACTIVE',
   row_version BIGINT UNSIGNED NOT NULL DEFAULT 0,
   created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),

@@ -18,8 +18,6 @@ import java.util.Locale;
  *   <tr><td>MANAGE</td><td>cancel placed lines, release fulfillment, reserve backorders again, resend failed commands,
  *       close orders</td><td>order-manager</td></tr>
  *   <tr><td>HOLD</td><td>put orders on hold and release holds</td><td>order-manager, finance-analyst</td></tr>
- *   <tr><td>SHIP</td><td>confirm a shipment of a released fulfillment order (stand-in until warehouse-outbound)</td>
- *       <td>warehouse-associate, -supervisor, -manager</td></tr>
  * </table>
  */
 public enum Permission {
@@ -27,8 +25,7 @@ public enum Permission {
     SETUP_APPROVE(Roles.ORDER_MANAGER, Roles.MDM_APPROVER),
     TAKE_ORDER(Roles.CUSTOMER_SERVICE_AGENT, Roles.ORDER_MANAGER),
     MANAGE(Roles.ORDER_MANAGER),
-    HOLD(Roles.ORDER_MANAGER, Roles.FINANCE_ANALYST),
-    SHIP(Roles.WAREHOUSE_ASSOCIATE, Roles.WAREHOUSE_SUPERVISOR, Roles.WAREHOUSE_MANAGER);
+    HOLD(Roles.ORDER_MANAGER, Roles.FINANCE_ANALYST);
 
     private final List<String> roles;
 

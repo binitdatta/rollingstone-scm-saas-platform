@@ -22,6 +22,7 @@ Keycloak only during the startup import (`--import-realm`). The admin console ("
     -> infrastructure/keycloak/generated/rollingstone-scm-purchase-order-additions.json  purchase-order-service additions (same way)
     -> infrastructure/keycloak/generated/rollingstone-scm-inbound-additions.json  inbound-service additions (same way)
     -> infrastructure/keycloak/generated/rollingstone-scm-order-management-additions.json  order-management-service additions (same way)
+    -> infrastructure/keycloak/generated/rollingstone-scm-warehouse-outbound-additions.json  warehouse-outbound-service additions (same way)
     All are chmod 600 and git-ignored: they hold secrets.
 
 Only ${SCM_...} placeholders are replaced, and every one must exist in infrastructure/.env.
@@ -44,7 +45,8 @@ TEMPLATES = ["rollingstone-scm-realm.json", "rollingstone-scm-audit-additions.js
              "rollingstone-scm-inventory-additions.json",
              "rollingstone-scm-purchase-order-additions.json",
              "rollingstone-scm-inbound-additions.json",
-             "rollingstone-scm-order-management-additions.json"]
+             "rollingstone-scm-order-management-additions.json",
+             "rollingstone-scm-warehouse-outbound-additions.json"]
 ENV_FILE = os.path.join(HERE, "..", ".env")
 OUT_DIR = os.path.join(HERE, "generated")
 PLACEHOLDER = re.compile(r"\$\{(SCM_[A-Z0-9_]+)\}")

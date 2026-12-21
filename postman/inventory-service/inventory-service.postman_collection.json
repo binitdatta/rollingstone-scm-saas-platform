@@ -5367,6 +5367,105 @@
      ]
     },
     {
+     "name": "NEG release on a balance that has nothing left reserved (lot B was issued)",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Idempotency-Key",
+        "value": "pm-a2b-{{runId}}"
+       },
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tOrders}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/allocations/SO-PM-{{runId}}-10/release",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"quantity\": 1,\n  \"balanceId\": \"{{balB}}\",\n  \"reasonCode\": \"SHORT_PICK\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 422\", () => pm.response.to.have.status(422));",
+         "pm.test(\"errorCode NOTHING_RESERVED\", () => pm.expect(pm.response.json().errorCode).to.eql(\"NOTHING_RESERVED\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Release 5 on lot A only (a short pick at that location): the rest stays reserved",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Idempotency-Key",
+        "value": "pm-a2c-{{runId}}"
+       },
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tOrders}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/allocations/SO-PM-{{runId}}-10/release",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"quantity\": 5,\n  \"balanceId\": \"{{balA}}\",\n  \"reasonCode\": \"SHORT_PICK\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "pm.test(\"j.status = PARTIALLY_CONSUMED\", () => pm.expect(j.status).to.eql(\"PARTIALLY_CONSUMED\"));",
+         "pm.test(\"j.released = 5\", () => pm.expect(Number(j.released)).to.eql(5));",
+         "pm.test(\"j.open = 10\", () => pm.expect(Number(j.open)).to.eql(10));"
+        ]
+       }
+      }
+     ]
+    },
+    {
      "name": "Order manager releases the rest of line 10",
      "request": {
       "method": "POST",

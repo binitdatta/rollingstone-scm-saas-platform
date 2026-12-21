@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org" xmlns:layout="http://www.ultraq.net.nz/thymeleaf/layout"
+      layout:decorate="~{layout/main}">
+<head><title>Outbound orders</title></head>
+<body>
+<header layout:fragment="band" th:replace="~{fragments/components :: band('Outbound orders', 'bi-box-seam', 'What the warehouse must ship: one outbound order per fulfillment order that order management released to a facility. Newest first. Open one to release it to picking, follow its picks, hand totes off and ship it.')}"></header>
+<div layout:fragment="content">
+    <div th:replace="~{fragments/components :: scope}"></div>
+    <div class="card mb-3">
+        <div class="card-body">
+            <form class="row g-2 align-items-end scm-filter" method="get" th:action="@{/ui/outbound}">
+                <div class="col-md-3">
+                    <label class="form-label" for="status">Status</label>
+                    <select class="form-select form-select-sm" id="status" name="status">
+                        <option value="" th:selected="${status == null or status == ''}">Any</option>
+                        <option th:each="s : ${statuses}" th:value="${s}" th:text="${s}" th:selected="${s.name() == status}">RECEIVED</option>
+                    </select>
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label" for="facility">Facility</label>
+                    <input class="form-control form-control-sm" id="facility" name="facility" th:value="${facility}" placeholder="DC-CHI">
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label" for="q">Outbound, order or fulfillment number contains</label>
+                    <input class="form-control form-control-sm" id="q" name="q" th:value="${q}">
+                </div>
+                <div class="col-md-2"><button class="btn btn-sm btn-primary" type="submit"><i class="bi bi-funnel me-1"></i>Filter</button></div>
+            </form>
+        </div>
+    </div>
+    <div class="card">
+        <div class="tc-table-wrap">
+            <table class="table table-tc align-middle">
+                <thead><tr><th>Outbound</th><th>Status</th><th>Order</th><th>Fulfillment</th><th>Facility</th><th>Owner</th><th>Customer</th>
+                    <th>Service</th><th class="text-end">Priority</th><th>Received (UTC)</th></tr></thead>
+                <tbody>
+                <tr th:each="o : ${page.content()}">
+                    <td><a class="fw-semibold" th:href="@{/ui/outbound/{n}(n=${o['outboundNumber']})}" th:text="${o['outboundNumber']}">OB</a>
+                        <i class="bi bi-pause-circle text-danger ms-1" th:if="${o['onHold']}" title="On hold"></i></td>
+                    <td><span th:replace="~{fragments/components :: status(${o['status']})}"></span></td>
+                    <td class="small" th:text="${o['orderNumber']}">SO</td>
+                    <td class="small" th:text="${o['fulfillmentNumber']}">FO</td>
+                    <td class="small" th:text="${o['facilityCode']}">DC-CHI</td>
+                    <td class="small" th:text="${o['ownerCode']}">ACME-US</td>
+                    <td class="small" th:text="${o['customerCode'] ?: '-'}">acct</td>
+                    <td class="small" th:text="${o['serviceLevel'] ?: '-'}">STANDARD</td>
+                    <td class="tc-num text-end" th:text="${o['priority']}">50</td>
+                    <td class="small"><span th:replace="~{fragments/components :: ts(${o['createdAt']})}"></span></td>
+                </tr>
+                <tr th:if="${#lists.isEmpty(page.content())}"><td colspan="10" class="scm-empty">No outbound orders match. They arrive when order management releases a fulfillment order.</td></tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+    <div th:replace="~{fragments/components :: apager(${page}, ${'/ui/outbound?status=' + (status ?: '') + '&facility=' + (facility ?: '') + '&q=' + (q ?: '')})}"></div>
+</div>
+</body>
+</html>

@@ -1,0 +1,283 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org" xmlns:layout="http://www.ultraq.net.nz/thymeleaf/layout"
+      layout:decorate="~{layout/main}">
+<head><title th:text="${o['outboundNumber']}">Outbound order</title></head>
+<body>
+<header layout:fragment="band" th:replace="~{fragments/components :: band(${o['outboundNumber']}, 'bi-box-seam', ${'Fulfillment ' + o['fulfillmentNumber'] + ' of order ' + o['orderNumber'] + ', shipped from ' + o['facilityCode'] + ' for ' + o['ownerCode']})}"></header>
+<div layout:fragment="content" th:with="st=${o['status']}, n=${o['outboundNumber']},
+        failed=${#lists.size(o['inventoryCommands'].?[#this['status'] == 'FAILED'])},
+        pending=${#lists.size(o['inventoryCommands'].?[#this['status'] == 'PENDING'])}">
+    <div th:replace="~{fragments/components :: scope}"></div>
+
+    <div class="alert alert-danger d-flex gap-2 align-items-center" th:if="${o['onHold']}">
+        <i class="bi bi-pause-circle"></i>
+        <div>This outbound order is <b>on hold</b>: no release, no picking and no shipping until every hold below is lifted.</div>
+    </div>
+    <div class="alert alert-danger d-flex gap-2 align-items-center" th:if="${failed > 0}">
+        <i class="bi bi-exclamation-octagon"></i>
+        <div><b th:text="${failed}">1</b> inventory command(s) were refused - read the reason below, fix the cause and send them again.</div>
+        <form th:if="${canSupervise}" class="ms-auto" th:action="@{/ui/outbound/{n}/resend(n=${n})}" method="post">
+            <button class="btn btn-sm btn-danger text-nowrap" type="submit"><i class="bi bi-arrow-repeat me-1"></i>Send again</button></form>
+    </div>
+    <div class="alert alert-warning d-flex gap-2 align-items-center" th:if="${pending > 0}">
+        <i class="bi bi-hourglass-split"></i><div><b th:text="${pending}">1</b> command(s) are still being sent to inventory; a background job retries until it answers.</div></div>
+
+    <div class="row g-3 mb-3">
+        <div class="col-lg-5">
+            <div class="card h-100">
+                <div class="card-header d-flex align-items-center gap-2">Outbound order <span th:replace="~{fragments/components :: status(${st})}"></span>
+                    <a class="ms-auto small" th:href="@{/api/v1/outbound-orders/{n}(n=${n})}" target="_blank">JSON</a></div>
+                <div class="card-body">
+                    <dl class="row mb-0 small">
+                        <dt class="col-sm-5">Order / fulfillment</dt><dd class="col-sm-7" th:text="|${o['orderNumber']} / ${o['fulfillmentNumber']}|">SO / FO</dd>
+                        <dt class="col-sm-5">Facility</dt><dd class="col-sm-7" th:text="${o['facilityCode']}">DC-CHI</dd>
+                        <dt class="col-sm-5">Stock owner</dt><dd class="col-sm-7" th:text="${o['ownerCode']}">ACME-US</dd>
+                        <dt class="col-sm-5">Customer / channel</dt><dd class="col-sm-7" th:text="|${o['customerCode'] ?: '-'} / ${o['channelCode']}|">acct</dd>
+                        <dt class="col-sm-5">Method / service</dt><dd class="col-sm-7" th:text="|${o['orderType']} / ${o['serviceLevel'] ?: '-'}|">SHIP</dd>
+                        <dt class="col-sm-5">Priority</dt><dd class="col-sm-7 tc-num" th:text="${o['priority']}">50</dd>
+                        <dt class="col-sm-5">Ship by</dt><dd class="col-sm-7"><span th:replace="~{fragments/components :: ts(${o['shipBy']})}"></span></dd>
+                        <dt class="col-sm-5">Received</dt><dd class="col-sm-7"><span th:replace="~{fragments/components :: ts(${o['createdAt']})}"></span></dd>
+                        <dt class="col-sm-5">Hand-off command</dt><dd class="col-sm-7"><code class="small" th:text="${o['sourceCommandId']}">uuid</code></dd>
+                    </dl>
+
+                    <div class="d-flex flex-column gap-2 mt-3" th:if="${st == 'RECEIVED' and canRelease}">
+                        <form th:action="@{/ui/outbound/{n}/release(n=${n})}" method="post" class="d-flex gap-2">
+                            <input class="form-control form-control-sm" name="comment" placeholder="Comment (optional)" aria-label="Comment">
+                            <button class="btn btn-sm btn-primary text-nowrap" type="submit" th:disabled="${o['onHold']}">
+                                <i class="bi bi-play-circle me-1"></i>Release to picking</button></form>
+                        <form th:action="@{/ui/outbound/{n}/cancel(n=${n})}" method="post" class="d-flex gap-2">
+                            <input class="form-control form-control-sm" name="reasonCode" value="WAREHOUSE_CANCEL" aria-label="Reason" style="max-width: 11rem">
+                            <input class="form-control form-control-sm" name="comment" placeholder="Why cancel everything? (required)" required aria-label="Why cancel">
+                            <button class="btn btn-sm btn-outline-danger text-nowrap" type="submit">Cancel order</button></form>
+                    </div>
+                    <form class="d-flex flex-wrap gap-2 mt-3" th:if="${st == 'STAGED' and canShip}" th:action="@{/ui/outbound/{n}/ship(n=${n})}" method="post">
+                        <input class="form-control form-control-sm" name="carrierCode" placeholder="Carrier (optional)" aria-label="Carrier" style="max-width: 9rem">
+                        <input class="form-control form-control-sm" name="trackingNumber" placeholder="Tracking number (optional)" aria-label="Tracking" style="max-width: 13rem">
+                        <button class="btn btn-sm btn-primary text-nowrap" type="submit" th:disabled="${o['onHold'] or pending > 0 or failed > 0}">
+                            <i class="bi bi-truck me-1"></i>Ship (stand-in)</button>
+                        <div class="small text-secondary w-100">Stand-in until shipping-service: everything picked leaves; order management records it as shipped.</div>
+                    </form>
+                </div>
+            </div>
+        </div>
+        <div class="col-lg-7">
+            <div class="card h-100">
+                <div class="card-header"><i class="bi bi-geo-alt me-1"></i>Ship to and holds</div>
+                <div class="card-body small">
+                    <div class="mb-3" th:with="a=${o['shipTo']}" th:if="${o['shipTo'] != null}">
+                        <b th:text="${a['recipient']}">name</b><br>
+                        <span th:text="${a['line1']}">street</span><span th:if="${a['line2'] != null}" th:text="${', ' + a['line2']}"></span><br>
+                        <span th:text="|${a['postalCode'] ?: ''} ${a['city']} ${a['subdivision'] ?: ''} ${a['countryCode']}|">city</span>
+                    </div>
+                    <div class="mb-3 text-secondary" th:if="${o['shipTo'] == null}">No ship-to address was sent with this fulfillment order.</div>
+                    <table class="table table-sm mb-2">
+                        <thead><tr><th>Hold</th><th>Reason</th><th>Status</th><th>Placed</th><th>By</th><th></th></tr></thead>
+                        <tbody>
+                        <tr th:each="h : ${o['holds']}">
+                            <td class="fw-semibold" th:text="${h['holdType']}">MANUAL</td>
+                            <td><span th:text="${h['reasonCode']}">R</span><div class="text-secondary" th:if="${h['comment'] != null}" th:text="${h['comment']}">c</div></td>
+                            <td><span th:replace="~{fragments/components :: status(${h['status']})}"></span></td>
+                            <td><span th:replace="~{fragments/components :: ts(${h['placedAt']})}"></span></td>
+                            <td th:text="${h['placedBy']}">who</td>
+                            <td><form th:if="${h['status'] == 'ACTIVE' and canRelease}" method="post"
+                                      th:action="@{/ui/outbound/{n}/holds/{t}/release(n=${n},t=${h['holdType']})}">
+                                <button class="btn btn-sm btn-outline-primary" type="submit">Release hold</button></form></td>
+                        </tr>
+                        <tr th:if="${#lists.isEmpty(o['holds'])}"><td colspan="6" class="text-secondary">No holds.</td></tr>
+                        </tbody>
+                    </table>
+                    <form th:if="${canRelease and st != 'SHIPPED' and st != 'CANCELLED' and st != 'SHORTED'}" method="post"
+                          th:action="@{/ui/outbound/{n}/hold(n=${n})}" class="row g-2 align-items-end">
+                        <div class="col-sm-3"><label class="form-label small" for="holdType">Hold type</label>
+                            <select class="form-select form-select-sm" id="holdType" name="holdType">
+                                <option th:each="t : ${holdTypes}" th:value="${t}" th:text="${t}">MANUAL</option></select></div>
+                        <div class="col-sm-3"><label class="form-label small" for="reasonCode">Reason code</label>
+                            <input class="form-control form-control-sm" id="reasonCode" name="reasonCode" required value="CHECK"></div>
+                        <div class="col-sm-4"><label class="form-label small" for="holdComment">Comment</label>
+                            <input class="form-control form-control-sm" id="holdComment" name="comment"></div>
+                        <div class="col-sm-2"><button class="btn btn-sm btn-outline-danger w-100" type="submit">Hold</button></div>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="card mb-3">
+        <div class="card-header">Lines <span class="small text-secondary">- in the item's base unit, as inventory counts it; inventory's own totals on the right</span></div>
+        <div class="tc-table-wrap">
+            <table class="table table-tc align-middle">
+                <thead><tr><th>#</th><th>Order line</th><th>Item</th><th>Status</th><th class="text-end">Requested</th><th class="text-end">Picked</th>
+                    <th class="text-end">Short</th><th class="text-end">Cancelled</th><th class="text-end">Shipped</th><th class="text-end">Open</th><th>In inventory</th></tr></thead>
+                <tbody>
+                <tr th:each="l : ${o['lines']}">
+                    <td class="tc-num" th:text="${l['lineNumber']}">1</td>
+                    <td class="tc-num" th:text="${l['orderLineNumber']}">1</td>
+                    <td><span class="fw-semibold" th:text="${l['itemCode']}">ITEM</span>
+                        <div class="small text-secondary" th:if="${l['orderUom'] != l['baseUom']}"
+                             th:text="|ordered as ${l['requestedInOrderUnits']} ${l['orderUom']} (1 = ${l['baseUnitsPerUom']} ${l['baseUom']})|">CS24</div></td>
+                    <td><span th:replace="~{fragments/components :: status(${l['status']})}"></span></td>
+                    <td class="tc-num text-end" th:text="|${l['requested']} ${l['baseUom']}|">48 EA</td>
+                    <td class="tc-num text-end" th:text="${l['picked']}">0</td>
+                    <td class="tc-num text-end" th:text="${l['short']}">0</td>
+                    <td class="tc-num text-end" th:text="${l['cancelled']}">0</td>
+                    <td class="tc-num text-end" th:text="${l['shipped']}">0</td>
+                    <td class="tc-num text-end fw-semibold" th:text="${l['open']}">0</td>
+                    <td class="small">
+                        <div th:each="a : ${l['allocation']}" class="text-nowrap">
+                            <span th:replace="~{fragments/components :: status(${a['status']})}"></span>
+                            <span class="tc-num" th:text="|reserved ${a['reserved']}, issued ${a['issued']}, released ${a['released']}|">r</span></div>
+                        <code th:text="${l['allocationKey']}">OM-</code>
+                    </td>
+                </tr>
+                </tbody>
+            </table>
+        </div>
+        <div class="card-body border-top" th:if="${st == 'RECEIVED' and canRelease}">
+            <form method="post" th:action="@{/ui/outbound/{n}/cancel-line(n=${n})}" class="row g-2 align-items-end">
+                <div class="col-sm-2"><label class="form-label small" for="lineNumber">Line</label>
+                    <select class="form-select form-select-sm" id="lineNumber" name="lineNumber">
+                        <option th:each="l : ${o['lines']}" th:value="${l['lineNumber']}" th:text="|${l['lineNumber']} ${l['itemCode']}|">1</option></select></div>
+                <div class="col-sm-2"><label class="form-label small" for="cqty">Quantity (base unit)</label>
+                    <input class="form-control form-control-sm" id="cqty" name="quantity" placeholder="all open"></div>
+                <div class="col-sm-2"><label class="form-label small" for="creason">Reason</label>
+                    <input class="form-control form-control-sm" id="creason" name="reasonCode" value="WAREHOUSE_CANCEL" required></div>
+                <div class="col-sm-4"><label class="form-label small" for="ccomment">Comment</label>
+                    <input class="form-control form-control-sm" id="ccomment" name="comment"></div>
+                <div class="col-sm-2"><button class="btn btn-sm btn-outline-danger w-100" type="submit">Cancel line</button></div>
+            </form>
+            <div class="small text-secondary mt-1">Before release only. After release, pickers report what is not there as short.</div>
+        </div>
+    </div>
+
+    <div class="card mb-3" th:each="r : ${o['pickRuns']}">
+        <div class="card-header d-flex align-items-center gap-2"><i class="bi bi-basket"></i>Pick run <b th:text="${r['runNumber']}">PR</b>
+            <span th:replace="~{fragments/components :: status(${r['status']})}"></span>
+            <span class="small text-secondary" th:text="|strategy ${r['strategy']}|">DISCRETE</span></div>
+        <div class="row g-0">
+            <div class="col-lg-7 border-end">
+                <div class="tc-table-wrap">
+                    <table class="table table-tc align-middle mb-0">
+                        <thead><tr><th>Work</th><th>Location</th><th>Status</th><th>Picker</th><th class="text-end">Open lines</th></tr></thead>
+                        <tbody>
+                        <tr th:each="w : ${r['work']}">
+                            <td><a class="fw-semibold" th:href="@{/ui/pick-work/{w}(w=${w['workNumber']})}" th:text="${w['workNumber']}">W</a></td>
+                            <td><code th:text="${w['location']}">LOC</code></td>
+                            <td><span th:replace="~{fragments/components :: status(${w['status']})}"></span></td>
+                            <td class="small" th:text="${w['worker'] ?: '-'}">who</td>
+                            <td class="tc-num text-end" th:text="|${w['openLines']} / ${w['lines']}|">1/1</td>
+                        </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+            <div class="col-lg-5">
+                <div class="tc-table-wrap">
+                    <table class="table table-tc align-middle mb-0">
+                        <thead><tr><th>Container</th><th>Status</th><th class="text-end">Picks</th><th>Staged at</th></tr></thead>
+                        <tbody>
+                        <tr th:each="c : ${r['containers']}">
+                            <td><span class="fw-semibold" th:text="${c['barcode']}">TOTE</span> <span class="small text-secondary" th:text="${c['containerType']}">TOTE</span></td>
+                            <td><span th:replace="~{fragments/components :: status(${c['status']})}"></span></td>
+                            <td class="tc-num text-end" th:text="${c['picks']}">1</td>
+                            <td class="small"><code th:text="${c['stagedAt'] ?: '-'}">STG</code></td>
+                        </tr>
+                        <tr th:if="${#lists.isEmpty(r['containers'])}"><td colspan="4" class="text-secondary small">No container used yet.</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+                <form th:if="${canPick and !#lists.isEmpty(r['containers'].?[#this['status'] == 'OPEN' and #this['picks'] > 0])}" method="post"
+                      th:action="@{/ui/outbound/{n}/handoff(n=${n})}" class="d-flex flex-wrap gap-2 p-2 border-top">
+                    <select class="form-select form-select-sm" name="barcode" aria-label="Container" style="max-width: 10rem">
+                        <option th:each="c : ${r['containers'].?[#this['status'] == 'OPEN' and #this['picks'] > 0]}" th:value="${c['barcode']}" th:text="${c['barcode']}">TOTE</option></select>
+                    <input class="form-control form-control-sm" name="location" placeholder="Staging location (default: strategy's)" aria-label="Staging location" style="max-width: 16rem">
+                    <button class="btn btn-sm btn-outline-primary text-nowrap" type="submit"><i class="bi bi-box-arrow-right me-1"></i>Hand off</button>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <div class="row g-3 mb-3">
+        <div class="col-lg-6" th:if="${!#lists.isEmpty(o['shortages']) or !#lists.isEmpty(o['cancellations'])}">
+            <div class="card h-100">
+                <div class="card-header"><i class="bi bi-dash-circle me-1"></i>Short and cancelled <span class="small text-secondary">- order management backorders these</span></div>
+                <div class="tc-table-wrap">
+                    <table class="table table-tc align-middle mb-0">
+                        <thead><tr><th>Line</th><th>What</th><th class="text-end">Quantity</th><th>Reason</th><th>Status</th><th>When</th></tr></thead>
+                        <tbody>
+                        <tr th:each="s : ${o['shortages']}">
+                            <td class="tc-num" th:text="${s['lineNumber']}">1</td><td>Short</td>
+                            <td class="tc-num text-end" th:text="${s['quantity']}">1</td>
+                            <td class="small" th:text="${s['reasonCode']}">NOT_FOUND</td>
+                            <td><span th:replace="~{fragments/components :: status(${s['status']})}"></span></td>
+                            <td class="small"><span th:replace="~{fragments/components :: ts(${s['at']})}"></span></td>
+                        </tr>
+                        <tr th:each="c : ${o['cancellations']}">
+                            <td class="tc-num" th:text="${c['lineNumber']}">1</td><td>Cancelled</td>
+                            <td class="tc-num text-end" th:text="${c['quantity']}">1</td>
+                            <td class="small" th:text="${c['reasonCode']}">R</td>
+                            <td><span th:replace="~{fragments/components :: status(${c['status']})}"></span></td>
+                            <td class="small"><span th:replace="~{fragments/components :: ts(${c['at']})}"></span></td>
+                        </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+        <div class="col-lg-6" th:if="${!#lists.isEmpty(o['shipments'])}">
+            <div class="card h-100">
+                <div class="card-header"><i class="bi bi-truck me-1"></i>Shipments</div>
+                <div class="card-body small">
+                    <div th:each="s : ${o['shipments']}" class="mb-2">
+                        <b th:text="${s['shipmentNumber']}">SH</b> <span th:replace="~{fragments/components :: status(${s['status']})}"></span>
+                        <span th:text="|${s['carrierCode'] ?: 'no carrier'} ${s['trackingNumber'] ?: ''}|">carrier</span>,
+                        <span th:replace="~{fragments/components :: ts(${s['shippedAt']})}"></span>
+                        <div class="text-secondary"><span th:each="x : ${s['lines']}" th:text="|line ${x['lineNumber']}: ${x['quantity']}  |">l</span></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="card mb-3" th:if="${!#lists.isEmpty(o['inventoryCommands'])}">
+        <div class="card-header"><i class="bi bi-send me-1"></i>Inventory commands <span class="small text-secondary">- the command id is inventory's Idempotency-Key</span></div>
+        <div class="tc-table-wrap">
+            <table class="table table-tc align-middle mb-0">
+                <thead><tr><th>Type</th><th>Status</th><th>Line</th><th>Balance</th><th class="text-end">Quantity</th><th>For</th><th>Attempts</th><th>Last error</th><th>Created</th></tr></thead>
+                <tbody>
+                <tr th:each="c : ${o['inventoryCommands']}">
+                    <td><span th:replace="~{fragments/components :: status(${c['type']})}"></span></td>
+                    <td><span th:replace="~{fragments/components :: status(${c['status']})}"></span></td>
+                    <td class="tc-num" th:text="${c['lineNumber']}">1</td>
+                    <td class="tc-num small" th:text="${c['balanceId'] ?: 'any'}">1</td>
+                    <td class="tc-num text-end" th:text="${c['quantity']}">1</td>
+                    <td class="small" th:text="${c['onBehalfOf']}">who</td>
+                    <td class="tc-num" th:text="${c['attempts']}">1</td>
+                    <td class="small text-danger text-break" th:text="${c['lastError'] ?: ''}">e</td>
+                    <td class="small"><span th:replace="~{fragments/components :: ts(${c['createdAt']})}"></span></td>
+                </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <div class="card">
+        <div class="card-header"><i class="bi bi-clock-history me-1"></i>Status history</div>
+        <div class="tc-table-wrap">
+            <table class="table table-tc align-middle mb-0">
+                <thead><tr><th>When (UTC)</th><th>From</th><th>To</th><th>Reason</th><th>By</th><th>Comment</th></tr></thead>
+                <tbody>
+                <tr th:each="h : ${o['history']}">
+                    <td class="small"><span th:replace="~{fragments/components :: ts(${h['at']})}"></span></td>
+                    <td><span th:if="${h['from'] != null}" th:replace="~{fragments/components :: status(${h['from']})}"></span></td>
+                    <td><span th:replace="~{fragments/components :: status(${h['to']})}"></span></td>
+                    <td class="small" th:text="${h['reasonCode']}">R</td>
+                    <td class="small" th:text="${h['by']}">who</td>
+                    <td class="small" th:text="${h['comment']}">c</td>
+                </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+</body>
+</html>

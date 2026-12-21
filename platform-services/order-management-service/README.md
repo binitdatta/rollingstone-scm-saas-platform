@@ -1,14 +1,15 @@
 # order-management-service
 
 Port **7114** · database **scm_order_management_db** · Kafka **scm.order.events.v1** (owner), consumes
-**scm.platform.events.v1**, publishes audit envelopes to **scm.audit.events.v1** · reads from **reference-data-service**
+**scm.platform.events.v1** and **scm.warehouse-outbound.events.v1**, publishes audit envelopes to **scm.audit.events.v1** · reads from **reference-data-service**
 (7103), **enterprise-service** (7104), **item-service** (7105) and **customer-master-service** (7108) · sends reservations,
-give-backs and issues to **inventory-service** (7111) through a command log.
+and give-backs to **inventory-service** (7111) through a command log · hands fulfillment orders to
+**warehouse-outbound-service** (7115), which picks, ships and reports back.
 
 Customer orders from the first call to the closed order: **drafts** checked against the masters, **placing** (customer
 readiness, then stock reserved in inventory), **holds**, **backorders** for what inventory cannot reserve,
-**cancellation** that gives stock back, **release** to the warehouse as fulfillment orders, and a stand-in
-**shipment** that takes the stock off hand. No call to inventory happens inside an order's transaction: each is written
+**cancellation** that gives stock back, and **release** to the warehouse as fulfillment orders that
+warehouse-outbound-service picks and ships (its picks take the stock off hand). No call to inventory happens inside an order's transaction: each is written
 to a command log and sent afterwards, with retries.
 
 ## What it does
@@ -53,7 +54,7 @@ background job every 5 s.
 |---|---|---|
 | ALLOCATE | `POST /api/v1/allocations`: facility, owner = the order's legal entity, item, quantity in the base unit, demand SALES_ORDER / order number / `L<line>-G<group>`, partial allowed | reserved quantity mirrored; the short part becomes a **backorder**; `422 INSUFFICIENT_AVAILABLE` = nothing reserved, all backordered |
 | RELEASE | `POST /api/v1/allocations/{key}/release` with an explicit quantity | stock given back on cancel; `422 NOTHING_RESERVED` counts as done |
-| ISSUE | `POST /api/v1/allocations/{key}/issue` | stock off hand at shipment |
+| ISSUE | `POST /api/v1/allocations/{key}/issue` | no longer written: warehouse-outbound issues each pick itself (the type stays for rows written by the former stand-in shipment) |
 
 Each command is read in a short transaction, sent over HTTP with no transaction open, and its outcome stored in another
 short transaction under row locks (order first, then the command). The command id is inventory's `Idempotency-Key`, so
@@ -68,22 +69,22 @@ Recomputed from the lines after every change, never set by hand except DRAFT, CL
 
 ```
 DRAFT --place--> PLACED --inventory answers--> ALLOCATED | PARTIALLY_ALLOCATED | BACKORDERED
-  |                                                |--release--> RELEASED --ship--> PARTIALLY_SHIPPED --> SHIPPED --close--> CLOSED
+  |                                                |--release--> RELEASED --warehouse ships--> PARTIALLY_SHIPPED --> SHIPPED --close--> CLOSED
   \--cancel--> CANCELLED                           \--cancel (nothing with the warehouse)--> CANCELLED
 ```
 
 PLACED also means "a command is still on its way". Holds (CREDIT, FRAUD, CUSTOMER, MANUAL; one active per type) do not
 change the status: they stop release (`ORDER_ON_HOLD`) until lifted.
 
-### Backorders, cancellation, release, shipment (`engine/OrderService`, `engine/FulfillmentService`)
+### Backorders, cancellation, release (`engine/OrderService`, `engine/FulfillmentService`)
 
 | Action | Who | What happens |
 |---|---|---|
 | reallocate | order manager | open backorders asked of inventory again (a new reservation each) |
 | cancel a line (quantity or all) | order manager | backorders cancelled first, then reservations newest first are given back with RELEASE; not what is with the warehouse (`NOTHING_TO_CANCEL`); idempotent by key |
 | cancel an order | agent (draft), order manager (placed) | a comment is required; refused while anything is released to the warehouse (`RELEASED_TO_WAREHOUSE`) |
-| release | order manager | one **fulfillment order** per delivery group (`<order>-F<n>`) for what is reserved and not yet released, and a hand-off record WAITING for `WAREHOUSE_OUTBOUND`; refused on hold or while commands are PENDING |
-| ship (stand-in) | warehouse associate | per line, at most what was released (`SHIP_MORE_THAN_RELEASED`); each shipment writes ISSUE commands; idempotent by key |
+| release | order manager | one **fulfillment order** per delivery group (`<order>-F<n>`) for what is reserved and not yet released, a hand-off record WAITING for `WAREHOUSE_OUTBOUND`, and `FulfillmentReleased` with what the warehouse needs (owner, customer, channel, promise, ship-to, lines in the order's and the base unit, allocation keys); refused on hold or while commands are PENDING |
+| resend hand-off | order manager | `FulfillmentReleased` again for a hand-off still WAITING (same command id, accepted once); `NOT_WAITING` once accepted |
 | close | order manager | a SHIPPED order only |
 
 ### Read models (`engine/OrderQueries`)
@@ -93,6 +94,20 @@ their count per status; cancellations; revisions; history), fulfillment orders, 
 the dashboard counts.
 
 Every change writes its status history, `business_audit` and an outbox event in the same transaction.
+
+### What the warehouse reports (`engine/OutboundEvents`)
+
+A Kafka listener (group `order-management-outbound-events`) on `scm.warehouse-outbound.events.v1`, exactly once per
+event (`inbox_event`), matching by fulfillment number and allocation key:
+
+| Event | Effect here |
+|---|---|
+| OutboundAccepted | hand-off ACCEPTED, with the outbound order's id; `FulfillmentAccepted` |
+| OutboundPicked | the reservation takes inventory's totals (issued); a PICKED fulfillment event; `FulfillmentPicked` |
+| OutboundShorted (SHORT_PICK, CANCELLED, NOT_RESERVED) | the fulfillment line shrinks by the quantity (CANCELLED at zero), the reservation takes inventory's totals (released), a **backorder** opens for the order line; `FulfillmentShorted` |
+| OutboundShipped | fulfillment and order lines count it shipped; the fulfillment order SHIPPED / PARTIALLY_SHIPPED; `FulfillmentShipped` |
+
+Inventory's issued and released totals only go up here, so a late or repeated report never counts twice.
 
 ## Trusted service path
 
@@ -118,7 +133,8 @@ Every order permission also needs a `tenant_id` claim: orders live in a tenant. 
 | TAKE_ORDER | create, change, place orders; cancel drafts | customer-service-agent, order-manager |
 | MANAGE | cancel placed orders and lines, release, reallocate, resend, close | order-manager |
 | HOLD | place and lift holds | order-manager, finance-analyst |
-| SHIP | record shipments (stand-in) | warehouse-associate, warehouse-supervisor, warehouse-manager |
+
+Picking and shipping are warehouse-outbound's permissions (PICK, SHIP there).
 
 ## POC shortcuts (documented on purpose)
 
@@ -129,8 +145,8 @@ Every order permission also needs a `tenant_id` claim: orders live in a tenant. 
 - **Inventory owner = the order's legal entity.** Inventory's owner codes are the legal entity codes (owner ACME-US).
 - **The facility is chosen, not sourced**: the delivery group's ship-from, or the channel's default.
 - **Prices are given on the line**: no price lists, promotions or tax engine; tax, freight and discount are order totals.
-- **Shipment is a stand-in** until warehouse-outbound exists: a warehouse associate records it here. The hand-off rows
-  (`fulfillment_dispatch`, WAITING) are what warehouse-outbound will pick up.
+- **The shipment comes from warehouse-outbound's stand-in Ship** until shipping-service exists. A backorder opened by a
+  warehouse short is reallocated or cancelled here by an order manager (no automatic re-release).
 - **Credit is customer-master's word**: no credit exposure is computed here.
 
 ## Code map
@@ -139,8 +155,8 @@ Every order permission also needs a `tenant_id` claim: orders live in a tenant. 
 catalog/      MasterType (SALES_CHANNEL), FieldSpec, Requests, TypeHandler, handlers/SalesChannelHandler
 change/       MasterDataService (setup life cycle), ChangeRecorder (business_audit + outbox)
 engine/       CommandRunner (tenant, permission, idempotency), OrderJournal (history, events), OrderBuilder (checks,
-              totals), OrderService (drafts, place, cancel, holds, close), FulfillmentService (release, ship,
-              reallocate), CommandLog + InventoryDispatcher (command log), OrderState (line and order status),
+              totals), OrderService (drafts, place, cancel, holds, close), FulfillmentService (release, resend
+              hand-off, reallocate), OutboundEvents (what warehouse-outbound reports), CommandLog + InventoryDispatcher (command log), OrderState (line and order status),
               OrderQueries, OrderRequests, BodyCheck, Numbers
 order/        orders, addresses, delivery groups, lines and line deliveries, holds, revisions, cancellations,
               reservations and their events, backorders, inventory commands, fulfillment orders, lines, events and

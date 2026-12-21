@@ -29,8 +29,6 @@ import com.rollingstone.scm.ordermanagement.engine.OrderRequests.GroupBody;
 import com.rollingstone.scm.ordermanagement.engine.OrderRequests.HoldBody;
 import com.rollingstone.scm.ordermanagement.engine.OrderRequests.LineBody;
 import com.rollingstone.scm.ordermanagement.engine.OrderRequests.OrderBody;
-import com.rollingstone.scm.ordermanagement.engine.OrderRequests.ShipBody;
-import com.rollingstone.scm.ordermanagement.engine.OrderRequests.ShipLineBody;
 import com.rollingstone.scm.ordermanagement.engine.OrderService;
 import com.rollingstone.scm.ordermanagement.model.GovernedEntity;
 import com.rollingstone.scm.ordermanagement.model.SalesChannel;
@@ -41,7 +39,8 @@ import com.rollingstone.scm.ordermanagement.ui.UiSupport.Flash;
 
 /**
  * Order pages: the order list, a new order, one order with every step it can take (place, holds, cancel, release,
- * reallocate, resend, close), fulfillment orders with the stand-in shipment, backorders and failed commands. Every
+ * reallocate, resend, close), fulfillment orders (what warehouse-outbound picked, shorted and shipped), backorders and
+ * failed commands. Every
  * button calls the same service as the REST API, so rules, roles and audit are the same; a page only offers what the
  * caller's role and the record's state allow.
  */
@@ -250,25 +249,11 @@ public class OrderUiController {
         return "ui/fulfillment";
     }
 
-    @PostMapping("/ui/fulfillments/{number}/ship")
-    public String ship(@PathVariable String number, @RequestParam MultiValueMap<String, String> form, HttpSession session, RedirectAttributes redirect) {
+    @PostMapping("/ui/fulfillments/{number}/resend-handoff")
+    public String resendHandoff(@PathVariable String number, HttpSession session, RedirectAttributes redirect) {
         return command(redirect, "/ui/fulfillments/" + number, () -> {
-            List<ShipLineBody> lines = new ArrayList<>();
-            for (String k : form.keySet()) {
-                if (k.startsWith("ship_") && !blank(form.getFirst(k))) {
-                    BigDecimal q = decimal(form.getFirst(k), "quantity of line " + k.substring(5));
-                    if (q.signum() > 0) {
-                        lines.add(new ShipLineBody(integer(k.substring(5), "line"), q));
-                    }
-                }
-            }
-            if (lines.isEmpty()) {
-                throw new ApiException.BadRequest("MISSING_PARAMETER", "Enter the quantity shipped of at least one line");
-            }
-            CommandRunner.Result r = fulfillment.ship(tenant(session), number, new ShipBody(lines, text(form.getFirst("trackingNumber"))),
-                    form.getFirst("formKey"), "UI");
-            return r.replayed() ? "This shipment was already recorded (idempotent replay)"
-                    : "Shipment recorded on " + number + "; inventory takes the stock off hand";
+            fulfillment.resendHandoff(tenant(session), number);
+            return "Hand-off of " + number + " sent to warehouse-outbound again";
         });
     }
 

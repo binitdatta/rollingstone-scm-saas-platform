@@ -1,0 +1,143 @@
+# warehouse-outbound-service
+
+Port **7115** · databases **scm_warehouse_outbound_order_db** and **scm_picking_db** (one datasource, one transaction,
+same MySQL) · Kafka **scm.warehouse-outbound.events.v1** (owner), consumes **scm.order.events.v1** and
+**scm.platform.events.v1**, publishes audit envelopes to **scm.audit.events.v1** · reads from **enterprise-service**
+(7104) and **warehouse-config-service** (7107) · reads allocations from, and sends issues and give-backs to,
+**inventory-service** (7111) through a command log.
+
+The warehouse side of a customer order: the fulfillment orders that **order-management-service** (7114) releases arrive
+over Kafka and become **outbound orders**; they are held, cancelled before picking, **released to picking** (a pick run,
+pick work per location, a pick line per reserved balance), **picked** into containers (each pick takes the stock off
+hand in inventory), reported **short** (the reservation goes back and order management backorders it), **handed off**
+to staging and **shipped** (a stand-in until shipping-service exists). Every step is reported back to order management.
+
+## What it does
+
+### Setup: one governed type (`catalog/handlers/`)
+
+**Pick strategies** (DISCRETE from the platform template; ACME's `DC-CHI-DISCRETE` from the dev seed): how an order is
+picked at a facility: method (DISCRETE only in the POC), container type (TOTE, CARTON, PALLET, CART) and the staging
+location totes are handed off to (checked in warehouse-config; it needs a facility: `STAGING_NEEDS_FACILITY`; a template
+names none: `NO_FACILITY_IN_TEMPLATE`). Governed like every setup record: DRAFT, four eyes, ETag, history. Release uses
+the ACTIVE strategy of the order's facility, else a tenant-wide one (`NO_PICK_STRATEGY` when none).
+
+### Intake (`engine/OutboundIntake`)
+
+A Kafka listener (group `warehouse-outbound-order-events`) on `scm.order.events.v1` takes `FulfillmentReleased` for an
+ACTIVE tenant: one outbound order (`OB-<date>-<code>`, RECEIVED) with its lines (order and base unit, allocation key) and
+ship-to; priority 10 for EXPRESS / NEXT_DAY / OVERNIGHT / SAME_DAY / PRIORITY service levels, else 50. It answers
+`OutboundAccepted` (with the hand-off command id and the outbound order's id). Exactly once: `inbox_event`, and the
+hand-off command id (a resent hand-off is "accepted again", not a second order). An event without owner, facility,
+command id, lines or allocation keys (released before the hand-off carried them) is skipped with a warning.
+
+### Release to picking (`engine/OutboundService`)
+
+Refused while on hold (`ON_HOLD`), when not RECEIVED (`INVALID_TRANSITION`) or with nothing open (`NOTHING_OPEN`); a
+refusal is recorded (`release_eligibility`, eligible = false) after the refusing transaction rolled back. Otherwise:
+1. Inventory is asked what each line's allocation holds, per balance (`GET /api/v1/allocations/{key}`), with no
+   transaction open.
+2. In one transaction: release eligibility and a release request (`REL-...`), release lines, the allocation projection,
+   and the **plan**: for each line in line order, each reserved balance of its own allocation in location order, as much
+   as is open. Allocations of different lines may hold the same balance; each keeps its own quantity.
+3. One **pick run** (`PR-...`), one batch, **pick work** per location (`<run>-01`, `-02` ... in walk order), one **pick
+   line** per balance with its lot and LPN.
+4. What inventory no longer holds is short at once (`NOT_RESERVED`) and reported (`OutboundShorted`).
+
+Holds (MANUAL, QUALITY, CUSTOMER, CARRIER, INVENTORY; one active per type) stop release, picking and shipping.
+Cancelling (a line's quantity, or the whole order) is allowed only before release: a RELEASE command gives the
+reservation back, then `OutboundShorted` kind CANCELLED tells order management.
+
+### Picking (`engine/PickingService`)
+
+| Step | Who | What happens |
+|---|---|---|
+| claim | associate (own), supervisor (anyone's, may assign a worker) | ASSIGNED to the worker (Keycloak username, else the token subject); someone else's work: `WORK_ASSIGNED_TO_OTHER`; assigning another worker: `SUPERVISOR_ONLY` |
+| confirm | the worker or a supervisor; Idempotency-Key | at most what is open (`OVER_PICK`), the lot and LPN scanned must match when given (`WRONG_LOT`, `WRONG_LPN`); into a container by barcode (upper case; one run per open container: `CONTAINER_IN_OTHER_RUN`); a pick confirmation and an **ISSUE** command for that balance |
+| short | the worker or a supervisor | at most what is open (`SHORT_MORE_THAN_OPEN`), a reason (NOT_FOUND, DAMAGED, QUALITY, WRONG_ITEM, OTHER); a short pick, a shortage and a **RELEASE** command for that balance only |
+| unassign | supervisor | back to OPEN; not once COMPLETED |
+| hand off | associate | an OPEN container with picks (`CONTAINER_EMPTY`) to a usable location of the facility (default: the strategy's staging location; `NO_STAGING_LOCATION`) |
+| ship (stand-in) | associate | a STAGED order, no hold, every ISSUE confirmed (`INVENTORY_NOT_CONFIRMED`); a shipment projection (`SH...`), carrier code upper case |
+
+Order status, recomputed after every step: RECEIVED → RELEASED → PICKING → PICKED → STAGED (every container with picks
+handed off) → SHIPPED; SHORTED when nothing at all was picked; CANCELLED.
+
+### The command log to inventory (`engine/CommandLog`, `engine/InventoryDispatcher`)
+
+| Command | inventory-service call | Then |
+|---|---|---|
+| ISSUE | `POST /api/v1/allocations/{key}/issue` `{quantity, balanceId}` | pick confirmation ISSUED; `OutboundPicked` |
+| RELEASE (short pick) | `POST /api/v1/allocations/{key}/release` `{quantity, reasonCode SHORT_PICK, balanceId}` | short pick RELEASED, shortage REPORTED; `OutboundShorted` kind SHORT_PICK |
+| RELEASE (cancel) | the same without a balance, reason OUTBOUND_CANCELLED | cancellation RELEASED; `OutboundShorted` kind CANCELLED |
+
+Written PENDING in the business transaction, sent right after the commit with no transaction open, then by a
+background job every 5 s; the outcome is stored under row locks (order first, then the command). The command uuid is
+inventory's `Idempotency-Key`. A 5xx or timeout is retried with doubling back-off (10 s first, at most 10 min, 8
+attempts); any other refusal makes it FAILED with a pick exception (`ISSUE_REFUSED`, `RELEASE_REFUSED`) and an
+`InventoryCommandFailed` event; a supervisor resends (`/outbound-orders/{n}/resend`, *Failed commands* page). A late
+success confirms a FAILED command; `422 NOTHING_RESERVED` on a RELEASE counts as done. Every event carries inventory's
+allocation totals (reserved, issued, released) for order management to mirror.
+
+### Events (`scm.warehouse-outbound.events.v1`)
+
+`OutboundAccepted`, `OutboundHoldPlaced`, `OutboundHoldReleased`, `OutboundReleasedToPicking`, `PickWorkAssigned`,
+`PickConfirmed`, `PickShorted`, `OutboundPicked`, `OutboundShorted` (SHORT_PICK, CANCELLED, NOT_RESERVED),
+`ContainerHandedOff`, `OutboundShipped`, `OutboundStatusChanged`, `InventoryCommandFailed`, `InventoryCommandResent`.
+order-management-service follows Accepted, Picked, Shorted and Shipped (its `engine/OutboundEvents`).
+
+## Trusted service path
+
+The service account `scm-warehouse-outbound-service` has realm roles **platform-support** (reads any tenant) and
+**scm-integration**. Inventory lets an scm-integration client run `issue:*` and `release:*` for the tenant named in
+`X-Tenant-Id`, on behalf of the person in `X-On-Behalf-Of` (the picker or supervisor). For the balance-level give-back
+of a short pick, inventory's `release` takes an optional `balanceId` (added with this service).
+
+## Roles
+
+| Permission | What | Roles (plus `tenant-admin`) |
+|---|---|---|
+| SETUP_EDIT | pick strategies: create, edit, deactivate | warehouse-manager, mdm-data-steward |
+| SETUP_APPROVE | approve / reject / reactivate them (not your own edit) | warehouse-manager, mdm-approver |
+| RELEASE | holds, cancel before release, release to picking | warehouse-supervisor, warehouse-manager |
+| PICK | claim, confirm, short, hand off | warehouse-associate, warehouse-supervisor, warehouse-manager |
+| SHIP | ship (stand-in) | warehouse-associate, warehouse-supervisor, warehouse-manager |
+| SUPERVISE | others' work, assign, unassign, resend failed commands | warehouse-supervisor, warehouse-manager |
+
+## POC shortcuts (documented on purpose)
+
+- **Core pick flow only.** The schemas also have tables for waves and work (`wave_assignment_projection`,
+  `work_projection`), packing (`packing_projection`), instructions and service requirements (`outbound_instruction`,
+  `outbound_line_instruction`, `outbound_service_requirement`), exceptions and reconciliation (`outbound_exception`,
+  `outbound_reconciliation`, `outbound_reconciliation_line`), and in picking destinations, RF sessions and scans
+  (`pick_destination`, `pick_session`, `pick_scan`), serials, weights, verification (`pick_serial`, `pick_weight`,
+  `pick_verification`), reallocation, reversals and metrics (`pick_reallocation`, `pick_reversal`, `pick_metric`).
+  They exist for later and are not used.
+- **DISCRETE only**: one order per run, one batch per run.
+- **Ship is a stand-in** until shipping-service exists: no carrier booking, label or manifest; the carrier code is free text.
+- **Stock is issued at pick**, not at ship; a short pick gives back that balance only. Nothing is re-allocated here: order
+  management backorders the shortfall and an order manager reallocates.
+- **Cancel only before release.** Once picking started, a line is short-picked instead.
+
+## Code map
+
+```
+catalog/      MasterType (PICK_STRATEGY), FieldSpec, Requests, TypeHandler, handlers/PickStrategyHandler
+change/       MasterDataService (setup life cycle), ChangeRecorder (business_audit + outbox)
+engine/       CommandRunner (tenant, permission, idempotency), OutboundIntake (Kafka), OutboundService (holds, cancel,
+              release + plan, ship), PickingService (claim, confirm, short, hand-off), CommandLog + InventoryDispatcher
+              (command log), OutboundState (line, pick line, work and order status), OutboundQueries, OutboundJournal,
+              OutboundRequests, BodyCheck, Numbers
+outbound/     outbound orders, lines, addresses, holds, cancellations, shortages, release eligibility / requests /
+              lines, allocation and shipment projections, status history (JPA, scm_warehouse_outbound_order_db)
+model/        PickStrategy (governed setup, catalog scm_picking_db)
+picking/      pick runs, batches, work, lines, confirmations, containers, short picks, exceptions,
+              hand-offs, inventory commands, status history (JPA, catalog scm_picking_db)
+remote/       RemoteServices (client credentials: facilities, locations, allocations; deliver() for the command log)
+tenant/       TenantContext, TenantSyncListener, TemplateProvisioner, TemplateReconciler, PickingTenantMirror
+outbox/       OutboxRelay (domain event + audit envelope), AuditEnvelopes
+api/          OutboundController, MasterDataController (setup), FunctionsController, PlatformController
+ui/           SetupUiController (overview, setup, approvals, tenants), OutboundUiController (outbound, picking, failed)
+db/picking    V1 schema (= database/scm_picking_db.sql), V2 template pick strategy, V3 append-only history (migrated first)
+db/migration  V1 schema (= database/scm_warehouse_outbound_order_db.sql), V2 platform template, V3 append-only history
+db/seed-dev   ACME and GLOBEX registered in both databases, the template strategy, ACME's DC-CHI-DISCRETE
+```

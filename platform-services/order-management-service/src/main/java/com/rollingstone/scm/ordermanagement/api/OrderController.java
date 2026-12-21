@@ -30,13 +30,12 @@ import com.rollingstone.scm.ordermanagement.engine.OrderRequests.CancelLineBody;
 import com.rollingstone.scm.ordermanagement.engine.OrderRequests.CommentBody;
 import com.rollingstone.scm.ordermanagement.engine.OrderRequests.HoldBody;
 import com.rollingstone.scm.ordermanagement.engine.OrderRequests.OrderBody;
-import com.rollingstone.scm.ordermanagement.engine.OrderRequests.ShipBody;
 import com.rollingstone.scm.ordermanagement.engine.OrderService;
 import com.rollingstone.scm.ordermanagement.tenant.TenantContext;
 
 @RestController
 @RequestMapping("/api/v1")
-@Tag(name = "Orders", description = "Customer orders: draft, place (inventory reservations), holds, cancel, release to the warehouse, ship")
+@Tag(name = "Orders", description = "Customer orders: draft, place (inventory reservations), holds, cancel, release to the warehouse (warehouse-outbound picks and ships)")
 public class OrderController {
 
     private static final String KEY = "Idempotency-Key";
@@ -208,16 +207,10 @@ public class OrderController {
         return withVersion(queries.fulfillment(tenant, number));
     }
 
-    @PostMapping("/fulfillment-orders/{number}/ship")
-    @Operation(summary = "Confirm what left the building (stand-in for warehouse-outbound); stock is issued in inventory (SHIP). Idempotency-Key")
-    public ResponseEntity<Map<String, Object>> ship(@PathVariable String number, @Valid @RequestBody(required = false) ShipBody body,
-                                                    @RequestHeader(value = KEY, required = false) String key,
-                                                    @RequestHeader(value = SOURCE, required = false) String source,
-                                                    @RequestHeader(value = TENANT, required = false) String tenant) {
-        CommandRunner.Result r = fulfillment.ship(tenant, number, body == null ? new ShipBody(null, null) : body, key, source);
-        Map<String, Object> v = queries.fulfillmentById(r.id());
-        return ResponseEntity.ok().header("Idempotent-Replayed", String.valueOf(r.replayed()))
-                .eTag(ETags.of(((Number) v.get("version")).longValue())).body(v);
+    @PostMapping("/fulfillment-orders/{number}/resend-handoff")
+    @Operation(summary = "Publish FulfillmentReleased again for a hand-off warehouse-outbound has not accepted yet (MANAGE); same command id")
+    public ResponseEntity<Map<String, Object>> resendHandoff(@PathVariable String number, @RequestHeader(value = TENANT, required = false) String tenant) {
+        return withVersion(queries.fulfillmentById(fulfillment.resendHandoff(tenant, number)));
     }
 
     // ------------------------------------------------------------------ follow-up lists

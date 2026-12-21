@@ -133,7 +133,6 @@ public class OrderSetupUiController {
         model.addAttribute("canTakeOrder", live && caps.contains("TAKE_ORDER"));
         model.addAttribute("canManage", live && caps.contains("MANAGE"));
         model.addAttribute("canHold", live && caps.contains("HOLD"));
-        model.addAttribute("canShip", live && caps.contains("SHIP"));
         model.addAttribute("canSwitch", tenants.canSeeAllTenants());
         if (tenants.canSeeAllTenants()) {
             model.addAttribute("scopes", registry.findAllByOrderByTenantCode());

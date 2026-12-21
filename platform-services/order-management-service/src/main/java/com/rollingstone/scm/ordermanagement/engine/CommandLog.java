@@ -56,10 +56,6 @@ public class CommandLog {
         return command(ctx, o, r, null, InventoryCommand.Type.RELEASE, base);
     }
 
-    /** Take {@code base} of a reservation off hand: it was shipped on fulfillment line {@code fulfillmentLineId}. */
-    public InventoryCommand issue(CommandRunner.Ctx ctx, OrderHeader o, NetworkReservation r, long fulfillmentLineId, BigDecimal base) {
-        return command(ctx, o, r, fulfillmentLineId, InventoryCommand.Type.ISSUE, base);
-    }
 
     private InventoryCommand command(CommandRunner.Ctx ctx, OrderHeader o, NetworkReservation r, Long fulfillmentLineId,
                                      InventoryCommand.Type type, BigDecimal base) {

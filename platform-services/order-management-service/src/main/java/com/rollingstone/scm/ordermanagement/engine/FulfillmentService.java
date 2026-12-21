@@ -13,9 +13,8 @@ import org.springframework.stereotype.Service;
 import com.rollingstone.scm.ordermanagement.change.BusinessAudit;
 import com.rollingstone.scm.ordermanagement.common.error.ApiException;
 import com.rollingstone.scm.ordermanagement.common.security.Permission;
-import com.rollingstone.scm.ordermanagement.engine.OrderRequests.ShipBody;
-import com.rollingstone.scm.ordermanagement.engine.OrderRequests.ShipLineBody;
 import com.rollingstone.scm.ordermanagement.model.GovernedEntity;
+import com.rollingstone.scm.ordermanagement.model.SalesChannel;
 import com.rollingstone.scm.ordermanagement.order.Backorder;
 import com.rollingstone.scm.ordermanagement.order.FulfillmentDispatch;
 import com.rollingstone.scm.ordermanagement.order.FulfillmentEvent;
@@ -24,6 +23,7 @@ import com.rollingstone.scm.ordermanagement.order.FulfillmentOrder;
 import com.rollingstone.scm.ordermanagement.order.InventoryCommand;
 import com.rollingstone.scm.ordermanagement.order.NetworkReservation;
 import com.rollingstone.scm.ordermanagement.order.OrderDeliveryGroup;
+import com.rollingstone.scm.ordermanagement.order.OrderAddress;
 import com.rollingstone.scm.ordermanagement.order.OrderHeader;
 import com.rollingstone.scm.ordermanagement.order.OrderHold;
 import com.rollingstone.scm.ordermanagement.order.OrderLine;
@@ -33,10 +33,12 @@ import com.rollingstone.scm.ordermanagement.order.OrderLine;
  *
  * <ul>
  *   <li><b>release</b>: what inventory holds for the order and is not yet with the warehouse becomes one fulfillment
- *       order per delivery group (its ship-from facility), with a hand-off row for warehouse-outbound (WAITING until
- *       that service exists) and a FulfillmentReleased event. Not while a hold is active or commands are in flight.</li>
- *   <li><b>ship</b> (stand-in for warehouse-outbound): a warehouse user confirms what left the building; the order
- *       lines count it as fulfilled at once and ISSUE commands take the stock off hand in inventory.</li>
+ *       order per delivery group (its ship-from facility), with a hand-off row for warehouse-outbound (WAITING until it
+ *       answers OutboundAccepted) and a FulfillmentReleased event carrying what the warehouse needs (owner, customer,
+ *       ship-to, lines in the order's and the base unit, allocation keys). Not while a hold is active or commands are
+ *       in flight. Picks, short picks and shipments come back from warehouse-outbound ({@link OutboundEvents}).</li>
+ *   <li><b>resend hand-off</b>: FulfillmentReleased again for a hand-off still WAITING (warehouse-outbound was down
+ *       or skipped it); the same command id, so the warehouse accepts it once.</li>
  *   <li><b>reallocate</b>: open backorders are asked of inventory again (new reservations).</li>
  * </ul>
  */
@@ -62,13 +64,15 @@ public class FulfillmentService {
     private final FulfillmentLine.Repository fulfillmentLines;
     private final FulfillmentDispatch.Repository dispatches;
     private final FulfillmentEvent.Repository events;
+    private final SalesChannel.Repository channels;
+    private final OrderAddress.Repository addresses;
 
     public FulfillmentService(CommandRunner runner, BodyCheck check, OrderService orderService, OrderJournal journal, OrderState state, CommandLog log,
                               InventoryDispatcher dispatcher, OrderHeader.Repository orders, OrderLine.Repository lines,
                               OrderHold.Repository holds, NetworkReservation.Repository reservations, Backorder.Repository backorders,
                               InventoryCommand.Repository commands, FulfillmentOrder.Repository fulfillments,
                               FulfillmentLine.Repository fulfillmentLines, FulfillmentDispatch.Repository dispatches,
-                              FulfillmentEvent.Repository events) {
+                              FulfillmentEvent.Repository events, SalesChannel.Repository channels, OrderAddress.Repository addresses) {
         this.runner = runner;
         this.check = check;
         this.orderService = orderService;
@@ -86,6 +90,8 @@ public class FulfillmentService {
         this.fulfillmentLines = fulfillmentLines;
         this.dispatches = dispatches;
         this.events = events;
+        this.channels = channels;
+        this.addresses = addresses;
     }
 
     // ------------------------------------------------------------------ release
@@ -150,22 +156,14 @@ public class FulfillmentService {
                     fl.initialize(GovernedEntity.Lifecycle.ACTIVE, ctx.who(), ctx.now());
                     fulfillmentLines.saveAndFlush(fl);
                     fulfillmentEvent(ctx, f, fl, UUID.randomUUID(), "RELEASED", q);
-                    lv.add(Map.of("lineNumber", l.getLineNumber(), "itemCode", l.getItemRef(), "quantity", OrderJournal.plain(q),
-                            "uomCode", l.getUomCode(), "baseQuantity", OrderJournal.plain(OrderState.toBase(l, q)), "allocationKey", r.getReservationKey()));
+                    lv.add(releasedLine(l, r, q));
                 }
                 UUID handoff = UUID.randomUUID();
                 FulfillmentDispatch d = new FulfillmentDispatch(ctx.tenantId(), f.getId(), OrderJournal.bytes(handoff), OUTBOUND);
                 d.setStatus("WAITING");
                 d.initialize(GovernedEntity.Lifecycle.ACTIVE, ctx.who(), ctx.now());
                 dispatches.save(d);
-                Map<String, Object> data = new LinkedHashMap<>();
-                data.put("orderNumber", number);
-                data.put("fulfillmentNumber", fn);
-                data.put("facilityCode", f.getFacilityRef());
-                data.put("fulfillmentMethod", f.getFulfillmentMethod());
-                data.put("serviceLevel", g.getServiceLevel());
-                data.put("commandId", handoff.toString());
-                data.put("lines", lv);
+                Map<String, Object> data = releasedData(o, f, g, handoff, lv);
                 journal.event(ctx.tenantId(), "FulfillmentOrder", f.getId(), f.version(), fn, "FulfillmentReleased", BusinessAudit.Operation.CREATE,
                         "release", f.getStatus().name(), comment, data);
                 made.add(f.getId());
@@ -175,94 +173,44 @@ public class FulfillmentService {
         });
     }
 
-    // ------------------------------------------------------------------ ship (stand-in)
+    // ------------------------------------------------------------------ resend hand-off
 
     /**
-     * What left the building for a fulfillment order (stand-in for warehouse-outbound). Idempotency-Key: a retried
-     * confirmation is counted once. The order lines count it as fulfilled; ISSUE commands follow to inventory.
+     * FulfillmentReleased once more for a fulfillment order whose hand-off is still WAITING (warehouse-outbound was not
+     * running, or skipped the event). Same command id: the warehouse accepts it once and answers again.
      */
-    public CommandRunner.Result ship(String tenant, String fulfillmentNumber, ShipBody b, String key, String source) {
-        check.valid(b);
-        CommandRunner.Result r = runner.run(tenant, Permission.SHIP, "fulfillment.ship:" + fulfillmentNumber, key, source, fulfillmentNumber, b, ctx -> {
+    public long resendHandoff(String tenant, String fulfillmentNumber) {
+        return runner.decide(tenant, Permission.MANAGE, fulfillmentNumber, fulfillmentNumber, ctx -> {
             FulfillmentOrder f0 = fulfillments.findByTenantIdAndFulfillmentNumber(ctx.tenantId(), fulfillmentNumber)
                     .orElseThrow(() -> new ApiException.NotFound("Fulfillment order", fulfillmentNumber));
             OrderHeader o = orders.lockById(f0.getOrderId());
             FulfillmentOrder f = fulfillments.lockById(f0.getId());
-            if (f.getStatus() != FulfillmentOrder.Status.RELEASED && f.getStatus() != FulfillmentOrder.Status.PARTIALLY_SHIPPED) {
+            FulfillmentDispatch d = dispatches.findByTenantIdAndFulfillmentIdOrderById(ctx.tenantId(), f.getId()).stream()
+                    .filter(x -> "WAITING".equals(x.getStatus())).findFirst()
+                    .orElseThrow(() -> new ApiException.Conflict("NOT_WAITING", "The hand-off of " + fulfillmentNumber
+                            + " is not waiting: warehouse-outbound has accepted it already"));
+            if (f.getStatus() != FulfillmentOrder.Status.RELEASED) {
                 throw new ApiException.Conflict("INVALID_TRANSITION", "Fulfillment order " + fulfillmentNumber + " is " + f.getStatus());
             }
-            List<FulfillmentLine> fls = fulfillmentLines.findByTenantIdAndFulfillmentIdOrderById(ctx.tenantId(), f.getId());
-            Map<Integer, List<FulfillmentLine>> byLineNumber = new LinkedHashMap<>();
-            Map<Long, OrderLine> lineById = new HashMap<>();
-            for (FulfillmentLine fl : fls) {
-                OrderLine l = lines.lockById(fl.getOrderLineId());
-                lineById.put(l.getId(), l);
-                byLineNumber.computeIfAbsent(l.getLineNumber(), k -> new ArrayList<>()).add(fl);
-            }
-            Map<FulfillmentLine, BigDecimal> take = new LinkedHashMap<>();
-            if (b.lines() == null || b.lines().isEmpty()) {
-                fls.forEach(fl -> take.put(fl, fl.getQuantity().subtract(fl.getShippedQty())));
-            } else {
-                for (ShipLineBody s : b.lines()) {
-                    List<FulfillmentLine> mine = byLineNumber.get(s.lineNumber());
-                    if (mine == null) {
-                        throw new ApiException.BusinessRule("UNKNOWN_LINE", "lines: fulfillment order " + fulfillmentNumber + " has no order line " + s.lineNumber());
-                    }
-                    BigDecimal open = mine.stream().map(x -> x.getQuantity().subtract(x.getShippedQty())).reduce(BigDecimal.ZERO, BigDecimal::add);
-                    BigDecimal want = s.quantity() == null ? open : s.quantity();
-                    if (want.compareTo(open) > 0) {
-                        throw new ApiException.BusinessRule("SHIP_MORE_THAN_RELEASED", "lines: only " + OrderJournal.plain(open) + " of line "
-                                + s.lineNumber() + " is released and not yet shipped");
-                    }
-                    for (FulfillmentLine fl : mine) {
-                        BigDecimal q = fl.getQuantity().subtract(fl.getShippedQty()).min(want);
-                        if (q.signum() > 0) {
-                            take.merge(fl, q, BigDecimal::add);
-                            want = want.subtract(q);
-                        }
-                    }
-                }
-            }
-            take.values().removeIf(q -> q.signum() <= 0);
-            if (take.isEmpty()) {
-                throw new ApiException.BusinessRule("NOTHING_TO_SHIP", "Fulfillment order " + fulfillmentNumber + " has nothing open");
-            }
+            OrderDeliveryGroup g = orderService.groupsById(o).get(f.getGroupId());
             List<Map<String, Object>> lv = new ArrayList<>();
-            for (Map.Entry<FulfillmentLine, BigDecimal> e : take.entrySet()) {
-                FulfillmentLine fl = e.getKey();
-                BigDecimal q = e.getValue();
-                OrderLine l = lineById.get(fl.getOrderLineId());
-                fl.setShippedQty(fl.getShippedQty().add(q));
-                fl.setStatus(fl.getShippedQty().compareTo(fl.getQuantity()) >= 0 ? FulfillmentLine.Status.SHIPPED : FulfillmentLine.Status.PARTIALLY_SHIPPED);
-                fl.touch(ctx.who(), ctx.now());
-                l.setFulfilledQty(l.getFulfilledQty().add(q));
-                l.touch(ctx.who(), ctx.now());
-                NetworkReservation res = reservations.findByTenantIdAndId(ctx.tenantId(), fl.getReservationId()).orElseThrow();
-                InventoryCommand c = log.issue(ctx, o, res, fl.getId(), OrderState.toBase(l, q));
-                fulfillmentEvent(ctx, f, fl, OrderJournal.uuid(c.getCommandId()), "SHIPPED", q);
-                lv.add(Map.of("lineNumber", l.getLineNumber(), "itemCode", l.getItemRef(), "quantity", OrderJournal.plain(q), "uomCode", l.getUomCode()));
+            for (FulfillmentLine fl : fulfillmentLines.findByTenantIdAndFulfillmentIdOrderById(ctx.tenantId(), f.getId())) {
+                if (fl.getStatus() == FulfillmentLine.Status.CANCELLED) {
+                    continue;
+                }
+                OrderLine l = lines.findByTenantIdAndId(ctx.tenantId(), fl.getOrderLineId()).orElseThrow();
+                NetworkReservation r = reservations.findById(fl.getReservationId()).orElseThrow();
+                lv.add(releasedLine(l, r, fl.getQuantity()));
             }
-            fulfillmentLines.flush();
-            lines.flush();
-            boolean all = fls.stream().allMatch(x -> x.getShippedQty().compareTo(x.getQuantity()) >= 0 || x.getStatus() == FulfillmentLine.Status.CANCELLED);
-            f.setStatus(all ? FulfillmentOrder.Status.SHIPPED : FulfillmentOrder.Status.PARTIALLY_SHIPPED);
             f.touch(ctx.who(), ctx.now());
-            fulfillments.saveAndFlush(f);
-            Map<String, Object> data = new LinkedHashMap<>();
-            data.put("orderNumber", o.getOrderNumber());
-            data.put("fulfillmentNumber", fulfillmentNumber);
-            data.put("facilityCode", f.getFacilityRef());
-            data.put("trackingNumber", b.trackingNumber());
-            data.put("lines", lv);
-            journal.event(ctx.tenantId(), "FulfillmentOrder", f.getId(), f.version(), fulfillmentNumber, "FulfillmentShipped",
-                    BusinessAudit.Operation.UPDATE, "ship", f.getStatus().name(), null, data);
-            state.refresh(ctx, o, "SHIPPED", null);
+            fulfillments.saveAndFlush(f); // a new row version: the event is unique
+            d.touch(ctx.who(), ctx.now());
+            Map<String, Object> data = releasedData(o, f, g, OrderJournal.uuid(d.getCommandId()), lv);
+            data.put("resent", true);
+            journal.event(ctx.tenantId(), "FulfillmentOrder", f.getId(), f.version(), fulfillmentNumber, "FulfillmentReleased",
+                    BusinessAudit.Operation.UPDATE, "handoff.resend", f.getStatus().name(), null, data);
             return f.getId();
         });
-        if (!r.replayed()) {
-            fulfillments.findById(r.id()).ifPresent(f -> dispatcher.sendOrder(f.getOrderId()));
-        }
-        return r;
     }
 
     // ------------------------------------------------------------------ backorders
@@ -307,6 +255,50 @@ public class FulfillmentService {
         FulfillmentEvent e = new FulfillmentEvent(ctx.tenantId(), f.getId(), fl.getId(), OrderJournal.bytes(id), type, q, ctx.now());
         e.initialize(GovernedEntity.Lifecycle.ACTIVE, ctx.who(), ctx.now());
         events.save(e);
+    }
+
+    /** One line of FulfillmentReleased: the order line, its unit and base unit, and the allocation key holding its stock. */
+    static Map<String, Object> releasedLine(OrderLine l, NetworkReservation r, BigDecimal q) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("lineNumber", l.getLineNumber());
+        m.put("itemCode", l.getItemRef());
+        m.put("quantity", OrderJournal.plain(q));
+        m.put("uomCode", l.getUomCode());
+        m.put("baseQuantity", OrderJournal.plain(OrderState.toBase(l, q)));
+        m.put("baseUomCode", l.getBaseUomCode() == null ? r.getBaseUomCode() : l.getBaseUomCode());
+        m.put("baseUnitsPerUom", OrderJournal.plain(OrderState.factor(l)));
+        m.put("allocationKey", r.getReservationKey());
+        return m;
+    }
+
+    /** What warehouse-outbound needs to make an outbound order: who owns the stock, who gets it, where, by when. */
+    private Map<String, Object> releasedData(OrderHeader o, FulfillmentOrder f, OrderDeliveryGroup g, UUID handoff, List<Map<String, Object>> lv) {
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("orderNumber", o.getOrderNumber());
+        data.put("fulfillmentNumber", f.getFulfillmentNumber());
+        data.put("facilityCode", f.getFacilityRef());
+        data.put("ownerCode", o.getOrganizationRef());
+        data.put("customerCode", o.getCustomerRef());
+        data.put("channelCode", channels.findById(o.getChannelId()).map(SalesChannel::getCode).orElse(null));
+        data.put("fulfillmentMethod", f.getFulfillmentMethod());
+        data.put("serviceLevel", g == null ? null : g.getServiceLevel());
+        java.time.Instant promise = f.getPromiseAt() != null ? f.getPromiseAt() : g == null ? null : g.getRequestedEnd();
+        data.put("promiseAt", promise == null ? null : promise.toString());
+        data.put("commandId", handoff.toString());
+        addresses.findByTenantIdAndOrderIdOrderById(o.getTenantId(), o.getId()).stream()
+                .filter(a -> "SHIP_TO".equals(a.getAddressRole())).findFirst().ifPresent(a -> {
+                    Map<String, Object> m = new LinkedHashMap<>();
+                    m.put("name", a.getName());
+                    m.put("line1", a.getLine1());
+                    m.put("line2", a.getLine2());
+                    m.put("city", a.getCity());
+                    m.put("subdivision", a.getSubdivision());
+                    m.put("postalCode", a.getPostalCode());
+                    m.put("countryCode", a.getCountryCode());
+                    data.put("shipTo", m);
+                });
+        data.put("lines", lv);
+        return data;
     }
 
     /** SO-261221-7K3QF2-F1: the order number and a sequence, at most 64 characters. */

@@ -1,5 +1,9 @@
 -- Rollingstone SCM SaaS | 24 | scm_picking_db
 -- Picking execution and verification; inventory and generic tasks remain external authorities.
+-- References to other services hold their codes (facility, item, owner, locations, lot, LPN); balance_ref is
+-- inventory-service's stock balance id, outbound_*_ref the ids in scm_warehouse_outbound_order_db (same service,
+-- warehouse-outbound-service, 2026-12-21). pick_destination, pick_session, pick_scan, pick_serial, pick_weight,
+-- pick_reallocation, pick_verification, pick_reversal and pick_metric are kept for later.
 -- MySQL 8.0.16+ / 8.4; run once on empty schema. UTC; external references are logical.
 CREATE DATABASE IF NOT EXISTS `scm_picking_db` CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;
 USE `scm_picking_db`;
@@ -18,11 +22,14 @@ CREATE TABLE tenant_registry (
 CREATE TABLE `pick_strategy` (
   tenant_id VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
   id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
-  `facility_ref` BIGINT UNSIGNED NOT NULL,
+  `facility_ref` VARCHAR(64) NULL,
   `code` VARCHAR(100) NOT NULL,
+  `name` VARCHAR(200) NOT NULL,
   `method` VARCHAR(64) NOT NULL,
-  `rules` JSON NOT NULL,
-  `version` INT UNSIGNED NOT NULL,
+  `container_type` VARCHAR(64) NOT NULL,
+  `staging_location_ref` VARCHAR(64) NULL,
+  `rules` JSON NULL,
+  `version` INT UNSIGNED NOT NULL DEFAULT 1,
   lifecycle_status ENUM('ACTIVE','INACTIVE','DRAFT','ARCHIVED') NOT NULL DEFAULT 'ACTIVE',
   row_version BIGINT UNSIGNED NOT NULL DEFAULT 0,
   created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
@@ -33,15 +40,17 @@ CREATE TABLE `pick_strategy` (
   UNIQUE KEY (id),
   KEY ix_tenant_lifecycle (tenant_id, lifecycle_status, id),
   FOREIGN KEY (tenant_id) REFERENCES tenant_registry(tenant_id),
-  UNIQUE KEY (tenant_id, `facility_ref`, `code`, `version`)
+  UNIQUE KEY (tenant_id, `code`)
 ) ENGINE=InnoDB;
 
 CREATE TABLE `pick_run` (
   tenant_id VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
   id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
-  `facility_ref` BIGINT UNSIGNED NOT NULL,
+  `facility_ref` VARCHAR(64) NOT NULL,
   `wave_ref` BIGINT UNSIGNED NULL,
   `strategy_id` BIGINT UNSIGNED NOT NULL,
+  `outbound_order_ref` BIGINT UNSIGNED NOT NULL,
+  `release_request_ref` BIGINT UNSIGNED NULL,
   `run_number` VARCHAR(100) NOT NULL,
   `status` VARCHAR(64) NOT NULL,
   `started_at` DATETIME(6) NULL,
@@ -58,7 +67,8 @@ CREATE TABLE `pick_run` (
   FOREIGN KEY (tenant_id) REFERENCES tenant_registry(tenant_id),
   FOREIGN KEY (tenant_id, `strategy_id`) REFERENCES `pick_strategy` (tenant_id, id),
   UNIQUE KEY (tenant_id, `facility_ref`, `run_number`),
-  CHECK (`completed_at` IS NULL OR `started_at` IS NOT NULL AND `completed_at` >= `started_at`)
+  CHECK (`completed_at` IS NULL OR `started_at` IS NOT NULL AND `completed_at` >= `started_at`),
+  KEY (tenant_id, `outbound_order_ref`)
 ) ENGINE=InnoDB;
 
 CREATE TABLE `pick_batch` (
@@ -66,7 +76,7 @@ CREATE TABLE `pick_batch` (
   id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
   `run_id` BIGINT UNSIGNED NOT NULL,
   `batch_number` VARCHAR(100) NOT NULL,
-  `zone_ref` BIGINT UNSIGNED NULL,
+  `zone_ref` VARCHAR(64) NULL,
   `priority` INT UNSIGNED NOT NULL,
   `status` VARCHAR(64) NOT NULL,
   lifecycle_status ENUM('ACTIVE','INACTIVE','DRAFT','ARCHIVED') NOT NULL DEFAULT 'ACTIVE',
@@ -87,7 +97,7 @@ CREATE TABLE `pick_container` (
   tenant_id VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
   id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
   `run_id` BIGINT UNSIGNED NOT NULL,
-  `container_ref` BIGINT UNSIGNED NOT NULL,
+  `container_ref` BIGINT UNSIGNED NULL,
   `barcode` VARCHAR(100) NOT NULL,
   `container_type` VARCHAR(64) NOT NULL,
   `status` VARCHAR(64) NOT NULL,
@@ -110,12 +120,16 @@ CREATE TABLE `pick_work` (
   tenant_id VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
   id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
   `batch_id` BIGINT UNSIGNED NOT NULL,
-  `task_ref` BIGINT UNSIGNED NOT NULL,
+  `task_ref` BIGINT UNSIGNED NULL,
   `work_number` VARCHAR(100) NOT NULL,
+  `facility_ref` VARCHAR(64) NOT NULL,
+  `sequence_no` INT UNSIGNED NOT NULL DEFAULT 0,
   `worker_subject` VARCHAR(255) NULL,
   `status` VARCHAR(64) NOT NULL,
-  `source_location_ref` BIGINT UNSIGNED NOT NULL,
+  `source_location_ref` VARCHAR(64) NOT NULL,
   `priority` INT UNSIGNED NOT NULL,
+  `assigned_at` DATETIME(6) NULL,
+  `completed_at` DATETIME(6) NULL,
   lifecycle_status ENUM('ACTIVE','INACTIVE','DRAFT','ARCHIVED') NOT NULL DEFAULT 'ACTIVE',
   row_version BIGINT UNSIGNED NOT NULL DEFAULT 0,
   created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
@@ -128,7 +142,9 @@ CREATE TABLE `pick_work` (
   FOREIGN KEY (tenant_id) REFERENCES tenant_registry(tenant_id),
   FOREIGN KEY (tenant_id, `batch_id`) REFERENCES `pick_batch` (tenant_id, id),
   UNIQUE KEY (tenant_id, `task_ref`),
-  UNIQUE KEY (tenant_id, `batch_id`, `work_number`)
+  UNIQUE KEY (tenant_id, `batch_id`, `work_number`),
+  UNIQUE KEY (tenant_id, `work_number`),
+  KEY (tenant_id, `facility_ref`, `status`, `priority`)
 ) ENGINE=InnoDB;
 
 CREATE TABLE `pick_line` (
@@ -136,9 +152,15 @@ CREATE TABLE `pick_line` (
   id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
   `work_id` BIGINT UNSIGNED NOT NULL,
   `outbound_line_ref` BIGINT UNSIGNED NOT NULL,
-  `allocation_detail_ref` BIGINT UNSIGNED NOT NULL,
-  `item_ref` BIGINT UNSIGNED NOT NULL,
-  `owner_ref` BIGINT UNSIGNED NOT NULL,
+  `outbound_order_ref` BIGINT UNSIGNED NOT NULL,
+  `order_line_number` INT UNSIGNED NOT NULL,
+  `allocation_key` VARCHAR(64) NOT NULL,
+  `balance_ref` BIGINT UNSIGNED NOT NULL,
+  `item_ref` VARCHAR(64) NOT NULL,
+  `owner_ref` VARCHAR(64) NOT NULL,
+  `location_ref` VARCHAR(64) NOT NULL,
+  `lot_code` VARCHAR(64) NULL,
+  `lpn` VARCHAR(64) NULL,
   `uom` VARCHAR(64) NOT NULL,
   `expected_qty` DECIMAL(20,6) NOT NULL,
   `picked_qty` DECIMAL(20,6) NOT NULL,
@@ -155,7 +177,7 @@ CREATE TABLE `pick_line` (
   KEY ix_tenant_lifecycle (tenant_id, lifecycle_status, id),
   FOREIGN KEY (tenant_id) REFERENCES tenant_registry(tenant_id),
   FOREIGN KEY (tenant_id, `work_id`) REFERENCES `pick_work` (tenant_id, id),
-  UNIQUE KEY (tenant_id, `work_id`, `allocation_detail_ref`, `outbound_line_ref`),
+  UNIQUE KEY (tenant_id, `work_id`, `balance_ref`, `outbound_line_ref`),
   CHECK (`expected_qty` > 0 AND `picked_qty` >= 0 AND `short_qty` >= 0 AND `picked_qty` + `short_qty` <= `expected_qty`)
 ) ENGINE=InnoDB;
 
@@ -236,12 +258,12 @@ CREATE TABLE `pick_confirmation` (
   tenant_id VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
   id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
   `pick_line_id` BIGINT UNSIGNED NOT NULL,
-  `session_id` BIGINT UNSIGNED NOT NULL,
+  `session_id` BIGINT UNSIGNED NULL,
   `container_id` BIGINT UNSIGNED NOT NULL,
   `confirmation_uuid` BINARY(16) NOT NULL,
   `qty` DECIMAL(20,6) NOT NULL,
-  `source_hu_ref` BIGINT UNSIGNED NULL,
-  `lot_ref` BIGINT UNSIGNED NULL,
+  `source_hu_ref` VARCHAR(64) NULL,
+  `lot_ref` VARCHAR(64) NULL,
   `confirmed_at` DATETIME(6) NOT NULL,
   `status` VARCHAR(64) NOT NULL,
   lifecycle_status ENUM('ACTIVE','INACTIVE','DRAFT','ARCHIVED') NOT NULL DEFAULT 'ACTIVE',
@@ -307,13 +329,25 @@ CREATE TABLE `pick_weight` (
 CREATE TABLE `pick_inventory_command` (
   tenant_id VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
   id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
-  `confirmation_id` BIGINT UNSIGNED NOT NULL,
+  `confirmation_id` BIGINT UNSIGNED NULL,
+  `short_pick_id` BIGINT UNSIGNED NULL,
+  `cancellation_ref` BIGINT UNSIGNED NULL,
+  `outbound_order_ref` BIGINT UNSIGNED NOT NULL,
+  `outbound_line_ref` BIGINT UNSIGNED NOT NULL,
+  `allocation_key` VARCHAR(64) NOT NULL,
+  `balance_ref` BIGINT UNSIGNED NULL,
+  `quantity` DECIMAL(20,6) NOT NULL,
+  `on_behalf_of` VARCHAR(255) NULL,
   `command_uuid` BINARY(16) NOT NULL,
   `command_type` VARCHAR(64) NOT NULL,
   `status` VARCHAR(64) NOT NULL,
   `inventory_transaction_ref` BIGINT UNSIGNED NULL,
   `requested_at` DATETIME(6) NOT NULL,
   `completed_at` DATETIME(6) NULL,
+  `target_reference` VARCHAR(64) NULL,
+  `attempts` INT UNSIGNED NOT NULL DEFAULT 0,
+  `last_error` VARCHAR(1000) NULL,
+  `next_attempt_at` DATETIME(6) NULL,
   lifecycle_status ENUM('ACTIVE','INACTIVE','DRAFT','ARCHIVED') NOT NULL DEFAULT 'ACTIVE',
   row_version BIGINT UNSIGNED NOT NULL DEFAULT 0,
   created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
@@ -325,7 +359,11 @@ CREATE TABLE `pick_inventory_command` (
   KEY ix_tenant_lifecycle (tenant_id, lifecycle_status, id),
   FOREIGN KEY (tenant_id) REFERENCES tenant_registry(tenant_id),
   FOREIGN KEY (tenant_id, `confirmation_id`) REFERENCES `pick_confirmation` (tenant_id, id),
-  UNIQUE KEY (tenant_id, `command_uuid`)
+  UNIQUE KEY (tenant_id, `command_uuid`),
+  KEY (tenant_id, `status`, `next_attempt_at`),
+  KEY (tenant_id, `outbound_order_ref`),
+  CHECK (quantity > 0 AND attempts >= 0),
+  CHECK (confirmation_id IS NOT NULL OR short_pick_id IS NOT NULL OR cancellation_ref IS NOT NULL)
 ) ENGINE=InnoDB;
 
 CREATE TABLE `short_pick` (
@@ -337,6 +375,7 @@ CREATE TABLE `short_pick` (
   `qty` DECIMAL(20,6) NOT NULL,
   `resolution` VARCHAR(64) NOT NULL,
   `status` VARCHAR(64) NOT NULL,
+  `comment` VARCHAR(1000) NULL,
   lifecycle_status ENUM('ACTIVE','INACTIVE','DRAFT','ARCHIVED') NOT NULL DEFAULT 'ACTIVE',
   row_version BIGINT UNSIGNED NOT NULL DEFAULT 0,
   created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
@@ -351,6 +390,9 @@ CREATE TABLE `short_pick` (
   UNIQUE KEY (tenant_id, `shortage_uuid`),
   CHECK (`qty` > 0)
 ) ENGINE=InnoDB;
+-- pick_inventory_command is created before short_pick: its reference to it is added here.
+ALTER TABLE `pick_inventory_command` ADD FOREIGN KEY (tenant_id, `short_pick_id`) REFERENCES `short_pick` (tenant_id, id);
+
 
 CREATE TABLE `pick_reallocation` (
   tenant_id VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
@@ -403,7 +445,7 @@ CREATE TABLE `pick_handoff` (
   id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
   `container_id` BIGINT UNSIGNED NOT NULL,
   `handoff_uuid` BINARY(16) NOT NULL,
-  `destination_location_ref` BIGINT UNSIGNED NOT NULL,
+  `destination_location_ref` VARCHAR(64) NOT NULL,
   `target_domain` VARCHAR(64) NOT NULL,
   `status` VARCHAR(64) NOT NULL,
   `handed_at` DATETIME(6) NULL,
@@ -474,6 +516,7 @@ CREATE TABLE `pick_status_history` (
   `to_status` VARCHAR(64) NOT NULL,
   `occurred_at` DATETIME(6) NOT NULL,
   `actor_subject` VARCHAR(255) NOT NULL,
+  `reason_code` VARCHAR(64) NULL,
   lifecycle_status ENUM('ACTIVE','INACTIVE','DRAFT','ARCHIVED') NOT NULL DEFAULT 'ACTIVE',
   row_version BIGINT UNSIGNED NOT NULL DEFAULT 0,
   created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),

@@ -8,8 +8,9 @@
     <div th:replace="~{fragments/components :: scope}"></div>
     <div class="alert alert-info small d-flex gap-2">
         <i class="bi bi-info-circle"></i>
-        <div>warehouse-outbound will pick, pack and ship this order from the hand-off row below. Until that service exists, a warehouse
-            user confirms here what left the building: the order lines count it as shipped at once and inventory takes the stock off hand.</div>
+        <div>warehouse-outbound picks and ships this fulfillment order (the hand-off row below turns ACCEPTED when it has it). What it
+            reports comes back here: picks take the stock off hand in inventory, short picks reduce the line and become backorders, and its
+            shipment counts the lines as shipped.</div>
     </div>
     <div class="row g-3 mb-3">
         <div class="col-lg-5">
@@ -26,7 +27,11 @@
                         <dt class="col-sm-5">Released by</dt><dd class="col-sm-7" th:text="${f['createdBy']}">who</dd>
                         <dt class="col-sm-5">Hand-off</dt><dd class="col-sm-7"><div th:each="d : ${f['handoff']}">
                             <span th:text="${d['targetSystem']}">W</span> <span th:replace="~{fragments/components :: status(${d['status']})}"></span>
-                            <div><code th:text="${d['commandId']}">id</code></div></div></dd>
+                            <span class="small text-secondary" th:if="${d['externalReference'] != null}" th:text="|outbound #${d['externalReference']}|">#</span>
+                            <div><code th:text="${d['commandId']}">id</code></div>
+                            <form th:if="${d['status'] == 'WAITING' and canManage and f['status'] == 'RELEASED'}" method="post" class="mt-1"
+                                  th:action="@{/ui/fulfillments/{n}/resend-handoff(n=${f['fulfillmentNumber']})}">
+                                <button class="btn btn-sm btn-outline-primary" type="submit"><i class="bi bi-arrow-repeat me-1"></i>Send hand-off again</button></form></div></dd>
                     </dl>
                 </div>
             </div>
@@ -34,13 +39,9 @@
         <div class="col-lg-7">
             <div class="card h-100">
                 <div class="card-header"><i class="bi bi-truck me-1"></i>Lines</div>
-                <!--/* the table shows for everyone; the form element (and its key) only for someone who may ship an open order */-->
-                <form method="post" th:action="@{/ui/fulfillments/{n}/ship(n=${f['fulfillmentNumber']})}" th:remove="${open and canShip} ? none : tag">
-                    <input type="hidden" name="formKey" th:value="${formKey}" th:if="${open and canShip}">
                     <div class="tc-table-wrap">
                         <table class="table table-tc align-middle">
-                            <thead><tr><th>Line</th><th>Item</th><th class="text-end">Released</th><th class="text-end">Shipped</th><th>Status</th>
-                                <th th:if="${open and canShip}">Ship now</th></tr></thead>
+                            <thead><tr><th>Line</th><th>Item</th><th class="text-end">Released</th><th class="text-end">Shipped</th><th>Status</th></tr></thead>
                             <tbody>
                             <tr th:each="l : ${f['lines']}">
                                 <td class="tc-num" th:text="${l['lineNumber']}">1</td>
@@ -49,18 +50,10 @@
                                 <td class="tc-num text-end" th:text="|${l['quantity']} ${l['uomCode']}|">2</td>
                                 <td class="tc-num text-end" th:text="${l['shippedQty']}">0</td>
                                 <td><span th:replace="~{fragments/components :: status(${l['status']})}"></span></td>
-                                <td th:if="${open and canShip}" style="max-width: 8rem">
-                                    <input class="form-control form-control-sm" th:if="${l['openQty'] > 0}" th:name="${'ship_' + l['lineNumber']}"
-                                           th:value="${l['openQty']}" aria-label="Quantity shipped"></td>
                             </tr>
                             </tbody>
                         </table>
                     </div>
-                    <div class="card-body border-top d-flex gap-2" th:if="${open and canShip}">
-                        <input class="form-control form-control-sm" name="trackingNumber" placeholder="Tracking number (optional)" aria-label="Tracking number">
-                        <button class="btn btn-sm btn-primary text-nowrap" type="submit"><i class="bi bi-truck me-1"></i>Confirm shipment</button>
-                    </div>
-                </form>
             </div>
         </div>
     </div>

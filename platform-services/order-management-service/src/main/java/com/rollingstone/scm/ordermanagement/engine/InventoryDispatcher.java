@@ -270,7 +270,7 @@ public class InventoryDispatcher {
     }
 
     /** The reservation takes inventory's own totals: a resend or a late answer cannot count twice. */
-    private static void mirror(NetworkReservation r, JsonNode a) {
+    static void mirror(NetworkReservation r, JsonNode a) {
         BigDecimal reserved = dec(a.path("reserved"));
         if (reserved != null) {
             r.setReservedQty(reserved.min(r.getRequestedQty()));
@@ -306,7 +306,7 @@ public class InventoryDispatcher {
     }
 
     /** A reservation inventory no longer holds anything for is ISSUED (something shipped) or RELEASED. */
-    private static void settle(NetworkReservation r) {
+    static void settle(NetworkReservation r) {
         if (r.getStatus() == NetworkReservation.Status.PENDING || r.getStatus() == NetworkReservation.Status.FAILED
                 || r.getStatus() == NetworkReservation.Status.NOT_AVAILABLE) {
             return;

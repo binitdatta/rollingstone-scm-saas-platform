@@ -609,7 +609,7 @@ public class StockUiController {
         return command(redirect, "/ui/allocations/" + key, null, () -> {
             CommandRunner.Result r = "issue".equals(action)
                     ? allocations.issue(tenant, key, valid(new StockRequests.IssueRequest(dec(f, "quantity"), null, lines(f, "serialNumbers"))), s(f, "idem"), "UI")
-                    : allocations.release(tenant, key, valid(new StockRequests.ReleaseRequest(dec(f, "quantity"), s(f, "reasonCode"))), s(f, "idem"), "UI");
+                    : allocations.release(tenant, key, valid(new StockRequests.ReleaseRequest(dec(f, "quantity"), s(f, "reasonCode"), null)), s(f, "idem"), "UI");
             return ("issue".equals(action) ? "Issued" : "Released") + ": allocation is " + queries.allocationById(tenant, r.id()).get("status") + replayed(r);
         });
     }

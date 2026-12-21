@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org" xmlns:layout="http://www.ultraq.net.nz/thymeleaf/layout"
+      layout:decorate="~{layout/main}">
+<head><title>Intern guide</title></head>
+<body>
+<header layout:fragment="band" class="ai-hero">
+    <div class="container-xxl">
+        <div class="ai-kicker">Intern demo guide · warehouse-outbound-service</div>
+        <h1>From a released fulfillment order to a staged, shipped tote</h1>
+        <p>Five short exercises on the warehouse side of an order: an outbound order arrives from order management, is released to picking,
+            picked into totes location by location, reported short where the shelf is empty, handed off to staging and shipped.</p>
+        <div class="d-flex flex-wrap gap-2">
+            <span class="hero-pill"><i class="bi bi-arrow-repeat"></i>Nothing is lost between services</span>
+            <span class="hero-pill"><i class="bi bi-diagram-3"></i>Keycloak · Kafka · MySQL (two schemas) · order management · inventory · warehouse-config</span>
+            <span class="hero-pill"><i class="bi bi-braces"></i>Postman collection in <code>postman/warehouse-outbound-service</code></span>
+        </div>
+    </div>
+</header>
+
+<div layout:fragment="content">
+    <div class="dg-card">
+        <div class="dg-card-head"><span><i class="bi bi-arrow-repeat"></i>The rules every outbound order follows</span></div>
+        <ol class="scm-pipeline">
+            <li><span><b>It arrives over Kafka.</b> When order management releases a fulfillment order it publishes <code>FulfillmentReleased</code> on
+                <code>scm.order.events.v1</code>. This service makes one outbound order of it (RECEIVED) and answers <code>OutboundAccepted</code> on
+                <code>scm.warehouse-outbound.events.v1</code>. The same hand-off sent twice is accepted once (inbox + the hand-off command id).</span></li>
+            <li><span><b>Release builds the picker's walk from what inventory holds.</b> For every open line it reads the allocation in inventory and makes
+                one pick run: pick work per location (in location order) and one pick line per reserved balance, with its lot and LPN. What inventory
+                no longer holds is short at once (<code>NOT_RESERVED</code>) and order management backorders it.</span></li>
+            <li><span><b>A pick takes stock off the shelf in inventory.</b> Confirming a pick into a tote writes an <code>ISSUE</code> command for that
+                quantity of that balance, in the same transaction; it is sent at once and retried until inventory answers (the command id is the
+                Idempotency-Key). Order management hears <code>OutboundPicked</code>.</span></li>
+            <li><span><b>Short means the reservation goes back.</b> A short pick writes a <code>RELEASE</code> for that balance only; when inventory confirms,
+                order management hears <code>OutboundShorted</code> and backorders the quantity.</span></li>
+            <li><span><b>Staged, then shipped.</b> Every tote with picks is handed off to a staging location of the facility (checked in
+                warehouse-config). Once nothing is left to pick and every tote is handed off the order is STAGED; the stand-in <em>Ship</em> (until
+                shipping-service exists) needs every ISSUE confirmed and no hold, and tells order management <code>OutboundShipped</code>.</span></li>
+        </ol>
+    </div>
+
+    <div class="dg-card">
+        <div class="dg-card-head"><span><i class="bi bi-people"></i>Who to sign in as</span>
+            <small>password: <code>SCM_DEMO_USER_PASSWORD</code> in <code>infrastructure/.env</code></small></div>
+        <table class="table table-tc align-middle mb-0">
+            <thead><tr><th>User</th><th>Role</th><th>Tenant</th><th>What they do here</th></tr></thead>
+            <tbody>
+            <tr><td><span class="dg-user">acme.associate</span> / <span class="dg-user">acme.picker2</span></td><td><code>warehouse-associate</code></td><td>ACME</td><td>Take pick work, confirm picks, report short, hand totes off, ship.</td></tr>
+            <tr><td><span class="dg-user">acme.supervisor</span></td><td><code>warehouse-supervisor</code></td><td>ACME</td><td>Release to picking, holds, cancel before release, assign work, resend failed commands.</td></tr>
+            <tr><td><span class="dg-user">acme.manager</span></td><td><code>warehouse-manager</code></td><td>ACME</td><td>All of the above, and pick strategies (setup).</td></tr>
+            <tr><td><span class="dg-user">acme.orders</span></td><td><code>order-manager</code></td><td>ACME</td><td>In order management (7114): places and releases the orders that arrive here.</td></tr>
+            <tr><td><span class="dg-user">acme.steward</span> / <span class="dg-user">acme.approver</span></td><td><code>mdm-data-steward</code> / <code>mdm-approver</code></td><td>ACME</td><td>Pick strategies, four eyes.</td></tr>
+            <tr><td><span class="dg-user">acme.viewer</span> / <span class="dg-user">platform.support</span></td><td><code>tenant-viewer</code> / <code>platform-support</code></td><td>ACME / -</td><td>Read only.</td></tr>
+            </tbody>
+        </table>
+    </div>
+
+    <div class="dg-card">
+        <div class="dg-card-head"><span><i class="bi bi-list-ol"></i>Exercises</span></div>
+
+        <div class="dg-step"><span class="dg-step-no">1</span><div>
+            <h3>An order arrives</h3>
+            <ol><li>In order management (7114) as <span class="dg-user">acme.orders</span>, place an order for <code>COLA-330-CAN</code> 24 <code>EA</code>
+                    shipping from <code>DC-CHI</code> and release it to the warehouse (EA keeps the numbers below whole; a CS24 line
+                    works the same, its short would read in cases).</li>
+                <li>Here, <em>Outbound → Waiting for release</em>: a new outbound order, RECEIVED, line 1 asking for 24 EA, with inventory's reservation
+                    beside it. Back in order management the fulfillment order's hand-off reads ACCEPTED.</li></ol>
+        </div></div>
+
+        <div class="dg-step"><span class="dg-step-no">2</span><div>
+            <h3>Hold it, then release it to picking</h3>
+            <ol><li>As <span class="dg-user">acme.supervisor</span> put a <code>MANUAL</code> hold on it; <em>Release to picking</em> is refused
+                    (<code>ON_HOLD</code>). Release the hold, then release to picking.</li>
+                <li>The order is RELEASED with one pick run: one pick work per location that holds the reserved stock, each with the lot and pallet to take.</li></ol>
+        </div></div>
+
+        <div class="dg-step"><span class="dg-step-no">3</span><div>
+            <h3>Pick into a tote</h3>
+            <ol><li>As <span class="dg-user">acme.associate</span>, <em>Picking → Open pick work</em>, <em>Take</em> the first one. Confirm 20 into tote
+                    <code>TOTE-0001</code>: the work is IN_PROGRESS and an ISSUE command is CONFIRMED by inventory (the balance's on-hand dropped by 20).</li>
+                <li>Sign in as <span class="dg-user">acme.picker2</span> and open the same work: it shows acme.associate as the worker and offers
+                    no <em>Take</em>, pick or short form (the API answers <code>WORK_ASSIGNED_TO_OTHER</code>).
+                    Press the browser's back button as acme.associate and send the same confirm form again: counted once.</li></ol>
+        </div></div>
+
+        <div class="dg-step"><span class="dg-step-no">4</span><div>
+            <h3>The shelf is short</h3>
+            <ol><li>Report the last 4 short with reason <code>NOT_FOUND</code>. The work is COMPLETED, the order PICKED, and inventory released 4 of
+                    that balance's reservation. (When inventory reserved the 24 EA on two balances there are two pick lines, perhaps two works:
+                    pick the other one in full first.)</li>
+                <li>In order management the fulfillment line now asks for 20 EA, and a backorder of 4 EA waits for stock (Backorders).</li></ol>
+        </div></div>
+
+        <div class="dg-step"><span class="dg-step-no">5</span><div>
+            <h3>Stage and ship</h3>
+            <ol><li>On the outbound order, <em>Hand off</em> <code>TOTE-0001</code> (empty location = the strategy's staging lane
+                    <code>WH-CHI-STG-OUT-STG-01</code>): STAGED. A location of another warehouse is refused.</li>
+                <li><em>Ship (stand-in)</em> with a carrier and tracking number: SHIPPED. In order management the fulfillment order is SHIPPED with
+                    20 EA. Every step is on <code>scm.warehouse-outbound.events.v1</code> and in the audit UI.</li></ol>
+        </div></div>
+    </div>
+</div>
+</body>
+</html>

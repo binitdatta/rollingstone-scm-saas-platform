@@ -217,19 +217,29 @@ public class AllocationService {
             Allocation a = allocation(ctx.tenantId(), key);
             requireOpen(a);
             release(ctx, a, r == null ? null : r.quantity(), r == null || r.reasonCode() == null ? "CANCELLED" : InventoryRefs.norm(r.reasonCode()),
-                    Allocation.Status.RELEASED);
+                    r == null ? null : r.balanceId(), Allocation.Status.RELEASED);
             return a.getId();
         });
     }
 
     /** Releases what an allocation still reserves; the allocation becomes {@code finalStatus} once nothing is open. */
     void release(CommandRunner.Ctx ctx, Allocation a, BigDecimal quantity, String reason, Allocation.Status finalStatus) {
+        release(ctx, a, quantity, reason, null, finalStatus);
+    }
+
+    /**
+     * Releases what an allocation still reserves, on one balance only when {@code balanceId} is given; the allocation
+     * becomes {@code finalStatus} once nothing is open on any balance.
+     */
+    void release(CommandRunner.Ctx ctx, Allocation a, BigDecimal quantity, String reason, Long balanceId, Allocation.Status finalStatus) {
         String t = ctx.tenantId();
-        List<AllocationDetail> open = details.findByTenantIdAndAllocationIdOrderById(t, a.getId()).stream().filter(d -> d.open().signum() > 0).toList();
+        List<AllocationDetail> all = details.findByTenantIdAndAllocationIdOrderById(t, a.getId());
+        List<AllocationDetail> open = all.stream().filter(d -> d.open().signum() > 0 && (balanceId == null || d.getBalanceId().equals(balanceId))).toList();
         BigDecimal openQty = open.stream().map(AllocationDetail::open).reduce(BigDecimal.ZERO, BigDecimal::add);
         BigDecimal qty = quantity == null ? openQty : quantity;
         if (openQty.signum() == 0) {
-            throw new ApiException.BusinessRule("NOTHING_RESERVED", "Allocation " + a.getAllocationKey() + " has nothing reserved");
+            throw new ApiException.BusinessRule("NOTHING_RESERVED", "Allocation " + a.getAllocationKey() + " has nothing reserved"
+                    + (balanceId != null ? " on balance #" + balanceId : ""));
         }
         if (qty.compareTo(openQty) > 0) {
             throw new ApiException.BusinessRule("OVER_RELEASE", "quantity: only " + StockLedger.plain(openQty) + " is still reserved");
@@ -248,7 +258,8 @@ public class AllocationService {
         }
         InventoryCommand command = ctx.command("RELEASE_ALLOCATION");
         StockLedger.Posting p = ledger.post(command, InventoryTransaction.Type.RELEASE_ALLOCATION, reason, null, lines);
-        if (qty.compareTo(openQty) == 0) {
+        boolean nothingLeft = all.stream().allMatch(d -> d.open().signum() == 0);
+        if (nothingLeft) {
             a.setStatus(finalStatus);
         }
         a.touch(ctx.who(), ctx.now());

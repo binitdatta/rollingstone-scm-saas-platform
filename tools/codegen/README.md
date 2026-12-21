@@ -58,6 +58,23 @@ service's files exactly. The realm script was not re-run (it would add secrets t
 inventory-service already had the trusted service path, so `allocate`, `release:` and `issue:` were added by hand to
 `INTEGRATION_OPERATIONS` (and `ALLOCATE` to `INTEGRATION_PERMISSIONS`) in its `tenant/TenantContext`.
 
+## warehouse-outbound-service (7115)
+
+Run in this order. Checked on 2026-12-21 in a scratch copy of the repository: on the files as they are now, the
+schema-edits script finds its own edits and changes nothing, and the migrations and entities scripts reproduce the
+service's files exactly. The realm script was not re-run (it would add secrets to `.env`).
+
+| Script | Writes | Run |
+|---|---|---|
+| `gen-warehouse-outbound-schema-edits.py` | edits `database/scm_warehouse_outbound_order_db.sql` and `database/scm_picking_db.sql` in place: codes kept as references, outbound orders built from order-management's released fulfillment orders (hand-off command id, order line numbers, allocation keys, order and base unit), picked / short quantities, pick lines on one reserved inventory balance, the command log to inventory (ISSUE at pick, RELEASE for short picks and cancellations). **Run once, on the original schemas**: it asserts on the text it changes | `python3 tools/codegen/gen-warehouse-outbound-schema-edits.py` |
+| `gen-warehouse-outbound-migrations.py` | `db/migration` V1-V3 (= `database/scm_warehouse_outbound_order_db.sql`, platform template, append-only history), `db/picking` V1-V3 (= `database/scm_picking_db.sql`, the template pick strategy DISCRETE, append-only history), and `db/seed-dev/R__dev_tenants.sql` | `python3 tools/codegen/gen-warehouse-outbound-migrations.py` |
+| `gen-warehouse-outbound-entities.py` | the JPA entities and repositories of packages `outbound` and `picking` (the latter mapped with catalog `scm_picking_db`). Reuses the helpers of `gen-purchase-order-entities.py`; `model/PickStrategy` is written by hand | `python3 tools/codegen/gen-warehouse-outbound-entities.py platform-services/warehouse-outbound-service` |
+| `gen-warehouse-outbound-realm-additions.py` | `infrastructure/keycloak/realm/rollingstone-scm-warehouse-outbound-additions.json` (service, web and 14 `scm-test-wo-*` clients, person `acme.picker2`) from the order-management additions, and any missing secrets into `infrastructure/.env` (never printed) | `python3 tools/codegen/gen-warehouse-outbound-realm-additions.py`, then `python3 infrastructure/keycloak/render-realm.py` |
+
+Written by hand in other services for this one: inventory's `release` takes an optional `balanceId` (a short pick gives
+back that balance only); order-management's `FulfillmentReleased` carries owner, customer, channel, promise, ship-to and
+base units, its stand-in shipment is gone, and `engine/OutboundEvents` follows this service's events.
+
 ## Other tools
 
 | Script | What | Run |

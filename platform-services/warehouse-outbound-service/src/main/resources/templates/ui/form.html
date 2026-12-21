@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org" xmlns:layout="http://www.ultraq.net.nz/thymeleaf/layout"
+      layout:decorate="~{layout/main}">
+<head><title th:text="${r == null ? 'New ' + type.label() : 'Edit ' + r['key']}">Form</title></head>
+<body>
+<header layout:fragment="band" class="tc-page-band">
+    <div class="container-xxl">
+        <nav aria-label="breadcrumb">
+            <ol class="breadcrumb tc-breadcrumb">
+                <li class="breadcrumb-item"><a th:href="@{/ui/dashboard}">Item data</a></li>
+                <li class="breadcrumb-item"><a th:href="@{/ui/ref/{p}(p=${type.path()})}" th:text="${type.label()}">Type</a></li>
+                <li class="breadcrumb-item active" aria-current="page" th:text="${r == null ? 'New' : r['key']}">New</li>
+            </ol>
+        </nav>
+        <h1><i class="bi" th:classappend="${type.icon()}"></i><span th:text="${r == null ? 'New ' + type.label() : 'Edit ' + r['key']}">New</span></h1>
+        <div class="tc-hero-small" th:text="${r == null ? (type.name() == 'EXCHANGE_RATE' ? 'Exchange rates are facts: recorded ACTIVE and never edited. Record a newer one instead.' : 'Saved as DRAFT; someone else approves it.') : 'Version ' + r['version'] + ' - if someone saves first you get 412 and must reload.'}">sub</div>
+    </div>
+</header>
+<div layout:fragment="content">
+    <div th:replace="~{fragments/components :: scope}"></div>
+    <div class="card">
+        <div class="card-body">
+            <form method="post" th:action="${r == null} ? @{/ui/ref/{p}(p=${type.path()})} : @{/ui/ref/{p}/{k}/edit(p=${type.path()},k=${r['key']})}" class="row g-3">
+                <input type="hidden" name="formKey" th:value="${formKey}" th:if="${formKey != null}">
+                <input type="hidden" name="version" th:value="${r['version']}" th:if="${r != null}">
+                <th:block th:each="f : ${fields}">
+                    <div class="col-md-6" th:with="v=${values[f.name()]}, ro=${locked.contains(f.name()) or immutable.contains(f.name())}">
+                        <label class="form-label fw-semibold" th:for="${'f_' + f.name()}">
+                            <span th:text="${f.label()}">Label</span><span th:if="${f.required()}" class="text-danger">*</span>
+                            <span class="scm-locked ms-1" th:if="${ro}"><i class="bi bi-lock"></i>
+                                <span th:text="${immutable.contains(f.name()) ? 'cannot change' : 'locked while ACTIVE'}">locked</span></span>
+                        </label>
+                        <th:block th:switch="${f.kind()}">
+                            <div th:case="'BOOLEAN'" class="form-check">
+                                <input class="form-check-input" type="checkbox" th:id="${'f_' + f.name()}" th:name="${f.name()}" value="true"
+                                       th:checked="${v == 'true' or v == 'on'}" th:disabled="${ro}">
+                            </div>
+                            <select th:case="'ENUM'" class="form-select" th:id="${'f_' + f.name()}" th:name="${f.name()}" th:disabled="${ro}">
+                                <option value="">-</option>
+                                <option th:each="o : ${f.options()}" th:value="${o}" th:text="${o}" th:selected="${o == v}">O</option>
+                            </select>
+                            <th:block th:case="'REF'">
+                                <input class="form-control" th:id="${'f_' + f.name()}" th:name="${f.name()}" th:value="${v}" th:readonly="${ro}"
+                                       th:attr="list=${'dl_' + f.name()}" autocomplete="off">
+                                <datalist th:id="${'dl_' + f.name()}"><option th:each="o : ${refOptions[f.name()]}" th:value="${o}"></option></datalist>
+                            </th:block>
+                            <textarea th:case="'JSON'" class="form-control font-monospace" rows="4" th:id="${'f_' + f.name()}" th:name="${f.name()}" th:text="${v}" th:readonly="${ro}" placeholder="{}"></textarea>
+                            <textarea th:case="'TEXTAREA'" class="form-control" rows="3" th:id="${'f_' + f.name()}" th:name="${f.name()}" th:text="${v}" th:readonly="${ro}"></textarea>
+                            <input th:case="*" class="form-control" th:id="${'f_' + f.name()}" th:name="${f.name()}" th:value="${v}" th:readonly="${ro}"
+                                   th:type="${f.kind() == 'NUMBER' ? 'number' : (f.kind() == 'DATE' ? 'date' : 'text')}">
+                        </th:block>
+                        <div class="form-text" th:text="${f.help()}">help</div>
+                    </div>
+                </th:block>
+                <div class="col-12 d-flex gap-2">
+                    <button class="btn btn-primary" type="submit"><i class="bi bi-save me-1"></i><span th:text="${r == null ? 'Create' : 'Save'}">Save</span></button>
+                    <a class="btn btn-outline-secondary" th:href="${r == null} ? @{/ui/ref/{p}(p=${type.path()})} : @{/ui/ref/{p}/{k}(p=${type.path()},k=${r['key']})}">Cancel</a>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+</body>
+</html>
