@@ -1,0 +1,5249 @@
+{
+ "info": {
+  "name": "order-management-service",
+  "description": "Rollingstone SCM order management: tenant scope and roles; sales channels (four eyes); drafts checked against the channel, customer-master, enterprise, reference and item (units), idempotent, ETag-guarded; placing with customer readiness, inventory reservations in base units through the command log, holds, release to the warehouse, the stand-in shipment issuing stock in inventory, close; backorders, reallocation and cancellation giving stock back; a credit hold from customer-master; an account that cannot order; audit evidence. Run with tools/api-testing/run-order-management-service.sh (secrets from infrastructure/.env).",
+  "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+ },
+ "item": [
+  {
+   "name": "0 Tokens",
+   "item": [
+    {
+     "name": "Token: ACME customer service agent",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/x-www-form-urlencoded"
+       }
+      ],
+      "body": {
+       "mode": "urlencoded",
+       "urlencoded": [
+        {
+         "key": "grant_type",
+         "value": "client_credentials"
+        },
+        {
+         "key": "client_id",
+         "value": "scm-test-om-acme-agent"
+        },
+        {
+         "key": "client_secret",
+         "value": "{{acmeAgentSecret}}"
+        }
+       ]
+      },
+      "url": {
+       "raw": "{{tokenUrl}}",
+       "host": [
+        "{{tokenUrl}}"
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      },
+      "description": "client_credentials token for `scm-test-om-acme-agent`. The secret is injected from infrastructure/.env by tools/api-testing/run-order-management-service.sh."
+     },
+     "event": [
+      {
+       "listen": "prerequest",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const run = Date.now().toString(36).toUpperCase();",
+         "pm.collectionVariables.set(\"runId\", run);",
+         "pm.collectionVariables.set(\"in3dIso\", new Date(Date.now() + 3 * 86400000).toISOString());"
+        ]
+       }
+      },
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const t = pm.response.json().access_token;",
+         "pm.collectionVariables.set(\"tAgent\", t);",
+         "const claims = JSON.parse(Buffer.from(t.split('.')[1], 'base64').toString());",
+         "pm.test(\"audience includes scm-order-management-service\", () => pm.expect([].concat(claims.aud)).to.include(\"scm-order-management-service\"));",
+         "pm.test(\"roles include customer-service-agent\", () => pm.expect(claims.roles).to.include(\"customer-service-agent\"));",
+         "pm.test(\"tenant_id claim\", () => pm.expect(claims.tenant_id).to.eql(\"7c9e6679-7425-40de-944b-e07fc1f90ae7\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Token: ACME order manager",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/x-www-form-urlencoded"
+       }
+      ],
+      "body": {
+       "mode": "urlencoded",
+       "urlencoded": [
+        {
+         "key": "grant_type",
+         "value": "client_credentials"
+        },
+        {
+         "key": "client_id",
+         "value": "scm-test-om-acme-orders"
+        },
+        {
+         "key": "client_secret",
+         "value": "{{acmeOrdersSecret}}"
+        }
+       ]
+      },
+      "url": {
+       "raw": "{{tokenUrl}}",
+       "host": [
+        "{{tokenUrl}}"
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      },
+      "description": "client_credentials token for `scm-test-om-acme-orders`. The secret is injected from infrastructure/.env by tools/api-testing/run-order-management-service.sh."
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const t = pm.response.json().access_token;",
+         "pm.collectionVariables.set(\"tOrders\", t);",
+         "const claims = JSON.parse(Buffer.from(t.split('.')[1], 'base64').toString());",
+         "pm.test(\"audience includes scm-order-management-service\", () => pm.expect([].concat(claims.aud)).to.include(\"scm-order-management-service\"));",
+         "pm.test(\"roles include order-manager\", () => pm.expect(claims.roles).to.include(\"order-manager\"));",
+         "pm.test(\"tenant_id claim\", () => pm.expect(claims.tenant_id).to.eql(\"7c9e6679-7425-40de-944b-e07fc1f90ae7\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Token: ACME second order manager",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/x-www-form-urlencoded"
+       }
+      ],
+      "body": {
+       "mode": "urlencoded",
+       "urlencoded": [
+        {
+         "key": "grant_type",
+         "value": "client_credentials"
+        },
+        {
+         "key": "client_id",
+         "value": "scm-test-om-acme-orders2"
+        },
+        {
+         "key": "client_secret",
+         "value": "{{acmeOrders2Secret}}"
+        }
+       ]
+      },
+      "url": {
+       "raw": "{{tokenUrl}}",
+       "host": [
+        "{{tokenUrl}}"
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      },
+      "description": "client_credentials token for `scm-test-om-acme-orders2`. The secret is injected from infrastructure/.env by tools/api-testing/run-order-management-service.sh."
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const t = pm.response.json().access_token;",
+         "pm.collectionVariables.set(\"tOrders2\", t);",
+         "const claims = JSON.parse(Buffer.from(t.split('.')[1], 'base64').toString());",
+         "pm.test(\"audience includes scm-order-management-service\", () => pm.expect([].concat(claims.aud)).to.include(\"scm-order-management-service\"));",
+         "pm.test(\"roles include order-manager\", () => pm.expect(claims.roles).to.include(\"order-manager\"));",
+         "pm.test(\"tenant_id claim\", () => pm.expect(claims.tenant_id).to.eql(\"7c9e6679-7425-40de-944b-e07fc1f90ae7\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Token: ACME finance analyst",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/x-www-form-urlencoded"
+       }
+      ],
+      "body": {
+       "mode": "urlencoded",
+       "urlencoded": [
+        {
+         "key": "grant_type",
+         "value": "client_credentials"
+        },
+        {
+         "key": "client_id",
+         "value": "scm-test-om-acme-finance"
+        },
+        {
+         "key": "client_secret",
+         "value": "{{acmeFinanceSecret}}"
+        }
+       ]
+      },
+      "url": {
+       "raw": "{{tokenUrl}}",
+       "host": [
+        "{{tokenUrl}}"
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      },
+      "description": "client_credentials token for `scm-test-om-acme-finance`. The secret is injected from infrastructure/.env by tools/api-testing/run-order-management-service.sh."
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const t = pm.response.json().access_token;",
+         "pm.collectionVariables.set(\"tFinance\", t);",
+         "const claims = JSON.parse(Buffer.from(t.split('.')[1], 'base64').toString());",
+         "pm.test(\"audience includes scm-order-management-service\", () => pm.expect([].concat(claims.aud)).to.include(\"scm-order-management-service\"));",
+         "pm.test(\"roles include finance-analyst\", () => pm.expect(claims.roles).to.include(\"finance-analyst\"));",
+         "pm.test(\"tenant_id claim\", () => pm.expect(claims.tenant_id).to.eql(\"7c9e6679-7425-40de-944b-e07fc1f90ae7\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Token: ACME warehouse associate",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/x-www-form-urlencoded"
+       }
+      ],
+      "body": {
+       "mode": "urlencoded",
+       "urlencoded": [
+        {
+         "key": "grant_type",
+         "value": "client_credentials"
+        },
+        {
+         "key": "client_id",
+         "value": "scm-test-om-acme-associate"
+        },
+        {
+         "key": "client_secret",
+         "value": "{{acmeAssociateSecret}}"
+        }
+       ]
+      },
+      "url": {
+       "raw": "{{tokenUrl}}",
+       "host": [
+        "{{tokenUrl}}"
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      },
+      "description": "client_credentials token for `scm-test-om-acme-associate`. The secret is injected from infrastructure/.env by tools/api-testing/run-order-management-service.sh."
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const t = pm.response.json().access_token;",
+         "pm.collectionVariables.set(\"tAssoc\", t);",
+         "const claims = JSON.parse(Buffer.from(t.split('.')[1], 'base64').toString());",
+         "pm.test(\"audience includes scm-order-management-service\", () => pm.expect([].concat(claims.aud)).to.include(\"scm-order-management-service\"));",
+         "pm.test(\"roles include warehouse-associate\", () => pm.expect(claims.roles).to.include(\"warehouse-associate\"));",
+         "pm.test(\"tenant_id claim\", () => pm.expect(claims.tenant_id).to.eql(\"7c9e6679-7425-40de-944b-e07fc1f90ae7\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Token: ACME tenant-admin",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/x-www-form-urlencoded"
+       }
+      ],
+      "body": {
+       "mode": "urlencoded",
+       "urlencoded": [
+        {
+         "key": "grant_type",
+         "value": "client_credentials"
+        },
+        {
+         "key": "client_id",
+         "value": "scm-test-om-acme-admin"
+        },
+        {
+         "key": "client_secret",
+         "value": "{{acmeAdminSecret}}"
+        }
+       ]
+      },
+      "url": {
+       "raw": "{{tokenUrl}}",
+       "host": [
+        "{{tokenUrl}}"
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      },
+      "description": "client_credentials token for `scm-test-om-acme-admin`. The secret is injected from infrastructure/.env by tools/api-testing/run-order-management-service.sh."
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const t = pm.response.json().access_token;",
+         "pm.collectionVariables.set(\"tAdmin\", t);",
+         "const claims = JSON.parse(Buffer.from(t.split('.')[1], 'base64').toString());",
+         "pm.test(\"audience includes scm-order-management-service\", () => pm.expect([].concat(claims.aud)).to.include(\"scm-order-management-service\"));",
+         "pm.test(\"roles include tenant-admin\", () => pm.expect(claims.roles).to.include(\"tenant-admin\"));",
+         "pm.test(\"tenant_id claim\", () => pm.expect(claims.tenant_id).to.eql(\"7c9e6679-7425-40de-944b-e07fc1f90ae7\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Token: ACME viewer",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/x-www-form-urlencoded"
+       }
+      ],
+      "body": {
+       "mode": "urlencoded",
+       "urlencoded": [
+        {
+         "key": "grant_type",
+         "value": "client_credentials"
+        },
+        {
+         "key": "client_id",
+         "value": "scm-test-om-acme-viewer"
+        },
+        {
+         "key": "client_secret",
+         "value": "{{acmeViewerSecret}}"
+        }
+       ]
+      },
+      "url": {
+       "raw": "{{tokenUrl}}",
+       "host": [
+        "{{tokenUrl}}"
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      },
+      "description": "client_credentials token for `scm-test-om-acme-viewer`. The secret is injected from infrastructure/.env by tools/api-testing/run-order-management-service.sh."
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const t = pm.response.json().access_token;",
+         "pm.collectionVariables.set(\"tViewer\", t);",
+         "const claims = JSON.parse(Buffer.from(t.split('.')[1], 'base64').toString());",
+         "pm.test(\"audience includes scm-order-management-service\", () => pm.expect([].concat(claims.aud)).to.include(\"scm-order-management-service\"));",
+         "pm.test(\"roles include tenant-viewer\", () => pm.expect(claims.roles).to.include(\"tenant-viewer\"));",
+         "pm.test(\"tenant_id claim\", () => pm.expect(claims.tenant_id).to.eql(\"7c9e6679-7425-40de-944b-e07fc1f90ae7\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Token: ACME steward",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/x-www-form-urlencoded"
+       }
+      ],
+      "body": {
+       "mode": "urlencoded",
+       "urlencoded": [
+        {
+         "key": "grant_type",
+         "value": "client_credentials"
+        },
+        {
+         "key": "client_id",
+         "value": "scm-test-om-acme-steward"
+        },
+        {
+         "key": "client_secret",
+         "value": "{{acmeStewardSecret}}"
+        }
+       ]
+      },
+      "url": {
+       "raw": "{{tokenUrl}}",
+       "host": [
+        "{{tokenUrl}}"
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      },
+      "description": "client_credentials token for `scm-test-om-acme-steward`. The secret is injected from infrastructure/.env by tools/api-testing/run-order-management-service.sh."
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const t = pm.response.json().access_token;",
+         "pm.collectionVariables.set(\"tSteward\", t);",
+         "const claims = JSON.parse(Buffer.from(t.split('.')[1], 'base64').toString());",
+         "pm.test(\"audience includes scm-order-management-service\", () => pm.expect([].concat(claims.aud)).to.include(\"scm-order-management-service\"));",
+         "pm.test(\"roles include mdm-data-steward\", () => pm.expect(claims.roles).to.include(\"mdm-data-steward\"));",
+         "pm.test(\"tenant_id claim\", () => pm.expect(claims.tenant_id).to.eql(\"7c9e6679-7425-40de-944b-e07fc1f90ae7\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Token: ACME approver",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/x-www-form-urlencoded"
+       }
+      ],
+      "body": {
+       "mode": "urlencoded",
+       "urlencoded": [
+        {
+         "key": "grant_type",
+         "value": "client_credentials"
+        },
+        {
+         "key": "client_id",
+         "value": "scm-test-om-acme-approver"
+        },
+        {
+         "key": "client_secret",
+         "value": "{{acmeApproverSecret}}"
+        }
+       ]
+      },
+      "url": {
+       "raw": "{{tokenUrl}}",
+       "host": [
+        "{{tokenUrl}}"
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      },
+      "description": "client_credentials token for `scm-test-om-acme-approver`. The secret is injected from infrastructure/.env by tools/api-testing/run-order-management-service.sh."
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const t = pm.response.json().access_token;",
+         "pm.collectionVariables.set(\"tApprover\", t);",
+         "const claims = JSON.parse(Buffer.from(t.split('.')[1], 'base64').toString());",
+         "pm.test(\"audience includes scm-order-management-service\", () => pm.expect([].concat(claims.aud)).to.include(\"scm-order-management-service\"));",
+         "pm.test(\"roles include mdm-approver\", () => pm.expect(claims.roles).to.include(\"mdm-approver\"));",
+         "pm.test(\"tenant_id claim\", () => pm.expect(claims.tenant_id).to.eql(\"7c9e6679-7425-40de-944b-e07fc1f90ae7\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Token: GLOBEX order manager",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/x-www-form-urlencoded"
+       }
+      ],
+      "body": {
+       "mode": "urlencoded",
+       "urlencoded": [
+        {
+         "key": "grant_type",
+         "value": "client_credentials"
+        },
+        {
+         "key": "client_id",
+         "value": "scm-test-om-globex-orders"
+        },
+        {
+         "key": "client_secret",
+         "value": "{{globexOrdersSecret}}"
+        }
+       ]
+      },
+      "url": {
+       "raw": "{{tokenUrl}}",
+       "host": [
+        "{{tokenUrl}}"
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      },
+      "description": "client_credentials token for `scm-test-om-globex-orders`. The secret is injected from infrastructure/.env by tools/api-testing/run-order-management-service.sh."
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const t = pm.response.json().access_token;",
+         "pm.collectionVariables.set(\"tGlobex\", t);",
+         "const claims = JSON.parse(Buffer.from(t.split('.')[1], 'base64').toString());",
+         "pm.test(\"audience includes scm-order-management-service\", () => pm.expect([].concat(claims.aud)).to.include(\"scm-order-management-service\"));",
+         "pm.test(\"roles include order-manager\", () => pm.expect(claims.roles).to.include(\"order-manager\"));",
+         "pm.test(\"tenant_id claim\", () => pm.expect(claims.tenant_id).to.eql(\"3f2b8e1a-5d4c-4b9a-8e7f-1a2b3c4d5e6f\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Token: INITECH viewer",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/x-www-form-urlencoded"
+       }
+      ],
+      "body": {
+       "mode": "urlencoded",
+       "urlencoded": [
+        {
+         "key": "grant_type",
+         "value": "client_credentials"
+        },
+        {
+         "key": "client_id",
+         "value": "scm-test-om-initech-viewer"
+        },
+        {
+         "key": "client_secret",
+         "value": "{{initechViewerSecret}}"
+        }
+       ]
+      },
+      "url": {
+       "raw": "{{tokenUrl}}",
+       "host": [
+        "{{tokenUrl}}"
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      },
+      "description": "client_credentials token for `scm-test-om-initech-viewer`. The secret is injected from infrastructure/.env by tools/api-testing/run-order-management-service.sh."
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const t = pm.response.json().access_token;",
+         "pm.collectionVariables.set(\"tInitech\", t);",
+         "const claims = JSON.parse(Buffer.from(t.split('.')[1], 'base64').toString());",
+         "pm.test(\"audience includes scm-order-management-service\", () => pm.expect([].concat(claims.aud)).to.include(\"scm-order-management-service\"));",
+         "pm.test(\"roles include tenant-viewer\", () => pm.expect(claims.roles).to.include(\"tenant-viewer\"));",
+         "pm.test(\"tenant_id claim\", () => pm.expect(claims.tenant_id).to.eql(\"9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6d\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Token: platform admin",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/x-www-form-urlencoded"
+       }
+      ],
+      "body": {
+       "mode": "urlencoded",
+       "urlencoded": [
+        {
+         "key": "grant_type",
+         "value": "client_credentials"
+        },
+        {
+         "key": "client_id",
+         "value": "scm-test-om-platform-admin"
+        },
+        {
+         "key": "client_secret",
+         "value": "{{platformAdminSecret}}"
+        }
+       ]
+      },
+      "url": {
+       "raw": "{{tokenUrl}}",
+       "host": [
+        "{{tokenUrl}}"
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      },
+      "description": "client_credentials token for `scm-test-om-platform-admin`. The secret is injected from infrastructure/.env by tools/api-testing/run-order-management-service.sh."
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const t = pm.response.json().access_token;",
+         "pm.collectionVariables.set(\"tPAdmin\", t);",
+         "const claims = JSON.parse(Buffer.from(t.split('.')[1], 'base64').toString());",
+         "pm.test(\"audience includes scm-order-management-service\", () => pm.expect([].concat(claims.aud)).to.include(\"scm-order-management-service\"));",
+         "pm.test(\"roles include platform-admin\", () => pm.expect(claims.roles).to.include(\"platform-admin\"));",
+         "pm.test(\"no tenant_id claim\", () => pm.expect(claims.tenant_id).to.be.undefined);"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Token: platform steward",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/x-www-form-urlencoded"
+       }
+      ],
+      "body": {
+       "mode": "urlencoded",
+       "urlencoded": [
+        {
+         "key": "grant_type",
+         "value": "client_credentials"
+        },
+        {
+         "key": "client_id",
+         "value": "scm-test-om-platform-steward"
+        },
+        {
+         "key": "client_secret",
+         "value": "{{platformStewardSecret}}"
+        }
+       ]
+      },
+      "url": {
+       "raw": "{{tokenUrl}}",
+       "host": [
+        "{{tokenUrl}}"
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      },
+      "description": "client_credentials token for `scm-test-om-platform-steward`. The secret is injected from infrastructure/.env by tools/api-testing/run-order-management-service.sh."
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const t = pm.response.json().access_token;",
+         "pm.collectionVariables.set(\"tPSteward\", t);",
+         "const claims = JSON.parse(Buffer.from(t.split('.')[1], 'base64').toString());",
+         "pm.test(\"audience includes scm-order-management-service\", () => pm.expect([].concat(claims.aud)).to.include(\"scm-order-management-service\"));",
+         "pm.test(\"roles include mdm-data-steward\", () => pm.expect(claims.roles).to.include(\"mdm-data-steward\"));",
+         "pm.test(\"no tenant_id claim\", () => pm.expect(claims.tenant_id).to.be.undefined);"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Token: platform support",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/x-www-form-urlencoded"
+       }
+      ],
+      "body": {
+       "mode": "urlencoded",
+       "urlencoded": [
+        {
+         "key": "grant_type",
+         "value": "client_credentials"
+        },
+        {
+         "key": "client_id",
+         "value": "scm-test-om-platform-support"
+        },
+        {
+         "key": "client_secret",
+         "value": "{{platformSupportSecret}}"
+        }
+       ]
+      },
+      "url": {
+       "raw": "{{tokenUrl}}",
+       "host": [
+        "{{tokenUrl}}"
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      },
+      "description": "client_credentials token for `scm-test-om-platform-support`. The secret is injected from infrastructure/.env by tools/api-testing/run-order-management-service.sh."
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const t = pm.response.json().access_token;",
+         "pm.collectionVariables.set(\"tPSupport\", t);",
+         "const claims = JSON.parse(Buffer.from(t.split('.')[1], 'base64').toString());",
+         "pm.test(\"audience includes scm-order-management-service\", () => pm.expect([].concat(claims.aud)).to.include(\"scm-order-management-service\"));",
+         "pm.test(\"roles include platform-support\", () => pm.expect(claims.roles).to.include(\"platform-support\"));",
+         "pm.test(\"no tenant_id claim\", () => pm.expect(claims.tenant_id).to.be.undefined);"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Token: inventory associate (reads stock)",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/x-www-form-urlencoded"
+       }
+      ],
+      "body": {
+       "mode": "urlencoded",
+       "urlencoded": [
+        {
+         "key": "grant_type",
+         "value": "client_credentials"
+        },
+        {
+         "key": "client_id",
+         "value": "scm-test-inventory-acme-associate"
+        },
+        {
+         "key": "client_secret",
+         "value": "{{invAssociateSecret}}"
+        }
+       ]
+      },
+      "url": {
+       "raw": "{{tokenUrl}}",
+       "host": [
+        "{{tokenUrl}}"
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      },
+      "description": "client_credentials token for `scm-test-inventory-acme-associate`. The secret is injected from infrastructure/.env by tools/api-testing/run-order-management-service.sh."
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const t = pm.response.json().access_token;",
+         "pm.collectionVariables.set(\"tInv\", t);",
+         "const claims = JSON.parse(Buffer.from(t.split('.')[1], 'base64').toString());",
+         "pm.test(\"audience includes scm-inventory-service\", () => pm.expect([].concat(claims.aud)).to.include(\"scm-inventory-service\"));",
+         "pm.test(\"roles include warehouse-associate\", () => pm.expect(claims.roles).to.include(\"warehouse-associate\"));",
+         "pm.test(\"tenant_id claim\", () => pm.expect(claims.tenant_id).to.eql(\"7c9e6679-7425-40de-944b-e07fc1f90ae7\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Token: audit reader (security-admin)",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/x-www-form-urlencoded"
+       }
+      ],
+      "body": {
+       "mode": "urlencoded",
+       "urlencoded": [
+        {
+         "key": "grant_type",
+         "value": "client_credentials"
+        },
+        {
+         "key": "client_id",
+         "value": "scm-test-security-admin"
+        },
+        {
+         "key": "client_secret",
+         "value": "{{auditSecurityAdminSecret}}"
+        }
+       ]
+      },
+      "url": {
+       "raw": "{{tokenUrl}}",
+       "host": [
+        "{{tokenUrl}}"
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "pm.collectionVariables.set(\"tAuditReader\", pm.response.json().access_token);"
+        ]
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "1 Tenant scope & roles",
+   "item": [
+    {
+     "name": "NEG No token",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "auth": {
+       "type": "noauth"
+      },
+      "url": "{{baseUrl}}/api/v1/orders"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 401\", () => pm.response.to.have.status(401));",
+         "pm.test(\"errorCode AUTHENTICATION_REQUIRED\", () => pm.expect(pm.response.json().errorCode).to.eql(\"AUTHENTICATION_REQUIRED\"));",
+         "pm.test(\"RFC 9457 problem+json\", () => pm.expect(pm.response.headers.get(\"Content-Type\")).to.include(\"application/problem+json\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Who am I: agent",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tAgent}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/me"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "pm.test(\"j.tenantId = 7c9e6679-7425-40de-944b-e07fc1f90ae7\", () => pm.expect(j.tenantId).to.eql(\"7c9e6679-7425-40de-944b-e07fc1f90ae7\"));",
+         "pm.test(\"agent takes orders\", () => pm.expect(j.capabilities.includes(\"TAKE_ORDER\")).to.be.true);",
+         "pm.test(\"but does not manage or hold them\", () => pm.expect(!j.capabilities.includes(\"MANAGE\") && !j.capabilities.includes(\"HOLD\")).to.be.true);"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Who am I: order manager",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tOrders}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/me"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "pm.test(\"order manager does it all\", () => pm.expect([\"TAKE_ORDER\",\"MANAGE\",\"HOLD\",\"SETUP_EDIT\",\"SETUP_APPROVE\"].every(c => j.capabilities.includes(c))).to.be.true);",
+         "pm.test(\"except shipping\", () => pm.expect(!j.capabilities.includes(\"SHIP\")).to.be.true);"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Who am I: finance",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tFinance}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/me"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "pm.test(\"finance holds, does not take orders\", () => pm.expect(j.capabilities.includes(\"HOLD\") && !j.capabilities.includes(\"TAKE_ORDER\")).to.be.true);"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Who am I: warehouse associate",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tAssoc}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/me"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "pm.test(\"associate ships only\", () => pm.expect(j.capabilities.includes(\"SHIP\") && !j.capabilities.includes(\"MANAGE\")).to.be.true);"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "NEG a viewer cannot write at all (URL rule)",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tViewer}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/orders",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"orderNumber\": \"SO-X-{{runId}}\",\n  \"channelCode\": \"WEB\",\n  \"customerAccountNumber\": \"MW-100045\",\n  \"legalEntityCode\": \"ACME-US\",\n  \"currencyCode\": \"USD\",\n  \"shipTo\": {\n    \"name\": \"Midwest Grocers DC\",\n    \"line1\": \"2400 Channahon Rd\",\n    \"city\": \"Joliet\",\n    \"subdivision\": \"US-IL\",\n    \"postalCode\": \"60436\",\n    \"countryCode\": \"US\"\n  },\n  \"lines\": [\n    {\n      \"itemCode\": \"COLA-330-CAN\",\n      \"quantity\": 2,\n      \"uomCode\": \"CS24\",\n      \"unitPrice\": 14.4,\n      \"lineNumber\": 1\n    },\n    {\n      \"itemCode\": \"COLA-330-CAN\",\n      \"quantity\": 4,\n      \"uomCode\": \"EA\",\n      \"unitPrice\": 0.65,\n      \"lineNumber\": 2\n    }\n  ]\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 403\", () => pm.response.to.have.status(403));",
+         "pm.test(\"errorCode ACCESS_DENIED\", () => pm.expect(pm.response.json().errorCode).to.eql(\"ACCESS_DENIED\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "NEG finance cannot take orders",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Idempotency-Key",
+        "value": "om-n-fin-{{runId}}"
+       },
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tFinance}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/orders",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"orderNumber\": \"SO-X-{{runId}}\",\n  \"channelCode\": \"WEB\",\n  \"customerAccountNumber\": \"MW-100045\",\n  \"legalEntityCode\": \"ACME-US\",\n  \"currencyCode\": \"USD\",\n  \"shipTo\": {\n    \"name\": \"Midwest Grocers DC\",\n    \"line1\": \"2400 Channahon Rd\",\n    \"city\": \"Joliet\",\n    \"subdivision\": \"US-IL\",\n    \"postalCode\": \"60436\",\n    \"countryCode\": \"US\"\n  },\n  \"lines\": [\n    {\n      \"itemCode\": \"COLA-330-CAN\",\n      \"quantity\": 2,\n      \"uomCode\": \"CS24\",\n      \"unitPrice\": 14.4,\n      \"lineNumber\": 1\n    },\n    {\n      \"itemCode\": \"COLA-330-CAN\",\n      \"quantity\": 4,\n      \"uomCode\": \"EA\",\n      \"unitPrice\": 0.65,\n      \"lineNumber\": 2\n    }\n  ]\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 403\", () => pm.response.to.have.status(403));",
+         "pm.test(\"errorCode TAKE_ORDER_ROLE_REQUIRED\", () => pm.expect(pm.response.json().errorCode).to.eql(\"TAKE_ORDER_ROLE_REQUIRED\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "NEG platform admin cannot take orders for a tenant",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Idempotency-Key",
+        "value": "om-n-padm-{{runId}}"
+       },
+       {
+        "key": "X-Tenant-Id",
+        "value": "7c9e6679-7425-40de-944b-e07fc1f90ae7"
+       },
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tPAdmin}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/orders",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"orderNumber\": \"SO-X-{{runId}}\",\n  \"channelCode\": \"WEB\",\n  \"customerAccountNumber\": \"MW-100045\",\n  \"legalEntityCode\": \"ACME-US\",\n  \"currencyCode\": \"USD\",\n  \"shipTo\": {\n    \"name\": \"Midwest Grocers DC\",\n    \"line1\": \"2400 Channahon Rd\",\n    \"city\": \"Joliet\",\n    \"subdivision\": \"US-IL\",\n    \"postalCode\": \"60436\",\n    \"countryCode\": \"US\"\n  },\n  \"lines\": [\n    {\n      \"itemCode\": \"COLA-330-CAN\",\n      \"quantity\": 2,\n      \"uomCode\": \"CS24\",\n      \"unitPrice\": 14.4,\n      \"lineNumber\": 1\n    },\n    {\n      \"itemCode\": \"COLA-330-CAN\",\n      \"quantity\": 4,\n      \"uomCode\": \"EA\",\n      \"unitPrice\": 0.65,\n      \"lineNumber\": 2\n    }\n  ]\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 403\", () => pm.response.to.have.status(403));",
+         "pm.test(\"errorCode TENANT_DATA_OWNED_BY_TENANT\", () => pm.expect(pm.response.json().errorCode).to.eql(\"TENANT_DATA_OWNED_BY_TENANT\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "NEG a tenant user cannot point at another tenant",
+     "request": {
+      "method": "GET",
+      "header": [
+       {
+        "key": "X-Tenant-Id",
+        "value": "3f2b8e1a-5d4c-4b9a-8e7f-1a2b3c4d5e6f"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tAgent}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/orders"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 403\", () => pm.response.to.have.status(403));",
+         "pm.test(\"errorCode TENANT_SCOPE_VIOLATION\", () => pm.expect(pm.response.json().errorCode).to.eql(\"TENANT_SCOPE_VIOLATION\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Platform support reads ACME's dashboard",
+     "request": {
+      "method": "GET",
+      "header": [
+       {
+        "key": "X-Tenant-Id",
+        "value": "7c9e6679-7425-40de-944b-e07fc1f90ae7"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tPSupport}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/dashboard"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "pm.test(\"dashboard sections\", () => pm.expect([\"orders\",\"activeHolds\",\"openBackorders\",\"inventoryCommands\",\"fulfillmentOrders\"].every(k => k in j)).to.be.true);"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "NEG INITECH has no order data (tenant not provisioned here)",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tInitech}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/orders"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 403\", () => pm.response.to.have.status(403));",
+         "pm.test(\"errorCode TENANT_NOT_PROVISIONED\", () => pm.expect(pm.response.json().errorCode).to.eql(\"TENANT_NOT_PROVISIONED\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "GLOBEX sees none of ACME's orders",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tGlobex}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/orders?q=SO-{{runId}}"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "pm.test(\"j.totalElements = 0\", () => pm.expect(Number(j.totalElements)).to.eql(0));"
+        ]
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "2 Sales channels",
+   "item": [
+    {
+     "name": "Sales channels (copied from the platform template)",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tViewer}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/sales-channels"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "pm.test(\"the four platform channels\", () => pm.expect([\"WEB\",\"CALL_CENTER\",\"B2B\",\"STORE\"].every(c => j.content.some(t => t.code === c))).to.be.true);",
+         "pm.test(\"WEB ships from DC-CHI (dev seed)\", () => pm.expect(j.content.some(t => t.code === \"WEB\" && t.defaultFacilityCode === \"DC-CHI\")).to.be.true);"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "NEG an agent cannot define channels",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Idempotency-Key",
+        "value": "om-ch0-{{runId}}"
+       },
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tAgent}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/sales-channels",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"code\": \"CH{{runId}}\",\n  \"name\": \"x\",\n  \"channelType\": \"MARKETPLACE\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 403\", () => pm.response.to.have.status(403));",
+         "pm.test(\"errorCode SETUP_EDIT_ROLE_REQUIRED\", () => pm.expect(pm.response.json().errorCode).to.eql(\"SETUP_EDIT_ROLE_REQUIRED\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "NEG unknown channel type",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Idempotency-Key",
+        "value": "om-ch1-{{runId}}"
+       },
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tSteward}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/sales-channels",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"code\": \"CH{{runId}}\",\n  \"name\": \"x\",\n  \"channelType\": \"TELEPATHY\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 422\", () => pm.response.to.have.status(422));",
+         "pm.test(\"errorCode UNKNOWN_CHANNEL_TYPE\", () => pm.expect(pm.response.json().errorCode).to.eql(\"UNKNOWN_CHANNEL_TYPE\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "NEG unknown default facility",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Idempotency-Key",
+        "value": "om-ch2-{{runId}}"
+       },
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tSteward}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/sales-channels",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"code\": \"CH{{runId}}\",\n  \"name\": \"x\",\n  \"channelType\": \"MARKETPLACE\",\n  \"defaultFacilityCode\": \"DC-NOWHERE\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 422\", () => pm.response.to.have.status(422));",
+         "pm.test(\"errorCode INVALID_REFERENCE\", () => pm.expect(pm.response.json().errorCode).to.eql(\"INVALID_REFERENCE\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Steward drafts channel CH{{runId}}",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Idempotency-Key",
+        "value": "om-ch3-{{runId}}"
+       },
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tSteward}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/sales-channels",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"code\": \"CH{{runId}}\",\n  \"name\": \"Marketplace {{runId}}\",\n  \"channelType\": \"MARKETPLACE\",\n  \"defaultFacilityCode\": \"DC-CHI\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 201\", () => pm.response.to.have.status(201));",
+         "const j = pm.response.json();",
+         "pm.test(\"j.status = DRAFT\", () => pm.expect(j.status).to.eql(\"DRAFT\"));",
+         "pm.collectionVariables.set(\"chEtag\", pm.response.headers.get(\"ETag\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "NEG an order on a draft channel",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Idempotency-Key",
+        "value": "om-ch4-{{runId}}"
+       },
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tAgent}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/orders",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"orderNumber\": \"SO-X-{{runId}}\",\n  \"channelCode\": \"CH{{runId}}\",\n  \"customerAccountNumber\": \"MW-100045\",\n  \"legalEntityCode\": \"ACME-US\",\n  \"currencyCode\": \"USD\",\n  \"shipTo\": {\n    \"name\": \"Midwest Grocers DC\",\n    \"line1\": \"2400 Channahon Rd\",\n    \"city\": \"Joliet\",\n    \"subdivision\": \"US-IL\",\n    \"postalCode\": \"60436\",\n    \"countryCode\": \"US\"\n  },\n  \"lines\": [\n    {\n      \"itemCode\": \"COLA-330-CAN\",\n      \"quantity\": 2,\n      \"uomCode\": \"CS24\",\n      \"unitPrice\": 14.4,\n      \"lineNumber\": 1\n    },\n    {\n      \"itemCode\": \"COLA-330-CAN\",\n      \"quantity\": 4,\n      \"uomCode\": \"EA\",\n      \"unitPrice\": 0.65,\n      \"lineNumber\": 2\n    }\n  ]\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 422\", () => pm.response.to.have.status(422));",
+         "pm.test(\"errorCode CHANNEL_NOT_ACTIVE\", () => pm.expect(pm.response.json().errorCode).to.eql(\"CHANNEL_NOT_ACTIVE\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "NEG the steward cannot approve",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "If-Match",
+        "value": "{{chEtag}}"
+       },
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tSteward}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/sales-channels/CH{{runId}}/approve",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"comment\": \"x\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 403\", () => pm.response.to.have.status(403));",
+         "pm.test(\"errorCode APPROVER_ROLE_REQUIRED\", () => pm.expect(pm.response.json().errorCode).to.eql(\"APPROVER_ROLE_REQUIRED\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Approver approves it",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "If-Match",
+        "value": "{{chEtag}}"
+       },
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tApprover}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/sales-channels/CH{{runId}}/approve",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"comment\": \"ok\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "pm.test(\"j.status = ACTIVE\", () => pm.expect(j.status).to.eql(\"ACTIVE\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "NEG a template channel cannot name a facility",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Idempotency-Key",
+        "value": "om-ch5-{{runId}}"
+       },
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tPSteward}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/sales-channels",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"code\": \"TCH{{runId}}\",\n  \"name\": \"x\",\n  \"channelType\": \"WEB\",\n  \"defaultFacilityCode\": \"DC-CHI\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 422\", () => pm.response.to.have.status(422));",
+         "pm.test(\"errorCode NO_FACILITY_IN_TEMPLATE\", () => pm.expect(pm.response.json().errorCode).to.eql(\"NO_FACILITY_IN_TEMPLATE\"));"
+        ]
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "3 Drafts",
+   "item": [
+    {
+     "name": "NEG unknown channel",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Idempotency-Key",
+        "value": "om-d1-{{runId}}"
+       },
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tAgent}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/orders",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"orderNumber\": \"SO-{{runId}}-A\",\n  \"channelCode\": \"FAX\",\n  \"customerAccountNumber\": \"MW-100045\",\n  \"legalEntityCode\": \"ACME-US\",\n  \"currencyCode\": \"USD\",\n  \"shipTo\": {\n    \"name\": \"Midwest Grocers DC\",\n    \"line1\": \"2400 Channahon Rd\",\n    \"city\": \"Joliet\",\n    \"subdivision\": \"US-IL\",\n    \"postalCode\": \"60436\",\n    \"countryCode\": \"US\"\n  },\n  \"lines\": [\n    {\n      \"itemCode\": \"COLA-330-CAN\",\n      \"quantity\": 2,\n      \"uomCode\": \"CS24\",\n      \"unitPrice\": 14.4,\n      \"lineNumber\": 1\n    },\n    {\n      \"itemCode\": \"COLA-330-CAN\",\n      \"quantity\": 4,\n      \"uomCode\": \"EA\",\n      \"unitPrice\": 0.65,\n      \"lineNumber\": 2\n    }\n  ]\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 422\", () => pm.response.to.have.status(422));",
+         "pm.test(\"errorCode UNKNOWN_CHANNEL\", () => pm.expect(pm.response.json().errorCode).to.eql(\"UNKNOWN_CHANNEL\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "NEG unknown item",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Idempotency-Key",
+        "value": "om-d2-{{runId}}"
+       },
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tAgent}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/orders",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"orderNumber\": \"SO-{{runId}}-A\",\n  \"channelCode\": \"WEB\",\n  \"customerAccountNumber\": \"MW-100045\",\n  \"legalEntityCode\": \"ACME-US\",\n  \"currencyCode\": \"USD\",\n  \"shipTo\": {\n    \"name\": \"Midwest Grocers DC\",\n    \"line1\": \"2400 Channahon Rd\",\n    \"city\": \"Joliet\",\n    \"subdivision\": \"US-IL\",\n    \"postalCode\": \"60436\",\n    \"countryCode\": \"US\"\n  },\n  \"lines\": [\n    {\n      \"itemCode\": \"NO-SUCH-ITEM\",\n      \"quantity\": 1,\n      \"uomCode\": \"EA\",\n      \"unitPrice\": 1\n    }\n  ]\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 422\", () => pm.response.to.have.status(422));",
+         "pm.test(\"errorCode UNKNOWN_ITEM\", () => pm.expect(pm.response.json().errorCode).to.eql(\"UNKNOWN_ITEM\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "NEG a unit the item is not sold in",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Idempotency-Key",
+        "value": "om-d3-{{runId}}"
+       },
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tAgent}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/orders",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"orderNumber\": \"SO-{{runId}}-A\",\n  \"channelCode\": \"WEB\",\n  \"customerAccountNumber\": \"MW-100045\",\n  \"legalEntityCode\": \"ACME-US\",\n  \"currencyCode\": \"USD\",\n  \"shipTo\": {\n    \"name\": \"Midwest Grocers DC\",\n    \"line1\": \"2400 Channahon Rd\",\n    \"city\": \"Joliet\",\n    \"subdivision\": \"US-IL\",\n    \"postalCode\": \"60436\",\n    \"countryCode\": \"US\"\n  },\n  \"lines\": [\n    {\n      \"itemCode\": \"COLA-330-CAN\",\n      \"quantity\": 1,\n      \"uomCode\": \"PALLET9\",\n      \"unitPrice\": 1\n    }\n  ]\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 422\", () => pm.response.to.have.status(422));",
+         "pm.test(\"errorCode UNKNOWN_UNIT\", () => pm.expect(pm.response.json().errorCode).to.eql(\"UNKNOWN_UNIT\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "NEG unknown customer account",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Idempotency-Key",
+        "value": "om-d4-{{runId}}"
+       },
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tAgent}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/orders",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"orderNumber\": \"SO-{{runId}}-A\",\n  \"channelCode\": \"WEB\",\n  \"customerAccountNumber\": \"NO-SUCH-ACCT\",\n  \"legalEntityCode\": \"ACME-US\",\n  \"currencyCode\": \"USD\",\n  \"shipTo\": {\n    \"name\": \"Midwest Grocers DC\",\n    \"line1\": \"2400 Channahon Rd\",\n    \"city\": \"Joliet\",\n    \"subdivision\": \"US-IL\",\n    \"postalCode\": \"60436\",\n    \"countryCode\": \"US\"\n  },\n  \"lines\": [\n    {\n      \"itemCode\": \"COLA-330-CAN\",\n      \"quantity\": 2,\n      \"uomCode\": \"CS24\",\n      \"unitPrice\": 14.4,\n      \"lineNumber\": 1\n    },\n    {\n      \"itemCode\": \"COLA-330-CAN\",\n      \"quantity\": 4,\n      \"uomCode\": \"EA\",\n      \"unitPrice\": 0.65,\n      \"lineNumber\": 2\n    }\n  ]\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 422\", () => pm.response.to.have.status(422));",
+         "pm.test(\"errorCode UNKNOWN_CUSTOMER_ACCOUNT\", () => pm.expect(pm.response.json().errorCode).to.eql(\"UNKNOWN_CUSTOMER_ACCOUNT\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "NEG unknown currency",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Idempotency-Key",
+        "value": "om-d5-{{runId}}"
+       },
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tAgent}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/orders",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"orderNumber\": \"SO-{{runId}}-A\",\n  \"channelCode\": \"WEB\",\n  \"customerAccountNumber\": \"MW-100045\",\n  \"legalEntityCode\": \"ACME-US\",\n  \"currencyCode\": \"ZZZ\",\n  \"shipTo\": {\n    \"name\": \"Midwest Grocers DC\",\n    \"line1\": \"2400 Channahon Rd\",\n    \"city\": \"Joliet\",\n    \"subdivision\": \"US-IL\",\n    \"postalCode\": \"60436\",\n    \"countryCode\": \"US\"\n  },\n  \"lines\": [\n    {\n      \"itemCode\": \"COLA-330-CAN\",\n      \"quantity\": 2,\n      \"uomCode\": \"CS24\",\n      \"unitPrice\": 14.4,\n      \"lineNumber\": 1\n    },\n    {\n      \"itemCode\": \"COLA-330-CAN\",\n      \"quantity\": 4,\n      \"uomCode\": \"EA\",\n      \"unitPrice\": 0.65,\n      \"lineNumber\": 2\n    }\n  ]\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 422\", () => pm.response.to.have.status(422));",
+         "pm.test(\"errorCode INVALID_REFERENCE\", () => pm.expect(pm.response.json().errorCode).to.eql(\"INVALID_REFERENCE\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "NEG a discount bigger than the order",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Idempotency-Key",
+        "value": "om-d6-{{runId}}"
+       },
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tAgent}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/orders",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"orderNumber\": \"SO-{{runId}}-A\",\n  \"channelCode\": \"WEB\",\n  \"customerAccountNumber\": \"MW-100045\",\n  \"legalEntityCode\": \"ACME-US\",\n  \"currencyCode\": \"USD\",\n  \"shipTo\": {\n    \"name\": \"Midwest Grocers DC\",\n    \"line1\": \"2400 Channahon Rd\",\n    \"city\": \"Joliet\",\n    \"subdivision\": \"US-IL\",\n    \"postalCode\": \"60436\",\n    \"countryCode\": \"US\"\n  },\n  \"lines\": [\n    {\n      \"itemCode\": \"COLA-330-CAN\",\n      \"quantity\": 2,\n      \"uomCode\": \"CS24\",\n      \"unitPrice\": 14.4,\n      \"lineNumber\": 1\n    },\n    {\n      \"itemCode\": \"COLA-330-CAN\",\n      \"quantity\": 4,\n      \"uomCode\": \"EA\",\n      \"unitPrice\": 0.65,\n      \"lineNumber\": 2\n    }\n  ],\n  \"discountTotal\": 1000\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 422\", () => pm.response.to.have.status(422));",
+         "pm.test(\"errorCode NEGATIVE_TOTAL\", () => pm.expect(pm.response.json().errorCode).to.eql(\"NEGATIVE_TOTAL\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "NEG no lines",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Idempotency-Key",
+        "value": "om-d7-{{runId}}"
+       },
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tAgent}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/orders",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"orderNumber\": \"SO-{{runId}}-A\",\n  \"channelCode\": \"WEB\",\n  \"customerAccountNumber\": \"MW-100045\",\n  \"legalEntityCode\": \"ACME-US\",\n  \"currencyCode\": \"USD\",\n  \"shipTo\": {\n    \"name\": \"Midwest Grocers DC\",\n    \"line1\": \"2400 Channahon Rd\",\n    \"city\": \"Joliet\",\n    \"subdivision\": \"US-IL\",\n    \"postalCode\": \"60436\",\n    \"countryCode\": \"US\"\n  },\n  \"lines\": []\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 400\", () => pm.response.to.have.status(400));",
+         "pm.test(\"errorCode VALIDATION_FAILED\", () => pm.expect(pm.response.json().errorCode).to.eql(\"VALIDATION_FAILED\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "NEG a free SAMPLE line with a price",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Idempotency-Key",
+        "value": "om-d8-{{runId}}"
+       },
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tAgent}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/orders",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"orderNumber\": \"SO-{{runId}}-A\",\n  \"channelCode\": \"WEB\",\n  \"customerAccountNumber\": \"MW-100045\",\n  \"legalEntityCode\": \"ACME-US\",\n  \"currencyCode\": \"USD\",\n  \"shipTo\": {\n    \"name\": \"Midwest Grocers DC\",\n    \"line1\": \"2400 Channahon Rd\",\n    \"city\": \"Joliet\",\n    \"subdivision\": \"US-IL\",\n    \"postalCode\": \"60436\",\n    \"countryCode\": \"US\"\n  },\n  \"lines\": [\n    {\n      \"itemCode\": \"COLA-330-CAN\",\n      \"quantity\": 2,\n      \"uomCode\": \"CS24\",\n      \"unitPrice\": 14.4,\n      \"lineNumber\": 1\n    },\n    {\n      \"itemCode\": \"COLA-330-CAN\",\n      \"quantity\": 4,\n      \"uomCode\": \"EA\",\n      \"unitPrice\": 0.65,\n      \"lineNumber\": 2\n    }\n  ],\n  \"orderType\": \"SAMPLE\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 422\", () => pm.response.to.have.status(422));",
+         "pm.test(\"errorCode SAMPLE_HAS_NO_PRICE\", () => pm.expect(pm.response.json().errorCode).to.eql(\"SAMPLE_HAS_NO_PRICE\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Agent takes order SO-{{runId}}-A (draft): 2 CS24 + 4 EA cola",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Idempotency-Key",
+        "value": "om-a1-{{runId}}"
+       },
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tAgent}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/orders",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"orderNumber\": \"SO-{{runId}}-A\",\n  \"channelCode\": \"WEB\",\n  \"customerAccountNumber\": \"MW-100045\",\n  \"legalEntityCode\": \"ACME-US\",\n  \"currencyCode\": \"USD\",\n  \"shipTo\": {\n    \"name\": \"Midwest Grocers DC\",\n    \"line1\": \"2400 Channahon Rd\",\n    \"city\": \"Joliet\",\n    \"subdivision\": \"US-IL\",\n    \"postalCode\": \"60436\",\n    \"countryCode\": \"US\"\n  },\n  \"lines\": [\n    {\n      \"itemCode\": \"COLA-330-CAN\",\n      \"quantity\": 2,\n      \"uomCode\": \"CS24\",\n      \"unitPrice\": 14.4,\n      \"lineNumber\": 1\n    },\n    {\n      \"itemCode\": \"COLA-330-CAN\",\n      \"quantity\": 4,\n      \"uomCode\": \"EA\",\n      \"unitPrice\": 0.65,\n      \"lineNumber\": 2\n    }\n  ],\n  \"taxTotal\": 2.5,\n  \"freightTotal\": 10,\n  \"discountTotal\": 1,\n  \"comment\": \"dock 4, mornings\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 201\", () => pm.response.to.have.status(201));",
+         "const j = pm.response.json();",
+         "pm.test(\"j.status = DRAFT\", () => pm.expect(j.status).to.eql(\"DRAFT\"));",
+         "pm.test(\"j.orderNumber = SO-{{runId}}-A\", () => pm.expect(j.orderNumber).to.eql(pm.variables.replaceIn(\"SO-{{runId}}-A\")));",
+         "pm.test(\"j.channelCode = WEB\", () => pm.expect(j.channelCode).to.eql(\"WEB\"));",
+         "pm.test(\"subtotal 2 x 14.40 + 4 x 0.65 = 31.40\", () => pm.expect(Number(j.subtotal)).to.eql(31.4));",
+         "pm.test(\"total 31.40 + 2.50 + 10 - 1 = 42.90\", () => pm.expect(Number(j.grandTotal)).to.eql(42.9));",
+         "pm.test(\"ships from the WEB channel's facility\", () => pm.expect(j.deliveryGroups[0].shipFromFacilityCode).to.eql(\"DC-CHI\"));",
+         "pm.test(\"1 CS24 = 24 EA\", () => pm.expect(Number(j.lines.find(l => l.lineNumber === 1).baseUnitsPerUom)).to.eql(24));",
+         "pm.test(\"j.lines.find(l => l.lineNumber === 1).baseUomCode = EA\", () => pm.expect(j.lines.find(l => l.lineNumber === 1).baseUomCode).to.eql(\"EA\"));",
+         "pm.test(\"j.lines.find(l => l.lineNumber === 1).status = OPEN\", () => pm.expect(j.lines.find(l => l.lineNumber === 1).status).to.eql(\"OPEN\"));",
+         "pm.test(\"nothing asked of inventory yet\", () => pm.expect(Number(j.inventoryCommands.length)).to.eql(0));",
+         "pm.collectionVariables.set(\"etagA\", pm.response.headers.get(\"ETag\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Same Idempotency-Key: the first order, not a second",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Idempotency-Key",
+        "value": "om-a1-{{runId}}"
+       },
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tAgent}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/orders",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"orderNumber\": \"SO-{{runId}}-A\",\n  \"channelCode\": \"WEB\",\n  \"customerAccountNumber\": \"MW-100045\",\n  \"legalEntityCode\": \"ACME-US\",\n  \"currencyCode\": \"USD\",\n  \"shipTo\": {\n    \"name\": \"Midwest Grocers DC\",\n    \"line1\": \"2400 Channahon Rd\",\n    \"city\": \"Joliet\",\n    \"subdivision\": \"US-IL\",\n    \"postalCode\": \"60436\",\n    \"countryCode\": \"US\"\n  },\n  \"lines\": [\n    {\n      \"itemCode\": \"COLA-330-CAN\",\n      \"quantity\": 2,\n      \"uomCode\": \"CS24\",\n      \"unitPrice\": 14.4,\n      \"lineNumber\": 1\n    },\n    {\n      \"itemCode\": \"COLA-330-CAN\",\n      \"quantity\": 4,\n      \"uomCode\": \"EA\",\n      \"unitPrice\": 0.65,\n      \"lineNumber\": 2\n    }\n  ],\n  \"taxTotal\": 2.5,\n  \"freightTotal\": 10,\n  \"discountTotal\": 1,\n  \"comment\": \"dock 4, mornings\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "pm.test(\"j.orderNumber = SO-{{runId}}-A\", () => pm.expect(j.orderNumber).to.eql(pm.variables.replaceIn(\"SO-{{runId}}-A\")));",
+         "pm.test(\"Idempotent-Replayed: true\", () => pm.expect(pm.response.headers.get(\"Idempotent-Replayed\") === \"true\").to.be.true);"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "NEG same order number, new key",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Idempotency-Key",
+        "value": "om-a2-{{runId}}"
+       },
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tAgent}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/orders",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"orderNumber\": \"SO-{{runId}}-A\",\n  \"channelCode\": \"WEB\",\n  \"customerAccountNumber\": \"MW-100045\",\n  \"legalEntityCode\": \"ACME-US\",\n  \"currencyCode\": \"USD\",\n  \"shipTo\": {\n    \"name\": \"Midwest Grocers DC\",\n    \"line1\": \"2400 Channahon Rd\",\n    \"city\": \"Joliet\",\n    \"subdivision\": \"US-IL\",\n    \"postalCode\": \"60436\",\n    \"countryCode\": \"US\"\n  },\n  \"lines\": [\n    {\n      \"itemCode\": \"COLA-330-CAN\",\n      \"quantity\": 2,\n      \"uomCode\": \"CS24\",\n      \"unitPrice\": 14.4,\n      \"lineNumber\": 1\n    },\n    {\n      \"itemCode\": \"COLA-330-CAN\",\n      \"quantity\": 4,\n      \"uomCode\": \"EA\",\n      \"unitPrice\": 0.65,\n      \"lineNumber\": 2\n    }\n  ]\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 409\", () => pm.response.to.have.status(409));",
+         "pm.test(\"errorCode ORDER_NUMBER_EXISTS\", () => pm.expect(pm.response.json().errorCode).to.eql(\"ORDER_NUMBER_EXISTS\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "NEG change without If-Match",
+     "request": {
+      "method": "PUT",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tAgent}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/orders/SO-{{runId}}-A",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"orderNumber\": \"SO-{{runId}}-A\",\n  \"channelCode\": \"WEB\",\n  \"customerAccountNumber\": \"MW-100045\",\n  \"legalEntityCode\": \"ACME-US\",\n  \"currencyCode\": \"USD\",\n  \"shipTo\": {\n    \"name\": \"Midwest Grocers DC\",\n    \"line1\": \"2400 Channahon Rd\",\n    \"city\": \"Joliet\",\n    \"subdivision\": \"US-IL\",\n    \"postalCode\": \"60436\",\n    \"countryCode\": \"US\"\n  },\n  \"lines\": [\n    {\n      \"itemCode\": \"COLA-330-CAN\",\n      \"quantity\": 2,\n      \"uomCode\": \"CS24\",\n      \"unitPrice\": 14.4,\n      \"lineNumber\": 1\n    },\n    {\n      \"itemCode\": \"COLA-330-CAN\",\n      \"quantity\": 4,\n      \"uomCode\": \"EA\",\n      \"unitPrice\": 0.65,\n      \"lineNumber\": 2\n    }\n  ]\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 428\", () => pm.response.to.have.status(428));",
+         "pm.test(\"errorCode IF_MATCH_REQUIRED\", () => pm.expect(pm.response.json().errorCode).to.eql(\"IF_MATCH_REQUIRED\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "NEG change with a stale version",
+     "request": {
+      "method": "PUT",
+      "header": [
+       {
+        "key": "If-Match",
+        "value": "\"999\""
+       },
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tAgent}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/orders/SO-{{runId}}-A",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"orderNumber\": \"SO-{{runId}}-A\",\n  \"channelCode\": \"WEB\",\n  \"customerAccountNumber\": \"MW-100045\",\n  \"legalEntityCode\": \"ACME-US\",\n  \"currencyCode\": \"USD\",\n  \"shipTo\": {\n    \"name\": \"Midwest Grocers DC\",\n    \"line1\": \"2400 Channahon Rd\",\n    \"city\": \"Joliet\",\n    \"subdivision\": \"US-IL\",\n    \"postalCode\": \"60436\",\n    \"countryCode\": \"US\"\n  },\n  \"lines\": [\n    {\n      \"itemCode\": \"COLA-330-CAN\",\n      \"quantity\": 2,\n      \"uomCode\": \"CS24\",\n      \"unitPrice\": 14.4,\n      \"lineNumber\": 1\n    },\n    {\n      \"itemCode\": \"COLA-330-CAN\",\n      \"quantity\": 4,\n      \"uomCode\": \"EA\",\n      \"unitPrice\": 0.65,\n      \"lineNumber\": 2\n    }\n  ]\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 412\", () => pm.response.to.have.status(412));",
+         "pm.test(\"errorCode VERSION_MISMATCH\", () => pm.expect(pm.response.json().errorCode).to.eql(\"VERSION_MISMATCH\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Agent changes the draft: 6 EA on line 2",
+     "request": {
+      "method": "PUT",
+      "header": [
+       {
+        "key": "If-Match",
+        "value": "{{etagA}}"
+       },
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tAgent}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/orders/SO-{{runId}}-A",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"orderNumber\": \"SO-{{runId}}-A\",\n  \"channelCode\": \"WEB\",\n  \"customerAccountNumber\": \"MW-100045\",\n  \"legalEntityCode\": \"ACME-US\",\n  \"currencyCode\": \"USD\",\n  \"shipTo\": {\n    \"name\": \"Midwest Grocers DC\",\n    \"line1\": \"2400 Channahon Rd\",\n    \"city\": \"Joliet\",\n    \"subdivision\": \"US-IL\",\n    \"postalCode\": \"60436\",\n    \"countryCode\": \"US\"\n  },\n  \"lines\": [\n    {\n      \"itemCode\": \"COLA-330-CAN\",\n      \"quantity\": 2,\n      \"uomCode\": \"CS24\",\n      \"unitPrice\": 14.4,\n      \"lineNumber\": 1\n    },\n    {\n      \"itemCode\": \"COLA-330-CAN\",\n      \"quantity\": 6,\n      \"uomCode\": \"EA\",\n      \"unitPrice\": 0.65,\n      \"lineNumber\": 2\n    }\n  ],\n  \"taxTotal\": 2.5,\n  \"freightTotal\": 10,\n  \"discountTotal\": 1\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "pm.test(\"j.lines.find(l => l.lineNumber === 2).quantity = 6\", () => pm.expect(Number(j.lines.find(l => l.lineNumber === 2).quantity)).to.eql(6));",
+         "pm.test(\"total 32.70 + 2.50 + 10 - 1 = 44.20\", () => pm.expect(Number(j.grandTotal)).to.eql(44.2));",
+         "pm.test(\"j.status = DRAFT\", () => pm.expect(j.status).to.eql(\"DRAFT\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Orders list finds it",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tViewer}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/orders?q=SO-{{runId}}-A&status=DRAFT"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "pm.test(\"j.totalElements = 1\", () => pm.expect(Number(j.totalElements)).to.eql(1));"
+        ]
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "4 Place, hold, release, ship, close",
+   "item": [
+    {
+     "name": "NEG an associate cannot place orders",
+     "request": {
+      "method": "POST",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tAssoc}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/orders/SO-{{runId}}-A/place"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 403\", () => pm.response.to.have.status(403));",
+         "pm.test(\"errorCode TAKE_ORDER_ROLE_REQUIRED\", () => pm.expect(pm.response.json().errorCode).to.eql(\"TAKE_ORDER_ROLE_REQUIRED\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Agent places SO-{{runId}}-A: inventory reserves both lines",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tAgent}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/orders/SO-{{runId}}-A/place",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"comment\": \"customer confirmed by phone\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "pm.test(\"placed\", () => pm.expect([\"ALLOCATED\",\"PLACED\"].includes(j.status)).to.be.true);"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Inventory answered: ALLOCATED",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tAgent}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/orders/SO-{{runId}}-A"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "const done = (j.status === \"ALLOCATED\");",
+         "const n = Number(pm.collectionVariables.get('polls') || 0);",
+         "if (!done && n < 20) { pm.collectionVariables.set('polls', n + 1); const until = Date.now() + 1000; while (Date.now() < until) {} pm.execution.setNextRequest(pm.info.requestName); return; }",
+         "pm.collectionVariables.set('polls', 0);",
+         "pm.test(\"reached: j.status === \\\"ALLOCATED\\\"\", () => pm.expect(done).to.be.true);",
+         "pm.test(\"j.revision = 1\", () => pm.expect(j.revision).to.eql(1));",
+         "pm.test(\"j.lines.find(l => l.lineNumber === 1).status = ALLOCATED\", () => pm.expect(j.lines.find(l => l.lineNumber === 1).status).to.eql(\"ALLOCATED\"));",
+         "pm.test(\"line 1: 2 CS24 reserved\", () => pm.expect(Number(j.lines.find(l => l.lineNumber === 1).allocatedQty)).to.eql(2));",
+         "pm.test(\"inventory holds 48 EA\", () => pm.expect(Number(j.lines.find(l => l.lineNumber === 1).reservations[0].reserved)).to.eql(48));",
+         "pm.test(\"j.lines.find(l => l.lineNumber === 1).reservations[0].facilityCode = DC-CHI\", () => pm.expect(j.lines.find(l => l.lineNumber === 1).reservations[0].facilityCode).to.eql(\"DC-CHI\"));",
+         "pm.test(\"j.lines.find(l => l.lineNumber === 1).reservations[0].ownerCode = ACME-US\", () => pm.expect(j.lines.find(l => l.lineNumber === 1).reservations[0].ownerCode).to.eql(\"ACME-US\"));",
+         "pm.test(\"j.lines.find(l => l.lineNumber === 2).reservations[0].reserved = 6\", () => pm.expect(Number(j.lines.find(l => l.lineNumber === 2).reservations[0].reserved)).to.eql(6));",
+         "pm.test(\"two ALLOCATE commands confirmed\", () => pm.expect(Number(j.commandSummary.CONFIRMED)).to.eql(2));",
+         "pm.test(\"j.onHold = False\", () => pm.expect(j.onHold).to.eql(false));",
+         "pm.collectionVariables.set(\"keyA1\", j.lines.find(l => l.lineNumber === 1).reservations[0].allocationKey);",
+         "pm.collectionVariables.set(\"etagA2\", pm.response.headers.get(\"ETag\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "inventory-service holds the allocation for the order line",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tInv}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{inventoryUrl}}/api/v1/allocations/{{keyA1}}"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "pm.test(\"j.status = ALLOCATED\", () => pm.expect(j.status).to.eql(\"ALLOCATED\"));",
+         "pm.test(\"j.reserved = 48\", () => pm.expect(Number(j.reserved)).to.eql(48));",
+         "pm.test(\"j.itemCode = COLA-330-CAN\", () => pm.expect(j.itemCode).to.eql(\"COLA-330-CAN\"));",
+         "pm.test(\"j.facilityCode = DC-CHI\", () => pm.expect(j.facilityCode).to.eql(\"DC-CHI\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "NEG placed twice",
+     "request": {
+      "method": "POST",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tAgent}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/orders/SO-{{runId}}-A/place"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 409\", () => pm.response.to.have.status(409));",
+         "pm.test(\"errorCode INVALID_TRANSITION\", () => pm.expect(pm.response.json().errorCode).to.eql(\"INVALID_TRANSITION\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "NEG a placed order cannot be edited",
+     "request": {
+      "method": "PUT",
+      "header": [
+       {
+        "key": "If-Match",
+        "value": "{{etagA2}}"
+       },
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tAgent}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/orders/SO-{{runId}}-A",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"orderNumber\": \"SO-{{runId}}-A\",\n  \"channelCode\": \"WEB\",\n  \"customerAccountNumber\": \"MW-100045\",\n  \"legalEntityCode\": \"ACME-US\",\n  \"currencyCode\": \"USD\",\n  \"shipTo\": {\n    \"name\": \"Midwest Grocers DC\",\n    \"line1\": \"2400 Channahon Rd\",\n    \"city\": \"Joliet\",\n    \"subdivision\": \"US-IL\",\n    \"postalCode\": \"60436\",\n    \"countryCode\": \"US\"\n  },\n  \"lines\": [\n    {\n      \"itemCode\": \"COLA-330-CAN\",\n      \"quantity\": 2,\n      \"uomCode\": \"CS24\",\n      \"unitPrice\": 14.4,\n      \"lineNumber\": 1\n    },\n    {\n      \"itemCode\": \"COLA-330-CAN\",\n      \"quantity\": 4,\n      \"uomCode\": \"EA\",\n      \"unitPrice\": 0.65,\n      \"lineNumber\": 2\n    }\n  ]\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 409\", () => pm.response.to.have.status(409));",
+         "pm.test(\"errorCode INVALID_TRANSITION\", () => pm.expect(pm.response.json().errorCode).to.eql(\"INVALID_TRANSITION\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "The order as placed (revision 1)",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tViewer}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/orders/SO-{{runId}}-A/revisions/1"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "pm.test(\"j.orderNumber = SO-{{runId}}-A\", () => pm.expect(j.orderNumber).to.eql(pm.variables.replaceIn(\"SO-{{runId}}-A\")));",
+         "pm.test(\"j.lines.length = 2\", () => pm.expect(Number(j.lines.length)).to.eql(2));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Finance puts it on a MANUAL hold",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tFinance}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/orders/SO-{{runId}}-A/holds",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"holdType\": \"MANUAL\",\n  \"reasonCode\": \"ADDRESS_CHECK\",\n  \"comment\": \"check dock\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "pm.test(\"j.onHold = True\", () => pm.expect(j.onHold).to.eql(true));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "NEG one active hold per type",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tFinance}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/orders/SO-{{runId}}-A/holds",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"holdType\": \"MANUAL\",\n  \"reasonCode\": \"AGAIN\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 409\", () => pm.response.to.have.status(409));",
+         "pm.test(\"errorCode HOLD_ALREADY_ACTIVE\", () => pm.expect(pm.response.json().errorCode).to.eql(\"HOLD_ALREADY_ACTIVE\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "NEG unknown hold type",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tFinance}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/orders/SO-{{runId}}-A/holds",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"holdType\": \"WEATHER\",\n  \"reasonCode\": \"RAIN\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 422\", () => pm.response.to.have.status(422));",
+         "pm.test(\"errorCode UNKNOWN_HOLD_TYPE\", () => pm.expect(pm.response.json().errorCode).to.eql(\"UNKNOWN_HOLD_TYPE\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "NEG nothing is released while on hold",
+     "request": {
+      "method": "POST",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tOrders}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/orders/SO-{{runId}}-A/release"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 422\", () => pm.response.to.have.status(422));",
+         "pm.test(\"errorCode ORDER_ON_HOLD\", () => pm.expect(pm.response.json().errorCode).to.eql(\"ORDER_ON_HOLD\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "NEG an agent cannot lift holds",
+     "request": {
+      "method": "POST",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tAgent}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/orders/SO-{{runId}}-A/holds/MANUAL/release"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 403\", () => pm.response.to.have.status(403));",
+         "pm.test(\"errorCode HOLD_ROLE_REQUIRED\", () => pm.expect(pm.response.json().errorCode).to.eql(\"HOLD_ROLE_REQUIRED\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Finance lifts the hold",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tFinance}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/orders/SO-{{runId}}-A/holds/MANUAL/release",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"comment\": \"address ok\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "pm.test(\"j.onHold = False\", () => pm.expect(j.onHold).to.eql(false));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "NEG an agent cannot release to the warehouse",
+     "request": {
+      "method": "POST",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tAgent}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/orders/SO-{{runId}}-A/release"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 403\", () => pm.response.to.have.status(403));",
+         "pm.test(\"errorCode MANAGE_ROLE_REQUIRED\", () => pm.expect(pm.response.json().errorCode).to.eql(\"MANAGE_ROLE_REQUIRED\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Order manager releases SO-{{runId}}-A to the warehouse",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tOrders}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/orders/SO-{{runId}}-A/release",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"comment\": \"go\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "pm.test(\"one fulfillment order (one facility)\", () => pm.expect(Number(j.released)).to.eql(1));",
+         "pm.test(\"j.status = RELEASED\", () => pm.expect(j.status).to.eql(\"RELEASED\"));",
+         "pm.test(\"j.lines.find(l => l.lineNumber === 1).status = RELEASED\", () => pm.expect(j.lines.find(l => l.lineNumber === 1).status).to.eql(\"RELEASED\"));",
+         "pm.test(\"j.fulfillments[0].facilityCode = DC-CHI\", () => pm.expect(j.fulfillments[0].facilityCode).to.eql(\"DC-CHI\"));",
+         "pm.test(\"j.fulfillments[0].handoff[0].targetSystem = WAREHOUSE_OUTBOUND\", () => pm.expect(j.fulfillments[0].handoff[0].targetSystem).to.eql(\"WAREHOUSE_OUTBOUND\"));",
+         "pm.test(\"j.fulfillments[0].handoff[0].status = WAITING\", () => pm.expect(j.fulfillments[0].handoff[0].status).to.eql(\"WAITING\"));",
+         "pm.collectionVariables.set(\"fA\", j.fulfillments[0].fulfillmentNumber);"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "NEG nothing left to release",
+     "request": {
+      "method": "POST",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tOrders}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/orders/SO-{{runId}}-A/release"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 422\", () => pm.response.to.have.status(422));",
+         "pm.test(\"errorCode NOTHING_TO_RELEASE\", () => pm.expect(pm.response.json().errorCode).to.eql(\"NOTHING_TO_RELEASE\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Fulfillment order (what the warehouse sees)",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tAssoc}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/fulfillment-orders/{{fA}}"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "pm.test(\"j.status = RELEASED\", () => pm.expect(j.status).to.eql(\"RELEASED\"));",
+         "pm.test(\"j.orderNumber = SO-{{runId}}-A\", () => pm.expect(j.orderNumber).to.eql(pm.variables.replaceIn(\"SO-{{runId}}-A\")));",
+         "pm.test(\"j.lines.length = 2\", () => pm.expect(Number(j.lines.length)).to.eql(2));",
+         "pm.test(\"j.lines[0].quantity = 2\", () => pm.expect(Number(j.lines[0].quantity)).to.eql(2));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Fulfillment orders list",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tAssoc}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/fulfillment-orders?status=RELEASED&q={{fA}}"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "pm.test(\"j.totalElements = 1\", () => pm.expect(Number(j.totalElements)).to.eql(1));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "NEG an order manager cannot confirm shipments",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Idempotency-Key",
+        "value": "om-s0-{{runId}}"
+       },
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tOrders}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/fulfillment-orders/{{fA}}/ship",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"lines\": [\n    {\n      \"lineNumber\": 1\n    }\n  ]\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 403\", () => pm.response.to.have.status(403));",
+         "pm.test(\"errorCode SHIP_ROLE_REQUIRED\", () => pm.expect(pm.response.json().errorCode).to.eql(\"SHIP_ROLE_REQUIRED\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "NEG ship more than released",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Idempotency-Key",
+        "value": "om-s1-{{runId}}"
+       },
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tAssoc}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/fulfillment-orders/{{fA}}/ship",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"lines\": [\n    {\n      \"lineNumber\": 2,\n      \"quantity\": 7\n    }\n  ]\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 422\", () => pm.response.to.have.status(422));",
+         "pm.test(\"errorCode SHIP_MORE_THAN_RELEASED\", () => pm.expect(pm.response.json().errorCode).to.eql(\"SHIP_MORE_THAN_RELEASED\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Associate ships line 1 and 4 of 6 cans",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Idempotency-Key",
+        "value": "om-s2-{{runId}}"
+       },
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tAssoc}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/fulfillment-orders/{{fA}}/ship",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"lines\": [\n    {\n      \"lineNumber\": 1\n    },\n    {\n      \"lineNumber\": 2,\n      \"quantity\": 4\n    }\n  ],\n  \"trackingNumber\": \"1Z-{{runId}}\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "pm.test(\"j.status = PARTIALLY_SHIPPED\", () => pm.expect(j.status).to.eql(\"PARTIALLY_SHIPPED\"));",
+         "pm.test(\"j.lines[0].shippedQty = 2\", () => pm.expect(Number(j.lines[0].shippedQty)).to.eql(2));",
+         "pm.test(\"j.lines[1].shippedQty = 4\", () => pm.expect(Number(j.lines[1].shippedQty)).to.eql(4));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Same shipment again (same key): counted once",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Idempotency-Key",
+        "value": "om-s2-{{runId}}"
+       },
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tAssoc}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/fulfillment-orders/{{fA}}/ship",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"lines\": [\n    {\n      \"lineNumber\": 1\n    },\n    {\n      \"lineNumber\": 2,\n      \"quantity\": 4\n    }\n  ],\n  \"trackingNumber\": \"1Z-{{runId}}\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "pm.test(\"Idempotent-Replayed: true\", () => pm.expect(pm.response.headers.get(\"Idempotent-Replayed\") === \"true\").to.be.true);",
+         "pm.test(\"j.lines[1].shippedQty = 4\", () => pm.expect(Number(j.lines[1].shippedQty)).to.eql(4));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Inventory issued the shipped stock",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tOrders}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/orders/SO-{{runId}}-A"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "const done = (j.commandSummary.CONFIRMED === 4);",
+         "const n = Number(pm.collectionVariables.get('polls') || 0);",
+         "if (!done && n < 20) { pm.collectionVariables.set('polls', n + 1); const until = Date.now() + 1000; while (Date.now() < until) {} pm.execution.setNextRequest(pm.info.requestName); return; }",
+         "pm.collectionVariables.set('polls', 0);",
+         "pm.test(\"reached: j.commandSummary.CONFIRMED === 4\", () => pm.expect(done).to.be.true);",
+         "pm.test(\"j.status = PARTIALLY_SHIPPED\", () => pm.expect(j.status).to.eql(\"PARTIALLY_SHIPPED\"));",
+         "pm.test(\"j.lines.find(l => l.lineNumber === 1).status = SHIPPED\", () => pm.expect(j.lines.find(l => l.lineNumber === 1).status).to.eql(\"SHIPPED\"));",
+         "pm.test(\"j.lines.find(l => l.lineNumber === 2).status = PARTIALLY_SHIPPED\", () => pm.expect(j.lines.find(l => l.lineNumber === 2).status).to.eql(\"PARTIALLY_SHIPPED\"));",
+         "pm.test(\"j.lines.find(l => l.lineNumber === 1).reservations[0].issued = 48\", () => pm.expect(Number(j.lines.find(l => l.lineNumber === 1).reservations[0].issued)).to.eql(48));",
+         "pm.test(\"j.lines.find(l => l.lineNumber === 2).reservations[0].issued = 4\", () => pm.expect(Number(j.lines.find(l => l.lineNumber === 2).reservations[0].issued)).to.eql(4));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "inventory-service: 48 EA issued on the allocation",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tInv}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{inventoryUrl}}/api/v1/allocations/{{keyA1}}"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "pm.test(\"j.issued = 48\", () => pm.expect(Number(j.issued)).to.eql(48));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "NEG stock with the warehouse cannot be cancelled here",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Idempotency-Key",
+        "value": "om-a-c1-{{runId}}"
+       },
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tOrders}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/orders/SO-{{runId}}-A/cancel-line",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"lineNumber\": 2,\n  \"reasonCode\": \"CUSTOMER_REQUEST\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 422\", () => pm.response.to.have.status(422));",
+         "pm.test(\"errorCode NOTHING_TO_CANCEL\", () => pm.expect(pm.response.json().errorCode).to.eql(\"NOTHING_TO_CANCEL\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "NEG a partly shipped order cannot close",
+     "request": {
+      "method": "POST",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tOrders}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/orders/SO-{{runId}}-A/close"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 409\", () => pm.response.to.have.status(409));",
+         "pm.test(\"errorCode INVALID_TRANSITION\", () => pm.expect(pm.response.json().errorCode).to.eql(\"INVALID_TRANSITION\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Associate ships the rest (no lines = everything open)",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Idempotency-Key",
+        "value": "om-s3-{{runId}}"
+       },
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tAssoc}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/fulfillment-orders/{{fA}}/ship",
+      "body": {
+       "mode": "raw",
+       "raw": "{}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "pm.test(\"j.status = SHIPPED\", () => pm.expect(j.status).to.eql(\"SHIPPED\"));",
+         "pm.test(\"j.lines[1].shippedQty = 6\", () => pm.expect(Number(j.lines[1].shippedQty)).to.eql(6));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Everything shipped and issued",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tOrders}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/orders/SO-{{runId}}-A"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "const done = (j.status === \"SHIPPED\" && j.commandSummary.CONFIRMED === 5);",
+         "const n = Number(pm.collectionVariables.get('polls') || 0);",
+         "if (!done && n < 20) { pm.collectionVariables.set('polls', n + 1); const until = Date.now() + 1000; while (Date.now() < until) {} pm.execution.setNextRequest(pm.info.requestName); return; }",
+         "pm.collectionVariables.set('polls', 0);",
+         "pm.test(\"reached: j.status === \\\"SHIPPED\\\" && j.commandSummary.CONFIRMED === 5\", () => pm.expect(done).to.be.true);",
+         "pm.test(\"j.lines.find(l => l.lineNumber === 2).shippedQty = 6\", () => pm.expect(Number(j.lines.find(l => l.lineNumber === 2).shippedQty)).to.eql(6));",
+         "pm.test(\"every reservation ISSUED\", () => pm.expect(j.lines.every(l => l.reservations.every(r => r.status === \"ISSUED\"))).to.be.true);"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "NEG nothing left to ship",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Idempotency-Key",
+        "value": "om-s4-{{runId}}"
+       },
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tAssoc}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/fulfillment-orders/{{fA}}/ship",
+      "body": {
+       "mode": "raw",
+       "raw": "{}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 409\", () => pm.response.to.have.status(409));",
+         "pm.test(\"errorCode INVALID_TRANSITION\", () => pm.expect(pm.response.json().errorCode).to.eql(\"INVALID_TRANSITION\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Order manager closes SO-{{runId}}-A",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tOrders}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/orders/SO-{{runId}}-A/close",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"comment\": \"delivered\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "pm.test(\"j.status = CLOSED\", () => pm.expect(j.status).to.eql(\"CLOSED\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "NEG a closed order cannot be cancelled",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tOrders}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/orders/SO-{{runId}}-A/cancel",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"reasonCode\": \"CUSTOMER_REQUEST\",\n  \"comment\": \"too late\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 409\", () => pm.response.to.have.status(409));",
+         "pm.test(\"errorCode INVALID_TRANSITION\", () => pm.expect(pm.response.json().errorCode).to.eql(\"INVALID_TRANSITION\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "History tells the whole story",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tViewer}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/orders/SO-{{runId}}-A"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "pm.test(\"DRAFT > PLACED > ALLOCATED > RELEASED > PARTIALLY_SHIPPED > SHIPPED > CLOSED\", () => pm.expect([\"DRAFT\",\"PLACED\",\"ALLOCATED\",\"RELEASED\",\"PARTIALLY_SHIPPED\",\"SHIPPED\",\"CLOSED\"].every(s => j.history.some(h => h.to === s))).to.be.true);"
+        ]
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "5 Backorders and cancellation",
+   "item": [
+    {
+     "name": "What inventory can still reserve of CLOTH-MICROFIBER-3PK at DC-CHI",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tInv}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{inventoryUrl}}/api/v1/availability?facility=DC-CHI&owner=ACME-US&item=CLOTH-MICROFIBER-3PK"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "const free = Math.max(0, Number(j.allocatable));",
+         "pm.collectionVariables.set(\"clothFree\", free);",
+         "pm.collectionVariables.set(\"clothQty\", free + 5);",
+         "pm.test(\"allocatable read\", () => pm.expect(free >= 0).to.be.true);"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Order manager takes SO-{{runId}}-B: 5 more cloths than DC-CHI has",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Idempotency-Key",
+        "value": "om-b1-{{runId}}"
+       },
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tOrders}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/orders",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"orderNumber\": \"SO-{{runId}}-B\", \"channelCode\": \"CALL_CENTER\", \"customerAccountNumber\": \"MW-100045\", \"legalEntityCode\": \"ACME-US\",\n  \"currencyCode\": \"USD\", \"shipTo\": {\"name\": \"Midwest Grocers DC\", \"line1\": \"2400 Channahon Rd\", \"city\": \"Joliet\", \"subdivision\": \"US-IL\", \"postalCode\": \"60436\", \"countryCode\": \"US\"},\n  \"deliveryGroups\": [{\"groupNumber\": 1, \"shipFromFacilityCode\": \"DC-CHI\", \"serviceLevel\": \"EXPRESS\", \"requestedEnd\": \"{{in3dIso}}\"}],\n  \"lines\": [{\"lineNumber\": 1, \"itemCode\": \"CLOTH-MICROFIBER-3PK\", \"quantity\": {{clothQty}}, \"uomCode\": \"EA\", \"unitPrice\": 3.99}]\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 201\", () => pm.response.to.have.status(201));",
+         "const j = pm.response.json();",
+         "pm.test(\"j.status = DRAFT\", () => pm.expect(j.status).to.eql(\"DRAFT\"));",
+         "pm.test(\"j.deliveryGroups[0].serviceLevel = EXPRESS\", () => pm.expect(j.deliveryGroups[0].serviceLevel).to.eql(\"EXPRESS\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Place SO-{{runId}}-B",
+     "request": {
+      "method": "POST",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tOrders}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/orders/SO-{{runId}}-B/place"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Inventory reserved what it had; the rest is backordered",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tOrders}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/orders/SO-{{runId}}-B"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "const done = (j.status !== \"PLACED\");",
+         "const n = Number(pm.collectionVariables.get('polls') || 0);",
+         "if (!done && n < 20) { pm.collectionVariables.set('polls', n + 1); const until = Date.now() + 1000; while (Date.now() < until) {} pm.execution.setNextRequest(pm.info.requestName); return; }",
+         "pm.collectionVariables.set('polls', 0);",
+         "pm.test(\"reached: j.status !== \\\"PLACED\\\"\", () => pm.expect(done).to.be.true);",
+         "pm.test(\"5 backordered\", () => pm.expect(Number(j.lines.find(l => l.lineNumber === 1).backorderedQty)).to.eql(5));",
+         "pm.test(\"the rest reserved\", () => pm.expect(Number(j.lines.find(l => l.lineNumber === 1).allocatedQty)).to.eql(Number(pm.variables.replaceIn(\"{{clothFree}}\"))));",
+         "pm.test(\"PARTIALLY_ALLOCATED (or BACKORDERED when none was free)\", () => pm.expect(j.status === (Number(pm.collectionVariables.get(\"clothFree\")) > 0 ? \"PARTIALLY_ALLOCATED\" : \"BACKORDERED\")).to.be.true);",
+         "pm.test(\"j.openBackorders = True\", () => pm.expect(j.openBackorders).to.eql(true));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Backorders list shows it",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tOrders}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/backorders?size=100"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "pm.test(\"5 EA of SO-{{runId}}-B\", () => pm.expect(j.content.some(b => b.orderNumber === pm.variables.replaceIn(\"SO-{{runId}}-B\") && Number(b.quantity) === 5)).to.be.true);"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Ask inventory again: still nothing more",
+     "request": {
+      "method": "POST",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tOrders}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/orders/SO-{{runId}}-B/reallocate"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "pm.test(\"j.reallocated = 1\", () => pm.expect(Number(j.reallocated)).to.eql(1));",
+         "pm.test(\"still 5 backordered\", () => pm.expect(Number(j.lines.find(l => l.lineNumber === 1).backorderedQty)).to.eql(5));",
+         "pm.test(\"the new reservation: NOT_AVAILABLE\", () => pm.expect(j.lines.find(l => l.lineNumber === 1).reservations.some(r => r.status === \"NOT_AVAILABLE\")).to.be.true);"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "NEG cancel more than is open",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Idempotency-Key",
+        "value": "om-b-c0-{{runId}}"
+       },
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tOrders}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/orders/SO-{{runId}}-B/cancel-line",
+      "body": {
+       "mode": "raw",
+       "raw": "{\"lineNumber\": 1, \"quantity\": 99999, \"reasonCode\": \"CUSTOMER_REQUEST\"}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 422\", () => pm.response.to.have.status(422));",
+         "pm.test(\"errorCode CANCEL_MORE_THAN_OPEN\", () => pm.expect(pm.response.json().errorCode).to.eql(\"CANCEL_MORE_THAN_OPEN\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Cancel the 5 backordered cloths (nothing to give back)",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Idempotency-Key",
+        "value": "om-b-c1-{{runId}}"
+       },
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tOrders}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/orders/SO-{{runId}}-B/cancel-line",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"lineNumber\": 1,\n  \"quantity\": 5,\n  \"reasonCode\": \"OUT_OF_STOCK\",\n  \"comment\": \"customer will reorder\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "pm.test(\"j.lines.find(l => l.lineNumber === 1).cancelledQty = 5\", () => pm.expect(Number(j.lines.find(l => l.lineNumber === 1).cancelledQty)).to.eql(5));",
+         "pm.test(\"j.lines.find(l => l.lineNumber === 1).backorderedQty = 0\", () => pm.expect(Number(j.lines.find(l => l.lineNumber === 1).backorderedQty)).to.eql(0));",
+         "pm.test(\"j.openBackorders = False\", () => pm.expect(j.openBackorders).to.eql(false));",
+         "pm.test(\"no RELEASE needed\", () => pm.expect(j.inventoryCommands.every(c => c.commandType === \"ALLOCATE\")).to.be.true);"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Same cancellation again (same key): counted once",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Idempotency-Key",
+        "value": "om-b-c1-{{runId}}"
+       },
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tOrders}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/orders/SO-{{runId}}-B/cancel-line",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"lineNumber\": 1,\n  \"quantity\": 5,\n  \"reasonCode\": \"OUT_OF_STOCK\",\n  \"comment\": \"customer will reorder\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "pm.test(\"j.lines.find(l => l.lineNumber === 1).cancelledQty = 5\", () => pm.expect(Number(j.lines.find(l => l.lineNumber === 1).cancelledQty)).to.eql(5));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "NEG cancelling a whole order needs a comment",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tOrders}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/orders/SO-{{runId}}-B/cancel",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"reasonCode\": \"CUSTOMER_REQUEST\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 400\", () => pm.response.to.have.status(400));",
+         "pm.test(\"errorCode VALIDATION_FAILED\", () => pm.expect(pm.response.json().errorCode).to.eql(\"VALIDATION_FAILED\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Cancel the rest of SO-{{runId}}-B: stock given back",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tOrders}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/orders/SO-{{runId}}-B/cancel",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"reasonCode\": \"CUSTOMER_REQUEST\",\n  \"comment\": \"changed mind\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const none = Number(pm.collectionVariables.get('clothFree')) === 0;",
+         "pm.test(none ? 'HTTP 409 (nothing was free, so the line cancel already cancelled the order)' : 'HTTP 200', () => pm.response.to.have.status(none ? 409 : 200));",
+         "if (none) pm.test('errorCode INVALID_TRANSITION', () => pm.expect(pm.response.json().errorCode).to.eql('INVALID_TRANSITION'));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Inventory gave the stock back",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tOrders}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/orders/SO-{{runId}}-B"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "const done = (j.status === \"CANCELLED\" && j.commandSummary.PENDING === 0);",
+         "const n = Number(pm.collectionVariables.get('polls') || 0);",
+         "if (!done && n < 20) { pm.collectionVariables.set('polls', n + 1); const until = Date.now() + 1000; while (Date.now() < until) {} pm.execution.setNextRequest(pm.info.requestName); return; }",
+         "pm.collectionVariables.set('polls', 0);",
+         "pm.test(\"reached: j.status === \\\"CANCELLED\\\" && j.commandSummary.PENDING === 0\", () => pm.expect(done).to.be.true);",
+         "pm.test(\"line CANCELLED\", () => pm.expect(j.lines[0].status === \"CANCELLED\").to.be.true);",
+         "pm.test(\"RELEASE confirmed by inventory\", () => pm.expect(Number(pm.collectionVariables.get(\"clothFree\")) === 0 || j.inventoryCommands.some(c => c.commandType === \"RELEASE\" && c.status === \"CONFIRMED\")).to.be.true);"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "CLOTH-MICROFIBER-3PK is free again in inventory",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tInv}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{inventoryUrl}}/api/v1/availability?facility=DC-CHI&owner=ACME-US&item=CLOTH-MICROFIBER-3PK"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "pm.test(\"allocatable as before the run\", () => pm.expect(Number(j.allocatable)).to.eql(Number(pm.variables.replaceIn(\"{{clothFree}}\"))));"
+        ]
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "6 Credit hold",
+   "item": [
+    {
+     "name": "Agent takes SO-{{runId}}-C for QM-2001 (credit on hold in customer-master)",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Idempotency-Key",
+        "value": "om-c1-{{runId}}"
+       },
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tAgent}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/orders",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"orderNumber\": \"SO-{{runId}}-C\",\n  \"channelCode\": \"WEB\",\n  \"customerAccountNumber\": \"QM-2001\",\n  \"legalEntityCode\": \"ACME-US\",\n  \"currencyCode\": \"USD\",\n  \"shipTo\": {\n    \"name\": \"Midwest Grocers DC\",\n    \"line1\": \"2400 Channahon Rd\",\n    \"city\": \"Joliet\",\n    \"subdivision\": \"US-IL\",\n    \"postalCode\": \"60436\",\n    \"countryCode\": \"US\"\n  },\n  \"lines\": [\n    {\n      \"itemCode\": \"COLA-330-CAN\",\n      \"quantity\": 1,\n      \"uomCode\": \"CS24\",\n      \"unitPrice\": 14.4\n    }\n  ]\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 201\", () => pm.response.to.have.status(201));",
+         "const j = pm.response.json();",
+         "pm.test(\"j.status = DRAFT\", () => pm.expect(j.status).to.eql(\"DRAFT\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Place it: placed, but on a CREDIT hold",
+     "request": {
+      "method": "POST",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tAgent}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/orders/SO-{{runId}}-C/place"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "pm.test(\"j.onHold = True\", () => pm.expect(j.onHold).to.eql(true));",
+         "pm.test(\"CREDIT hold ACTIVE\", () => pm.expect(j.holds.some(h => h.holdType === \"CREDIT\" && h.status === \"ACTIVE\")).to.be.true);",
+         "pm.test(\"the hold says why\", () => pm.expect(j.holds[0].comment.includes(\"QM-2001\")).to.be.true);"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Stock is reserved all the same",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tAgent}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/orders/SO-{{runId}}-C"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "const done = (j.status === \"ALLOCATED\");",
+         "const n = Number(pm.collectionVariables.get('polls') || 0);",
+         "if (!done && n < 20) { pm.collectionVariables.set('polls', n + 1); const until = Date.now() + 1000; while (Date.now() < until) {} pm.execution.setNextRequest(pm.info.requestName); return; }",
+         "pm.collectionVariables.set('polls', 0);",
+         "pm.test(\"reached: j.status === \\\"ALLOCATED\\\"\", () => pm.expect(done).to.be.true);",
+         "pm.test(\"j.lines.find(l => l.lineNumber === 1).reservations[0].reserved = 24\", () => pm.expect(Number(j.lines.find(l => l.lineNumber === 1).reservations[0].reserved)).to.eql(24));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "NEG not released while on credit hold",
+     "request": {
+      "method": "POST",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tOrders}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/orders/SO-{{runId}}-C/release"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 422\", () => pm.response.to.have.status(422));",
+         "pm.test(\"errorCode ORDER_ON_HOLD\", () => pm.expect(pm.response.json().errorCode).to.eql(\"ORDER_ON_HOLD\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "NEG no hold of that type to lift",
+     "request": {
+      "method": "POST",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tFinance}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/orders/SO-{{runId}}-C/holds/FRAUD/release"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 422\", () => pm.response.to.have.status(422));",
+         "pm.test(\"errorCode NO_ACTIVE_HOLD\", () => pm.expect(pm.response.json().errorCode).to.eql(\"NO_ACTIVE_HOLD\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Finance lifts the credit hold",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tFinance}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/orders/SO-{{runId}}-C/holds/CREDIT/release",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"comment\": \"paid up\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "pm.test(\"j.onHold = False\", () => pm.expect(j.onHold).to.eql(false));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Order manager cancels SO-{{runId}}-C",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tOrders}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/orders/SO-{{runId}}-C/cancel",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"reasonCode\": \"CREDIT\",\n  \"comment\": \"customer cancelled\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Cancelled; inventory gave the 24 EA back",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tOrders}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/orders/SO-{{runId}}-C"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "const done = (j.status === \"CANCELLED\" && j.commandSummary.PENDING === 0);",
+         "const n = Number(pm.collectionVariables.get('polls') || 0);",
+         "if (!done && n < 20) { pm.collectionVariables.set('polls', n + 1); const until = Date.now() + 1000; while (Date.now() < until) {} pm.execution.setNextRequest(pm.info.requestName); return; }",
+         "pm.collectionVariables.set('polls', 0);",
+         "pm.test(\"reached: j.status === \\\"CANCELLED\\\" && j.commandSummary.PENDING === 0\", () => pm.expect(done).to.be.true);",
+         "pm.test(\"RELEASE 24 confirmed\", () => pm.expect(j.inventoryCommands.some(c => c.commandType === \"RELEASE\" && c.status === \"CONFIRMED\" && Number(c.result) === 24)).to.be.true);",
+         "pm.collectionVariables.set(\"keyC\", j.lines.find(l => l.lineNumber === 1).reservations[0].allocationKey);"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "inventory-service: the allocation is released",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tInv}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{inventoryUrl}}/api/v1/allocations/{{keyC}}"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "pm.test(\"j.released = 24\", () => pm.expect(Number(j.released)).to.eql(24));",
+         "pm.test(\"j.open = 0\", () => pm.expect(Number(j.open)).to.eql(0));"
+        ]
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "7 Credit review, draft cancel",
+   "item": [
+    {
+     "name": "Agent drafts SO-{{runId}}-D for SD61-0001 (credit still under REVIEW in customer-master)",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Idempotency-Key",
+        "value": "om-e1-{{runId}}"
+       },
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tAgent}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/orders",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"orderNumber\": \"SO-{{runId}}-D\",\n  \"channelCode\": \"WEB\",\n  \"customerAccountNumber\": \"SD61-0001\",\n  \"legalEntityCode\": \"ACME-US\",\n  \"currencyCode\": \"USD\",\n  \"shipTo\": {\n    \"name\": \"Midwest Grocers DC\",\n    \"line1\": \"2400 Channahon Rd\",\n    \"city\": \"Joliet\",\n    \"subdivision\": \"US-IL\",\n    \"postalCode\": \"60436\",\n    \"countryCode\": \"US\"\n  },\n  \"lines\": [\n    {\n      \"itemCode\": \"COLA-330-CAN\",\n      \"quantity\": 1,\n      \"uomCode\": \"CS24\",\n      \"unitPrice\": 14.4\n    }\n  ]\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 201\", () => pm.response.to.have.status(201));",
+         "const j = pm.response.json();"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Place it: placed, on a CREDIT hold",
+     "request": {
+      "method": "POST",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tAgent}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/orders/SO-{{runId}}-D/place"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "pm.test(\"j.onHold = True\", () => pm.expect(j.onHold).to.eql(true));",
+         "pm.test(\"CREDIT hold: credit is REVIEW\", () => pm.expect(j.holds.some(h => h.holdType === \"CREDIT\" && h.comment.includes(\"REVIEW\"))).to.be.true);"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Reserved while on hold",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tAgent}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/orders/SO-{{runId}}-D"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "const done = (j.status === \"ALLOCATED\");",
+         "const n = Number(pm.collectionVariables.get('polls') || 0);",
+         "if (!done && n < 20) { pm.collectionVariables.set('polls', n + 1); const until = Date.now() + 1000; while (Date.now() < until) {} pm.execution.setNextRequest(pm.info.requestName); return; }",
+         "pm.collectionVariables.set('polls', 0);",
+         "pm.test(\"reached: j.status === \\\"ALLOCATED\\\"\", () => pm.expect(done).to.be.true);"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "NEG an agent cannot cancel a placed order",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tAgent}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/orders/SO-{{runId}}-D/cancel",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"reasonCode\": \"CUSTOMER_REQUEST\",\n  \"comment\": \"x\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 403\", () => pm.response.to.have.status(403));",
+         "pm.test(\"errorCode MANAGE_ROLE_REQUIRED\", () => pm.expect(pm.response.json().errorCode).to.eql(\"MANAGE_ROLE_REQUIRED\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Order manager cancels SO-{{runId}}-D",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tOrders}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/orders/SO-{{runId}}-D/cancel",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"reasonCode\": \"CREDIT\",\n  \"comment\": \"credit review pending\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Cancelled; the 24 EA given back",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tOrders}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/orders/SO-{{runId}}-D"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "const done = (j.status === \"CANCELLED\" && j.commandSummary.PENDING === 0);",
+         "const n = Number(pm.collectionVariables.get('polls') || 0);",
+         "if (!done && n < 20) { pm.collectionVariables.set('polls', n + 1); const until = Date.now() + 1000; while (Date.now() < until) {} pm.execution.setNextRequest(pm.info.requestName); return; }",
+         "pm.collectionVariables.set('polls', 0);",
+         "pm.test(\"reached: j.status === \\\"CANCELLED\\\" && j.commandSummary.PENDING === 0\", () => pm.expect(done).to.be.true);",
+         "pm.test(\"RELEASE confirmed\", () => pm.expect(j.inventoryCommands.some(c => c.commandType === \"RELEASE\" && c.status === \"CONFIRMED\")).to.be.true);"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Agent drafts SO-{{runId}}-E",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Idempotency-Key",
+        "value": "om-f1-{{runId}}"
+       },
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tAgent}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/orders",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"orderNumber\": \"SO-{{runId}}-E\",\n  \"channelCode\": \"WEB\",\n  \"customerAccountNumber\": \"MW-100045\",\n  \"legalEntityCode\": \"ACME-US\",\n  \"currencyCode\": \"USD\",\n  \"shipTo\": {\n    \"name\": \"Midwest Grocers DC\",\n    \"line1\": \"2400 Channahon Rd\",\n    \"city\": \"Joliet\",\n    \"subdivision\": \"US-IL\",\n    \"postalCode\": \"60436\",\n    \"countryCode\": \"US\"\n  },\n  \"lines\": [\n    {\n      \"itemCode\": \"COLA-330-CAN\",\n      \"quantity\": 1,\n      \"uomCode\": \"CS24\",\n      \"unitPrice\": 14.4\n    }\n  ]\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 201\", () => pm.response.to.have.status(201));",
+         "const j = pm.response.json();"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Agent cancels the draft",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tAgent}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/orders/SO-{{runId}}-E/cancel",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"comment\": \"customer changed their mind\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "pm.test(\"j.status = CANCELLED\", () => pm.expect(j.status).to.eql(\"CANCELLED\"));",
+         "pm.test(\"nothing was ever asked of inventory\", () => pm.expect(Number(j.inventoryCommands.length)).to.eql(0));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "NEG a cancelled draft cannot be placed",
+     "request": {
+      "method": "POST",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tAgent}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/orders/SO-{{runId}}-E/place"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 409\", () => pm.response.to.have.status(409));",
+         "pm.test(\"errorCode INVALID_TRANSITION\", () => pm.expect(pm.response.json().errorCode).to.eql(\"INVALID_TRANSITION\"));"
+        ]
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "8 Lists",
+   "item": [
+    {
+     "name": "Failed inventory commands (the order manager's work list)",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tOrders}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/inventory-commands/failed"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "NEG nothing to resend on SO-{{runId}}-C",
+     "request": {
+      "method": "POST",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tOrders}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/orders/SO-{{runId}}-C/resend"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 409\", () => pm.response.to.have.status(409));",
+         "pm.test(\"errorCode NOTHING_TO_RESEND\", () => pm.expect(pm.response.json().errorCode).to.eql(\"NOTHING_TO_RESEND\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Orders of this run by status",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tViewer}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/orders?q=SO-{{runId}}&size=50"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "pm.test(\"j.totalElements = 5\", () => pm.expect(Number(j.totalElements)).to.eql(5));",
+         "pm.test(\"SO-{{runId}}-A CLOSED\", () => pm.expect(j.content.some(o => o.orderNumber === pm.variables.replaceIn(\"SO-{{runId}}-A\") && o.status === \"CLOSED\")).to.be.true);"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "NEG unknown status filter",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tViewer}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/orders?status=LOST"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 400\", () => pm.response.to.have.status(400));",
+         "pm.test(\"errorCode INVALID_FILTER\", () => pm.expect(pm.response.json().errorCode).to.eql(\"INVALID_FILTER\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Dashboard after the run",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tOrders}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/dashboard"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "pm.test(\"a closed order\", () => pm.expect(j.orders.CLOSED >= 1).to.be.true);"
+        ]
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "9 Audit evidence",
+   "item": [
+    {
+     "name": "Order events are audit evidence (polls audit-service)",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tAuditReader}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{auditUrl}}/api/v1/audit-events?sourceService=order-management-service&category=BUSINESS&size=200"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const types = (pm.response.json().content || []).map(i => i.eventType);",
+         "const wanted = [\"OrderCreated\", \"OrderChanged\", \"OrderPlaced\", \"OrderStatusChanged\", \"OrderHoldPlaced\", \"OrderHoldReleased\", \"FulfillmentReleased\", \"FulfillmentShipped\", \"InventoryCommandConfirmed\", \"BackordersReallocated\", \"OrderLineCancelled\", \"OrderCancellationRequested\", \"OrderCancelled\", \"OrderClosed\"];",
+         "const missing = wanted.filter(w => !types.includes(w));",
+         "const polls = Number(pm.collectionVariables.get('auditPolls') || 0);",
+         "if (missing.length && polls < 15) { pm.collectionVariables.set('auditPolls', polls + 1); const until = Date.now() + 1000; while (Date.now() < until) {} pm.execution.setNextRequest(pm.info.requestName); return; }",
+         "pm.collectionVariables.set('auditPolls', 0);",
+         "pm.test('in the audit trail: ' + wanted.join(', '), () => pm.expect(missing, 'missing').to.eql([]));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "inventory-service names the trusted caller",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tAuditReader}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{auditUrl}}/api/v1/audit-events?sourceService=inventory-service&category=BUSINESS&size=100"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const items = pm.response.json().content || [];",
+         "pm.test('stock reserved by the scm-order-management-service account', () => pm.expect(items.some(i => i.actorClientId === 'scm-order-management-service' && i.actorType === 'SERVICE')).to.be.true);"
+        ]
+       }
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "variable": [
+  {
+   "key": "runId",
+   "value": ""
+  }
+ ]
+}

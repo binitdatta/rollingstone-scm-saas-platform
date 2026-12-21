@@ -1,0 +1,1085 @@
+{
+  "realm": "rollingstone-scm",
+  "ifResourceExists": "SKIP",
+  "clients": [
+    {
+      "clientId": "scm-order-management-service",
+      "name": "Order Management Service",
+      "description": "Order management service: audience of its API; its own identity (client credentials, role scm-integration) to read reference, enterprise, item and customer-master data and to reserve, release and issue stock in inventory",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "${SCM_ORDER_MANAGEMENT_SERVICE_CLIENT_SECRET}",
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true,
+      "frontchannelLogout": false,
+      "fullScopeAllowed": true,
+      "attributes": {
+        "access.token.lifespan": "300",
+        "client_credentials.use_refresh_token": "false"
+      },
+      "protocolMappers": [
+        {
+          "name": "audience scm-reference-service",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.client.audience": "scm-reference-service",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
+        },
+        {
+          "name": "audience scm-enterprise-service",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.client.audience": "scm-enterprise-service",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
+        },
+        {
+          "name": "audience scm-item-service",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.client.audience": "scm-item-service",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
+        },
+        {
+          "name": "audience scm-customer-master-service",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.client.audience": "scm-customer-master-service",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
+        },
+        {
+          "name": "audience scm-inventory-service",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.client.audience": "scm-inventory-service",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
+        }
+      ],
+      "defaultClientScopes": [
+        "basic",
+        "acr",
+        "service_account",
+        "scm-claims"
+      ],
+      "optionalClientScopes": []
+    },
+    {
+      "clientId": "scm-order-management-web",
+      "name": "Order Management - Thymeleaf UI",
+      "description": "Confidential OIDC client for the order management UI (authorization code + PKCE S256). 17114 is the spare port used for smoke tests.",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "${SCM_ORDER_MANAGEMENT_WEB_CLIENT_SECRET}",
+      "standardFlowEnabled": true,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
+      "frontchannelLogout": false,
+      "rootUrl": "http://localhost:7114",
+      "baseUrl": "/",
+      "redirectUris": [
+        "http://localhost:7114/login/oauth2/code/keycloak",
+        "http://localhost:17114/login/oauth2/code/keycloak"
+      ],
+      "webOrigins": [
+        "http://localhost:7114",
+        "http://localhost:17114"
+      ],
+      "attributes": {
+        "pkce.code.challenge.method": "S256",
+        "post.logout.redirect.uris": "http://localhost:7114/##http://localhost:17114/",
+        "use.refresh.tokens": "true",
+        "backchannel.logout.session.required": "true"
+      },
+      "fullScopeAllowed": true,
+      "protocolMappers": [
+        {
+          "name": "audience scm-order-management-service",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.client.audience": "scm-order-management-service",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
+        }
+      ],
+      "defaultClientScopes": [
+        "basic",
+        "acr",
+        "web-origins",
+        "profile",
+        "email",
+        "scm-claims"
+      ],
+      "optionalClientScopes": []
+    },
+    {
+      "clientId": "scm-test-om-platform-steward",
+      "name": "scm-test-om-platform-steward",
+      "description": "NON-PRODUCTION API test identity: platform data steward (sales channel template, no tenant)",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "${SCM_TEST_OM_PLATFORM_STEWARD_SECRET}",
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true,
+      "frontchannelLogout": false,
+      "fullScopeAllowed": true,
+      "attributes": {
+        "access.token.lifespan": "300",
+        "client_credentials.use_refresh_token": "false"
+      },
+      "protocolMappers": [
+        {
+          "name": "audience scm-order-management-service",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.client.audience": "scm-order-management-service",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
+        }
+      ],
+      "defaultClientScopes": [
+        "basic",
+        "acr",
+        "service_account",
+        "scm-claims"
+      ],
+      "optionalClientScopes": []
+    },
+    {
+      "clientId": "scm-test-om-platform-approver",
+      "name": "scm-test-om-platform-approver",
+      "description": "NON-PRODUCTION API test identity: platform approver (sales channel template, no tenant)",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "${SCM_TEST_OM_PLATFORM_APPROVER_SECRET}",
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true,
+      "frontchannelLogout": false,
+      "fullScopeAllowed": true,
+      "attributes": {
+        "access.token.lifespan": "300",
+        "client_credentials.use_refresh_token": "false"
+      },
+      "protocolMappers": [
+        {
+          "name": "audience scm-order-management-service",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.client.audience": "scm-order-management-service",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
+        }
+      ],
+      "defaultClientScopes": [
+        "basic",
+        "acr",
+        "service_account",
+        "scm-claims"
+      ],
+      "optionalClientScopes": []
+    },
+    {
+      "clientId": "scm-test-om-platform-admin",
+      "name": "scm-test-om-platform-admin",
+      "description": "NON-PRODUCTION API test identity: platform admin (template, tenants)",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "${SCM_TEST_OM_PLATFORM_ADMIN_SECRET}",
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true,
+      "frontchannelLogout": false,
+      "fullScopeAllowed": true,
+      "attributes": {
+        "access.token.lifespan": "300",
+        "client_credentials.use_refresh_token": "false"
+      },
+      "protocolMappers": [
+        {
+          "name": "audience scm-order-management-service",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.client.audience": "scm-order-management-service",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
+        }
+      ],
+      "defaultClientScopes": [
+        "basic",
+        "acr",
+        "service_account",
+        "scm-claims"
+      ],
+      "optionalClientScopes": []
+    },
+    {
+      "clientId": "scm-test-om-platform-support",
+      "name": "scm-test-om-platform-support",
+      "description": "NON-PRODUCTION API test identity: platform support (reads every tenant)",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "${SCM_TEST_OM_PLATFORM_SUPPORT_SECRET}",
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true,
+      "frontchannelLogout": false,
+      "fullScopeAllowed": true,
+      "attributes": {
+        "access.token.lifespan": "300",
+        "client_credentials.use_refresh_token": "false"
+      },
+      "protocolMappers": [
+        {
+          "name": "audience scm-order-management-service",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.client.audience": "scm-order-management-service",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
+        }
+      ],
+      "defaultClientScopes": [
+        "basic",
+        "acr",
+        "service_account",
+        "scm-claims"
+      ],
+      "optionalClientScopes": []
+    },
+    {
+      "clientId": "scm-test-om-acme-admin",
+      "name": "scm-test-om-acme-admin",
+      "description": "NON-PRODUCTION API test identity: ACME tenant admin (everything in ACME)",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "${SCM_TEST_OM_ACME_ADMIN_SECRET}",
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true,
+      "frontchannelLogout": false,
+      "fullScopeAllowed": true,
+      "attributes": {
+        "access.token.lifespan": "300",
+        "client_credentials.use_refresh_token": "false"
+      },
+      "protocolMappers": [
+        {
+          "name": "audience scm-order-management-service",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.client.audience": "scm-order-management-service",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
+        },
+        {
+          "name": "hardcoded tenant id",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-hardcoded-claim-mapper",
+          "consentRequired": false,
+          "config": {
+            "claim.name": "tenant_id",
+            "claim.value": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+            "jsonType.label": "String",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "userinfo.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
+        }
+      ],
+      "defaultClientScopes": [
+        "basic",
+        "acr",
+        "service_account",
+        "scm-claims"
+      ],
+      "optionalClientScopes": []
+    },
+    {
+      "clientId": "scm-test-om-acme-viewer",
+      "name": "scm-test-om-acme-viewer",
+      "description": "NON-PRODUCTION API test identity: ACME viewer (read only)",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "${SCM_TEST_OM_ACME_VIEWER_SECRET}",
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true,
+      "frontchannelLogout": false,
+      "fullScopeAllowed": true,
+      "attributes": {
+        "access.token.lifespan": "300",
+        "client_credentials.use_refresh_token": "false"
+      },
+      "protocolMappers": [
+        {
+          "name": "audience scm-order-management-service",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.client.audience": "scm-order-management-service",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
+        },
+        {
+          "name": "hardcoded tenant id",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-hardcoded-claim-mapper",
+          "consentRequired": false,
+          "config": {
+            "claim.name": "tenant_id",
+            "claim.value": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+            "jsonType.label": "String",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "userinfo.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
+        }
+      ],
+      "defaultClientScopes": [
+        "basic",
+        "acr",
+        "service_account",
+        "scm-claims"
+      ],
+      "optionalClientScopes": []
+    },
+    {
+      "clientId": "scm-test-om-acme-steward",
+      "name": "scm-test-om-acme-steward",
+      "description": "NON-PRODUCTION API test identity: ACME data steward (sales channels)",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "${SCM_TEST_OM_ACME_STEWARD_SECRET}",
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true,
+      "frontchannelLogout": false,
+      "fullScopeAllowed": true,
+      "attributes": {
+        "access.token.lifespan": "300",
+        "client_credentials.use_refresh_token": "false"
+      },
+      "protocolMappers": [
+        {
+          "name": "audience scm-order-management-service",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.client.audience": "scm-order-management-service",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
+        },
+        {
+          "name": "hardcoded tenant id",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-hardcoded-claim-mapper",
+          "consentRequired": false,
+          "config": {
+            "claim.name": "tenant_id",
+            "claim.value": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+            "jsonType.label": "String",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "userinfo.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
+        }
+      ],
+      "defaultClientScopes": [
+        "basic",
+        "acr",
+        "service_account",
+        "scm-claims"
+      ],
+      "optionalClientScopes": []
+    },
+    {
+      "clientId": "scm-test-om-acme-approver",
+      "name": "scm-test-om-acme-approver",
+      "description": "NON-PRODUCTION API test identity: ACME setup approver (sales channels)",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "${SCM_TEST_OM_ACME_APPROVER_SECRET}",
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true,
+      "frontchannelLogout": false,
+      "fullScopeAllowed": true,
+      "attributes": {
+        "access.token.lifespan": "300",
+        "client_credentials.use_refresh_token": "false"
+      },
+      "protocolMappers": [
+        {
+          "name": "audience scm-order-management-service",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.client.audience": "scm-order-management-service",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
+        },
+        {
+          "name": "hardcoded tenant id",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-hardcoded-claim-mapper",
+          "consentRequired": false,
+          "config": {
+            "claim.name": "tenant_id",
+            "claim.value": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+            "jsonType.label": "String",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "userinfo.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
+        }
+      ],
+      "defaultClientScopes": [
+        "basic",
+        "acr",
+        "service_account",
+        "scm-claims"
+      ],
+      "optionalClientScopes": []
+    },
+    {
+      "clientId": "scm-test-om-acme-agent",
+      "name": "scm-test-om-acme-agent",
+      "description": "NON-PRODUCTION API test identity: ACME customer service agent (takes orders)",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "${SCM_TEST_OM_ACME_AGENT_SECRET}",
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true,
+      "frontchannelLogout": false,
+      "fullScopeAllowed": true,
+      "attributes": {
+        "access.token.lifespan": "300",
+        "client_credentials.use_refresh_token": "false"
+      },
+      "protocolMappers": [
+        {
+          "name": "audience scm-order-management-service",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.client.audience": "scm-order-management-service",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
+        },
+        {
+          "name": "hardcoded tenant id",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-hardcoded-claim-mapper",
+          "consentRequired": false,
+          "config": {
+            "claim.name": "tenant_id",
+            "claim.value": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+            "jsonType.label": "String",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "userinfo.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
+        }
+      ],
+      "defaultClientScopes": [
+        "basic",
+        "acr",
+        "service_account",
+        "scm-claims"
+      ],
+      "optionalClientScopes": []
+    },
+    {
+      "clientId": "scm-test-om-acme-orders",
+      "name": "scm-test-om-acme-orders",
+      "description": "NON-PRODUCTION API test identity: ACME order manager (place, release, cancel, holds, resend)",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "${SCM_TEST_OM_ACME_ORDERS_SECRET}",
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true,
+      "frontchannelLogout": false,
+      "fullScopeAllowed": true,
+      "attributes": {
+        "access.token.lifespan": "300",
+        "client_credentials.use_refresh_token": "false"
+      },
+      "protocolMappers": [
+        {
+          "name": "audience scm-order-management-service",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.client.audience": "scm-order-management-service",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
+        },
+        {
+          "name": "hardcoded tenant id",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-hardcoded-claim-mapper",
+          "consentRequired": false,
+          "config": {
+            "claim.name": "tenant_id",
+            "claim.value": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+            "jsonType.label": "String",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "userinfo.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
+        }
+      ],
+      "defaultClientScopes": [
+        "basic",
+        "acr",
+        "service_account",
+        "scm-claims"
+      ],
+      "optionalClientScopes": []
+    },
+    {
+      "clientId": "scm-test-om-acme-orders2",
+      "name": "scm-test-om-acme-orders2",
+      "description": "NON-PRODUCTION API test identity: ACME second order manager (four-eyes on sales channels)",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "${SCM_TEST_OM_ACME_ORDERS2_SECRET}",
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true,
+      "frontchannelLogout": false,
+      "fullScopeAllowed": true,
+      "attributes": {
+        "access.token.lifespan": "300",
+        "client_credentials.use_refresh_token": "false"
+      },
+      "protocolMappers": [
+        {
+          "name": "audience scm-order-management-service",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.client.audience": "scm-order-management-service",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
+        },
+        {
+          "name": "hardcoded tenant id",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-hardcoded-claim-mapper",
+          "consentRequired": false,
+          "config": {
+            "claim.name": "tenant_id",
+            "claim.value": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+            "jsonType.label": "String",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "userinfo.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
+        }
+      ],
+      "defaultClientScopes": [
+        "basic",
+        "acr",
+        "service_account",
+        "scm-claims"
+      ],
+      "optionalClientScopes": []
+    },
+    {
+      "clientId": "scm-test-om-acme-finance",
+      "name": "scm-test-om-acme-finance",
+      "description": "NON-PRODUCTION API test identity: ACME finance analyst (holds only)",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "${SCM_TEST_OM_ACME_FINANCE_SECRET}",
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true,
+      "frontchannelLogout": false,
+      "fullScopeAllowed": true,
+      "attributes": {
+        "access.token.lifespan": "300",
+        "client_credentials.use_refresh_token": "false"
+      },
+      "protocolMappers": [
+        {
+          "name": "audience scm-order-management-service",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.client.audience": "scm-order-management-service",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
+        },
+        {
+          "name": "hardcoded tenant id",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-hardcoded-claim-mapper",
+          "consentRequired": false,
+          "config": {
+            "claim.name": "tenant_id",
+            "claim.value": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+            "jsonType.label": "String",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "userinfo.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
+        }
+      ],
+      "defaultClientScopes": [
+        "basic",
+        "acr",
+        "service_account",
+        "scm-claims"
+      ],
+      "optionalClientScopes": []
+    },
+    {
+      "clientId": "scm-test-om-acme-associate",
+      "name": "scm-test-om-acme-associate",
+      "description": "NON-PRODUCTION API test identity: ACME warehouse associate (confirms shipments)",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "${SCM_TEST_OM_ACME_ASSOCIATE_SECRET}",
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true,
+      "frontchannelLogout": false,
+      "fullScopeAllowed": true,
+      "attributes": {
+        "access.token.lifespan": "300",
+        "client_credentials.use_refresh_token": "false"
+      },
+      "protocolMappers": [
+        {
+          "name": "audience scm-order-management-service",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.client.audience": "scm-order-management-service",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
+        },
+        {
+          "name": "hardcoded tenant id",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-hardcoded-claim-mapper",
+          "consentRequired": false,
+          "config": {
+            "claim.name": "tenant_id",
+            "claim.value": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+            "jsonType.label": "String",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "userinfo.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
+        }
+      ],
+      "defaultClientScopes": [
+        "basic",
+        "acr",
+        "service_account",
+        "scm-claims"
+      ],
+      "optionalClientScopes": []
+    },
+    {
+      "clientId": "scm-test-om-globex-orders",
+      "name": "scm-test-om-globex-orders",
+      "description": "NON-PRODUCTION API test identity: GLOBEX order manager (tenant isolation)",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "${SCM_TEST_OM_GLOBEX_ORDERS_SECRET}",
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true,
+      "frontchannelLogout": false,
+      "fullScopeAllowed": true,
+      "attributes": {
+        "access.token.lifespan": "300",
+        "client_credentials.use_refresh_token": "false"
+      },
+      "protocolMappers": [
+        {
+          "name": "audience scm-order-management-service",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.client.audience": "scm-order-management-service",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
+        },
+        {
+          "name": "hardcoded tenant id",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-hardcoded-claim-mapper",
+          "consentRequired": false,
+          "config": {
+            "claim.name": "tenant_id",
+            "claim.value": "3f2b8e1a-5d4c-4b9a-8e7f-1a2b3c4d5e6f",
+            "jsonType.label": "String",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "userinfo.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
+        }
+      ],
+      "defaultClientScopes": [
+        "basic",
+        "acr",
+        "service_account",
+        "scm-claims"
+      ],
+      "optionalClientScopes": []
+    },
+    {
+      "clientId": "scm-test-om-initech-viewer",
+      "name": "scm-test-om-initech-viewer",
+      "description": "NON-PRODUCTION API test identity: INITECH viewer (tenant without order data)",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "${SCM_TEST_OM_INITECH_VIEWER_SECRET}",
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true,
+      "frontchannelLogout": false,
+      "fullScopeAllowed": true,
+      "attributes": {
+        "access.token.lifespan": "300",
+        "client_credentials.use_refresh_token": "false"
+      },
+      "protocolMappers": [
+        {
+          "name": "audience scm-order-management-service",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.client.audience": "scm-order-management-service",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
+        },
+        {
+          "name": "hardcoded tenant id",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-hardcoded-claim-mapper",
+          "consentRequired": false,
+          "config": {
+            "claim.name": "tenant_id",
+            "claim.value": "9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6d",
+            "jsonType.label": "String",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "userinfo.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
+        }
+      ],
+      "defaultClientScopes": [
+        "basic",
+        "acr",
+        "service_account",
+        "scm-claims"
+      ],
+      "optionalClientScopes": []
+    }
+  ],
+  "users": [
+    {
+      "username": "service-account-scm-order-management-service",
+      "enabled": true,
+      "serviceAccountClientId": "scm-order-management-service",
+      "realmRoles": [
+        "platform-support",
+        "scm-integration"
+      ]
+    },
+    {
+      "username": "service-account-scm-test-om-platform-steward",
+      "enabled": true,
+      "serviceAccountClientId": "scm-test-om-platform-steward",
+      "realmRoles": [
+        "mdm-data-steward"
+      ]
+    },
+    {
+      "username": "service-account-scm-test-om-platform-approver",
+      "enabled": true,
+      "serviceAccountClientId": "scm-test-om-platform-approver",
+      "realmRoles": [
+        "mdm-approver"
+      ]
+    },
+    {
+      "username": "service-account-scm-test-om-platform-admin",
+      "enabled": true,
+      "serviceAccountClientId": "scm-test-om-platform-admin",
+      "realmRoles": [
+        "platform-admin"
+      ]
+    },
+    {
+      "username": "service-account-scm-test-om-platform-support",
+      "enabled": true,
+      "serviceAccountClientId": "scm-test-om-platform-support",
+      "realmRoles": [
+        "platform-support"
+      ]
+    },
+    {
+      "username": "service-account-scm-test-om-acme-admin",
+      "enabled": true,
+      "serviceAccountClientId": "scm-test-om-acme-admin",
+      "realmRoles": [
+        "tenant-admin"
+      ]
+    },
+    {
+      "username": "service-account-scm-test-om-acme-viewer",
+      "enabled": true,
+      "serviceAccountClientId": "scm-test-om-acme-viewer",
+      "realmRoles": [
+        "tenant-viewer"
+      ]
+    },
+    {
+      "username": "service-account-scm-test-om-acme-steward",
+      "enabled": true,
+      "serviceAccountClientId": "scm-test-om-acme-steward",
+      "realmRoles": [
+        "mdm-data-steward"
+      ]
+    },
+    {
+      "username": "service-account-scm-test-om-acme-approver",
+      "enabled": true,
+      "serviceAccountClientId": "scm-test-om-acme-approver",
+      "realmRoles": [
+        "mdm-approver"
+      ]
+    },
+    {
+      "username": "service-account-scm-test-om-acme-agent",
+      "enabled": true,
+      "serviceAccountClientId": "scm-test-om-acme-agent",
+      "realmRoles": [
+        "customer-service-agent"
+      ]
+    },
+    {
+      "username": "service-account-scm-test-om-acme-orders",
+      "enabled": true,
+      "serviceAccountClientId": "scm-test-om-acme-orders",
+      "realmRoles": [
+        "order-manager"
+      ]
+    },
+    {
+      "username": "service-account-scm-test-om-acme-orders2",
+      "enabled": true,
+      "serviceAccountClientId": "scm-test-om-acme-orders2",
+      "realmRoles": [
+        "order-manager"
+      ]
+    },
+    {
+      "username": "service-account-scm-test-om-acme-finance",
+      "enabled": true,
+      "serviceAccountClientId": "scm-test-om-acme-finance",
+      "realmRoles": [
+        "finance-analyst"
+      ]
+    },
+    {
+      "username": "service-account-scm-test-om-acme-associate",
+      "enabled": true,
+      "serviceAccountClientId": "scm-test-om-acme-associate",
+      "realmRoles": [
+        "warehouse-associate"
+      ]
+    },
+    {
+      "username": "service-account-scm-test-om-globex-orders",
+      "enabled": true,
+      "serviceAccountClientId": "scm-test-om-globex-orders",
+      "realmRoles": [
+        "order-manager"
+      ]
+    },
+    {
+      "username": "service-account-scm-test-om-initech-viewer",
+      "enabled": true,
+      "serviceAccountClientId": "scm-test-om-initech-viewer",
+      "realmRoles": [
+        "tenant-viewer"
+      ]
+    },
+    {
+      "username": "acme.agent",
+      "enabled": true,
+      "emailVerified": true,
+      "firstName": "Avery",
+      "lastName": "Agent",
+      "email": "acme.agent@rollingstone.local",
+      "realmRoles": [
+        "customer-service-agent"
+      ],
+      "credentials": [
+        {
+          "type": "password",
+          "value": "${SCM_DEMO_USER_PASSWORD}",
+          "temporary": false
+        }
+      ],
+      "requiredActions": [],
+      "attributes": {
+        "tenant_id": [
+          "7c9e6679-7425-40de-944b-e07fc1f90ae7"
+        ]
+      }
+    }
+  ]
+}

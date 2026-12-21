@@ -142,6 +142,12 @@ class TenantContextTest {
         assertThat(code(() -> tenants.operate(ACME, com.rollingstone.scm.inventory.common.security.Permission.HANDLE_STOCK))).isEqualTo("INTEGRATION_NOT_ALLOWED");
         assertThat(code(() -> tenants.operate(GLOBEX, com.rollingstone.scm.inventory.common.security.Permission.HANDLE_STOCK, "receive"))).isNotEqualTo("OK");
         assertThat(code(() -> tenants.write(ACME))).isEqualTo("TENANT_DATA_OWNED_BY_TENANT");
+        // order-management-service: reserve, give back and issue stock for its order lines; nothing else of ALLOCATE
+        assertThat(code(() -> tenants.operate(ACME, com.rollingstone.scm.inventory.common.security.Permission.ALLOCATE, "allocate"))).isEqualTo("OK");
+        assertThat(code(() -> tenants.operate(ACME, com.rollingstone.scm.inventory.common.security.Permission.ALLOCATE, "release:OM-1"))).isEqualTo("OK");
+        assertThat(code(() -> tenants.operate(ACME, com.rollingstone.scm.inventory.common.security.Permission.HANDLE_STOCK, "issue:OM-1"))).isEqualTo("OK");
+        assertThat(code(() -> tenants.operate(ACME, com.rollingstone.scm.inventory.common.security.Permission.ALLOCATE, "expire"))).isEqualTo("INTEGRATION_NOT_ALLOWED");
+        assertThat(code(() -> tenants.operate(ACME, com.rollingstone.scm.inventory.common.security.Permission.SUPERVISE, "allocate"))).isEqualTo("INTEGRATION_NOT_ALLOWED");
         // a service account without scm-integration is still refused
         when(current.get()).thenReturn(new Actor("iss", "svc-2", "service-account-other", "other",
                 Actor.ActorType.SERVICE, java.util.Set.of("PLATFORM_SUPPORT"), null));

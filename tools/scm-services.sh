@@ -8,7 +8,7 @@
 #   tools/scm-services.sh logs    <service>      follow a service's log (Ctrl-C to leave)
 #   tools/scm-services.sh build   [service...]   mvn package (refuses while that service is running)
 #
-# Service names: platform audit gateway reference enterprise item supplier warehouse customer carrier store inventory purchase-order (or "all").
+# Service names: platform audit gateway reference enterprise item supplier warehouse customer carrier store inventory purchase-order inbound order-management (or "all").
 #
 # Logs and pid files: <repo>/logs/<service>.log and .pid (both git-ignored).
 # Every jar runs from its own module folder, because it reads ../../infrastructure/.env.
@@ -39,6 +39,7 @@ store:7110:store-master-service
 inventory:7111:inventory-service
 purchase-order:7112:purchase-order-service
 inbound:7113:inbound-service
+order-management:7114:order-management-service
 "
 
 if [ -t 1 ]; then G=$'\e[32m'; R=$'\e[31m'; Y=$'\e[33m'; B=$'\e[1m'; N=$'\e[0m'; else G=; R=; Y=; B=; N=; fi

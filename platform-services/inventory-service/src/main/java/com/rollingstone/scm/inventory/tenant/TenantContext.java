@@ -130,10 +130,15 @@ public class TenantContext {
         return scope;
     }
 
-    /** What the trusted service (inbound-service) may do inside a tenant: record receipts, nothing else. */
-    static final java.util.Set<Permission> INTEGRATION_PERMISSIONS = java.util.EnumSet.of(Permission.HANDLE_STOCK);
+    /**
+     * What the trusted services may do inside a tenant: inbound-service records receipts and putaway moves;
+     * order-management-service reserves stock for order lines, gives it back and issues it when shipped. Nothing else.
+     * The list is shared by every scm-integration client.
+     */
+    static final java.util.Set<Permission> INTEGRATION_PERMISSIONS = java.util.EnumSet.of(Permission.HANDLE_STOCK, Permission.ALLOCATE);
     /** Command names; one ending in ":" is a prefix (the command carries the record number). */
-    static final java.util.List<String> INTEGRATION_OPERATIONS = java.util.List.of("receive", "move", "move-confirm:", "move-unit:");
+    static final java.util.List<String> INTEGRATION_OPERATIONS = java.util.List.of("receive", "move", "move-confirm:", "move-unit:",
+            "allocate", "release:", "issue:");
 
     private static void requireIntegrationOperation(Permission permission, String operation) {
         boolean allowed = operation != null && INTEGRATION_PERMISSIONS.contains(permission)

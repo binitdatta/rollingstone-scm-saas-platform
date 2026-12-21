@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org" xmlns:layout="http://www.ultraq.net.nz/thymeleaf/layout"
+      layout:decorate="~{layout/main}">
+<head><title>Intern guide</title></head>
+<body>
+<header layout:fragment="band" class="ai-hero">
+    <div class="container-xxl">
+        <div class="ai-kicker">Intern demo guide · order-management-service</div>
+        <h1>From the customer's call to a shipped, closed order</h1>
+        <p>Six short exercises on customer orders: take an order, place it and watch inventory reserve the stock, hold and release it to the
+            warehouse, ship it, and see what happens when stock or credit is short.</p>
+        <div class="d-flex flex-wrap gap-2">
+            <span class="hero-pill"><i class="bi bi-arrow-repeat"></i>Nothing is lost between services</span>
+            <span class="hero-pill"><i class="bi bi-diagram-3"></i>Keycloak · Kafka · MySQL · customer-master · item · inventory</span>
+            <span class="hero-pill"><i class="bi bi-braces"></i>Postman collection in <code>postman/order-management-service</code></span>
+        </div>
+    </div>
+</header>
+
+<div layout:fragment="content">
+    <div class="dg-card">
+        <div class="dg-card-head"><span><i class="bi bi-arrow-repeat"></i>The rules every order follows</span></div>
+        <ol class="scm-pipeline">
+            <li><span><b>A draft is checked against the masters.</b> The sales channel must be ACTIVE; the customer account must exist in
+                customer-master; every item must exist in item-service and be sold in the unit on the line (1 CS24 = 24 EA); currency, legal entity,
+                countries and facilities must be active. Prices are given on the line; totals are line totals + tax + freight - discount, never below zero.</span></li>
+            <li><span><b>Placing asks customer-master whether the account may order.</b> A FRAUD or COMPLIANCE block, or an inactive account, refuses
+                the order (<code>CUSTOMER_NOT_READY</code>). Credit that is not approved, or a CREDIT hold on the account, places the order on a CREDIT
+                hold instead: stock is reserved, nothing is released until finance lifts it.</span></li>
+            <li><span><b>Reservations go through a command log.</b> Placing writes one <code>ALLOCATE</code> command per line, in the same transaction
+                as the order, in the item's base unit and for owner = the order's legal entity. They are sent at once, with the command id as
+                Idempotency-Key; a background job retries anything that did not get an answer (doubling the wait, up to 8 tries). What inventory
+                cannot reserve is BACKORDERED; anything else it refuses is FAILED and waits for an order manager.</span></li>
+            <li><span><b>Order management acts for the person.</b> It calls inventory with its own Keycloak service account (realm role
+                <code>scm-integration</code>), which may only allocate, release and issue in the tenant it names. Inventory's records read
+                "scm-order-management-service for &lt;who placed it&gt;".</span></li>
+            <li><span><b>Release hands reserved stock to the warehouse.</b> One fulfillment order per delivery group, waiting for warehouse-outbound
+                (the next service). Until that exists, a warehouse associate records the shipment here; each shipment becomes an <code>ISSUE</code>
+                command that takes the stock off hand in inventory. Cancelling gives reserved stock back with a <code>RELEASE</code>.</span></li>
+        </ol>
+    </div>
+
+    <div class="dg-card">
+        <div class="dg-card-head"><span><i class="bi bi-people"></i>Who to sign in as</span>
+            <small>password: <code>SCM_DEMO_USER_PASSWORD</code> in <code>infrastructure/.env</code></small></div>
+        <table class="table table-tc align-middle mb-0">
+            <thead><tr><th>User</th><th>Role</th><th>Tenant</th><th>What they do here</th></tr></thead>
+            <tbody>
+            <tr><td><span class="dg-user">acme.agent</span></td><td><code>customer-service-agent</code></td><td>ACME</td><td>Take, change, place orders; cancel drafts.</td></tr>
+            <tr><td><span class="dg-user">acme.orders</span></td><td><code>order-manager</code></td><td>ACME</td><td>Everything on an order: release, cancel, reallocate, resend, close; sales channels.</td></tr>
+            <tr><td><span class="dg-user">acme.finance</span></td><td><code>finance-analyst</code></td><td>ACME</td><td>Put orders on hold and lift holds.</td></tr>
+            <tr><td><span class="dg-user">acme.associate</span></td><td><code>warehouse-associate</code></td><td>ACME</td><td>Record shipments (stand-in for warehouse-outbound).</td></tr>
+            <tr><td><span class="dg-user">acme.steward</span> / <span class="dg-user">acme.approver</span></td><td><code>mdm-data-steward</code> / <code>mdm-approver</code></td><td>ACME</td><td>Sales channels, four eyes.</td></tr>
+            <tr><td><span class="dg-user">acme.viewer</span> / <span class="dg-user">platform.support</span></td><td><code>tenant-viewer</code> / <code>platform-support</code></td><td>ACME / -</td><td>Read only.</td></tr>
+            </tbody>
+        </table>
+    </div>
+
+    <div class="dg-card">
+        <div class="dg-card-head"><span><i class="bi bi-list-ol"></i>Exercises</span></div>
+
+        <div class="dg-step"><span class="dg-step-no">1</span><div>
+            <h3>Take an order</h3>
+            <ol><li>As <span class="dg-user">acme.agent</span>, <em>Orders → New order</em>: channel <code>WEB</code>, account <code>MW-100045</code>,
+                    legal entity <code>ACME-US</code>, <code>USD</code>, a ship-to address, leave "ship from" empty. Line 1: <code>COLA-330-CAN</code>
+                    2 <code>CS24</code> at 14.40; line 2: <code>NO-SUCH-ITEM</code> 3 <code>EA</code> at 0.65.</li>
+                <li>Save: <code>UNKNOWN_ITEM</code>, and the form keeps what you typed. Change line 2 to <code>COLA-330-CAN</code> and save again: a DRAFT
+                    shipping from <code>DC-CHI</code> (the WEB channel's facility); line 1 shows "1 CS24 = 24 EA".</li></ol>
+        </div></div>
+
+        <div class="dg-step"><span class="dg-step-no">2</span><div>
+            <h3>Place it and follow the reservations</h3>
+            <ol><li><em>Place order</em>. Inventory answers at once: the order is ALLOCATED, line 1 reserves 48 EA and line 2 3 EA, each ALLOCATE command
+                    CONFIRMED. The reservation key on each line is the allocation key in inventory-service.</li>
+                <li>"order as placed (JSON)" shows revision 1, the order exactly as it was placed. A placed order cannot be edited any more; lines are cancelled with their own command.</li>
+                <li>Stop warehouse-config-service (inventory checks facility codes there) and place another order: the commands stay PENDING with the
+                    reason and the next try time. Start it again: the next try reserves the stock and the order turns ALLOCATED.</li></ol>
+        </div></div>
+
+        <div class="dg-step"><span class="dg-step-no">3</span><div>
+            <h3>Hold, then release to the warehouse</h3>
+            <ol><li>As <span class="dg-user">acme.finance</span> put the order on a <code>CUSTOMER</code> hold. As <span class="dg-user">acme.orders</span>
+                    try <em>Release to warehouse</em>: <code>ORDER_ON_HOLD</code>.</li>
+                <li>Lift the hold as finance, release as acme.orders: the order is RELEASED and one fulfillment order <code>&lt;order&gt;-F1</code> waits for
+                    <code>WAREHOUSE_OUTBOUND</code>. An agent sees no release button.</li></ol>
+        </div></div>
+
+        <div class="dg-step"><span class="dg-step-no">4</span><div>
+            <h3>Ship it and close</h3>
+            <ol><li>As <span class="dg-user">acme.associate</span>, <em>Fulfillment</em>, open the fulfillment order and ship 2 cases and 1 can: PARTIALLY_SHIPPED.
+                    Press the browser's back button and send the same form again: "already recorded", counted once.</li>
+                <li>Ship the last 2 cans: SHIPPED. Inventory issued 48 + 3 EA (each shipment is an ISSUE command). As acme.orders <em>Close</em> the order.
+                    Its history reads DRAFT, PLACED, ALLOCATED, RELEASED, PARTIALLY_SHIPPED, SHIPPED, CLOSED.</li></ol>
+        </div></div>
+
+        <div class="dg-step"><span class="dg-step-no">5</span><div>
+            <h3>Order more than there is</h3>
+            <ol><li>Look up what inventory can still reserve of <code>CLOTH-MICROFIBER-3PK</code> at DC-CHI (inventory UI, availability). As acme.orders
+                    order 5 more than that and place it: PARTIALLY_ALLOCATED, 5 EA BACKORDERED, listed under <em>Backorders</em>.</li>
+                <li><em>Reallocate</em>: inventory still has none, the new reservation is NOT_AVAILABLE and the 5 stay backordered. Cancel 5 on the line:
+                    nothing has to go back to inventory. Cancel the order with a comment: a RELEASE gives the reserved cloths back.</li></ol>
+        </div></div>
+
+        <div class="dg-step"><span class="dg-step-no">6</span><div>
+            <h3>Credit</h3>
+            <ol><li>As acme.agent take and place an order for <code>QM-2001</code> (credit on HOLD in customer-master): it is placed on a CREDIT hold
+                    that says why, and stock is reserved all the same. <code>SD61-0001</code> (credit under REVIEW) does the same.</li>
+                <li>As acme.finance lift the CREDIT hold, or as acme.orders cancel the order: the reserved stock goes back to inventory. Every step is on
+                    <code>scm.order.events.v1</code> and in the audit UI.</li></ol>
+        </div></div>
+    </div>
+</div>
+</body>
+</html>

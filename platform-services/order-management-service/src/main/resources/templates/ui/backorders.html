@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org" xmlns:layout="http://www.ultraq.net.nz/thymeleaf/layout"
+      layout:decorate="~{layout/main}">
+<head><title>Backorders</title></head>
+<body>
+<header layout:fragment="band" th:replace="~{fragments/components :: band('Backorders', 'bi-hourglass-split', 'What inventory could not reserve when it was asked, newest first. When stock arrives, open the order and ask inventory again.')}"></header>
+<div layout:fragment="content">
+    <div th:replace="~{fragments/components :: scope}"></div>
+    <div class="card">
+        <div class="tc-table-wrap">
+            <table class="table table-tc align-middle">
+                <thead><tr><th>Order / line</th><th>Item</th><th class="text-end">Short</th><th>Facility</th><th>Since (UTC)</th></tr></thead>
+                <tbody>
+                <tr th:each="b : ${page.content()}">
+                    <td class="small"><a class="fw-semibold" th:href="@{/ui/orders/{n}(n=${b['orderNumber']})}" th:text="${b['orderNumber']}">SO</a>
+                        <span th:text="|/ ${b['lineNumber']}|">/1</span></td>
+                    <td class="fw-semibold" th:text="${b['itemCode']}">ITEM</td>
+                    <td class="text-end tc-num" th:text="|${b['quantity']} ${b['uomCode']}|">0</td>
+                    <td class="small" th:text="${b['facilityCode']}">DC</td>
+                    <td class="small"><span th:replace="~{fragments/components :: ts(${b['createdAt']})}"></span></td>
+                </tr>
+                <tr th:if="${#lists.isEmpty(page.content())}"><td colspan="5" class="scm-empty">No open backorders.</td></tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+    <div th:replace="~{fragments/components :: apager(${page}, '/ui/backorders?x=')}"></div>
+</div>
+</body>
+</html>

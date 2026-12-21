@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org" xmlns:layout="http://www.ultraq.net.nz/thymeleaf/layout"
+      layout:decorate="~{layout/main}">
+<head><title th:text="${f['fulfillmentNumber']}">Fulfillment</title></head>
+<body>
+<header layout:fragment="band" th:replace="~{fragments/components :: band(${f['fulfillmentNumber']}, 'bi-box-seam', ${'Released from order ' + f['orderNumber'] + ' to ' + f['facilityCode'] + ' (' + f['fulfillmentMethod'] + ')'})}"></header>
+<div layout:fragment="content" th:with="st=${f['status']}, open=${st == 'RELEASED' or st == 'PARTIALLY_SHIPPED'}">
+    <div th:replace="~{fragments/components :: scope}"></div>
+    <div class="alert alert-info small d-flex gap-2">
+        <i class="bi bi-info-circle"></i>
+        <div>warehouse-outbound will pick, pack and ship this order from the hand-off row below. Until that service exists, a warehouse
+            user confirms here what left the building: the order lines count it as shipped at once and inventory takes the stock off hand.</div>
+    </div>
+    <div class="row g-3 mb-3">
+        <div class="col-lg-5">
+            <div class="card h-100">
+                <div class="card-header d-flex align-items-center gap-2">Fulfillment order <span th:replace="~{fragments/components :: status(${st})}"></span>
+                    <a class="ms-auto small" th:href="@{/api/v1/fulfillment-orders/{n}(n=${f['fulfillmentNumber']})}" target="_blank">JSON</a></div>
+                <div class="card-body">
+                    <dl class="row mb-0 small">
+                        <dt class="col-sm-5">Order</dt><dd class="col-sm-7"><a th:href="@{/ui/orders/{n}(n=${f['orderNumber']})}" th:text="${f['orderNumber']}">SO</a>
+                            <span th:replace="~{fragments/components :: status(${f['orderStatus']})}"></span></dd>
+                        <dt class="col-sm-5">Ships from</dt><dd class="col-sm-7" th:text="${f['facilityCode']}">DC</dd>
+                        <dt class="col-sm-5">Delivery group</dt><dd class="col-sm-7" th:text="${f['groupNumber']}">1</dd>
+                        <dt class="col-sm-5">Released</dt><dd class="col-sm-7"><span th:replace="~{fragments/components :: ts(${f['releasedAt']})}"></span></dd>
+                        <dt class="col-sm-5">Released by</dt><dd class="col-sm-7" th:text="${f['createdBy']}">who</dd>
+                        <dt class="col-sm-5">Hand-off</dt><dd class="col-sm-7"><div th:each="d : ${f['handoff']}">
+                            <span th:text="${d['targetSystem']}">W</span> <span th:replace="~{fragments/components :: status(${d['status']})}"></span>
+                            <div><code th:text="${d['commandId']}">id</code></div></div></dd>
+                    </dl>
+                </div>
+            </div>
+        </div>
+        <div class="col-lg-7">
+            <div class="card h-100">
+                <div class="card-header"><i class="bi bi-truck me-1"></i>Lines</div>
+                <!--/* the table shows for everyone; the form element (and its key) only for someone who may ship an open order */-->
+                <form method="post" th:action="@{/ui/fulfillments/{n}/ship(n=${f['fulfillmentNumber']})}" th:remove="${open and canShip} ? none : tag">
+                    <input type="hidden" name="formKey" th:value="${formKey}" th:if="${open and canShip}">
+                    <div class="tc-table-wrap">
+                        <table class="table table-tc align-middle">
+                            <thead><tr><th>Line</th><th>Item</th><th class="text-end">Released</th><th class="text-end">Shipped</th><th>Status</th>
+                                <th th:if="${open and canShip}">Ship now</th></tr></thead>
+                            <tbody>
+                            <tr th:each="l : ${f['lines']}">
+                                <td class="tc-num" th:text="${l['lineNumber']}">1</td>
+                                <td><span class="fw-semibold" th:text="${l['itemCode']}">ITEM</span>
+                                    <div class="small text-secondary"><code th:text="${l['allocationKey']}">OM-</code></div></td>
+                                <td class="tc-num text-end" th:text="|${l['quantity']} ${l['uomCode']}|">2</td>
+                                <td class="tc-num text-end" th:text="${l['shippedQty']}">0</td>
+                                <td><span th:replace="~{fragments/components :: status(${l['status']})}"></span></td>
+                                <td th:if="${open and canShip}" style="max-width: 8rem">
+                                    <input class="form-control form-control-sm" th:if="${l['openQty'] > 0}" th:name="${'ship_' + l['lineNumber']}"
+                                           th:value="${l['openQty']}" aria-label="Quantity shipped"></td>
+                            </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                    <div class="card-body border-top d-flex gap-2" th:if="${open and canShip}">
+                        <input class="form-control form-control-sm" name="trackingNumber" placeholder="Tracking number (optional)" aria-label="Tracking number">
+                        <button class="btn btn-sm btn-primary text-nowrap" type="submit"><i class="bi bi-truck me-1"></i>Confirm shipment</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+</body>
+</html>

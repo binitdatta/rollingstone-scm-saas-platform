@@ -1,6 +1,6 @@
-# Code generators used to build purchase-order-service and inbound-service
+# Code generators used to build purchase-order-service, inbound-service and order-management-service
 
-Kept as starting points for the next services (order-management, warehouse-outbound, ...). Copy one, change the spec at
+Kept as starting points for the next services (warehouse-outbound, ...). Copy one, change the spec at
 its top, run it once, then review and commit what it wrote. Python standard library only.
 
 The service code is the source of truth now: re-running a generator overwrites hand edits made since.
@@ -41,6 +41,22 @@ its `tenant/TenantContext` by hand. Its comments name inbound-service as the cal
 
 Not reproduced by the scripts: `V4__stock_units.sql` and its two columns in `database/scm_inbound_db.sql` were written
 by hand after the newman run (inventory keeps stock in the base unit). The entities generator already includes them.
+
+## order-management-service (7114)
+
+Run in this order. Checked on 2026-12-21 in a scratch copy of the repository: on the files as they are now, the
+schema-edits script finds its own edits and changes nothing, and the migrations and entities scripts reproduce the
+service's files exactly. The realm script was not re-run (it would add secrets to `.env`).
+
+| Script | Writes | Run |
+|---|---|---|
+| `gen-order-management-schema-edits.py` | edits `database/scm_order_management_db.sql` in place: codes kept as references, a ship-from facility per delivery group (and a default one per sales channel), reservations standing on inventory's allocations, the command log to inventory (ALLOCATE / RELEASE / ISSUE). **Run once, on the original schema**: it asserts on the text it changes | `python3 tools/codegen/gen-order-management-schema-edits.py` |
+| `gen-order-management-migrations.py` | `db/migration/V1` (= `database/scm_order_management_db.sql`), `V2` template sales channels, `V3` append-only history, and `db/seed-dev/R__dev_tenants.sql` | `python3 tools/codegen/gen-order-management-migrations.py` |
+| `gen-order-management-entities.py` | the JPA entities and repositories of package `order` (orders to fulfillment and the command log). Reuses the helpers of `gen-purchase-order-entities.py` (`PO_GEN=<path>` to use another copy); `model/SalesChannel` is written by hand | `python3 tools/codegen/gen-order-management-entities.py platform-services/order-management-service` |
+| `gen-order-management-realm-additions.py` | `infrastructure/keycloak/realm/rollingstone-scm-order-management-additions.json` (service, web and `scm-test-om-*` clients, person `acme.agent`) from the inventory additions, and any missing secrets into `infrastructure/.env` (never printed) | `python3 tools/codegen/gen-order-management-realm-additions.py`, then `python3 infrastructure/keycloak/render-realm.py` |
+
+inventory-service already had the trusted service path, so `allocate`, `release:` and `issue:` were added by hand to
+`INTEGRATION_OPERATIONS` (and `ALLOCATE` to `INTEGRATION_PERMISSIONS`) in its `tenant/TenantContext`.
 
 ## Other tools
 

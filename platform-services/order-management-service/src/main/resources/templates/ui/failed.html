@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org" xmlns:layout="http://www.ultraq.net.nz/thymeleaf/layout"
+      layout:decorate="~{layout/main}">
+<head><title>Failed inventory commands</title></head>
+<body>
+<header layout:fragment="band" th:replace="~{fragments/components :: band('Failed inventory commands', 'bi-exclamation-octagon', 'Reserve, give-back and issue commands inventory refused. Each needs an order manager: read the reason, fix the cause, then send the commands of that order again.')}"></header>
+<div layout:fragment="content">
+    <div th:replace="~{fragments/components :: scope}"></div>
+    <div class="card">
+        <div class="tc-table-wrap">
+            <table class="table table-tc align-middle">
+                <thead><tr><th>Order / line</th><th>Command</th><th>Reservation</th><th class="text-end">Quantity</th><th>Attempts</th><th>Why</th></tr></thead>
+                <tbody>
+                <tr th:each="c : ${page.content()}">
+                    <td class="small"><a class="fw-semibold" th:href="@{/ui/orders/{n}(n=${c['orderNumber']})}" th:text="${c['orderNumber']}">SO</a>
+                        <span th:text="|/ ${c['lineNumber']}|">/1</span></td>
+                    <td><span th:replace="~{fragments/components :: status(${c['commandType']})}"></span></td>
+                    <td class="small"><code th:text="${c['allocationKey']}">OM-</code></td>
+                    <td class="text-end tc-num" th:text="${c['quantity'] ?: 'all'}">0</td>
+                    <td class="tc-num" th:text="${c['attempts']}">1</td>
+                    <td class="small text-danger text-break" th:text="${c['lastError']}">why</td>
+                </tr>
+                <tr th:if="${#lists.isEmpty(page.content())}"><td colspan="6" class="scm-empty">Nothing failed. Inventory answered every command.</td></tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+    <div th:replace="~{fragments/components :: apager(${page}, '/ui/failed?x=')}"></div>
+</div>
+</body>
+</html>

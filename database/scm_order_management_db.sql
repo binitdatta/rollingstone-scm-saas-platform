@@ -1,5 +1,9 @@
 -- Rollingstone SCM SaaS | 19 | scm_order_management_db
 -- Commercial orders, network availability and reservations; physical inventory remains owned by WMS/store inventory.
+-- References to other services hold their codes (customer, legal entity = inventory owner, item, facilities);
+-- reservations stand on inventory-service allocations through inventory_command (order-management-service,
+-- 2026-12-21). availability_*, sourcing_*, order_promise, payment_reference, customer_pickup, order_exception and
+-- order_shipment_projection are kept for later.
 -- MySQL 8.0.16+ / 8.4; run once on empty schema. UTC; external references are logical.
 CREATE DATABASE IF NOT EXISTS `scm_order_management_db` CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;
 USE `scm_order_management_db`;
@@ -21,6 +25,7 @@ CREATE TABLE `sales_channel` (
   `channel_code` VARCHAR(64) NOT NULL,
   `channel_name` VARCHAR(200) NOT NULL,
   `channel_type` VARCHAR(64) NOT NULL,
+  `default_facility_ref` VARCHAR(64) NULL,
   `status` VARCHAR(64) NOT NULL,
   lifecycle_status ENUM('ACTIVE','INACTIVE','DRAFT','ARCHIVED') NOT NULL DEFAULT 'ACTIVE',
   row_version BIGINT UNSIGNED NOT NULL DEFAULT 0,
@@ -40,8 +45,8 @@ CREATE TABLE `order_header` (
   id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
   `order_number` VARCHAR(64) NOT NULL,
   `channel_id` BIGINT UNSIGNED NOT NULL,
-  `customer_ref` BIGINT UNSIGNED NULL,
-  `organization_ref` BIGINT UNSIGNED NOT NULL,
+  `customer_ref` VARCHAR(64) NULL,
+  `organization_ref` VARCHAR(64) NOT NULL,
   `order_type` VARCHAR(64) NOT NULL,
   `currency_code` CHAR(3) NOT NULL,
   `status` VARCHAR(64) NOT NULL,
@@ -51,6 +56,8 @@ CREATE TABLE `order_header` (
   `freight_total` DECIMAL(20,6) NOT NULL,
   `discount_total` DECIMAL(20,6) NOT NULL,
   `grand_total` DECIMAL(20,6) NOT NULL,
+  `revision` INT UNSIGNED NOT NULL DEFAULT 0,
+  `comment` VARCHAR(1000) NULL,
   lifecycle_status ENUM('ACTIVE','INACTIVE','DRAFT','ARCHIVED') NOT NULL DEFAULT 'ACTIVE',
   row_version BIGINT UNSIGNED NOT NULL DEFAULT 0,
   created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
@@ -72,11 +79,13 @@ CREATE TABLE `order_line` (
   id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
   `order_id` BIGINT UNSIGNED NOT NULL,
   `line_number` INT UNSIGNED NOT NULL,
-  `item_ref` BIGINT UNSIGNED NOT NULL,
+  `item_ref` VARCHAR(64) NOT NULL,
   `ordered_qty` DECIMAL(20,6) NOT NULL,
   `cancelled_qty` DECIMAL(20,6) NOT NULL,
   `fulfilled_qty` DECIMAL(20,6) NOT NULL,
   `uom_code` VARCHAR(64) NOT NULL,
+  `base_uom_code` VARCHAR(64) NULL,
+  `base_units_per_uom` DECIMAL(20,6) NOT NULL DEFAULT 1,
   `unit_price` DECIMAL(20,6) NOT NULL,
   `status` VARCHAR(64) NOT NULL,
   lifecycle_status ENUM('ACTIVE','INACTIVE','DRAFT','ARCHIVED') NOT NULL DEFAULT 'ACTIVE',
@@ -126,8 +135,9 @@ CREATE TABLE `order_delivery_group` (
   id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
   `order_id` BIGINT UNSIGNED NOT NULL,
   `group_number` INT UNSIGNED NOT NULL,
+  `ship_from_facility_ref` VARCHAR(64) NOT NULL,
   `fulfillment_method` VARCHAR(64) NOT NULL,
-  `destination_facility_ref` BIGINT UNSIGNED NULL,
+  `destination_facility_ref` VARCHAR(64) NULL,
   `requested_start` DATETIME(6) NULL,
   `requested_end` DATETIME(6) NULL,
   `service_level` VARCHAR(64) NOT NULL,
@@ -181,6 +191,7 @@ CREATE TABLE `order_status_history` (
   `new_status` VARCHAR(64) NOT NULL,
   `changed_at` DATETIME(6) NOT NULL,
   `reason_code` VARCHAR(64) NULL,
+  `comment` VARCHAR(1000) NULL,
   lifecycle_status ENUM('ACTIVE','INACTIVE','DRAFT','ARCHIVED') NOT NULL DEFAULT 'ACTIVE',
   row_version BIGINT UNSIGNED NOT NULL DEFAULT 0,
   created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
@@ -201,6 +212,7 @@ CREATE TABLE `order_hold` (
   `hold_type` VARCHAR(64) NOT NULL,
   `status` VARCHAR(64) NOT NULL,
   `reason_code` VARCHAR(64) NOT NULL,
+  `comment` VARCHAR(1000) NULL,
   `released_at` DATETIME(6) NULL,
   lifecycle_status ENUM('ACTIVE','INACTIVE','DRAFT','ARCHIVED') NOT NULL DEFAULT 'ACTIVE',
   row_version BIGINT UNSIGNED NOT NULL DEFAULT 0,
@@ -363,7 +375,15 @@ CREATE TABLE `network_reservation` (
   tenant_id VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
   id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
   `order_line_id` BIGINT UNSIGNED NOT NULL,
-  `position_id` BIGINT UNSIGNED NOT NULL,
+  `group_id` BIGINT UNSIGNED NOT NULL,
+  `facility_ref` VARCHAR(64) NOT NULL,
+  `owner_ref` VARCHAR(64) NOT NULL,
+  `item_ref` VARCHAR(64) NOT NULL,
+  `base_uom_code` VARCHAR(64) NULL,
+  `requested_qty` DECIMAL(20,6) NOT NULL,
+  `issued_qty` DECIMAL(20,6) NOT NULL DEFAULT 0,
+  `inventory_allocation_ref` BIGINT UNSIGNED NULL,
+  `position_id` BIGINT UNSIGNED NULL,
   `reservation_key` VARCHAR(64) NOT NULL,
   `reserved_qty` DECIMAL(20,6) NOT NULL,
   `released_qty` DECIMAL(20,6) NOT NULL,
@@ -381,9 +401,9 @@ CREATE TABLE `network_reservation` (
   KEY ix_tenant_lifecycle (tenant_id, lifecycle_status, id),
   FOREIGN KEY (tenant_id) REFERENCES tenant_registry(tenant_id),
   FOREIGN KEY (tenant_id, `order_line_id`) REFERENCES `order_line` (tenant_id, id),
-  FOREIGN KEY (tenant_id, `position_id`) REFERENCES `availability_position` (tenant_id, id),
   UNIQUE KEY (tenant_id, `reservation_key`),
-  CHECK (reserved_qty > 0 AND released_qty >= 0 AND transferred_qty >= 0 AND released_qty + transferred_qty <= reserved_qty)
+  CHECK (requested_qty > 0 AND reserved_qty >= 0 AND reserved_qty <= requested_qty AND released_qty >= 0 AND transferred_qty >= 0 AND issued_qty >= 0 AND released_qty + transferred_qty + issued_qty <= reserved_qty),
+  FOREIGN KEY (tenant_id, `group_id`) REFERENCES `order_delivery_group` (tenant_id, id)
 ) ENGINE=InnoDB;
 
 CREATE TABLE `reservation_event` (
@@ -414,8 +434,9 @@ CREATE TABLE `fulfillment_order` (
   id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
   `order_id` BIGINT UNSIGNED NOT NULL,
   `fulfillment_number` VARCHAR(64) NOT NULL,
-  `facility_ref` BIGINT UNSIGNED NOT NULL,
+  `facility_ref` VARCHAR(64) NOT NULL,
   `fulfillment_method` VARCHAR(64) NOT NULL,
+  `group_id` BIGINT UNSIGNED NOT NULL,
   `status` VARCHAR(64) NOT NULL,
   `release_at` DATETIME(6) NULL,
   `promise_at` DATETIME(6) NULL,
@@ -432,7 +453,8 @@ CREATE TABLE `fulfillment_order` (
   FOREIGN KEY (tenant_id, `order_id`) REFERENCES `order_header` (tenant_id, id),
   UNIQUE KEY (tenant_id, `fulfillment_number`),
   UNIQUE KEY (tenant_id, `order_id`, `id`),
-  KEY (tenant_id, `facility_ref`, `status`, `promise_at`)
+  KEY (tenant_id, `facility_ref`, `status`, `promise_at`),
+  FOREIGN KEY (tenant_id, `group_id`) REFERENCES `order_delivery_group` (tenant_id, id)
 ) ENGINE=InnoDB;
 
 CREATE TABLE `fulfillment_line` (
@@ -443,6 +465,7 @@ CREATE TABLE `fulfillment_line` (
   `order_line_id` BIGINT UNSIGNED NOT NULL,
   `reservation_id` BIGINT UNSIGNED NULL,
   `quantity` DECIMAL(20,6) NOT NULL,
+  `shipped_qty` DECIMAL(20,6) NOT NULL DEFAULT 0,
   `status` VARCHAR(64) NOT NULL,
   lifecycle_status ENUM('ACTIVE','INACTIVE','DRAFT','ARCHIVED') NOT NULL DEFAULT 'ACTIVE',
   row_version BIGINT UNSIGNED NOT NULL DEFAULT 0,
@@ -462,7 +485,7 @@ CREATE TABLE `fulfillment_line` (
   UNIQUE KEY (tenant_id, `fulfillment_id`, `id`),
   FOREIGN KEY (tenant_id, order_id,fulfillment_id) REFERENCES `fulfillment_order` (tenant_id, order_id,id),
   FOREIGN KEY (tenant_id, order_id,order_line_id) REFERENCES `order_line` (tenant_id, order_id,id),
-  CHECK (quantity > 0)
+  CHECK (quantity > 0 AND shipped_qty >= 0 AND shipped_qty <= quantity)
 ) ENGINE=InnoDB;
 
 CREATE TABLE `fulfillment_dispatch` (
@@ -514,6 +537,46 @@ CREATE TABLE `fulfillment_event` (
   FOREIGN KEY (tenant_id, fulfillment_id,fulfillment_line_id) REFERENCES `fulfillment_line` (tenant_id, fulfillment_id,id)
 ) ENGINE=InnoDB;
 
+-- Command log to inventory-service (order-management-service, 2026-12-21): ALLOCATE (reserve for a line and delivery group),
+-- RELEASE (give back), ISSUE (shipped). Saved with the order change, sent afterwards with retries. Quantities in the item's
+-- base unit; NULL quantity = everything still reserved. PENDING -> CONFIRMED, or FAILED (refused / too many attempts).
+CREATE TABLE `inventory_command` (
+  tenant_id VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `order_id` BIGINT UNSIGNED NOT NULL,
+  `reservation_id` BIGINT UNSIGNED NOT NULL,
+  `fulfillment_line_id` BIGINT UNSIGNED NULL,
+  `command_id` BINARY(16) NOT NULL,
+  `command_type` VARCHAR(64) NOT NULL,
+  `quantity` DECIMAL(20,6) NULL,
+  `status` VARCHAR(64) NOT NULL,
+  `on_behalf_of` VARCHAR(255) NULL,
+  `result_qty` DECIMAL(20,6) NULL,
+  `target_reference` VARCHAR(64) NULL,
+  `submitted_at` DATETIME(6) NOT NULL,
+  `confirmed_at` DATETIME(6) NULL,
+  `attempts` INT UNSIGNED NOT NULL DEFAULT 0,
+  `last_error` VARCHAR(1000) NULL,
+  `next_attempt_at` DATETIME(6) NULL,
+  lifecycle_status ENUM('ACTIVE','INACTIVE','DRAFT','ARCHIVED') NOT NULL DEFAULT 'ACTIVE',
+  row_version BIGINT UNSIGNED NOT NULL DEFAULT 0,
+  created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+  created_by VARCHAR(255) NOT NULL,
+  updated_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6) ON UPDATE CURRENT_TIMESTAMP(6),
+  updated_by VARCHAR(255) NOT NULL,
+  PRIMARY KEY (tenant_id, id),
+  UNIQUE KEY (id),
+  KEY ix_tenant_lifecycle (tenant_id, lifecycle_status, id),
+  FOREIGN KEY (tenant_id) REFERENCES tenant_registry(tenant_id),
+  FOREIGN KEY (tenant_id, `order_id`) REFERENCES `order_header` (tenant_id, id),
+  FOREIGN KEY (tenant_id, `reservation_id`) REFERENCES `network_reservation` (tenant_id, id),
+  FOREIGN KEY (tenant_id, `fulfillment_line_id`) REFERENCES `fulfillment_line` (tenant_id, id),
+  UNIQUE KEY (tenant_id, `command_id`),
+  KEY (tenant_id, `status`, `next_attempt_at`),
+  CHECK (quantity IS NULL OR quantity > 0),
+  CHECK (attempts >= 0)
+) ENGINE=InnoDB;
+
 CREATE TABLE `order_cancellation` (
   tenant_id VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
   id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
@@ -522,6 +585,7 @@ CREATE TABLE `order_cancellation` (
   `quantity` DECIMAL(20,6) NOT NULL,
   `status` VARCHAR(64) NOT NULL,
   `reason_code` VARCHAR(64) NOT NULL,
+  `comment` VARCHAR(1000) NULL,
   `requested_at` DATETIME(6) NOT NULL,
   `resolved_at` DATETIME(6) NULL,
   lifecycle_status ENUM('ACTIVE','INACTIVE','DRAFT','ARCHIVED') NOT NULL DEFAULT 'ACTIVE',
@@ -543,6 +607,7 @@ CREATE TABLE `backorder` (
   tenant_id VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
   id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
   `order_line_id` BIGINT UNSIGNED NOT NULL,
+  `group_id` BIGINT UNSIGNED NOT NULL,
   `quantity` DECIMAL(20,6) NOT NULL,
   `expected_supply_at` DATETIME(6) NULL,
   `status` VARCHAR(64) NOT NULL,
@@ -557,7 +622,8 @@ CREATE TABLE `backorder` (
   KEY ix_tenant_lifecycle (tenant_id, lifecycle_status, id),
   FOREIGN KEY (tenant_id) REFERENCES tenant_registry(tenant_id),
   FOREIGN KEY (tenant_id, `order_line_id`) REFERENCES `order_line` (tenant_id, id),
-  CHECK (quantity > 0)
+  CHECK (quantity > 0),
+  FOREIGN KEY (tenant_id, `group_id`) REFERENCES `order_delivery_group` (tenant_id, id)
 ) ENGINE=InnoDB;
 
 CREATE TABLE `payment_reference` (

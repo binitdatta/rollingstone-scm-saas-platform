@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org" xmlns:layout="http://www.ultraq.net.nz/thymeleaf/layout"
+      layout:decorate="~{layout/main}">
+<head><title>New order</title></head>
+<body>
+<header layout:fragment="band" th:replace="~{fragments/components :: band('New order', 'bi-plus-lg', 'A draft: the channel, the customer account, who sells, the ship-to and priced lines. Nothing is reserved until you place it.')}"></header>
+<div layout:fragment="content">
+    <div th:replace="~{fragments/components :: scope}"></div>
+    <div class="alert alert-secondary small" th:unless="${canTakeOrder}">
+        <i class="bi bi-lock me-1"></i>Taking orders needs the customer-service-agent or order-manager role in an active tenant.</div>
+
+    <form method="post" th:action="@{/ui/orders}" th:if="${canTakeOrder}">
+        <input type="hidden" name="formKey" th:value="${formKey}">
+        <div class="row g-3 mb-3">
+            <div class="col-lg-6">
+                <div class="card h-100">
+                    <div class="card-header"><i class="bi bi-receipt me-1"></i>Order</div>
+                    <div class="card-body row g-2">
+                        <div class="col-md-6"><label class="form-label" for="channelCode">Sales channel</label>
+                            <select class="form-select form-select-sm" id="channelCode" name="channelCode" required>
+                                <option th:each="c : ${channels}" th:value="${c}" th:text="${c}" th:selected="${values['channelCode'] == c}">WEB</option></select></div>
+                        <div class="col-md-6"><label class="form-label" for="orderType">Order type</label>
+                            <select class="form-select form-select-sm" id="orderType" name="orderType">
+                                <option th:each="t : ${orderTypes}" th:value="${t}" th:text="${t}" th:selected="${values['orderType'] == t}">STANDARD</option></select></div>
+                        <div class="col-md-6"><label class="form-label" for="customerAccountNumber">Customer account</label>
+                            <input class="form-control form-control-sm" id="customerAccountNumber" name="customerAccountNumber" required
+                                   th:value="${values['customerAccountNumber']}" placeholder="e.g. MW-100045"></div>
+                        <div class="col-md-6"><label class="form-label" for="orderNumber">Order number <span class="text-secondary">(optional)</span></label>
+                            <input class="form-control form-control-sm" id="orderNumber" name="orderNumber" th:value="${values['orderNumber']}"
+                                   placeholder="generated: SO-yymmdd-XXXXXX"></div>
+                        <div class="col-md-6"><label class="form-label" for="legalEntityCode">Sold by (legal entity)</label>
+                            <input class="form-control form-control-sm" id="legalEntityCode" name="legalEntityCode" required
+                                   th:value="${values['legalEntityCode'] ?: 'ACME-US'}"></div>
+                        <div class="col-md-6"><label class="form-label" for="currencyCode">Currency</label>
+                            <input class="form-control form-control-sm" id="currencyCode" name="currencyCode" required maxlength="3"
+                                   th:value="${values['currencyCode'] ?: 'USD'}"></div>
+                        <div class="col-md-4"><label class="form-label" for="taxTotal">Tax</label>
+                            <input class="form-control form-control-sm" id="taxTotal" name="taxTotal" th:value="${values['taxTotal']}" placeholder="0"></div>
+                        <div class="col-md-4"><label class="form-label" for="freightTotal">Freight</label>
+                            <input class="form-control form-control-sm" id="freightTotal" name="freightTotal" th:value="${values['freightTotal']}" placeholder="0"></div>
+                        <div class="col-md-4"><label class="form-label" for="discountTotal">Discount</label>
+                            <input class="form-control form-control-sm" id="discountTotal" name="discountTotal" th:value="${values['discountTotal']}" placeholder="0"></div>
+                        <div class="col-12"><label class="form-label" for="comment">Comment</label>
+                            <input class="form-control form-control-sm" id="comment" name="comment" th:value="${values['comment']}"></div>
+                    </div>
+                </div>
+            </div>
+            <div class="col-lg-6">
+                <div class="card h-100">
+                    <div class="card-header"><i class="bi bi-geo-alt me-1"></i>Ship to and from</div>
+                    <div class="card-body row g-2">
+                        <div class="col-md-6"><label class="form-label" for="shipName">Name</label>
+                            <input class="form-control form-control-sm" id="shipName" name="shipName" required th:value="${values['shipName']}"></div>
+                        <div class="col-md-6"><label class="form-label" for="shipLine1">Street</label>
+                            <input class="form-control form-control-sm" id="shipLine1" name="shipLine1" required th:value="${values['shipLine1']}"></div>
+                        <div class="col-md-6"><label class="form-label" for="shipLine2">Street, line 2</label>
+                            <input class="form-control form-control-sm" id="shipLine2" name="shipLine2" th:value="${values['shipLine2']}"></div>
+                        <div class="col-md-6"><label class="form-label" for="shipCity">City</label>
+                            <input class="form-control form-control-sm" id="shipCity" name="shipCity" required th:value="${values['shipCity']}"></div>
+                        <div class="col-md-4"><label class="form-label" for="shipSubdivision">State / region</label>
+                            <input class="form-control form-control-sm" id="shipSubdivision" name="shipSubdivision" th:value="${values['shipSubdivision']}" placeholder="US-IL"></div>
+                        <div class="col-md-4"><label class="form-label" for="shipPostalCode">Postal code</label>
+                            <input class="form-control form-control-sm" id="shipPostalCode" name="shipPostalCode" th:value="${values['shipPostalCode']}"></div>
+                        <div class="col-md-4"><label class="form-label" for="shipCountry">Country</label>
+                            <input class="form-control form-control-sm" id="shipCountry" name="shipCountry" required maxlength="2" th:value="${values['shipCountry'] ?: 'US'}"></div>
+                        <div class="col-md-4"><label class="form-label" for="shipFrom">Ship from (facility)</label>
+                            <input class="form-control form-control-sm" id="shipFrom" name="shipFrom" th:value="${values['shipFrom']}" placeholder="channel default, e.g. DC-CHI"></div>
+                        <div class="col-md-4"><label class="form-label" for="method">Method</label>
+                            <select class="form-select form-select-sm" id="method" name="method">
+                                <option th:each="m : ${methods}" th:value="${m}" th:text="${m}" th:selected="${values['method'] == m}">SHIP</option></select></div>
+                        <div class="col-md-4"><label class="form-label" for="serviceLevel">Service level</label>
+                            <select class="form-select form-select-sm" id="serviceLevel" name="serviceLevel">
+                                <option th:each="l : ${levels}" th:value="${l}" th:text="${l}" th:selected="${values['serviceLevel'] == l}">STANDARD</option></select></div>
+                        <div class="col-md-6"><label class="form-label" for="destination">Store <span class="text-secondary">(pickup / ship to store)</span></label>
+                            <input class="form-control form-control-sm" id="destination" name="destination" th:value="${values['destination']}"></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="card mb-3">
+            <div class="card-header"><i class="bi bi-list-ol me-1"></i>Lines <span class="small text-secondary">- the unit the item is sold in (EA, or a package such as CS24); price per that unit</span></div>
+            <div class="tc-table-wrap">
+                <table class="table table-tc align-middle mb-0">
+                    <thead><tr><th>#</th><th>Item</th><th>Quantity</th><th>Unit</th><th>Unit price</th></tr></thead>
+                    <tbody>
+                    <tr th:each="i : ${#numbers.sequence(1, formLines)}">
+                        <td class="tc-num" th:text="${i}">1</td>
+                        <td><input class="form-control form-control-sm" th:name="${'item' + i}" th:value="${values['item' + i]}" th:placeholder="${i == 1 ? 'COLA-330-CAN' : ''}" aria-label="Item"></td>
+                        <td><input class="form-control form-control-sm" th:name="${'qty' + i}" th:value="${values['qty' + i]}" aria-label="Quantity"></td>
+                        <td><input class="form-control form-control-sm" th:name="${'uom' + i}" th:value="${values['uom' + i]}" th:placeholder="${i == 1 ? 'CS24' : ''}" aria-label="Unit"></td>
+                        <td><input class="form-control form-control-sm" th:name="${'price' + i}" th:value="${values['price' + i]}" aria-label="Unit price"></td>
+                    </tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+        <div class="d-flex gap-2">
+            <button class="btn btn-primary" type="submit"><i class="bi bi-save me-1"></i>Save draft</button>
+            <a class="btn btn-outline-secondary" th:href="@{/ui/orders}">Back to orders</a>
+        </div>
+    </form>
+</div>
+</body>
+</html>

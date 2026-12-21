@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org" xmlns:layout="http://www.ultraq.net.nz/thymeleaf/layout"
+      xmlns:sec="http://www.thymeleaf.org/extras/spring-security" layout:decorate="~{layout/main}">
+<head><title>Welcome</title></head>
+<body>
+<div layout:fragment="content">
+    <section class="tc-hero mb-4">
+        <div class="row g-4 align-items-center">
+            <div class="col-lg-8">
+                <div class="tc-eyebrow tc-eyebrow-light">Rollingstone SCM · order management service</div>
+                <h1>Customer orders</h1>
+                <p class="lead mb-3">An order from its sales channel to the warehouse: priced lines for a customer account that may order,
+                    stock reserved in inventory for every line, backorders for what is not there, holds that stop it, and fulfillment orders
+                    released to the facility that ships - with every call to inventory retried until it is confirmed.</p>
+                <a sec:authorize="!isAuthenticated()" class="btn btn-light btn-lg" th:href="@{/oauth2/authorization/keycloak}">
+                    <i class="bi bi-shield-lock me-1"></i>Sign in with Keycloak</a>
+                <a sec:authorize="isAuthenticated()" class="btn btn-light btn-lg" th:href="@{/ui/dashboard}">
+                    <i class="bi bi-speedometer2 me-1"></i>Open the overview</a>
+                <a class="btn btn-outline-light btn-lg ms-2" th:href="@{/swagger-ui.html}"><i class="bi bi-braces me-1"></i>API docs</a>
+            </div>
+            <div class="col-lg-4">
+                <div class="row g-2">
+                    <div class="col-6"><div class="tc-hero-stat scm-hero-stat"><b>Readiness</b><span>customer may order · credit</span></div></div>
+                    <div class="col-6"><div class="tc-hero-stat scm-hero-stat"><b>Command log</b><span>saved with the order · retried</span></div></div>
+                    <div class="col-6"><div class="tc-hero-stat scm-hero-stat"><b>Backorders</b><span>what inventory cannot hold</span></div></div>
+                    <div class="col-6"><div class="tc-hero-stat scm-hero-stat"><b>Release</b><span>one fulfillment order per facility</span></div></div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <div class="row g-3">
+        <div class="col-md-4">
+            <div class="card h-100"><div class="card-body">
+                <div class="d-flex gap-3"><span class="tc-tile-icon"><i class="bi bi-person-check"></i></span>
+                    <div><h2 class="h6 fw-bold mb-1">Checked before it counts</h2>
+                        <p class="text-secondary small mb-0">A draft names its channel, customer account, selling legal entity, currency and items in the unit
+                            they are sold in. Placing it asks customer-master whether the account may order: a credit problem puts it on hold.</p></div></div>
+            </div></div>
+        </div>
+        <div class="col-md-4">
+            <div class="card h-100"><div class="card-body">
+                <div class="d-flex gap-3"><span class="tc-tile-icon"><i class="bi bi-arrow-repeat"></i></span>
+                    <div><h2 class="h6 fw-bold mb-1">Nothing is lost between services</h2>
+                        <p class="text-secondary small mb-0">Placing, cancelling and shipping write their inventory commands in the same transaction
+                            (reserve, give back, issue - in the item's base unit). They are sent at once and retried until inventory answers.</p></div></div>
+            </div></div>
+        </div>
+        <div class="col-md-4">
+            <div class="card h-100"><div class="card-body">
+                <div class="d-flex gap-3"><span class="tc-tile-icon"><i class="bi bi-box-arrow-up"></i></span>
+                    <div><h2 class="h6 fw-bold mb-1">To the warehouse</h2>
+                        <p class="text-secondary small mb-0">Releasing turns reserved stock into a fulfillment order per ship-from facility, with a hand-off
+                            waiting for warehouse-outbound. Until that service exists, a warehouse user confirms the shipment here.</p></div></div>
+            </div></div>
+        </div>
+    </div>
+</div>
+</body>
+</html>

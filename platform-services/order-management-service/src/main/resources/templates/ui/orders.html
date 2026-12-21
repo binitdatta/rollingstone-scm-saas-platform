@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org" xmlns:layout="http://www.ultraq.net.nz/thymeleaf/layout"
+      layout:decorate="~{layout/main}">
+<head><title>Customer orders</title></head>
+<body>
+<header layout:fragment="band" th:replace="~{fragments/components :: band('Customer orders', 'bi-receipt', 'Every order of the tenant, newest first. Open one to place it, see what inventory reserved, release it to the warehouse or cancel it.')}"></header>
+<div layout:fragment="content">
+    <div th:replace="~{fragments/components :: scope}"></div>
+    <div class="d-flex justify-content-end mb-2" th:if="${canTakeOrder}">
+        <a class="btn btn-sm btn-primary" th:href="@{/ui/orders/new}"><i class="bi bi-plus-lg me-1"></i>New order</a>
+    </div>
+    <div class="card mb-3">
+        <div class="card-body">
+            <form class="row g-2 align-items-end scm-filter" method="get" th:action="@{/ui/orders}">
+                <div class="col-md-3">
+                    <label class="form-label" for="status">Status</label>
+                    <select class="form-select form-select-sm" id="status" name="status">
+                        <option value="" th:selected="${status == null or status == ''}">Any</option>
+                        <option th:each="s : ${statuses}" th:value="${s}" th:text="${s}" th:selected="${s.name() == status}">PLACED</option>
+                    </select>
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label" for="channel">Channel</label>
+                    <select class="form-select form-select-sm" id="channel" name="channel">
+                        <option value="" th:selected="${channel == null or channel == ''}">Any</option>
+                        <option th:each="c : ${channels}" th:value="${c}" th:text="${c}" th:selected="${c == channel}">WEB</option>
+                    </select>
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label" for="customer">Customer account</label>
+                    <input class="form-control form-control-sm" id="customer" name="customer" th:value="${customer}">
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label" for="q">Order number or account contains</label>
+                    <input class="form-control form-control-sm" id="q" name="q" th:value="${q}">
+                </div>
+                <div class="col-md-2"><button class="btn btn-sm btn-primary" type="submit"><i class="bi bi-funnel me-1"></i>Filter</button></div>
+            </form>
+        </div>
+    </div>
+    <div class="card">
+        <div class="tc-table-wrap">
+            <table class="table table-tc align-middle">
+                <thead><tr><th>Order</th><th>Status</th><th>Channel</th><th>Customer account</th><th>Sold by</th><th>Type</th>
+                    <th class="text-end">Total</th><th>Placed (UTC)</th><th>By</th></tr></thead>
+                <tbody>
+                <tr th:each="o : ${page.content()}">
+                    <td><a class="fw-semibold" th:href="@{/ui/orders/{n}(n=${o['orderNumber']})}" th:text="${o['orderNumber']}">SO</a></td>
+                    <td><span th:replace="~{fragments/components :: status(${o['status']})}"></span></td>
+                    <td class="small" th:text="${o['channelCode']}">WEB</td>
+                    <td class="small" th:text="${o['customerAccountNumber']}">acct</td>
+                    <td class="small" th:text="${o['legalEntityCode']}">ACME-US</td>
+                    <td class="small" th:text="${o['orderType']}">STANDARD</td>
+                    <td class="tc-num text-end" th:text="|${o['grandTotal']} ${o['currencyCode']}|">0.00 USD</td>
+                    <td class="small"><span th:replace="~{fragments/components :: ts(${o['placedAt']})}"></span></td>
+                    <td class="small" th:text="${o['createdBy']}">who</td>
+                </tr>
+                <tr th:if="${#lists.isEmpty(page.content())}"><td colspan="9" class="scm-empty">No orders match.</td></tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+    <div th:replace="~{fragments/components :: apager(${page}, ${'/ui/orders?status=' + (status ?: '') + '&channel=' + (channel ?: '') + '&customer=' + (customer ?: '') + '&q=' + (q ?: '')})}"></div>
+</div>
+</body>
+</html>
