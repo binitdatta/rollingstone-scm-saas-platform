@@ -11,7 +11,8 @@ What it adds:
                                services it calls (inventory, order-management, purchase-order), so an agent's token can be
                                exchanged for one of them, one audience at a time.
   scm-mcp-gateway-web          OIDC client of the gateway's UI.
-  scm-agent-<tenant>-<role>    AI agent identities (client credentials). Realm roles ai-agent + tenant-viewer, tenant_id as
+  scm-agent-<tenant>-<role>    AI agent identities (client credentials). The four AI employees of agent-runtime also get the
+                               audience scm-llm-gateway (they call Claude through it). Realm roles ai-agent + tenant-viewer, tenant_id as
                                an attribute of the service-account user (not a hardcoded claim), because the exchanged token
                                is built from the gateway's client scopes: scm-claims copies the attribute into it.
                                client_credentials.use_refresh_token = true gives each agent token a real user session,
@@ -67,6 +68,7 @@ AGENTS = [  # suffix, tenant, roles, description
     ('acme-no-role', ACME, ['tenant-viewer'], 'ACME client without the ai-agent role (test: refused at the door)'),
     ('globex-buyer', GLX, ['ai-agent', 'tenant-viewer'], 'GLOBEX AI buyer (tenant isolation)'),
 ]
+EMPLOYEES = {'acme-inventory-controller', 'acme-buyer', 'acme-order-desk', 'globex-buyer'}   # agent-runtime's AI employees
 TESTS = [  # suffix, role, tenant, description
     ('platform-admin', 'platform-admin', None, 'platform admin (every tenant, X-Tenant-Id)'),
     ('platform-support', 'platform-support', None, 'platform support (reads every tenant, X-Tenant-Id)'),
@@ -88,7 +90,9 @@ for suffix, tenant, roles, desc in AGENTS:
     c = copy.deepcopy(base)
     c.update(clientId=cid, name=cid, description='AI agent identity (client credentials): ' + desc, secret='${' + env + '}')
     c['attributes'] = {"access.token.lifespan": "300", "client_credentials.use_refresh_token": "true"}
-    c['protocolMappers'] = [aud('scm-mcp-gateway')]
+    # the AI employees of agent-runtime also call Claude through llm-gateway: both audiences from the first import
+    # (a later partial import cannot be relied on to add a mapper to an existing client)
+    c['protocolMappers'] = [aud('scm-mcp-gateway')] + ([aud('scm-llm-gateway')] if suffix in EMPLOYEES else [])
     clients.append(c)
     users.append({"username": "service-account-" + cid, "enabled": True, "serviceAccountClientId": cid, "realmRoles": roles,
                   "attributes": {"tenant_id": [tenant]}})

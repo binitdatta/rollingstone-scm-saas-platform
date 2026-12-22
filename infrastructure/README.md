@@ -6,7 +6,11 @@
 | Keycloak 26.2.5 | standalone install | `http://localhost:8080` | `keycloak/render-realm.py`, then the admin console |
 | Kafka 4.1 (KRaft) | Docker (`docker compose up -d`) | `localhost:9094` | nothing: each service creates its own topics, and auto-creation is off |
 
-`.env` is git-ignored and is the **only** place secrets live (`cp .env.example .env`, fill it, `chmod 600 .env`).
+The complete setup of a new machine, step by step: [`docs/setup-runbook.md`](../docs/setup-runbook.md).
+
+`.env` is git-ignored and is the **only** place secrets live. `python3 tools/setup/init-env.py` (from the repository
+folder) creates it from `.env.example`: it asks for the MySQL login and the demo password and fills every other secret
+with a random value (mode 600, values never printed). Run it again after a `git pull` to add new settings.
 Docker Compose, the services (through `spring.config.import`), the setup scripts and the newman runner all read it.
 
 ## 1. MySQL: databases and accounts
