@@ -1,5 +1,7 @@
 -- Rollingstone SCM SaaS | 66 | scm_mcp_registry_db
 -- MCP server, tool contract, authorization and invocation metadata.
+-- Edited 2026-12-22 for mcp-gateway (tools/codegen/gen-mcp-gateway-schema-edits.py): agent client ids on grants,
+-- calls and proposals; call arguments/duration; proposal content and decision.
 -- MySQL 8.0.16+ / 8.4; run once on empty schema. UTC; external references are logical.
 CREATE DATABASE IF NOT EXISTS `scm_mcp_registry_db` CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;
 USE `scm_mcp_registry_db`;
@@ -150,7 +152,8 @@ CREATE TABLE `tool_grant` (
   tenant_id VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
   id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
   `version_id` BIGINT UNSIGNED NOT NULL,
-  `agent_version_ref` BIGINT UNSIGNED NOT NULL,
+  `agent_client_id` VARCHAR(255) NOT NULL,
+  `agent_version_ref` BIGINT UNSIGNED NULL,
   `scope_ref` VARCHAR(100) NOT NULL,
   `valid_from` DATETIME(6) NOT NULL,
   `valid_until` DATETIME(6) NULL,
@@ -165,7 +168,8 @@ CREATE TABLE `tool_grant` (
   KEY ix_tenant_lifecycle (tenant_id, lifecycle_status, id),
   FOREIGN KEY (tenant_id) REFERENCES tenant_registry(tenant_id),
   FOREIGN KEY (tenant_id, `version_id`) REFERENCES `tool_version` (tenant_id, id),
-  CHECK (`valid_until` IS NULL OR `valid_until`>`valid_from`)
+  CHECK (`valid_until` IS NULL OR `valid_until`>`valid_from`),
+  KEY ix_grant_agent (tenant_id, `agent_client_id`, lifecycle_status)
 ) ENGINE=InnoDB;
 
 CREATE TABLE `tool_policy` (
@@ -281,9 +285,15 @@ CREATE TABLE `tool_request` (
   `endpoint_id` BIGINT UNSIGNED NOT NULL,
   `invocation_uuid` BINARY(16) NOT NULL,
   `agent_run_uuid` BINARY(16) NOT NULL,
+  `agent_client_id` VARCHAR(255) NOT NULL,
+  `agent_subject` VARCHAR(255) NULL,
   `argument_hash` BINARY(32) NOT NULL,
   `argument_ref` VARCHAR(512) NULL,
+  `arguments` JSON NULL,
+  `correlation_id` VARCHAR(64) NOT NULL,
   `requested_at` DATETIME(6) NOT NULL,
+  `finished_at` DATETIME(6) NULL,
+  `duration_ms` INT UNSIGNED NULL,
   `status` VARCHAR(64) NOT NULL,
   lifecycle_status ENUM('ACTIVE','INACTIVE','DRAFT','ARCHIVED') NOT NULL DEFAULT 'ACTIVE',
   row_version BIGINT UNSIGNED NOT NULL DEFAULT 0,
@@ -298,7 +308,8 @@ CREATE TABLE `tool_request` (
   FOREIGN KEY (tenant_id, `version_id`) REFERENCES `tool_version` (tenant_id, id),
   FOREIGN KEY (tenant_id, `endpoint_id`) REFERENCES `server_endpoint` (tenant_id, id),
   UNIQUE KEY (tenant_id, `invocation_uuid`),
-  KEY (tenant_id, `status`, `requested_at`)
+  KEY (tenant_id, `status`, `requested_at`),
+  KEY ix_request_agent (tenant_id, `agent_client_id`, `requested_at`)
 ) ENGINE=InnoDB;
 
 CREATE TABLE `authorization_check` (
@@ -374,6 +385,8 @@ CREATE TABLE `tool_result` (
   `outcome` VARCHAR(64) NOT NULL,
   `result_hash` BINARY(32) NOT NULL,
   `result_ref` VARCHAR(512) NULL,
+  `result_bytes` INT UNSIGNED NOT NULL DEFAULT 0,
+  `http_status` SMALLINT UNSIGNED NULL,
   `received_at` DATETIME(6) NOT NULL,
   lifecycle_status ENUM('ACTIVE','INACTIVE','DRAFT','ARCHIVED') NOT NULL DEFAULT 'ACTIVE',
   row_version BIGINT UNSIGNED NOT NULL DEFAULT 0,
@@ -395,7 +408,15 @@ CREATE TABLE `business_command` (
   `request_id` BIGINT UNSIGNED NOT NULL,
   `command_uuid` BINARY(16) NOT NULL,
   `target_service` VARCHAR(100) NOT NULL,
+  `command_type` VARCHAR(100) NOT NULL,
+  `agent_client_id` VARCHAR(255) NOT NULL,
+  `summary` VARCHAR(500) NOT NULL,
+  `rationale` VARCHAR(2000) NULL,
+  `payload` JSON NOT NULL,
   `status` VARCHAR(64) NOT NULL,
+  `decided_at` DATETIME(6) NULL,
+  `decided_by` VARCHAR(255) NULL,
+  `decision_note` VARCHAR(500) NULL,
   lifecycle_status ENUM('ACTIVE','INACTIVE','DRAFT','ARCHIVED') NOT NULL DEFAULT 'ACTIVE',
   row_version BIGINT UNSIGNED NOT NULL DEFAULT 0,
   created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
@@ -407,7 +428,8 @@ CREATE TABLE `business_command` (
   KEY ix_tenant_lifecycle (tenant_id, lifecycle_status, id),
   FOREIGN KEY (tenant_id) REFERENCES tenant_registry(tenant_id),
   FOREIGN KEY (tenant_id, `request_id`) REFERENCES `tool_request` (tenant_id, id),
-  UNIQUE KEY (tenant_id, `command_uuid`)
+  UNIQUE KEY (tenant_id, `command_uuid`),
+  KEY ix_command_status (tenant_id, `status`, created_at)
 ) ENGINE=InnoDB;
 
 CREATE TABLE `command_confirmation` (
@@ -518,6 +540,7 @@ CREATE TABLE `tool_exception` (
   `reason` VARCHAR(64) NOT NULL,
   `status` VARCHAR(64) NOT NULL,
   `evidence_ref` VARCHAR(512) NULL,
+  `detail` VARCHAR(1000) NULL,
   lifecycle_status ENUM('ACTIVE','INACTIVE','DRAFT','ARCHIVED') NOT NULL DEFAULT 'ACTIVE',
   row_version BIGINT UNSIGNED NOT NULL DEFAULT 0,
   created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),

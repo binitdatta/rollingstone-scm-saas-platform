@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% import "macros.html" as m %}
+{% block title %}Tool call{% endblock %}
+{% block band %}{% call m.band(c.server ~ '.' ~ c.tool, 'bi-activity', 'Invocation ' ~ c.invocationId) %}<li class="breadcrumb-item"><a href="/ui/tool-calls">Tool calls</a></li>{% endcall %}{% endblock %}
+{% block content %}
+{{ m.scope_bar(scope, scopes, csrf, actor) }}
+<div class="row g-3 mb-3">
+    <div class="col-lg-6"><div class="card h-100"><div class="card-header"><i class="bi bi-info-circle me-1"></i>The call</div><div class="card-body">
+        <dl class="scm-kv">
+            <dt>Status</dt><dd>{{ m.status(c.status) }}{% if c.reason %} <span class="scm-reason">{{ c.reason }}</span>{% endif %}</dd>
+            <dt>Agent</dt><dd>{{ c.agentClientId }} <span class="scm-hash">{{ c.agentSubject }}</span></dd>
+            <dt>Agent run</dt><dd class="scm-hash">{{ c.agentRunId }}</dd>
+            <dt>Tool</dt><dd><a href="/ui/servers/{{ c.server }}/tools/{{ c.tool }}"><code>{{ c.server }}.{{ c.tool }}</code></a> v{{ c.toolVersion }} · {{ m.status(c.effect) }}</dd>
+            <dt>Requested</dt><dd>{{ m.ts(c.requestedAt) }}</dd>
+            <dt>Finished</dt><dd>{{ m.ts(c.finishedAt) }} ({{ c.durationMs if c.durationMs is not none else '-' }} ms)</dd>
+            <dt>Correlation id</dt><dd class="scm-hash">{{ c.correlationId }}</dd>
+            <dt>Arguments SHA-256</dt><dd class="scm-hash">{{ c.argumentHash }}</dd>
+            {% if c.authorization %}<dt>Authorization</dt><dd>{{ m.status(c.authorization.decision) }} <span class="scm-hash">{{ c.authorization.policyDecisionId }}</span></dd>{% endif %}
+            {% if c.proposal %}<dt>Proposal</dt><dd><a href="/ui/proposals/{{ c.proposal.proposalId }}">{{ c.proposal.proposalId }}</a> {{ m.status(c.proposal.status) }}</dd>{% endif %}
+        </dl></div></div></div>
+    <div class="col-lg-6"><div class="card h-100"><div class="card-header"><i class="bi bi-braces me-1"></i>Arguments <span class="small text-secondary">- as kept (secret-looking keys redacted)</span></div>
+        <div class="card-body"><pre class="scm-json mb-0">{{ args }}</pre></div></div></div>
+</div>
+<div class="card mb-3"><div class="card-header"><i class="bi bi-arrow-repeat me-1"></i>Attempts <span class="small text-secondary">- each call to the domain service; answers are kept only as size and SHA-256</span></div>
+<div class="tc-table-wrap"><table class="table table-tc align-middle">
+    <thead><tr><th>#</th><th>Status</th><th>Outcome</th><th>HTTP</th><th>Bytes</th><th>Answer SHA-256</th><th>Started / finished (UTC)</th></tr></thead><tbody>
+    {% for a in c.attempts %}<tr><td class="tc-num">{{ a.attemptNo }}</td><td>{{ m.status(a.status) }}</td><td>{{ m.status(a.outcome) }}</td><td class="tc-num">{{ a.httpStatus or '-' }}</td>
+        <td class="tc-num">{{ a.resultBytes if a.resultBytes is not none else '-' }}</td><td class="scm-hash">{{ a.resultHash or '-' }}{% if a.resultRef %}<div>{{ a.resultRef }}</div>{% endif %}</td>
+        <td class="small">{{ m.ts(a.startedAt) }}<div class="text-secondary">{{ m.ts(a.finishedAt) }}</div></td></tr>
+    {% else %}{{ m.empty(7, 'No attempt: the call was decided before reaching a domain service.') }}{% endfor %}
+    </tbody></table></div></div>
+{% if c.exceptions %}
+<div class="card"><div class="card-header"><i class="bi bi-exclamation-octagon me-1"></i>Exceptions</div>
+<div class="tc-table-wrap"><table class="table table-tc align-middle">
+    <thead><tr><th>Reason</th><th>Status</th><th>Detail</th><th>When (UTC)</th></tr></thead><tbody>
+    {% for x in c.exceptions %}<tr><td class="scm-reason">{{ x.reason }}</td><td>{{ m.status(x.status) }}</td><td class="small">{{ x.detail or '-' }}</td><td class="small">{{ m.ts(x.createdAt) }}</td></tr>{% endfor %}
+    </tbody></table></div></div>
+{% endif %}
+{% endblock %}

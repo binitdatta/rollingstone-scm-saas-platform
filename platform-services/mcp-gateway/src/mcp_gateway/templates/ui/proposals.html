@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% import "macros.html" as m %}
+{% block title %}Proposals{% endblock %}
+{% block band %}{{ m.band('Proposals', 'bi-hourglass-split', "Changes agents proposed. Each one waits for a person; the approval inbox (next in Phase 2) approves or rejects, the gateway never executes them itself.") }}{% endblock %}
+{% block content %}
+{{ m.scope_bar(scope, scopes, csrf, actor) }}
+<form class="row g-2 align-items-end mb-3" action="/ui/proposals" method="get">
+    <div class="col-sm-4 col-lg-3"><label class="form-label small" for="status">Status</label>
+        <select class="form-select form-select-sm" id="status" name="status"><option value="">Any</option>{% for st in statuses %}<option {{ 'selected' if st == status }}>{{ st }}</option>{% endfor %}</select></div>
+    <div class="col-sm-4 col-lg-3"><label class="form-label small" for="agent">Agent</label>
+        <input class="form-control form-control-sm" id="agent" name="agent" value="{{ agent or '' }}" placeholder="scm-agent-acme-buyer"></div>
+    <div class="col-auto"><button class="btn btn-sm btn-primary" type="submit"><i class="bi bi-funnel me-1"></i>Filter</button>
+        <a class="btn btn-sm btn-outline-secondary" href="/ui/proposals">Clear</a></div>
+</form>
+<div class="card"><div class="tc-table-wrap"><table class="table table-tc align-middle">
+    <thead><tr><th>Proposed (UTC)</th><th>What</th><th>Type</th><th>Agent</th><th>Status</th><th>Expires (UTC)</th></tr></thead>
+    <tbody>
+    {% for x in p.content %}
+    <tr><td class="small">{{ m.ts(x.createdAt) }}</td><td><a href="/ui/proposals/{{ x.proposalId }}">{{ x.summary }}</a></td>
+        <td class="small"><code>{{ x.commandType }}</code><div class="text-secondary">{{ x.targetService }}</div></td>
+        <td class="small">{{ x.agentClientId }}</td><td>{{ m.status(x.status) }}</td><td class="small">{{ m.ts(x.expiresAt) }}</td></tr>
+    {% else %}{{ m.empty(6, 'No proposals match.') }}{% endfor %}
+    </tbody></table></div></div>
+{{ m.pager(p, base) }}
+{% endblock %}

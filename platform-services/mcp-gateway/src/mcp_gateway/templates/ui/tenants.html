@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% import "macros.html" as m %}
+{% block title %}Tenants{% endblock %}
+{% block band %}{{ m.band('Tenants', 'bi-buildings', 'Tenants as platform-management-service announced them on scm.platform.events.v1. A tenant that becomes ACTIVE gets its MCP servers and tools at once.') }}{% endblock %}
+{% block content %}
+<div class="card mb-3"><div class="card-body small">
+    <dl class="scm-kv"><dt>Tenant sync</dt><dd>{{ status.tenantSync }}</dd><dt>Events applied since start</dt><dd>{{ status.applied }}</dd>
+        {% if status.lastError %}<dt>Last error</dt><dd class="text-danger">{{ status.lastError }}</dd>{% endif %}
+        <dt>Outbox</dt><dd>{% for k, v in status.outbox.items() %}{{ m.status(k) }} {{ v }} &nbsp;{% else %}empty{% endfor %}</dd></dl>
+</div></div>
+<div class="card"><div class="tc-table-wrap"><table class="table table-tc align-middle">
+    <thead><tr><th>Tenant</th><th>Id</th><th>Status</th><th>Source version</th><th>Synchronized (UTC)</th></tr></thead>
+    <tbody>
+    {% for t in tenants %}
+    <tr><td class="fw-semibold">{{ t.tenantCode }}</td><td class="scm-hash">{{ t.tenantId }}</td><td>{{ m.status(t.status) }}</td><td class="tc-num">{{ t.sourceVersion }}</td><td class="small">{{ m.ts(t.synchronizedAt) }}</td></tr>
+    {% endfor %}
+    </tbody></table></div></div>
+{% endblock %}

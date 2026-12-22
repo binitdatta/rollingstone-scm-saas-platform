@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% import "macros.html" as m %}
+{% block title %}Grants{% endblock %}
+{% block band %}{{ m.band('Grants', 'bi-key', 'Which agent may call which tool. A revoked grant stays on the record; granting again makes a new one.') }}{% endblock %}
+{% block content %}
+{{ m.scope_bar(scope, scopes, csrf, actor) }}
+{% if can_change %}
+<div class="card mb-3"><div class="card-header"><i class="bi bi-plus-circle me-1"></i>Grant a tool to an agent</div><div class="card-body">
+    <form action="/ui/grants" method="post" class="row g-2 align-items-end">
+        <input type="hidden" name="_csrf" value="{{ csrf }}">
+        <div class="col-md-4"><label class="form-label small" for="agentClientId">Agent client id</label>
+            <input class="form-control form-control-sm" id="agentClientId" name="agentClientId" list="agentList" required pattern="scm-agent-[a-z0-9][a-z0-9-]+" placeholder="scm-agent-acme-buyer">
+            <datalist id="agentList">{% for a in agents %}<option value="{{ a.agentClientId }}">{% endfor %}</datalist></div>
+        <div class="col-md-4"><label class="form-label small" for="tool">Tool</label>
+            <select class="form-select form-select-sm" id="tool" name="tool" required>{% for s, n in tools %}<option value="{{ s }}.{{ n }}">{{ s }}.{{ n }}</option>{% endfor %}</select></div>
+        <div class="col-md-2"><label class="form-label small" for="validUntil">Valid until (UTC)</label>
+            <input class="form-control form-control-sm" id="validUntil" name="validUntil" type="datetime-local"></div>
+        <div class="col-md-2"><button class="btn btn-sm btn-primary w-100" type="submit"><i class="bi bi-plus-lg me-1"></i>Grant</button></div>
+    </form>
+    <p class="small text-secondary mt-2 mb-0">The agent client must exist in Keycloak with the <code>ai-agent</code> role and this tenant's <code>tenant_id</code>; the gateway checks both on every call.</p>
+</div></div>
+{% endif %}
+<form class="row g-2 align-items-end mb-3" action="/ui/grants" method="get">
+    <div class="col-sm-3 col-lg-2"><label class="form-label small" for="fstatus">Status</label>
+        <select class="form-select form-select-sm" id="fstatus" name="status">{% for st in ['ACTIVE', 'REVOKED', 'EXPIRED', 'ALL'] %}<option {{ 'selected' if st == status }}>{{ st }}</option>{% endfor %}</select></div>
+    <div class="col-sm-4 col-lg-3"><label class="form-label small" for="fagent">Agent</label>
+        <select class="form-select form-select-sm" id="fagent" name="agent"><option value="">Any</option>{% for a in agents %}<option {{ 'selected' if a.agentClientId == f.agent }}>{{ a.agentClientId }}</option>{% endfor %}</select></div>
+    <div class="col-sm-3 col-lg-2"><label class="form-label small" for="fserver">Server</label>
+        <select class="form-select form-select-sm" id="fserver" name="server"><option value="">Any</option>{% for s in ['inventory', 'orders', 'procurement'] %}<option {{ 'selected' if s == f.server }}>{{ s }}</option>{% endfor %}</select></div>
+    <div class="col-auto"><button class="btn btn-sm btn-primary" type="submit"><i class="bi bi-funnel me-1"></i>Filter</button>
+        <a class="btn btn-sm btn-outline-secondary" href="/ui/grants">Clear</a></div>
+</form>
+<div class="card"><div class="tc-table-wrap"><table class="table table-tc align-middle">
+    <thead><tr><th>#</th><th>Agent</th><th>Tool</th><th>Status</th><th>From / until (UTC)</th><th>Granted by</th><th>Changed</th><th></th></tr></thead>
+    <tbody>
+    {% for gr in p.content %}
+    <tr><td class="tc-num small">{{ gr.id }}</td><td class="small fw-semibold">{{ gr.agentClientId }}</td>
+        <td><a href="/ui/servers/{{ gr.server }}/tools/{{ gr.tool }}"><code>{{ gr.server }}.{{ gr.tool }}</code></a> <span class="small text-secondary">v{{ gr.toolVersion }}</span></td>
+        <td>{{ m.status(gr.status) }}</td>
+        <td class="small">{{ m.ts(gr.validFrom) }}<div class="text-secondary">{{ m.ts(gr.validUntil) if gr.validUntil else 'no end' }}</div></td>
+        <td class="small">{{ gr.createdBy }}</td><td class="small">{{ gr.updatedBy }}<div class="text-secondary">{{ m.ts(gr.updatedAt) }}</div></td>
+        <td class="text-end">{% if can_change and gr.status == 'ACTIVE' %}
+            <form action="/ui/grants/{{ gr.id }}/revoke" method="post" class="d-flex gap-1"><input type="hidden" name="_csrf" value="{{ csrf }}">
+                <input type="hidden" name="rowVersion" value="{{ gr.rowVersion }}">
+                <input class="form-control form-control-sm" name="reason" placeholder="reason" maxlength="500" aria-label="Reason for revoking grant {{ gr.id }}">
+                <button class="btn btn-sm btn-outline-danger" type="submit">Revoke</button></form>{% endif %}</td></tr>
+    {% else %}{{ m.empty(8, 'No grants match.') }}{% endfor %}
+    </tbody></table></div></div>
+{{ m.pager(p, base) }}
+{% endblock %}

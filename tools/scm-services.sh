@@ -6,12 +6,13 @@
 #   tools/scm-services.sh restart [service...]
 #   tools/scm-services.sh status                 port, pid, health of every service + infrastructure
 #   tools/scm-services.sh logs    <service>      follow a service's log (Ctrl-C to leave)
-#   tools/scm-services.sh build   [service...]   mvn package (refuses while that service is running)
+#   tools/scm-services.sh build   [service...]   mvn package / uv sync (refuses while that service is running)
 #
-# Service names: platform audit gateway reference enterprise item supplier warehouse customer carrier store inventory purchase-order inbound order-management warehouse-outbound shipping (or "all").
+# Service names: platform audit gateway reference enterprise item supplier warehouse customer carrier store inventory purchase-order inbound order-management warehouse-outbound shipping mcp-gateway (or "all").
 #
 # Logs and pid files: <repo>/logs/<service>.log and .pid (both git-ignored).
 # Every jar runs from its own module folder, because it reads ../../infrastructure/.env.
+# mcp-gateway is Python: it runs from platform-services/mcp-gateway/.venv (created with `uv sync`, needs uv and Python 3.12).
 # MySQL (3306) and Keycloak (8080) run standalone and are only checked, never started.
 # Kafka (9094) runs in Docker: `start` launches Docker Desktop and `docker compose up -d kafka` if needed.
 # Extra JVM options: SCM_JAVA_OPTS="-Xmx512m" tools/scm-services.sh start
@@ -42,6 +43,7 @@ inbound:7113:inbound-service
 order-management:7114:order-management-service
 warehouse-outbound:7115:warehouse-outbound-service
 shipping:7116:shipping-service
+mcp-gateway:7117:mcp-gateway
 "
 
 if [ -t 1 ]; then G=$'\e[32m'; R=$'\e[31m'; Y=$'\e[33m'; B=$'\e[1m'; N=$'\e[0m'; else G=; R=; Y=; B=; N=; fi
@@ -54,6 +56,10 @@ field()      { echo "$SERVICES" | awk -F: -v n="$1" -v f="$2" '$1==n{print $f}';
 port_of()    { field "$1" 2; }
 module_of()  { field "$1" 3; }
 jar_of()     { echo "$ROOT/platform-services/$(module_of "$1")/target/$(module_of "$1")-1.0.0-SNAPSHOT.jar"; }
+is_python()  { [ -f "$ROOT/platform-services/$(module_of "$1")/pyproject.toml" ]; }
+venv_bin_of() { echo "$ROOT/platform-services/$(module_of "$1")/.venv/bin/$(module_of "$1")"; }
+marker_of()  { if is_python "$1"; then echo "bin/$(module_of "$1")"; else echo "$(module_of "$1")-1.0.0-SNAPSHOT.jar"; fi; }
+UV="$(command -v uv 2>/dev/null || echo "$HOME/.local/bin/uv")"
 pidfile_of() { echo "$LOG_DIR/$1.pid"; }
 
 port_open()     { nc -z -w2 127.0.0.1 "$1" >/dev/null 2>&1; }
@@ -63,7 +69,7 @@ health()        { curl -s -m 3 "http://localhost:$1/actuator/health" 2>/dev/null
 # pid of this service's jar if it is running (pid file first, then whoever listens on its port with that jar)
 running_pid() {
   local name="$1" jar pid
-  jar="$(module_of "$name")-1.0.0-SNAPSHOT.jar"
+  jar="$(marker_of "$name")"
   pid="$(cat "$(pidfile_of "$name")" 2>/dev/null)"
   if [ -n "$pid" ] && ps -o command= -p "$pid" 2>/dev/null | grep -q "$jar"; then echo "$pid"; return; fi
   pid="$(listener_pid "$(port_of "$name")")"
@@ -122,16 +128,27 @@ cmd_start() {
     if other="$(listener_pid "$port")" && [ -n "$other" ]; then
       warn "$n :$port is held by pid $other ($(ps -o comm= -p "$other" | xargs basename)) - IntelliJ run? skipped"; continue
     fi
-    if [ ! -f "$jar" ]; then
+    if is_python "$n"; then
+      if [ ! -x "$(venv_bin_of "$n")" ]; then
+        warn "$n: no virtual environment yet - uv sync"
+        (cd "$ROOT/platform-services/$(module_of "$n")" && "$UV" sync -q) || { err "$n: uv sync failed (is uv installed?)"; continue; }
+      fi
+    elif [ ! -f "$jar" ]; then
       warn "$n: no jar yet - building"
       (cd "$ROOT/platform-services/$(module_of "$n")" && mvn -q -DskipTests package) || { err "$n: build failed"; continue; }
     fi
     # each run gets a fresh log; the previous one is kept as .log.1
     [ -f "$LOG_DIR/$n.log" ] && mv -f "$LOG_DIR/$n.log" "$LOG_DIR/$n.log.1"
     # cd and launch as separate statements, so $! is the java process itself and not a wrapper shell
-    (cd "$ROOT/platform-services/$(module_of "$n")" || exit 1
-     nohup java $JAVA_OPTS -jar "$jar" >"$LOG_DIR/$n.log" 2>&1 &
-     echo $! >"$(pidfile_of "$n")")
+    if is_python "$n"; then
+      (cd "$ROOT/platform-services/$(module_of "$n")" || exit 1
+       nohup "$(venv_bin_of "$n")" >"$LOG_DIR/$n.log" 2>&1 &
+       echo $! >"$(pidfile_of "$n")")
+    else
+      (cd "$ROOT/platform-services/$(module_of "$n")" || exit 1
+       nohup java $JAVA_OPTS -jar "$jar" >"$LOG_DIR/$n.log" 2>&1 &
+       echo $! >"$(pidfile_of "$n")")
+    fi
     ok "$n :$port launched (pid $(cat "$(pidfile_of "$n")"), log logs/$n.log)"
     started="$started $n"
   done
@@ -171,7 +188,7 @@ cmd_stop() {
       fi
       rm -f "$(pidfile_of "$n")"; continue
     fi
-    kill "$pid" 2>/dev/null   # SIGTERM: Spring shuts down gracefully
+    kill "$pid" 2>/dev/null   # SIGTERM: Spring and uvicorn shut down gracefully
     i=0; while kill -0 "$pid" 2>/dev/null && [ $i -lt 30 ]; do sleep 1; i=$((i+1)); done
     if kill -0 "$pid" 2>/dev/null; then kill -9 "$pid" 2>/dev/null; warn "$n :$port killed (did not stop in 30s)"; else ok "$n :$port stopped"; fi
     rm -f "$(pidfile_of "$n")"
@@ -204,7 +221,11 @@ cmd_build() {
       err "$n is running on :$(port_of "$n") - stop it first (rebuilding a running jar breaks it)"; continue
     fi
     echo "${B}Building $n${N}"
-    (cd "$ROOT/platform-services/$(module_of "$n")" && mvn -q -DskipTests package) && ok "$n built" || err "$n build failed"
+    if is_python "$n"; then
+      (cd "$ROOT/platform-services/$(module_of "$n")" && "$UV" sync -q) && ok "$n: virtual environment in sync" || err "$n uv sync failed"
+    else
+      (cd "$ROOT/platform-services/$(module_of "$n")" && mvn -q -DskipTests package) && ok "$n built" || err "$n build failed"
+    fi
   done
 }
 
@@ -216,5 +237,5 @@ case "${1:-}" in
   status)  cmd_status ;;
   logs)    [ -n "${2:-}" ] && [ -n "$(port_of "$2")" ] || { err "usage: $0 logs <service>"; exit 2; }; tail -n 100 -f "$LOG_DIR/$2.log" ;;
   build)   shift; cmd_build "$@" ;;
-  *)       sed -n '2,18p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
+  *)       sed -n '2,19p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
 esac

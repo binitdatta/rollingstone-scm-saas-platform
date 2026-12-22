@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% import "macros.html" as m %}
+{% block title %}{{ s.serverCode }}{% endblock %}
+{% block band %}{% call m.band(s.serverCode, 'bi-hdd-network', s.endpoint.uri) %}<li class="breadcrumb-item"><a href="/ui/servers">Servers &amp; tools</a></li>{% endcall %}{% endblock %}
+{% block content %}
+{{ m.scope_bar(scope, scopes, csrf, actor) }}
+<div class="row g-3 mb-3">
+    <div class="col-lg-6"><div class="card h-100"><div class="card-header"><i class="bi bi-plug me-1"></i>Endpoint</div><div class="card-body">
+        <dl class="scm-kv">
+            <dt>URL</dt><dd class="scm-endpoint">{{ s.endpoint.uri }}</dd>
+            <dt>Transport</dt><dd>{{ s.endpoint.transport }} (stateless, JSON responses)</dd>
+            <dt>Health</dt><dd>{{ m.status(s.health or 'UNKNOWN') }} <span class="small text-secondary fw-normal">last change recorded {{ m.ts(s.healthRecordedAt) }}</span></dd>
+            <dt>Token exchanged for</dt><dd><code>{{ s.endpoint.audience }}</code></dd>
+            <dt>Credential</dt><dd><code>{{ s.endpoint.credentialRef }}</code></dd>
+            <dt>Status</dt><dd>{{ m.status(s.status) }}</dd>
+        </dl></div></div></div>
+    <div class="col-lg-6"><div class="card h-100"><div class="card-header"><i class="bi bi-layers me-1"></i>Versions <span class="small text-secondary">- a new one whenever the tool list or a schema changes</span></div>
+        <div class="tc-table-wrap"><table class="table table-tc align-middle">
+            <thead><tr><th>Version</th><th>MCP</th><th>Manifest SHA-256</th><th>Status</th><th>Since (UTC)</th></tr></thead><tbody>
+            {% for v in s.versions %}<tr><td class="tc-num">v{{ v.version }}</td><td class="small">{{ v.protocolVersion }}</td><td class="scm-hash">{{ v.manifestHash[:24] }}…</td>
+                <td>{{ m.status(v.status) }}</td><td class="small">{{ m.ts(v.createdAt) }}</td></tr>{% endfor %}
+            </tbody></table></div></div></div>
+</div>
+<div class="card"><div class="card-header"><i class="bi bi-tools me-1"></i>Tools</div>
+<div class="tc-table-wrap"><table class="table table-tc align-middle">
+    <thead><tr><th>Tool</th><th>Effect</th><th>On</th><th>Approval</th><th>Timeout</th><th>Max answer</th><th>Grants</th><th>Version</th></tr></thead>
+    <tbody>
+    {% for t in s.toolList %}
+    <tr><td><a class="fw-semibold" href="/ui/servers/{{ s.serverCode }}/tools/{{ t.name }}"><code>{{ t.name }}</code></a><div class="small text-secondary">{{ t.description[:140] }}{{ '…' if t.description|length > 140 }}</div></td>
+        <td>{{ m.status(t.effect) }}</td><td>{{ m.status('ACTIVE' if t.enabled else 'INACTIVE') }}</td>
+        <td class="small">{{ 'required' if t.policy.approvalRequired else 'no' }}</td>
+        <td class="tc-num small">{{ t.policy.timeoutSeconds }} s</td><td class="tc-num small">{{ '{:,}'.format(t.policy.maxResultBytes) }} B</td>
+        <td class="tc-num">{{ t.activeGrants }}</td><td class="tc-num small">v{{ t.version }}</td></tr>
+    {% endfor %}
+    </tbody></table></div></div>
+{% endblock %}

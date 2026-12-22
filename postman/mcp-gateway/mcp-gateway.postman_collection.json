@@ -1,0 +1,5583 @@
+{
+ "info": {
+  "name": "mcp-gateway",
+  "description": "Rollingstone SCM MCP gateway: the MCP protocol with agent identities (401 with resource metadata, 403 for non-agents, initialize, tools/list); reads of inventory, sales orders and purchase orders through Keycloak token exchange; denials (no grant, other tenant, tool off); proposals that execute nothing (idempotent request keys, grounding checks, withdraw); grants, policies and switching tools off over REST; tenant isolation; audit evidence. Run with tools/api-testing/run-mcp-gateway.sh (secrets from infrastructure/.env).",
+  "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+ },
+ "item": [
+  {
+   "name": "0 Tokens",
+   "item": [
+    {
+     "name": "Token: agent ACME inventory controller",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/x-www-form-urlencoded"
+       }
+      ],
+      "body": {
+       "mode": "urlencoded",
+       "urlencoded": [
+        {
+         "key": "grant_type",
+         "value": "client_credentials"
+        },
+        {
+         "key": "client_id",
+         "value": "scm-agent-acme-inventory-controller"
+        },
+        {
+         "key": "client_secret",
+         "value": "{{agentInvSecret}}"
+        }
+       ]
+      },
+      "url": {
+       "raw": "{{tokenUrl}}",
+       "host": [
+        "{{tokenUrl}}"
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      },
+      "description": "client_credentials token for `scm-agent-acme-inventory-controller`. The secret is injected from infrastructure/.env by tools/api-testing/run-mcp-gateway.sh."
+     },
+     "event": [
+      {
+       "listen": "prerequest",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const run = Date.now().toString(36).toUpperCase();",
+         "pm.collectionVariables.set(\"runId\", run);",
+         "pm.collectionVariables.set(\"runUuid\", pm.variables.replaceIn(\"{{$guid}}\"));"
+        ]
+       }
+      },
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const t = pm.response.json().access_token;",
+         "pm.collectionVariables.set(\"aInv\", t);",
+         "const claims = JSON.parse(Buffer.from(t.split('.')[1], 'base64').toString());",
+         "pm.test(\"audience includes scm-mcp-gateway\", () => pm.expect([].concat(claims.aud)).to.include(\"scm-mcp-gateway\"));",
+         "pm.test(\"roles include ai-agent\", () => pm.expect(claims.roles).to.include(\"ai-agent\"));",
+         "pm.test(\"azp is the client\", () => pm.expect(claims.azp).to.eql(\"scm-agent-acme-inventory-controller\"));",
+         "pm.test(\"tenant_id claim\", () => pm.expect(claims.tenant_id).to.eql(\"7c9e6679-7425-40de-944b-e07fc1f90ae7\"));",
+         "pm.test(\"short-lived agent token (<= 5 min)\", () => pm.expect(claims.exp - claims.iat).to.be.at.most(300));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Token: agent ACME buyer",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/x-www-form-urlencoded"
+       }
+      ],
+      "body": {
+       "mode": "urlencoded",
+       "urlencoded": [
+        {
+         "key": "grant_type",
+         "value": "client_credentials"
+        },
+        {
+         "key": "client_id",
+         "value": "scm-agent-acme-buyer"
+        },
+        {
+         "key": "client_secret",
+         "value": "{{agentBuyerSecret}}"
+        }
+       ]
+      },
+      "url": {
+       "raw": "{{tokenUrl}}",
+       "host": [
+        "{{tokenUrl}}"
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      },
+      "description": "client_credentials token for `scm-agent-acme-buyer`. The secret is injected from infrastructure/.env by tools/api-testing/run-mcp-gateway.sh."
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const t = pm.response.json().access_token;",
+         "pm.collectionVariables.set(\"aBuyer\", t);",
+         "const claims = JSON.parse(Buffer.from(t.split('.')[1], 'base64').toString());",
+         "pm.test(\"audience includes scm-mcp-gateway\", () => pm.expect([].concat(claims.aud)).to.include(\"scm-mcp-gateway\"));",
+         "pm.test(\"roles include ai-agent\", () => pm.expect(claims.roles).to.include(\"ai-agent\"));",
+         "pm.test(\"azp is the client\", () => pm.expect(claims.azp).to.eql(\"scm-agent-acme-buyer\"));",
+         "pm.test(\"tenant_id claim\", () => pm.expect(claims.tenant_id).to.eql(\"7c9e6679-7425-40de-944b-e07fc1f90ae7\"));",
+         "pm.test(\"short-lived agent token (<= 5 min)\", () => pm.expect(claims.exp - claims.iat).to.be.at.most(300));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Token: agent ACME order desk",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/x-www-form-urlencoded"
+       }
+      ],
+      "body": {
+       "mode": "urlencoded",
+       "urlencoded": [
+        {
+         "key": "grant_type",
+         "value": "client_credentials"
+        },
+        {
+         "key": "client_id",
+         "value": "scm-agent-acme-order-desk"
+        },
+        {
+         "key": "client_secret",
+         "value": "{{agentDeskSecret}}"
+        }
+       ]
+      },
+      "url": {
+       "raw": "{{tokenUrl}}",
+       "host": [
+        "{{tokenUrl}}"
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      },
+      "description": "client_credentials token for `scm-agent-acme-order-desk`. The secret is injected from infrastructure/.env by tools/api-testing/run-mcp-gateway.sh."
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const t = pm.response.json().access_token;",
+         "pm.collectionVariables.set(\"aDesk\", t);",
+         "const claims = JSON.parse(Buffer.from(t.split('.')[1], 'base64').toString());",
+         "pm.test(\"audience includes scm-mcp-gateway\", () => pm.expect([].concat(claims.aud)).to.include(\"scm-mcp-gateway\"));",
+         "pm.test(\"roles include ai-agent\", () => pm.expect(claims.roles).to.include(\"ai-agent\"));",
+         "pm.test(\"azp is the client\", () => pm.expect(claims.azp).to.eql(\"scm-agent-acme-order-desk\"));",
+         "pm.test(\"tenant_id claim\", () => pm.expect(claims.tenant_id).to.eql(\"7c9e6679-7425-40de-944b-e07fc1f90ae7\"));",
+         "pm.test(\"short-lived agent token (<= 5 min)\", () => pm.expect(claims.exp - claims.iat).to.be.at.most(300));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Token: agent ACME without grants",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/x-www-form-urlencoded"
+       }
+      ],
+      "body": {
+       "mode": "urlencoded",
+       "urlencoded": [
+        {
+         "key": "grant_type",
+         "value": "client_credentials"
+        },
+        {
+         "key": "client_id",
+         "value": "scm-agent-acme-ungranted"
+        },
+        {
+         "key": "client_secret",
+         "value": "{{agentUngrantedSecret}}"
+        }
+       ]
+      },
+      "url": {
+       "raw": "{{tokenUrl}}",
+       "host": [
+        "{{tokenUrl}}"
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      },
+      "description": "client_credentials token for `scm-agent-acme-ungranted`. The secret is injected from infrastructure/.env by tools/api-testing/run-mcp-gateway.sh."
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const t = pm.response.json().access_token;",
+         "pm.collectionVariables.set(\"aNoGrant\", t);",
+         "const claims = JSON.parse(Buffer.from(t.split('.')[1], 'base64').toString());",
+         "pm.test(\"audience includes scm-mcp-gateway\", () => pm.expect([].concat(claims.aud)).to.include(\"scm-mcp-gateway\"));",
+         "pm.test(\"roles include ai-agent\", () => pm.expect(claims.roles).to.include(\"ai-agent\"));",
+         "pm.test(\"azp is the client\", () => pm.expect(claims.azp).to.eql(\"scm-agent-acme-ungranted\"));",
+         "pm.test(\"tenant_id claim\", () => pm.expect(claims.tenant_id).to.eql(\"7c9e6679-7425-40de-944b-e07fc1f90ae7\"));",
+         "pm.test(\"short-lived agent token (<= 5 min)\", () => pm.expect(claims.exp - claims.iat).to.be.at.most(300));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Token: ACME client without the ai-agent role",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/x-www-form-urlencoded"
+       }
+      ],
+      "body": {
+       "mode": "urlencoded",
+       "urlencoded": [
+        {
+         "key": "grant_type",
+         "value": "client_credentials"
+        },
+        {
+         "key": "client_id",
+         "value": "scm-agent-acme-no-role"
+        },
+        {
+         "key": "client_secret",
+         "value": "{{agentNoRoleSecret}}"
+        }
+       ]
+      },
+      "url": {
+       "raw": "{{tokenUrl}}",
+       "host": [
+        "{{tokenUrl}}"
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      },
+      "description": "client_credentials token for `scm-agent-acme-no-role`. The secret is injected from infrastructure/.env by tools/api-testing/run-mcp-gateway.sh."
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const t = pm.response.json().access_token;",
+         "pm.collectionVariables.set(\"aNoRole\", t);",
+         "const claims = JSON.parse(Buffer.from(t.split('.')[1], 'base64').toString());",
+         "pm.test(\"audience includes scm-mcp-gateway\", () => pm.expect([].concat(claims.aud)).to.include(\"scm-mcp-gateway\"));",
+         "pm.test(\"roles include tenant-viewer\", () => pm.expect(claims.roles).to.include(\"tenant-viewer\"));",
+         "pm.test(\"azp is the client\", () => pm.expect(claims.azp).to.eql(\"scm-agent-acme-no-role\"));",
+         "pm.test(\"tenant_id claim\", () => pm.expect(claims.tenant_id).to.eql(\"7c9e6679-7425-40de-944b-e07fc1f90ae7\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Token: agent GLOBEX buyer",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/x-www-form-urlencoded"
+       }
+      ],
+      "body": {
+       "mode": "urlencoded",
+       "urlencoded": [
+        {
+         "key": "grant_type",
+         "value": "client_credentials"
+        },
+        {
+         "key": "client_id",
+         "value": "scm-agent-globex-buyer"
+        },
+        {
+         "key": "client_secret",
+         "value": "{{agentGlobexSecret}}"
+        }
+       ]
+      },
+      "url": {
+       "raw": "{{tokenUrl}}",
+       "host": [
+        "{{tokenUrl}}"
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      },
+      "description": "client_credentials token for `scm-agent-globex-buyer`. The secret is injected from infrastructure/.env by tools/api-testing/run-mcp-gateway.sh."
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const t = pm.response.json().access_token;",
+         "pm.collectionVariables.set(\"aGlobex\", t);",
+         "const claims = JSON.parse(Buffer.from(t.split('.')[1], 'base64').toString());",
+         "pm.test(\"audience includes scm-mcp-gateway\", () => pm.expect([].concat(claims.aud)).to.include(\"scm-mcp-gateway\"));",
+         "pm.test(\"roles include ai-agent\", () => pm.expect(claims.roles).to.include(\"ai-agent\"));",
+         "pm.test(\"azp is the client\", () => pm.expect(claims.azp).to.eql(\"scm-agent-globex-buyer\"));",
+         "pm.test(\"tenant_id claim\", () => pm.expect(claims.tenant_id).to.eql(\"3f2b8e1a-5d4c-4b9a-8e7f-1a2b3c4d5e6f\"));",
+         "pm.test(\"short-lived agent token (<= 5 min)\", () => pm.expect(claims.exp - claims.iat).to.be.at.most(300));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Token: ACME AI governance admin",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/x-www-form-urlencoded"
+       }
+      ],
+      "body": {
+       "mode": "urlencoded",
+       "urlencoded": [
+        {
+         "key": "grant_type",
+         "value": "client_credentials"
+        },
+        {
+         "key": "client_id",
+         "value": "scm-test-mcp-acme-governor"
+        },
+        {
+         "key": "client_secret",
+         "value": "{{acmeGovernorSecret}}"
+        }
+       ]
+      },
+      "url": {
+       "raw": "{{tokenUrl}}",
+       "host": [
+        "{{tokenUrl}}"
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      },
+      "description": "client_credentials token for `scm-test-mcp-acme-governor`. The secret is injected from infrastructure/.env by tools/api-testing/run-mcp-gateway.sh."
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const t = pm.response.json().access_token;",
+         "pm.collectionVariables.set(\"tGov\", t);",
+         "const claims = JSON.parse(Buffer.from(t.split('.')[1], 'base64').toString());",
+         "pm.test(\"audience includes scm-mcp-gateway\", () => pm.expect([].concat(claims.aud)).to.include(\"scm-mcp-gateway\"));",
+         "pm.test(\"roles include ai-governance-admin\", () => pm.expect(claims.roles).to.include(\"ai-governance-admin\"));",
+         "pm.test(\"azp is the client\", () => pm.expect(claims.azp).to.eql(\"scm-test-mcp-acme-governor\"));",
+         "pm.test(\"tenant_id claim\", () => pm.expect(claims.tenant_id).to.eql(\"7c9e6679-7425-40de-944b-e07fc1f90ae7\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Token: ACME AI agent operator",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/x-www-form-urlencoded"
+       }
+      ],
+      "body": {
+       "mode": "urlencoded",
+       "urlencoded": [
+        {
+         "key": "grant_type",
+         "value": "client_credentials"
+        },
+        {
+         "key": "client_id",
+         "value": "scm-test-mcp-acme-operator"
+        },
+        {
+         "key": "client_secret",
+         "value": "{{acmeOperatorSecret}}"
+        }
+       ]
+      },
+      "url": {
+       "raw": "{{tokenUrl}}",
+       "host": [
+        "{{tokenUrl}}"
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      },
+      "description": "client_credentials token for `scm-test-mcp-acme-operator`. The secret is injected from infrastructure/.env by tools/api-testing/run-mcp-gateway.sh."
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const t = pm.response.json().access_token;",
+         "pm.collectionVariables.set(\"tOp\", t);",
+         "const claims = JSON.parse(Buffer.from(t.split('.')[1], 'base64').toString());",
+         "pm.test(\"audience includes scm-mcp-gateway\", () => pm.expect([].concat(claims.aud)).to.include(\"scm-mcp-gateway\"));",
+         "pm.test(\"roles include ai-agent-operator\", () => pm.expect(claims.roles).to.include(\"ai-agent-operator\"));",
+         "pm.test(\"azp is the client\", () => pm.expect(claims.azp).to.eql(\"scm-test-mcp-acme-operator\"));",
+         "pm.test(\"tenant_id claim\", () => pm.expect(claims.tenant_id).to.eql(\"7c9e6679-7425-40de-944b-e07fc1f90ae7\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Token: ACME tenant-admin",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/x-www-form-urlencoded"
+       }
+      ],
+      "body": {
+       "mode": "urlencoded",
+       "urlencoded": [
+        {
+         "key": "grant_type",
+         "value": "client_credentials"
+        },
+        {
+         "key": "client_id",
+         "value": "scm-test-mcp-acme-admin"
+        },
+        {
+         "key": "client_secret",
+         "value": "{{acmeAdminSecret}}"
+        }
+       ]
+      },
+      "url": {
+       "raw": "{{tokenUrl}}",
+       "host": [
+        "{{tokenUrl}}"
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      },
+      "description": "client_credentials token for `scm-test-mcp-acme-admin`. The secret is injected from infrastructure/.env by tools/api-testing/run-mcp-gateway.sh."
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const t = pm.response.json().access_token;",
+         "pm.collectionVariables.set(\"tAdmin\", t);",
+         "const claims = JSON.parse(Buffer.from(t.split('.')[1], 'base64').toString());",
+         "pm.test(\"audience includes scm-mcp-gateway\", () => pm.expect([].concat(claims.aud)).to.include(\"scm-mcp-gateway\"));",
+         "pm.test(\"roles include tenant-admin\", () => pm.expect(claims.roles).to.include(\"tenant-admin\"));",
+         "pm.test(\"azp is the client\", () => pm.expect(claims.azp).to.eql(\"scm-test-mcp-acme-admin\"));",
+         "pm.test(\"tenant_id claim\", () => pm.expect(claims.tenant_id).to.eql(\"7c9e6679-7425-40de-944b-e07fc1f90ae7\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Token: ACME viewer",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/x-www-form-urlencoded"
+       }
+      ],
+      "body": {
+       "mode": "urlencoded",
+       "urlencoded": [
+        {
+         "key": "grant_type",
+         "value": "client_credentials"
+        },
+        {
+         "key": "client_id",
+         "value": "scm-test-mcp-acme-viewer"
+        },
+        {
+         "key": "client_secret",
+         "value": "{{acmeViewerSecret}}"
+        }
+       ]
+      },
+      "url": {
+       "raw": "{{tokenUrl}}",
+       "host": [
+        "{{tokenUrl}}"
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      },
+      "description": "client_credentials token for `scm-test-mcp-acme-viewer`. The secret is injected from infrastructure/.env by tools/api-testing/run-mcp-gateway.sh."
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const t = pm.response.json().access_token;",
+         "pm.collectionVariables.set(\"tViewer\", t);",
+         "const claims = JSON.parse(Buffer.from(t.split('.')[1], 'base64').toString());",
+         "pm.test(\"audience includes scm-mcp-gateway\", () => pm.expect([].concat(claims.aud)).to.include(\"scm-mcp-gateway\"));",
+         "pm.test(\"roles include tenant-viewer\", () => pm.expect(claims.roles).to.include(\"tenant-viewer\"));",
+         "pm.test(\"azp is the client\", () => pm.expect(claims.azp).to.eql(\"scm-test-mcp-acme-viewer\"));",
+         "pm.test(\"tenant_id claim\", () => pm.expect(claims.tenant_id).to.eql(\"7c9e6679-7425-40de-944b-e07fc1f90ae7\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Token: ACME order manager (no gateway role)",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/x-www-form-urlencoded"
+       }
+      ],
+      "body": {
+       "mode": "urlencoded",
+       "urlencoded": [
+        {
+         "key": "grant_type",
+         "value": "client_credentials"
+        },
+        {
+         "key": "client_id",
+         "value": "scm-test-mcp-acme-orders"
+        },
+        {
+         "key": "client_secret",
+         "value": "{{acmeOrdersSecret}}"
+        }
+       ]
+      },
+      "url": {
+       "raw": "{{tokenUrl}}",
+       "host": [
+        "{{tokenUrl}}"
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      },
+      "description": "client_credentials token for `scm-test-mcp-acme-orders`. The secret is injected from infrastructure/.env by tools/api-testing/run-mcp-gateway.sh."
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const t = pm.response.json().access_token;",
+         "pm.collectionVariables.set(\"tOrders\", t);",
+         "const claims = JSON.parse(Buffer.from(t.split('.')[1], 'base64').toString());",
+         "pm.test(\"audience includes scm-mcp-gateway\", () => pm.expect([].concat(claims.aud)).to.include(\"scm-mcp-gateway\"));",
+         "pm.test(\"roles include order-manager\", () => pm.expect(claims.roles).to.include(\"order-manager\"));",
+         "pm.test(\"azp is the client\", () => pm.expect(claims.azp).to.eql(\"scm-test-mcp-acme-orders\"));",
+         "pm.test(\"tenant_id claim\", () => pm.expect(claims.tenant_id).to.eql(\"7c9e6679-7425-40de-944b-e07fc1f90ae7\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Token: GLOBEX AI governance admin",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/x-www-form-urlencoded"
+       }
+      ],
+      "body": {
+       "mode": "urlencoded",
+       "urlencoded": [
+        {
+         "key": "grant_type",
+         "value": "client_credentials"
+        },
+        {
+         "key": "client_id",
+         "value": "scm-test-mcp-globex-governor"
+        },
+        {
+         "key": "client_secret",
+         "value": "{{globexGovernorSecret}}"
+        }
+       ]
+      },
+      "url": {
+       "raw": "{{tokenUrl}}",
+       "host": [
+        "{{tokenUrl}}"
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      },
+      "description": "client_credentials token for `scm-test-mcp-globex-governor`. The secret is injected from infrastructure/.env by tools/api-testing/run-mcp-gateway.sh."
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const t = pm.response.json().access_token;",
+         "pm.collectionVariables.set(\"tGlobexGov\", t);",
+         "const claims = JSON.parse(Buffer.from(t.split('.')[1], 'base64').toString());",
+         "pm.test(\"audience includes scm-mcp-gateway\", () => pm.expect([].concat(claims.aud)).to.include(\"scm-mcp-gateway\"));",
+         "pm.test(\"roles include ai-governance-admin\", () => pm.expect(claims.roles).to.include(\"ai-governance-admin\"));",
+         "pm.test(\"azp is the client\", () => pm.expect(claims.azp).to.eql(\"scm-test-mcp-globex-governor\"));",
+         "pm.test(\"tenant_id claim\", () => pm.expect(claims.tenant_id).to.eql(\"3f2b8e1a-5d4c-4b9a-8e7f-1a2b3c4d5e6f\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Token: platform support",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/x-www-form-urlencoded"
+       }
+      ],
+      "body": {
+       "mode": "urlencoded",
+       "urlencoded": [
+        {
+         "key": "grant_type",
+         "value": "client_credentials"
+        },
+        {
+         "key": "client_id",
+         "value": "scm-test-mcp-platform-support"
+        },
+        {
+         "key": "client_secret",
+         "value": "{{platformSupportSecret}}"
+        }
+       ]
+      },
+      "url": {
+       "raw": "{{tokenUrl}}",
+       "host": [
+        "{{tokenUrl}}"
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      },
+      "description": "client_credentials token for `scm-test-mcp-platform-support`. The secret is injected from infrastructure/.env by tools/api-testing/run-mcp-gateway.sh."
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const t = pm.response.json().access_token;",
+         "pm.collectionVariables.set(\"tPSupport\", t);",
+         "const claims = JSON.parse(Buffer.from(t.split('.')[1], 'base64').toString());",
+         "pm.test(\"audience includes scm-mcp-gateway\", () => pm.expect([].concat(claims.aud)).to.include(\"scm-mcp-gateway\"));",
+         "pm.test(\"roles include platform-support\", () => pm.expect(claims.roles).to.include(\"platform-support\"));",
+         "pm.test(\"azp is the client\", () => pm.expect(claims.azp).to.eql(\"scm-test-mcp-platform-support\"));",
+         "pm.test(\"no tenant_id claim\", () => pm.expect(claims.tenant_id).to.be.undefined);"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Token: platform admin",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/x-www-form-urlencoded"
+       }
+      ],
+      "body": {
+       "mode": "urlencoded",
+       "urlencoded": [
+        {
+         "key": "grant_type",
+         "value": "client_credentials"
+        },
+        {
+         "key": "client_id",
+         "value": "scm-test-mcp-platform-admin"
+        },
+        {
+         "key": "client_secret",
+         "value": "{{platformAdminSecret}}"
+        }
+       ]
+      },
+      "url": {
+       "raw": "{{tokenUrl}}",
+       "host": [
+        "{{tokenUrl}}"
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      },
+      "description": "client_credentials token for `scm-test-mcp-platform-admin`. The secret is injected from infrastructure/.env by tools/api-testing/run-mcp-gateway.sh."
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const t = pm.response.json().access_token;",
+         "pm.collectionVariables.set(\"tPAdmin\", t);",
+         "const claims = JSON.parse(Buffer.from(t.split('.')[1], 'base64').toString());",
+         "pm.test(\"audience includes scm-mcp-gateway\", () => pm.expect([].concat(claims.aud)).to.include(\"scm-mcp-gateway\"));",
+         "pm.test(\"roles include platform-admin\", () => pm.expect(claims.roles).to.include(\"platform-admin\"));",
+         "pm.test(\"azp is the client\", () => pm.expect(claims.azp).to.eql(\"scm-test-mcp-platform-admin\"));",
+         "pm.test(\"no tenant_id claim\", () => pm.expect(claims.tenant_id).to.be.undefined);"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Token: audit reader (security-admin)",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/x-www-form-urlencoded"
+       }
+      ],
+      "body": {
+       "mode": "urlencoded",
+       "urlencoded": [
+        {
+         "key": "grant_type",
+         "value": "client_credentials"
+        },
+        {
+         "key": "client_id",
+         "value": "scm-test-security-admin"
+        },
+        {
+         "key": "client_secret",
+         "value": "{{auditSecurityAdminSecret}}"
+        }
+       ]
+      },
+      "url": {
+       "raw": "{{tokenUrl}}",
+       "host": [
+        "{{tokenUrl}}"
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "pm.collectionVariables.set(\"tAuditReader\", pm.response.json().access_token);"
+        ]
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "1 MCP protocol & identity",
+   "item": [
+    {
+     "name": "NEG MCP without a token: 401 and where to get one",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Accept",
+        "value": "application/json, text/event-stream"
+       },
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "noauth"
+      },
+      "url": "{{baseUrl}}/mcp/inventory",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 1,\n  \"method\": \"tools/list\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 401\", () => pm.response.to.have.status(401));",
+         "const h = pm.response.headers.get('WWW-Authenticate') || '';",
+         "pm.test(\"WWW-Authenticate: Bearer\", () => pm.expect(h.startsWith('Bearer')).to.be.true);",
+         "pm.test(\"points to the protected resource metadata\", () => pm.expect(h.includes('resource_metadata=') && h.includes('/.well-known/oauth-protected-resource/mcp/inventory')).to.be.true);"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "NEG MCP with a garbage token: 401",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Accept",
+        "value": "application/json, text/event-stream"
+       },
+       {
+        "key": "Authorization",
+        "value": "Bearer not-a-jwt"
+       },
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "noauth"
+      },
+      "url": "{{baseUrl}}/mcp/orders",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 1,\n  \"method\": \"tools/list\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 401\", () => pm.response.to.have.status(401));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Protected resource metadata (RFC 9728) of /mcp/procurement",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "auth": {
+       "type": "noauth"
+      },
+      "url": "{{baseUrl}}/.well-known/oauth-protected-resource/mcp/procurement"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "pm.test(\"resource is the endpoint\", () => pm.expect(j.resource).to.eql(pm.variables.replaceIn(\"{{baseUrl}}/mcp/procurement\")));",
+         "pm.test(\"Keycloak realm is the authorization server\", () => pm.expect(j.authorization_servers.length === 1 && j.authorization_servers[0].endsWith('/realms/rollingstone-scm')).to.be.true);"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "NEG MCP with a client that is not an agent: 403",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Accept",
+        "value": "application/json, text/event-stream"
+       },
+       {
+        "key": "X-Agent-Run-Id",
+        "value": "{{runUuid}}"
+       },
+       {
+        "key": "X-Correlation-Id",
+        "value": "nm-{{runId}}"
+       },
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{aNoRole}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/mcp/inventory",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 1,\n  \"method\": \"tools/list\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 403\", () => pm.response.to.have.status(403));",
+         "pm.test(\"insufficient_scope\", () => pm.expect((pm.response.headers.get('WWW-Authenticate') || '').includes('insufficient_scope')).to.be.true);"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "NEG MCP with a person's token (tenant-viewer): 403",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Accept",
+        "value": "application/json, text/event-stream"
+       },
+       {
+        "key": "X-Agent-Run-Id",
+        "value": "{{runUuid}}"
+       },
+       {
+        "key": "X-Correlation-Id",
+        "value": "nm-{{runId}}"
+       },
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tViewer}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/mcp/orders",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 2,\n  \"method\": \"tools/list\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 403\", () => pm.response.to.have.status(403));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "initialize: inventory server",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Accept",
+        "value": "application/json, text/event-stream"
+       },
+       {
+        "key": "X-Agent-Run-Id",
+        "value": "{{runUuid}}"
+       },
+       {
+        "key": "X-Correlation-Id",
+        "value": "nm-{{runId}}"
+       },
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{aInv}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/mcp/inventory",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 3,\n  \"method\": \"initialize\",\n  \"params\": {\n    \"protocolVersion\": \"2025-06-18\",\n    \"capabilities\": {},\n    \"clientInfo\": {\n      \"name\": \"newman\",\n      \"version\": \"1.0\"\n    }\n  }\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "pm.test(\"j.result.serverInfo.name = scm-inventory\", () => pm.expect(j.result.serverInfo.name).to.eql(\"scm-inventory\"));",
+         "pm.test(\"offers tools\", () => pm.expect(!!j.result.capabilities.tools).to.be.true);",
+         "pm.test(\"server instructions for the model\", () => pm.expect(typeof j.result.instructions === 'string' && j.result.instructions.length > 20).to.be.true);"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "tools/list: inventory (5 tools)",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Accept",
+        "value": "application/json, text/event-stream"
+       },
+       {
+        "key": "X-Agent-Run-Id",
+        "value": "{{runUuid}}"
+       },
+       {
+        "key": "X-Correlation-Id",
+        "value": "nm-{{runId}}"
+       },
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{aInv}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/mcp/inventory",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 4,\n  \"method\": \"tools/list\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "const names = j.result.tools.map(t => t.name).sort();",
+         "pm.test(\"names = ['get_item_availability', 'list_inventory_holds', 'list_inventory_transactions', 'list_stock_balances', 'propose_inventory_adjustment']\", () => pm.expect(names).to.eql([\"get_item_availability\", \"list_inventory_holds\", \"list_inventory_transactions\", \"list_stock_balances\", \"propose_inventory_adjustment\"]));",
+         "const adj = j.result.tools.find(t => t.name === 'propose_inventory_adjustment');",
+         "pm.test(\"propose_* is not read-only\", () => pm.expect(adj.annotations.readOnlyHint === false).to.be.true);",
+         "pm.test(\"a proposal needs a rationale\", () => pm.expect(adj.inputSchema.required.includes('rationale')).to.be.true);",
+         "pm.test(\"list_* is read-only\", () => pm.expect(j.result.tools.find(t => t.name === 'list_stock_balances').annotations.readOnlyHint === true).to.be.true);"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "tools/list: orders (5 tools)",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Accept",
+        "value": "application/json, text/event-stream"
+       },
+       {
+        "key": "X-Agent-Run-Id",
+        "value": "{{runUuid}}"
+       },
+       {
+        "key": "X-Correlation-Id",
+        "value": "nm-{{runId}}"
+       },
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{aDesk}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/mcp/orders",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 5,\n  \"method\": \"tools/list\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "pm.test(\"j.result.tools.length = 5\", () => pm.expect(j.result.tools.length).to.eql(5));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "tools/list: procurement (4 tools)",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Accept",
+        "value": "application/json, text/event-stream"
+       },
+       {
+        "key": "X-Agent-Run-Id",
+        "value": "{{runUuid}}"
+       },
+       {
+        "key": "X-Correlation-Id",
+        "value": "nm-{{runId}}"
+       },
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{aBuyer}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/mcp/procurement",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 6,\n  \"method\": \"tools/list\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "pm.test(\"j.result.tools.length = 4\", () => pm.expect(j.result.tools.length).to.eql(4));",
+         "pm.test(\"1-50 PO lines\", () => pm.expect(j.result.tools.find(t => t.name === 'propose_purchase_order').inputSchema.properties.lines.maxItems === 50).to.be.true);"
+        ]
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "2 Reads through token exchange",
+   "item": [
+    {
+     "name": "inventory controller: stock of COLA-330-CAN at DC-CHI",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Accept",
+        "value": "application/json, text/event-stream"
+       },
+       {
+        "key": "X-Agent-Run-Id",
+        "value": "{{runUuid}}"
+       },
+       {
+        "key": "X-Correlation-Id",
+        "value": "nm-{{runId}}"
+       },
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{aInv}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/mcp/inventory",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 7,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"list_stock_balances\",\n    \"arguments\": {\n      \"facility\": \"DC-CHI\",\n      \"item\": \"COLA-330-CAN\",\n      \"size\": 50\n    }\n  }\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const r = pm.response.json().result;",
+         "pm.test(\"tool answered (isError false)\", () => pm.expect(r.isError, (r.content||[]).map(c => c.text).join(\" \")).to.eql(false));",
+         "const s = r.structuredContent || {};",
+         "pm.test(\"inventory-service answered with balances\", () => pm.expect(s.totalElements > 0).to.be.true);",
+         "const b = s.content.find(b => Number(b.available) >= 2);",
+         "pm.test(\"a balance with at least 2 available\", () => pm.expect(!!b).to.be.true);",
+         "pm.collectionVariables.set(\"stOwner\", b.ownerCode);",
+         "pm.collectionVariables.set(\"stLocation\", b.locationCode);",
+         "pm.collectionVariables.set(\"stLot\", b.lotCode || '');",
+         "pm.collectionVariables.set(\"stUom\", b.uom);",
+         "pm.collectionVariables.set(\"stStatus\", b.statusCode);",
+         "pm.collectionVariables.set(\"stLpn\", b.lpn || '');",
+         "pm.collectionVariables.set(\"stOnHand\", Number(b.onHand));",
+         "pm.collectionVariables.set(\"stTooMuch\", -(Number(b.available) + 1));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "inventory controller: availability",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Accept",
+        "value": "application/json, text/event-stream"
+       },
+       {
+        "key": "X-Agent-Run-Id",
+        "value": "{{runUuid}}"
+       },
+       {
+        "key": "X-Correlation-Id",
+        "value": "nm-{{runId}}"
+       },
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{aInv}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/mcp/inventory",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 8,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"get_item_availability\",\n    \"arguments\": {\n      \"facility\": \"DC-CHI\",\n      \"owner\": \"{{stOwner}}\",\n      \"item\": \"COLA-330-CAN\"\n    }\n  }\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const r = pm.response.json().result;",
+         "pm.test(\"tool answered (isError false)\", () => pm.expect(r.isError, (r.content||[]).map(c => c.text).join(\" \")).to.eql(false));",
+         "const s = r.structuredContent || {};",
+         "pm.test(\"an answer\", () => pm.expect(Object.keys(s).length > 0).to.be.true);"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "inventory controller: holds",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Accept",
+        "value": "application/json, text/event-stream"
+       },
+       {
+        "key": "X-Agent-Run-Id",
+        "value": "{{runUuid}}"
+       },
+       {
+        "key": "X-Correlation-Id",
+        "value": "nm-{{runId}}"
+       },
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{aInv}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/mcp/inventory",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 9,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"list_inventory_holds\",\n    \"arguments\": {\n      \"size\": 5\n    }\n  }\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const r = pm.response.json().result;",
+         "pm.test(\"tool answered (isError false)\", () => pm.expect(r.isError, (r.content||[]).map(c => c.text).join(\" \")).to.eql(false));",
+         "const s = r.structuredContent || {};",
+         "pm.test(\"a page\", () => pm.expect('content' in s).to.be.true);"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "inventory controller: transactions",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Accept",
+        "value": "application/json, text/event-stream"
+       },
+       {
+        "key": "X-Agent-Run-Id",
+        "value": "{{runUuid}}"
+       },
+       {
+        "key": "X-Correlation-Id",
+        "value": "nm-{{runId}}"
+       },
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{aInv}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/mcp/inventory",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 10,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"list_inventory_transactions\",\n    \"arguments\": {\n      \"type\": \"RECEIVE\",\n      \"size\": 5\n    }\n  }\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const r = pm.response.json().result;",
+         "pm.test(\"tool answered (isError false)\", () => pm.expect(r.isError, (r.content||[]).map(c => c.text).join(\" \")).to.eql(false));",
+         "const s = r.structuredContent || {};",
+         "pm.test(\"a page\", () => pm.expect('content' in s).to.be.true);"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "buyer: purchase orders",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Accept",
+        "value": "application/json, text/event-stream"
+       },
+       {
+        "key": "X-Agent-Run-Id",
+        "value": "{{runUuid}}"
+       },
+       {
+        "key": "X-Correlation-Id",
+        "value": "nm-{{runId}}"
+       },
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{aBuyer}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/mcp/procurement",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 11,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"list_purchase_orders\",\n    \"arguments\": {\n      \"size\": 5\n    }\n  }\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const r = pm.response.json().result;",
+         "pm.test(\"tool answered (isError false)\", () => pm.expect(r.isError, (r.content||[]).map(c => c.text).join(\" \")).to.eql(false));",
+         "const s = r.structuredContent || {};",
+         "pm.test(\"purchase-order-service answered\", () => pm.expect(s.totalElements > 0).to.be.true);",
+         "pm.collectionVariables.set(\"poNumber\", s.content[0].poNumber);"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "buyer: one purchase order",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Accept",
+        "value": "application/json, text/event-stream"
+       },
+       {
+        "key": "X-Agent-Run-Id",
+        "value": "{{runUuid}}"
+       },
+       {
+        "key": "X-Correlation-Id",
+        "value": "nm-{{runId}}"
+       },
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{aBuyer}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/mcp/procurement",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 12,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"get_purchase_order\",\n    \"arguments\": {\n      \"po_number\": \"{{poNumber}}\"\n    }\n  }\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const r = pm.response.json().result;",
+         "pm.test(\"tool answered (isError false)\", () => pm.expect(r.isError, (r.content||[]).map(c => c.text).join(\" \")).to.eql(false));",
+         "const s = r.structuredContent || {};",
+         "pm.test(\"s.poNumber = {{poNumber}}\", () => pm.expect(s.poNumber).to.eql(pm.variables.replaceIn(\"{{poNumber}}\")));",
+         "pm.test(\"with its lines\", () => pm.expect(Array.isArray(s.lines) && s.lines.length > 0).to.be.true);"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "buyer: expected receipts at DC-CHI",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Accept",
+        "value": "application/json, text/event-stream"
+       },
+       {
+        "key": "X-Agent-Run-Id",
+        "value": "{{runUuid}}"
+       },
+       {
+        "key": "X-Correlation-Id",
+        "value": "nm-{{runId}}"
+       },
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{aBuyer}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/mcp/procurement",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 13,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"list_expected_receipts\",\n    \"arguments\": {\n      \"facility\": \"DC-CHI\",\n      \"size\": 5\n    }\n  }\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const r = pm.response.json().result;",
+         "pm.test(\"tool answered (isError false)\", () => pm.expect(r.isError, (r.content||[]).map(c => c.text).join(\" \")).to.eql(false));",
+         "const s = r.structuredContent || {};",
+         "pm.test(\"a page\", () => pm.expect('content' in s).to.be.true);"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "buyer: availability (granted to buyers too)",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Accept",
+        "value": "application/json, text/event-stream"
+       },
+       {
+        "key": "X-Agent-Run-Id",
+        "value": "{{runUuid}}"
+       },
+       {
+        "key": "X-Correlation-Id",
+        "value": "nm-{{runId}}"
+       },
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{aBuyer}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/mcp/inventory",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 14,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"get_item_availability\",\n    \"arguments\": {\n      \"facility\": \"DC-CHI\",\n      \"owner\": \"{{stOwner}}\",\n      \"item\": \"COLA-330-CAN\"\n    }\n  }\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const r = pm.response.json().result;",
+         "pm.test(\"tool answered (isError false)\", () => pm.expect(r.isError, (r.content||[]).map(c => c.text).join(\" \")).to.eql(false));",
+         "const s = r.structuredContent || {};"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "order desk: a RELEASED order",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Accept",
+        "value": "application/json, text/event-stream"
+       },
+       {
+        "key": "X-Agent-Run-Id",
+        "value": "{{runUuid}}"
+       },
+       {
+        "key": "X-Correlation-Id",
+        "value": "nm-{{runId}}"
+       },
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{aDesk}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/mcp/orders",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 15,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"list_sales_orders\",\n    \"arguments\": {\n      \"status\": \"RELEASED\",\n      \"size\": 5\n    }\n  }\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const r = pm.response.json().result;",
+         "pm.test(\"tool answered (isError false)\", () => pm.expect(r.isError, (r.content||[]).map(c => c.text).join(\" \")).to.eql(false));",
+         "const s = r.structuredContent || {};",
+         "pm.test(\"an open (RELEASED) order exists\", () => pm.expect(s.content.length > 0).to.be.true);",
+         "pm.collectionVariables.set(\"soOpen\", s.content[0].orderNumber);"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "order desk: a CLOSED order",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Accept",
+        "value": "application/json, text/event-stream"
+       },
+       {
+        "key": "X-Agent-Run-Id",
+        "value": "{{runUuid}}"
+       },
+       {
+        "key": "X-Correlation-Id",
+        "value": "nm-{{runId}}"
+       },
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{aDesk}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/mcp/orders",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 16,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"list_sales_orders\",\n    \"arguments\": {\n      \"status\": \"CLOSED\",\n      \"size\": 1\n    }\n  }\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const r = pm.response.json().result;",
+         "pm.test(\"tool answered (isError false)\", () => pm.expect(r.isError, (r.content||[]).map(c => c.text).join(\" \")).to.eql(false));",
+         "const s = r.structuredContent || {};",
+         "pm.test(\"a CLOSED order exists\", () => pm.expect(s.content.length > 0).to.be.true);",
+         "pm.collectionVariables.set(\"soClosed\", s.content[0].orderNumber);"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "order desk: one order",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Accept",
+        "value": "application/json, text/event-stream"
+       },
+       {
+        "key": "X-Agent-Run-Id",
+        "value": "{{runUuid}}"
+       },
+       {
+        "key": "X-Correlation-Id",
+        "value": "nm-{{runId}}"
+       },
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{aDesk}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/mcp/orders",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 17,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"get_sales_order\",\n    \"arguments\": {\n      \"order_number\": \"{{soOpen}}\"\n    }\n  }\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const r = pm.response.json().result;",
+         "pm.test(\"tool answered (isError false)\", () => pm.expect(r.isError, (r.content||[]).map(c => c.text).join(\" \")).to.eql(false));",
+         "const s = r.structuredContent || {};",
+         "pm.test(\"s.orderNumber = {{soOpen}}\", () => pm.expect(s.orderNumber).to.eql(pm.variables.replaceIn(\"{{soOpen}}\")));",
+         "pm.test(\"s.status = RELEASED\", () => pm.expect(s.status).to.eql(\"RELEASED\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "order desk: backorders",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Accept",
+        "value": "application/json, text/event-stream"
+       },
+       {
+        "key": "X-Agent-Run-Id",
+        "value": "{{runUuid}}"
+       },
+       {
+        "key": "X-Correlation-Id",
+        "value": "nm-{{runId}}"
+       },
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{aDesk}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/mcp/orders",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 18,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"list_backorders\",\n    \"arguments\": {\n      \"size\": 5\n    }\n  }\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const r = pm.response.json().result;",
+         "pm.test(\"tool answered (isError false)\", () => pm.expect(r.isError, (r.content||[]).map(c => c.text).join(\" \")).to.eql(false));",
+         "const s = r.structuredContent || {};",
+         "pm.test(\"a page\", () => pm.expect('content' in s).to.be.true);"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "order desk: fulfillment orders",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Accept",
+        "value": "application/json, text/event-stream"
+       },
+       {
+        "key": "X-Agent-Run-Id",
+        "value": "{{runUuid}}"
+       },
+       {
+        "key": "X-Correlation-Id",
+        "value": "nm-{{runId}}"
+       },
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{aDesk}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/mcp/orders",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 19,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"list_fulfillment_orders\",\n    \"arguments\": {\n      \"size\": 5\n    }\n  }\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const r = pm.response.json().result;",
+         "pm.test(\"tool answered (isError false)\", () => pm.expect(r.isError, (r.content||[]).map(c => c.text).join(\" \")).to.eql(false));",
+         "const s = r.structuredContent || {};",
+         "pm.test(\"a page\", () => pm.expect('content' in s).to.be.true);"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "NEG order desk: unknown order (the service's 404 reaches the model)",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Accept",
+        "value": "application/json, text/event-stream"
+       },
+       {
+        "key": "X-Agent-Run-Id",
+        "value": "{{runUuid}}"
+       },
+       {
+        "key": "X-Correlation-Id",
+        "value": "nm-{{runId}}"
+       },
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{aDesk}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/mcp/orders",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 20,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"get_sales_order\",\n    \"arguments\": {\n      \"order_number\": \"SO-NOPE-{{runId}}\"\n    }\n  }\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const r = pm.response.json().result;",
+         "pm.test(\"isError true\", () => pm.expect(r.isError).to.eql(true));",
+         "const text = (r.content || []).map(c => c.text).join(' ');",
+         "pm.test(\"says: 404\", () => pm.expect(text).to.include(pm.variables.replaceIn(\"404\")));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "NEG invalid arguments are refused before the gateway (size 500)",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Accept",
+        "value": "application/json, text/event-stream"
+       },
+       {
+        "key": "X-Agent-Run-Id",
+        "value": "{{runUuid}}"
+       },
+       {
+        "key": "X-Correlation-Id",
+        "value": "nm-{{runId}}"
+       },
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{aBuyer}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/mcp/procurement",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 21,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"list_purchase_orders\",\n    \"arguments\": {\n      \"size\": 500\n    }\n  }\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const r = pm.response.json().result;",
+         "pm.test(\"isError true\", () => pm.expect(r.isError).to.eql(true));",
+         "const text = (r.content || []).map(c => c.text).join(' ');",
+         "pm.test(\"says: size\", () => pm.expect(text).to.include(pm.variables.replaceIn(\"size\")));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "The read is on the record: last call of the buyer",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tViewer}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/tool-calls?agent=scm-agent-acme-buyer&tool=list_purchase_orders&size=1"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "const c = j.content[0];",
+         "pm.test(\"c.status = SUCCEEDED\", () => pm.expect(c.status).to.eql(\"SUCCEEDED\"));",
+         "pm.test(\"c.decision = ALLOW\", () => pm.expect(c.decision).to.eql(\"ALLOW\"));",
+         "pm.test(\"c.agentRunId = {{runUuid}}\", () => pm.expect(c.agentRunId).to.eql(pm.variables.replaceIn(\"{{runUuid}}\")));",
+         "pm.test(\"c.correlationId = nm-{{runId}}\", () => pm.expect(c.correlationId).to.eql(pm.variables.replaceIn(\"nm-{{runId}}\")));",
+         "pm.collectionVariables.set(\"readCall\", c.invocationId);"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Tool call detail: one attempt, HTTP 200, answer hashed not stored",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tViewer}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/tool-calls/{{readCall}}"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "pm.test(\"j.attempts.length = 1\", () => pm.expect(j.attempts.length).to.eql(1));",
+         "pm.test(\"j.attempts[0].outcome = SUCCESS\", () => pm.expect(j.attempts[0].outcome).to.eql(\"SUCCESS\"));",
+         "pm.test(\"j.attempts[0].httpStatus = 200\", () => pm.expect(j.attempts[0].httpStatus).to.eql(200));",
+         "pm.test(\"SHA-256 of the answer\", () => pm.expect(/^[0-9a-f]{64}$/.test(j.attempts[0].resultHash)).to.be.true);",
+         "pm.test(\"size kept\", () => pm.expect(j.attempts[0].resultBytes > 0).to.be.true);",
+         "pm.test(\"j.arguments.size = 5\", () => pm.expect(j.arguments.size).to.eql(5));",
+         "pm.test(\"SHA-256 of the arguments\", () => pm.expect(/^[0-9a-f]{64}$/.test(j.argumentHash)).to.be.true);",
+         "pm.test(\"j.authorization.decision = ALLOW\", () => pm.expect(j.authorization.decision).to.eql(\"ALLOW\"));"
+        ]
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "3 Denials",
+   "item": [
+    {
+     "name": "NEG agent without a grant",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Accept",
+        "value": "application/json, text/event-stream"
+       },
+       {
+        "key": "X-Agent-Run-Id",
+        "value": "{{runUuid}}"
+       },
+       {
+        "key": "X-Correlation-Id",
+        "value": "nm-{{runId}}"
+       },
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{aNoGrant}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/mcp/inventory",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 22,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"list_stock_balances\",\n    \"arguments\": {\n      \"size\": 1\n    }\n  }\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const r = pm.response.json().result;",
+         "pm.test(\"isError true\", () => pm.expect(r.isError).to.eql(true));",
+         "const text = (r.content || []).map(c => c.text).join(' ');",
+         "pm.test(\"says: DENIED [NO_GRANT]\", () => pm.expect(text).to.include(pm.variables.replaceIn(\"DENIED [NO_GRANT]\")));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "NEG buyer on an orders tool (not granted)",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Accept",
+        "value": "application/json, text/event-stream"
+       },
+       {
+        "key": "X-Agent-Run-Id",
+        "value": "{{runUuid}}"
+       },
+       {
+        "key": "X-Correlation-Id",
+        "value": "nm-{{runId}}"
+       },
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{aBuyer}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/mcp/orders",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 23,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"list_sales_orders\",\n    \"arguments\": {\n      \"size\": 1\n    }\n  }\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const r = pm.response.json().result;",
+         "pm.test(\"isError true\", () => pm.expect(r.isError).to.eql(true));",
+         "const text = (r.content || []).map(c => c.text).join(' ');",
+         "pm.test(\"says: DENIED [NO_GRANT]\", () => pm.expect(text).to.include(pm.variables.replaceIn(\"DENIED [NO_GRANT]\")));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "NEG GLOBEX agent on an inventory tool (grants are per tenant)",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Accept",
+        "value": "application/json, text/event-stream"
+       },
+       {
+        "key": "X-Agent-Run-Id",
+        "value": "{{runUuid}}"
+       },
+       {
+        "key": "X-Correlation-Id",
+        "value": "nm-{{runId}}"
+       },
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{aGlobex}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/mcp/inventory",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 24,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"list_stock_balances\",\n    \"arguments\": {\n      \"size\": 1\n    }\n  }\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const r = pm.response.json().result;",
+         "pm.test(\"isError true\", () => pm.expect(r.isError).to.eql(true));",
+         "const text = (r.content || []).map(c => c.text).join(' ');",
+         "pm.test(\"says: DENIED [NO_GRANT]\", () => pm.expect(text).to.include(pm.variables.replaceIn(\"DENIED [NO_GRANT]\")));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "GLOBEX buyer reads GLOBEX purchase orders",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Accept",
+        "value": "application/json, text/event-stream"
+       },
+       {
+        "key": "X-Agent-Run-Id",
+        "value": "{{runUuid}}"
+       },
+       {
+        "key": "X-Correlation-Id",
+        "value": "nm-{{runId}}"
+       },
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{aGlobex}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/mcp/procurement",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 25,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"list_purchase_orders\",\n    \"arguments\": {\n      \"size\": 5\n    }\n  }\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const r = pm.response.json().result;",
+         "pm.test(\"tool answered (isError false)\", () => pm.expect(r.isError, (r.content||[]).map(c => c.text).join(\" \")).to.eql(false));",
+         "const s = r.structuredContent || {};"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "NEG unknown tool",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Accept",
+        "value": "application/json, text/event-stream"
+       },
+       {
+        "key": "X-Agent-Run-Id",
+        "value": "{{runUuid}}"
+       },
+       {
+        "key": "X-Correlation-Id",
+        "value": "nm-{{runId}}"
+       },
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{aBuyer}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/mcp/procurement",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 26,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"delete_everything\",\n    \"arguments\": {}\n  }\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const r = pm.response.json().result;",
+         "pm.test(\"isError true\", () => pm.expect(r.isError).to.eql(true));",
+         "const text = (r.content || []).map(c => c.text).join(' ');",
+         "pm.test(\"says: delete_everything\", () => pm.expect(text).to.include(pm.variables.replaceIn(\"delete_everything\")));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "The denial is on the record",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tViewer}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/tool-calls?agent=scm-agent-acme-ungranted&status=DENIED&size=1"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "const c = j.content[0];",
+         "pm.test(\"c.reason = NO_GRANT\", () => pm.expect(c.reason).to.eql(\"NO_GRANT\"));",
+         "pm.test(\"c.decision = DENY\", () => pm.expect(c.decision).to.eql(\"DENY\"));",
+         "pm.collectionVariables.set(\"deniedCall\", c.invocationId);"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Denied call detail: no attempt, one exception",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tViewer}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/tool-calls/{{deniedCall}}"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "pm.test(\"j.attempts.length = 0\", () => pm.expect(j.attempts.length).to.eql(0));",
+         "pm.test(\"j.exceptions[0].reason = NO_GRANT\", () => pm.expect(j.exceptions[0].reason).to.eql(\"NO_GRANT\"));",
+         "pm.test(\"j.exceptions[0].status = OPEN\", () => pm.expect(j.exceptions[0].status).to.eql(\"OPEN\"));"
+        ]
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "4 Proposals (nothing executes)",
+   "item": [
+    {
+     "name": "NEG hold on a CLOSED order is refused",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Accept",
+        "value": "application/json, text/event-stream"
+       },
+       {
+        "key": "X-Agent-Run-Id",
+        "value": "{{runUuid}}"
+       },
+       {
+        "key": "X-Correlation-Id",
+        "value": "nm-{{runId}}"
+       },
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{aDesk}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/mcp/orders",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 27,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"propose_order_hold\",\n    \"arguments\": {\n      \"order_number\": \"{{soClosed}}\",\n      \"reason\": \"address check {{runId}}\",\n      \"rationale\": \"Ship-to differs from the customer's last 12 orders\",\n      \"request_key\": \"hold-closed-{{runId}}\"\n    }\n  }\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const r = pm.response.json().result;",
+         "pm.test(\"isError true\", () => pm.expect(r.isError).to.eql(true));",
+         "const text = (r.content || []).map(c => c.text).join(' ');",
+         "pm.test(\"says: CLOSED\", () => pm.expect(text).to.include(pm.variables.replaceIn(\"CLOSED\")));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "order desk proposes a hold",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Accept",
+        "value": "application/json, text/event-stream"
+       },
+       {
+        "key": "X-Agent-Run-Id",
+        "value": "{{runUuid}}"
+       },
+       {
+        "key": "X-Correlation-Id",
+        "value": "nm-{{runId}}"
+       },
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{aDesk}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/mcp/orders",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 28,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"propose_order_hold\",\n    \"arguments\": {\n      \"order_number\": \"{{soOpen}}\",\n      \"reason\": \"address check {{runId}}\",\n      \"rationale\": \"Ship-to differs from the customer's last 12 orders\",\n      \"request_key\": \"hold-{{runId}}\"\n    }\n  }\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const r = pm.response.json().result;",
+         "pm.test(\"tool answered (isError false)\", () => pm.expect(r.isError, (r.content||[]).map(c => c.text).join(\" \")).to.eql(false));",
+         "const s = r.structuredContent || {};",
+         "pm.test(\"s.status = PENDING_APPROVAL\", () => pm.expect(s.status).to.eql(\"PENDING_APPROVAL\"));",
+         "pm.test(\"s.commandType = order.hold.place\", () => pm.expect(s.commandType).to.eql(\"order.hold.place\"));",
+         "pm.test(\"s.targetService = order-management-service\", () => pm.expect(s.targetService).to.eql(\"order-management-service\"));",
+         "pm.test(\"nothing executed\", () => pm.expect(s.note.includes('Nothing has changed')).to.be.true);",
+         "pm.test(\"action hash\", () => pm.expect(/^[0-9a-f]{64}$/.test(s.actionHash)).to.be.true);",
+         "pm.collectionVariables.set(\"holdId\", s.proposalId);",
+         "pm.collectionVariables.set(\"holdApproval\", s.approvalId);"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "same request_key, same arguments: the same proposal",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Accept",
+        "value": "application/json, text/event-stream"
+       },
+       {
+        "key": "X-Agent-Run-Id",
+        "value": "{{runUuid}}"
+       },
+       {
+        "key": "X-Correlation-Id",
+        "value": "nm-{{runId}}"
+       },
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{aDesk}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/mcp/orders",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 29,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"propose_order_hold\",\n    \"arguments\": {\n      \"order_number\": \"{{soOpen}}\",\n      \"reason\": \"address check {{runId}}\",\n      \"rationale\": \"Ship-to differs from the customer's last 12 orders\",\n      \"request_key\": \"hold-{{runId}}\"\n    }\n  }\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const r = pm.response.json().result;",
+         "pm.test(\"tool answered (isError false)\", () => pm.expect(r.isError, (r.content||[]).map(c => c.text).join(\" \")).to.eql(false));",
+         "const s = r.structuredContent || {};",
+         "pm.test(\"s.proposalId = {{holdId}}\", () => pm.expect(s.proposalId).to.eql(pm.variables.replaceIn(\"{{holdId}}\")));",
+         "pm.test(\"s.replayed = True\", () => pm.expect(s.replayed).to.eql(true));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "NEG same request_key, other arguments",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Accept",
+        "value": "application/json, text/event-stream"
+       },
+       {
+        "key": "X-Agent-Run-Id",
+        "value": "{{runUuid}}"
+       },
+       {
+        "key": "X-Correlation-Id",
+        "value": "nm-{{runId}}"
+       },
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{aDesk}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/mcp/orders",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 30,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"propose_order_hold\",\n    \"arguments\": {\n      \"order_number\": \"{{soOpen}}\",\n      \"reason\": \"something else\",\n      \"rationale\": \"Ship-to differs from the customer's last 12 orders\",\n      \"request_key\": \"hold-{{runId}}\"\n    }\n  }\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const r = pm.response.json().result;",
+         "pm.test(\"isError true\", () => pm.expect(r.isError).to.eql(true));",
+         "const text = (r.content || []).map(c => c.text).join(' ');",
+         "pm.test(\"says: IDEMPOTENCY_KEY_REUSED\", () => pm.expect(text).to.include(pm.variables.replaceIn(\"IDEMPOTENCY_KEY_REUSED\")));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "NEG adjustment removing more than is available",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Accept",
+        "value": "application/json, text/event-stream"
+       },
+       {
+        "key": "X-Agent-Run-Id",
+        "value": "{{runUuid}}"
+       },
+       {
+        "key": "X-Correlation-Id",
+        "value": "nm-{{runId}}"
+       },
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{aInv}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/mcp/inventory",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 31,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"propose_inventory_adjustment\",\n    \"arguments\": {\n      \"facility\": \"DC-CHI\",\n      \"owner\": \"{{stOwner}}\",\n      \"item\": \"COLA-330-CAN\",\n      \"location\": \"{{stLocation}}\",\n      \"uom\": \"{{stUom}}\",\n      \"status\": \"{{stStatus}}\",\n      \"reason_code\": \"CYCLE-COUNT\",\n      \"rationale\": \"Cycle count found one unit fewer than the system shows\",\n      \"quantity_delta\": {{stTooMuch}}\n    }\n  }\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "prerequest",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const b = JSON.parse(pm.variables.replaceIn(pm.request.body.raw));",
+         "if (pm.collectionVariables.get('stLot')) b.params.arguments.lot = pm.collectionVariables.get('stLot');",
+         "if (pm.collectionVariables.get('stLpn')) b.params.arguments.lpn = pm.collectionVariables.get('stLpn');",
+         "pm.request.body.raw = JSON.stringify(b);"
+        ]
+       }
+      },
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const r = pm.response.json().result;",
+         "pm.test(\"isError true\", () => pm.expect(r.isError).to.eql(true));",
+         "const text = (r.content || []).map(c => c.text).join(' ');",
+         "pm.test(\"says: available\", () => pm.expect(text).to.include(pm.variables.replaceIn(\"available\")));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "inventory controller proposes -1",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Accept",
+        "value": "application/json, text/event-stream"
+       },
+       {
+        "key": "X-Agent-Run-Id",
+        "value": "{{runUuid}}"
+       },
+       {
+        "key": "X-Correlation-Id",
+        "value": "nm-{{runId}}"
+       },
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{aInv}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/mcp/inventory",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 32,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"propose_inventory_adjustment\",\n    \"arguments\": {\n      \"facility\": \"DC-CHI\",\n      \"owner\": \"{{stOwner}}\",\n      \"item\": \"COLA-330-CAN\",\n      \"location\": \"{{stLocation}}\",\n      \"uom\": \"{{stUom}}\",\n      \"status\": \"{{stStatus}}\",\n      \"reason_code\": \"CYCLE-COUNT\",\n      \"rationale\": \"Cycle count found one unit fewer than the system shows\",\n      \"quantity_delta\": -1\n    }\n  }\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "prerequest",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const b = JSON.parse(pm.variables.replaceIn(pm.request.body.raw));",
+         "if (pm.collectionVariables.get('stLot')) b.params.arguments.lot = pm.collectionVariables.get('stLot');",
+         "if (pm.collectionVariables.get('stLpn')) b.params.arguments.lpn = pm.collectionVariables.get('stLpn');",
+         "pm.request.body.raw = JSON.stringify(b);"
+        ]
+       }
+      },
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const r = pm.response.json().result;",
+         "pm.test(\"tool answered (isError false)\", () => pm.expect(r.isError, (r.content||[]).map(c => c.text).join(\" \")).to.eql(false));",
+         "const s = r.structuredContent || {};",
+         "pm.test(\"s.status = PENDING_APPROVAL\", () => pm.expect(s.status).to.eql(\"PENDING_APPROVAL\"));",
+         "pm.test(\"s.commandType = inventory.adjustment.create\", () => pm.expect(s.commandType).to.eql(\"inventory.adjustment.create\"));",
+         "pm.collectionVariables.set(\"adjId\", s.proposalId);"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "The adjustment proposal names the one balance it would change",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tViewer}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/proposals/{{adjId}}"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "pm.test(\"balanceId\", () => pm.expect(Number.isInteger(j.payload.balanceId)).to.be.true);",
+         "pm.test(\"the intended call adjusts that balance\", () => pm.expect(j.payload.intendedCall.body.balanceId === j.payload.balanceId).to.be.true);",
+         "pm.test(\"j.payload.intendedCall.body.quantityDelta = -1\", () => pm.expect(j.payload.intendedCall.body.quantityDelta).to.eql(-1));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "NEG buyer: need-by date in the past",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Accept",
+        "value": "application/json, text/event-stream"
+       },
+       {
+        "key": "X-Agent-Run-Id",
+        "value": "{{runUuid}}"
+       },
+       {
+        "key": "X-Correlation-Id",
+        "value": "nm-{{runId}}"
+       },
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{aBuyer}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/mcp/procurement",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 33,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"propose_purchase_order\",\n    \"arguments\": {\n      \"supplier\": \"SUP-CANCO\",\n      \"facility\": \"DC-CHI\",\n      \"need_by_date\": \"2001-01-01\",\n      \"lines\": [\n        {\n          \"item\": \"COLA-330-CAN\",\n          \"quantity\": 10,\n          \"uom\": \"CS24\"\n        }\n      ],\n      \"rationale\": \"Projected stock at DC-CHI falls below the reorder point within two weeks\",\n      \"request_key\": \"po-past-{{runId}}\"\n    }\n  }\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const r = pm.response.json().result;",
+         "pm.test(\"isError true\", () => pm.expect(r.isError).to.eql(true));",
+         "const text = (r.content || []).map(c => c.text).join(' ');",
+         "pm.test(\"says: past\", () => pm.expect(text).to.include(pm.variables.replaceIn(\"past\")));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "buyer proposes a purchase order",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Accept",
+        "value": "application/json, text/event-stream"
+       },
+       {
+        "key": "X-Agent-Run-Id",
+        "value": "{{runUuid}}"
+       },
+       {
+        "key": "X-Correlation-Id",
+        "value": "nm-{{runId}}"
+       },
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{aBuyer}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/mcp/procurement",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 34,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"propose_purchase_order\",\n    \"arguments\": {\n      \"supplier\": \"SUP-CANCO\",\n      \"facility\": \"DC-CHI\",\n      \"need_by_date\": \"2099-01-15\",\n      \"lines\": [\n        {\n          \"item\": \"COLA-330-CAN\",\n          \"quantity\": 10,\n          \"uom\": \"CS24\"\n        }\n      ],\n      \"rationale\": \"Projected stock at DC-CHI falls below the reorder point within two weeks\",\n      \"request_key\": \"po-{{runId}}\"\n    }\n  }\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const r = pm.response.json().result;",
+         "pm.test(\"tool answered (isError false)\", () => pm.expect(r.isError, (r.content||[]).map(c => c.text).join(\" \")).to.eql(false));",
+         "const s = r.structuredContent || {};",
+         "pm.test(\"s.status = PENDING_APPROVAL\", () => pm.expect(s.status).to.eql(\"PENDING_APPROVAL\"));",
+         "pm.test(\"s.commandType = purchase-order.create\", () => pm.expect(s.commandType).to.eql(\"purchase-order.create\"));",
+         "pm.collectionVariables.set(\"poId\", s.proposalId);"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Nothing changed: stock on hand is the same",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Accept",
+        "value": "application/json, text/event-stream"
+       },
+       {
+        "key": "X-Agent-Run-Id",
+        "value": "{{runUuid}}"
+       },
+       {
+        "key": "X-Correlation-Id",
+        "value": "nm-{{runId}}"
+       },
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{aInv}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/mcp/inventory",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 35,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"list_stock_balances\",\n    \"arguments\": {\n      \"facility\": \"DC-CHI\",\n      \"item\": \"COLA-330-CAN\",\n      \"location\": \"{{stLocation}}\",\n      \"owner\": \"{{stOwner}}\",\n      \"size\": 50\n    }\n  }\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const r = pm.response.json().result;",
+         "pm.test(\"tool answered (isError false)\", () => pm.expect(r.isError, (r.content||[]).map(c => c.text).join(\" \")).to.eql(false));",
+         "const s = r.structuredContent || {};",
+         "const onHand = s.content.filter(b => (b.lotCode || '') === pm.collectionVariables.get('stLot')).reduce((a, b) => a + Number(b.onHand), 0);",
+         "pm.test(\"on hand unchanged after the proposal\", () => pm.expect(onHand === Number(pm.collectionVariables.get('stOnHand'))).to.be.true);"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Proposal detail (viewer)",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tViewer}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/proposals/{{holdId}}"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "pm.test(\"j.status = PENDING_APPROVAL\", () => pm.expect(j.status).to.eql(\"PENDING_APPROVAL\"));",
+         "pm.test(\"j.agentClientId = scm-agent-acme-order-desk\", () => pm.expect(j.agentClientId).to.eql(\"scm-agent-acme-order-desk\"));",
+         "pm.test(\"j.approvalId = {{holdApproval}}\", () => pm.expect(j.approvalId).to.eql(pm.variables.replaceIn(\"{{holdApproval}}\")));",
+         "pm.test(\"j.payload.orderNumber = {{soOpen}}\", () => pm.expect(j.payload.orderNumber).to.eql(pm.variables.replaceIn(\"{{soOpen}}\")));",
+         "pm.test(\"j.payload.orderStatusSeen = RELEASED\", () => pm.expect(j.payload.orderStatusSeen).to.eql(\"RELEASED\"));",
+         "pm.test(\"j.payload.intendedCall.method = POST\", () => pm.expect(j.payload.intendedCall.method).to.eql(\"POST\"));",
+         "pm.test(\"the agent's rationale is kept\", () => pm.expect(j.rationale.includes('Ship-to')).to.be.true);"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Pending proposals of this run",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tViewer}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/proposals?status=PENDING_APPROVAL&size=100"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "const ids = j.content.map(p => p.proposalId);",
+         "pm.test(\"all three proposals are waiting\", () => pm.expect([pm.variables.replaceIn(\"{{holdId}}\"), pm.variables.replaceIn(\"{{adjId}}\"), pm.variables.replaceIn(\"{{poId}}\")].every(i => ids.includes(i))).to.be.true);"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "NEG viewer cannot withdraw",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tViewer}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/proposals/{{holdId}}/withdraw",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"reason\": \"no\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 403\", () => pm.response.to.have.status(403));",
+         "pm.test(\"errorCode FORBIDDEN\", () => pm.expect(pm.response.json().errorCode).to.eql(\"FORBIDDEN\"));",
+         "pm.test(\"RFC 9457 problem+json\", () => pm.expect(pm.response.headers.get(\"Content-Type\")).to.include(\"application/problem+json\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "NEG withdraw needs a reason",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tOp}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/proposals/{{holdId}}/withdraw",
+      "body": {
+       "mode": "raw",
+       "raw": "{}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 400\", () => pm.response.to.have.status(400));",
+         "pm.test(\"errorCode VALIDATION_FAILED\", () => pm.expect(pm.response.json().errorCode).to.eql(\"VALIDATION_FAILED\"));",
+         "pm.test(\"RFC 9457 problem+json\", () => pm.expect(pm.response.headers.get(\"Content-Type\")).to.include(\"application/problem+json\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "operator withdraws the hold proposal",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tOp}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/proposals/{{holdId}}/withdraw",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"reason\": \"duplicate of a manual hold {{runId}}\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "pm.test(\"j.status = WITHDRAWN\", () => pm.expect(j.status).to.eql(\"WITHDRAWN\"));",
+         "pm.test(\"j.decidedBy = scm-test-mcp-acme-operator\", () => pm.expect(j.decidedBy).to.eql(\"scm-test-mcp-acme-operator\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "NEG withdraw twice",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tOp}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/proposals/{{holdId}}/withdraw",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"reason\": \"again\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 409\", () => pm.response.to.have.status(409));",
+         "pm.test(\"errorCode PROPOSAL_ALREADY_DECIDED\", () => pm.expect(pm.response.json().errorCode).to.eql(\"PROPOSAL_ALREADY_DECIDED\"));",
+         "pm.test(\"RFC 9457 problem+json\", () => pm.expect(pm.response.headers.get(\"Content-Type\")).to.include(\"application/problem+json\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "NEG unknown proposal",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tViewer}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/proposals/00000000-0000-0000-0000-000000000001"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 404\", () => pm.response.to.have.status(404));",
+         "pm.test(\"errorCode PROPOSAL_NOT_FOUND\", () => pm.expect(pm.response.json().errorCode).to.eql(\"PROPOSAL_NOT_FOUND\"));",
+         "pm.test(\"RFC 9457 problem+json\", () => pm.expect(pm.response.headers.get(\"Content-Type\")).to.include(\"application/problem+json\"));"
+        ]
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "5 Governance (REST)",
+   "item": [
+    {
+     "name": "Who am I: governor",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tGov}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/me"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "pm.test(\"j.tenantId = 7c9e6679-7425-40de-944b-e07fc1f90ae7\", () => pm.expect(j.tenantId).to.eql(\"7c9e6679-7425-40de-944b-e07fc1f90ae7\"));",
+         "pm.test(\"j.canGovern = True\", () => pm.expect(j.canGovern).to.eql(true));",
+         "pm.test(\"j.canWithdraw = True\", () => pm.expect(j.canWithdraw).to.eql(true));",
+         "pm.test(\"j.platformStaff = False\", () => pm.expect(j.platformStaff).to.eql(false));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Who am I: viewer",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tViewer}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/me"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "pm.test(\"j.canGovern = False\", () => pm.expect(j.canGovern).to.eql(false));",
+         "pm.test(\"j.canWithdraw = False\", () => pm.expect(j.canWithdraw).to.eql(false));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "NEG order manager has no gateway role",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tOrders}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/servers"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 403\", () => pm.response.to.have.status(403));",
+         "pm.test(\"errorCode FORBIDDEN\", () => pm.expect(pm.response.json().errorCode).to.eql(\"FORBIDDEN\"));",
+         "pm.test(\"RFC 9457 problem+json\", () => pm.expect(pm.response.headers.get(\"Content-Type\")).to.include(\"application/problem+json\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "NEG no token",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "auth": {
+       "type": "noauth"
+      },
+      "url": "{{baseUrl}}/api/v1/servers"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 401\", () => pm.response.to.have.status(401));",
+         "pm.test(\"errorCode UNAUTHENTICATED\", () => pm.expect(pm.response.json().errorCode).to.eql(\"UNAUTHENTICATED\"));",
+         "pm.test(\"RFC 9457 problem+json\", () => pm.expect(pm.response.headers.get(\"Content-Type\")).to.include(\"application/problem+json\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Servers of ACME",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tViewer}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/servers"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "pm.test(\"j.map(s => s.serverCode) = ['inventory', 'orders', 'procurement']\", () => pm.expect(j.map(s => s.serverCode)).to.eql([\"inventory\", \"orders\", \"procurement\"]));",
+         "pm.test(\"5/5/4 tools on, endpoint per server\", () => pm.expect(j.every(s => s.toolsActive === (s.serverCode === 'procurement' ? 4 : 5) && s.endpoint.uri.endsWith('/mcp/' + s.serverCode))).to.be.true);",
+         "pm.test(\"agents call every endpoint with audience scm-mcp-gateway\", () => pm.expect(j.every(s => s.endpoint.audience === 'scm-mcp-gateway')).to.be.true);",
+         "pm.test(\"j.find(s => s.serverCode === 'orders').endpoint.credentialRef = keycloak-token-exchange:scm-order-management-service\", () => pm.expect(j.find(s => s.serverCode === 'orders').endpoint.credentialRef).to.eql(\"keycloak-token-exchange:scm-order-management-service\"));",
+         "pm.test(\"Streamable HTTP\", () => pm.expect(j.every(s => s.endpoint.transport === 'STREAMABLE_HTTP')).to.be.true);"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Server detail: inventory",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tViewer}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/servers/inventory"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "pm.test(\"j.toolList.length = 5\", () => pm.expect(j.toolList.length).to.eql(5));",
+         "pm.test(\"versioned manifest\", () => pm.expect(j.versions.length >= 1 && /^[0-9a-f]{64}$/.test(j.versions[0].manifestHash)).to.be.true);"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "NEG unknown server",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tViewer}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/servers/payroll"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 404\", () => pm.response.to.have.status(404));",
+         "pm.test(\"errorCode SERVER_NOT_FOUND\", () => pm.expect(pm.response.json().errorCode).to.eql(\"SERVER_NOT_FOUND\"));",
+         "pm.test(\"RFC 9457 problem+json\", () => pm.expect(pm.response.headers.get(\"Content-Type\")).to.include(\"application/problem+json\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Tool detail: propose_purchase_order",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tViewer}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/servers/procurement/tools/propose_purchase_order"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "pm.test(\"j.effect = PROPOSAL\", () => pm.expect(j.effect).to.eql(\"PROPOSAL\"));",
+         "pm.test(\"j.policy.approvalRequired = True\", () => pm.expect(j.policy.approvalRequired).to.eql(true));",
+         "pm.test(\"j.idempotent = False\", () => pm.expect(j.idempotent).to.eql(false));",
+         "pm.test(\"input schema kept\", () => pm.expect(j.inputSchema.properties.lines.type === 'array').to.be.true);",
+         "pm.test(\"needs purchase-order:create\", () => pm.expect(j.permissions.some(p => p.resource === 'purchase-order' && p.action === 'create')).to.be.true);"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Tool detail before the policy change",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tViewer}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/servers/inventory/tools/list_inventory_transactions"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "pm.collectionVariables.set(\"txPolicyVersion\", j.policy.rowVersion);",
+         "pm.collectionVariables.set(\"txMaxBytes\", j.policy.maxResultBytes);",
+         "pm.collectionVariables.set(\"txTimeout\", j.policy.timeoutSeconds);"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "NEG viewer cannot change a policy",
+     "request": {
+      "method": "PUT",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tViewer}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/servers/inventory/tools/list_inventory_transactions/policy",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"timeoutSeconds\": 10,\n  \"maxResultBytes\": 1024\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 403\", () => pm.response.to.have.status(403));",
+         "pm.test(\"errorCode FORBIDDEN\", () => pm.expect(pm.response.json().errorCode).to.eql(\"FORBIDDEN\"));",
+         "pm.test(\"RFC 9457 problem+json\", () => pm.expect(pm.response.headers.get(\"Content-Type\")).to.include(\"application/problem+json\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "NEG policy validation",
+     "request": {
+      "method": "PUT",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tGov}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/servers/inventory/tools/list_inventory_transactions/policy",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"timeoutSeconds\": 0,\n  \"maxResultBytes\": 5,\n  \"approvalRequired\": false\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 400\", () => pm.response.to.have.status(400));",
+         "pm.test(\"errorCode VALIDATION_FAILED\", () => pm.expect(pm.response.json().errorCode).to.eql(\"VALIDATION_FAILED\"));",
+         "const j = pm.response.json();",
+         "pm.test(\"j.violations.map(v => v.field).sort() = ['approvalRequired', 'maxResultBytes', 'timeoutSeconds']\", () => pm.expect(j.violations.map(v => v.field).sort()).to.eql([\"approvalRequired\", \"maxResultBytes\", \"timeoutSeconds\"]));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "NEG stale policy version",
+     "request": {
+      "method": "PUT",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tGov}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/servers/inventory/tools/list_inventory_transactions/policy",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"timeoutSeconds\": 10,\n  \"maxResultBytes\": 1024,\n  \"rowVersion\": 99999\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 409\", () => pm.response.to.have.status(409));",
+         "pm.test(\"errorCode STALE_VERSION\", () => pm.expect(pm.response.json().errorCode).to.eql(\"STALE_VERSION\"));",
+         "pm.test(\"RFC 9457 problem+json\", () => pm.expect(pm.response.headers.get(\"Content-Type\")).to.include(\"application/problem+json\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "governor caps list_inventory_transactions at 1 KB",
+     "request": {
+      "method": "PUT",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tGov}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/servers/inventory/tools/list_inventory_transactions/policy",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"timeoutSeconds\": 10,\n  \"maxResultBytes\": 1024,\n  \"rowVersion\": {{txPolicyVersion}}\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "pm.test(\"j.policy.maxResultBytes = 1024\", () => pm.expect(j.policy.maxResultBytes).to.eql(1024));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "NEG answer over 1 KB is withheld",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Accept",
+        "value": "application/json, text/event-stream"
+       },
+       {
+        "key": "X-Agent-Run-Id",
+        "value": "{{runUuid}}"
+       },
+       {
+        "key": "X-Correlation-Id",
+        "value": "nm-{{runId}}"
+       },
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{aInv}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/mcp/inventory",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 36,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"list_inventory_transactions\",\n    \"arguments\": {\n      \"size\": 25\n    }\n  }\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const r = pm.response.json().result;",
+         "pm.test(\"isError true\", () => pm.expect(r.isError).to.eql(true));",
+         "const text = (r.content || []).map(c => c.text).join(' ');",
+         "pm.test(\"says: RESULT_TOO_LARGE\", () => pm.expect(text).to.include(pm.variables.replaceIn(\"RESULT_TOO_LARGE\")));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "governor restores the policy",
+     "request": {
+      "method": "PUT",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tGov}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/servers/inventory/tools/list_inventory_transactions/policy",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"timeoutSeconds\": {{txTimeout}},\n  \"maxResultBytes\": {{txMaxBytes}}\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "pm.test(\"restored\", () => pm.expect(j.policy.maxResultBytes).to.eql(Number(pm.collectionVariables.get(\"txMaxBytes\"))));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "NEG switching off needs a reason",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tGov}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/servers/orders/tools/list_backorders/disable",
+      "body": {
+       "mode": "raw",
+       "raw": "{}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 400\", () => pm.response.to.have.status(400));",
+         "pm.test(\"errorCode VALIDATION_FAILED\", () => pm.expect(pm.response.json().errorCode).to.eql(\"VALIDATION_FAILED\"));",
+         "pm.test(\"RFC 9457 problem+json\", () => pm.expect(pm.response.headers.get(\"Content-Type\")).to.include(\"application/problem+json\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "governor switches list_backorders off",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tGov}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/servers/orders/tools/list_backorders/disable",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"reason\": \"wrong answers under investigation {{runId}}\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "pm.test(\"j.enabled = False\", () => pm.expect(j.enabled).to.eql(false));",
+         "pm.test(\"j.status = INACTIVE\", () => pm.expect(j.status).to.eql(\"INACTIVE\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "NEG switched-off tool is denied whatever the grants",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Accept",
+        "value": "application/json, text/event-stream"
+       },
+       {
+        "key": "X-Agent-Run-Id",
+        "value": "{{runUuid}}"
+       },
+       {
+        "key": "X-Correlation-Id",
+        "value": "nm-{{runId}}"
+       },
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{aDesk}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/mcp/orders",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 37,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"list_backorders\",\n    \"arguments\": {\n      \"size\": 1\n    }\n  }\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const r = pm.response.json().result;",
+         "pm.test(\"isError true\", () => pm.expect(r.isError).to.eql(true));",
+         "const text = (r.content || []).map(c => c.text).join(' ');",
+         "pm.test(\"says: DENIED [TOOL_DISABLED]\", () => pm.expect(text).to.include(pm.variables.replaceIn(\"DENIED [TOOL_DISABLED]\")));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "NEG switch off twice",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tGov}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/servers/orders/tools/list_backorders/disable",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"reason\": \"again\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 409\", () => pm.response.to.have.status(409));",
+         "pm.test(\"errorCode TOOL_ALREADY_DISABLED\", () => pm.expect(pm.response.json().errorCode).to.eql(\"TOOL_ALREADY_DISABLED\"));",
+         "pm.test(\"RFC 9457 problem+json\", () => pm.expect(pm.response.headers.get(\"Content-Type\")).to.include(\"application/problem+json\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "tenant-admin switches it back on",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tAdmin}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/servers/orders/tools/list_backorders/enable",
+      "body": {
+       "mode": "raw",
+       "raw": "{}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "pm.test(\"j.enabled = True\", () => pm.expect(j.enabled).to.eql(true));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "on again: the order desk reads backorders",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Accept",
+        "value": "application/json, text/event-stream"
+       },
+       {
+        "key": "X-Agent-Run-Id",
+        "value": "{{runUuid}}"
+       },
+       {
+        "key": "X-Correlation-Id",
+        "value": "nm-{{runId}}"
+       },
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{aDesk}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/mcp/orders",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 38,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"list_backorders\",\n    \"arguments\": {\n      \"size\": 1\n    }\n  }\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const r = pm.response.json().result;",
+         "pm.test(\"tool answered (isError false)\", () => pm.expect(r.isError, (r.content||[]).map(c => c.text).join(\" \")).to.eql(false));",
+         "const s = r.structuredContent || {};"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "NEG grant: bad agent id",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tGov}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/grants",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"agentClientId\": \"bob\",\n  \"server\": \"inventory\",\n  \"tool\": \"list_stock_balances\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 400\", () => pm.response.to.have.status(400));",
+         "pm.test(\"errorCode VALIDATION_FAILED\", () => pm.expect(pm.response.json().errorCode).to.eql(\"VALIDATION_FAILED\"));",
+         "pm.test(\"RFC 9457 problem+json\", () => pm.expect(pm.response.headers.get(\"Content-Type\")).to.include(\"application/problem+json\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "NEG grant: unknown tool",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tGov}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/grants",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"agentClientId\": \"scm-agent-acme-ungranted\",\n  \"server\": \"inventory\",\n  \"tool\": \"nope\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 404\", () => pm.response.to.have.status(404));",
+         "pm.test(\"errorCode TOOL_NOT_FOUND\", () => pm.expect(pm.response.json().errorCode).to.eql(\"TOOL_NOT_FOUND\"));",
+         "pm.test(\"RFC 9457 problem+json\", () => pm.expect(pm.response.headers.get(\"Content-Type\")).to.include(\"application/problem+json\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "NEG viewer cannot grant",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tViewer}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/grants",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"agentClientId\": \"scm-agent-acme-ungranted\",\n  \"server\": \"inventory\",\n  \"tool\": \"list_stock_balances\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 403\", () => pm.response.to.have.status(403));",
+         "pm.test(\"errorCode FORBIDDEN\", () => pm.expect(pm.response.json().errorCode).to.eql(\"FORBIDDEN\"));",
+         "pm.test(\"RFC 9457 problem+json\", () => pm.expect(pm.response.headers.get(\"Content-Type\")).to.include(\"application/problem+json\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "governor grants list_stock_balances to the ungranted agent",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tGov}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/grants",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"agentClientId\": \"scm-agent-acme-ungranted\",\n  \"server\": \"inventory\",\n  \"tool\": \"list_stock_balances\",\n  \"validUntil\": \"2099-12-31T00:00:00Z\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 201\", () => pm.response.to.have.status(201));",
+         "const j = pm.response.json();",
+         "pm.test(\"j.status = ACTIVE\", () => pm.expect(j.status).to.eql(\"ACTIVE\"));",
+         "pm.test(\"j.createdBy = scm-test-mcp-acme-governor\", () => pm.expect(j.createdBy).to.eql(\"scm-test-mcp-acme-governor\"));",
+         "pm.collectionVariables.set(\"grantId\", j.id);",
+         "pm.test(\"Location header\", () => pm.expect(pm.response.headers.get('Location').endsWith('/api/v1/grants/' + j.id)).to.be.true);"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "NEG the same grant twice",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tGov}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/grants",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"agentClientId\": \"scm-agent-acme-ungranted\",\n  \"server\": \"inventory\",\n  \"tool\": \"list_stock_balances\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 409\", () => pm.response.to.have.status(409));",
+         "pm.test(\"errorCode GRANT_EXISTS\", () => pm.expect(pm.response.json().errorCode).to.eql(\"GRANT_EXISTS\"));",
+         "pm.test(\"RFC 9457 problem+json\", () => pm.expect(pm.response.headers.get(\"Content-Type\")).to.include(\"application/problem+json\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "granted: the agent reads stock now",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Accept",
+        "value": "application/json, text/event-stream"
+       },
+       {
+        "key": "X-Agent-Run-Id",
+        "value": "{{runUuid}}"
+       },
+       {
+        "key": "X-Correlation-Id",
+        "value": "nm-{{runId}}"
+       },
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{aNoGrant}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/mcp/inventory",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 39,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"list_stock_balances\",\n    \"arguments\": {\n      \"size\": 1\n    }\n  }\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const r = pm.response.json().result;",
+         "pm.test(\"tool answered (isError false)\", () => pm.expect(r.isError, (r.content||[]).map(c => c.text).join(\" \")).to.eql(false));",
+         "const s = r.structuredContent || {};"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Grants of the agent",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tViewer}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/grants?agent=scm-agent-acme-ungranted"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "pm.test(\"j.totalElements = 1\", () => pm.expect(j.totalElements).to.eql(1));",
+         "pm.test(\"j.content[0].tool = list_stock_balances\", () => pm.expect(j.content[0].tool).to.eql(\"list_stock_balances\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "governor revokes it",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tGov}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/grants/{{grantId}}/revoke",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"reason\": \"test over {{runId}}\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "pm.test(\"j.status = REVOKED\", () => pm.expect(j.status).to.eql(\"REVOKED\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "NEG revoke twice",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tGov}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/grants/{{grantId}}/revoke",
+      "body": {
+       "mode": "raw",
+       "raw": "{}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 409\", () => pm.response.to.have.status(409));",
+         "pm.test(\"errorCode GRANT_ALREADY_REVOKED\", () => pm.expect(pm.response.json().errorCode).to.eql(\"GRANT_ALREADY_REVOKED\"));",
+         "pm.test(\"RFC 9457 problem+json\", () => pm.expect(pm.response.headers.get(\"Content-Type\")).to.include(\"application/problem+json\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "NEG revoked: denied again",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Accept",
+        "value": "application/json, text/event-stream"
+       },
+       {
+        "key": "X-Agent-Run-Id",
+        "value": "{{runUuid}}"
+       },
+       {
+        "key": "X-Correlation-Id",
+        "value": "nm-{{runId}}"
+       },
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{aNoGrant}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/mcp/inventory",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 40,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"list_stock_balances\",\n    \"arguments\": {\n      \"size\": 1\n    }\n  }\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const r = pm.response.json().result;",
+         "pm.test(\"isError true\", () => pm.expect(r.isError).to.eql(true));",
+         "const text = (r.content || []).map(c => c.text).join(' ');",
+         "pm.test(\"says: DENIED [NO_GRANT]\", () => pm.expect(text).to.include(pm.variables.replaceIn(\"DENIED [NO_GRANT]\")));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Revoked grants are kept",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tViewer}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/grants?agent=scm-agent-acme-ungranted&status=REVOKED&size=100"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "pm.test(\"this run's grant, revoked\", () => pm.expect(j.content.some(g => g.id === Number(pm.collectionVariables.get('grantId')))).to.be.true);"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Agents of ACME",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tViewer}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/agents"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "const a = j.find(x => x.agentClientId === 'scm-agent-acme-buyer');",
+         "pm.test(\"buyer has grants and calls\", () => pm.expect(a.activeGrants >= 6 && a.calls > 0).to.be.true);"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Metrics (24 h)",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tViewer}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/metrics?hours=24"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "const m = j.find(x => x.server === 'procurement' && x.tool === 'list_purchase_orders');",
+         "pm.test(\"calls counted\", () => pm.expect(m.calls >= 1).to.be.true);"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "NEG metrics window out of range",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tViewer}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/metrics?hours=0"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 400\", () => pm.response.to.have.status(400));",
+         "pm.test(\"errorCode INVALID_PARAMETER\", () => pm.expect(pm.response.json().errorCode).to.eql(\"INVALID_PARAMETER\"));",
+         "pm.test(\"RFC 9457 problem+json\", () => pm.expect(pm.response.headers.get(\"Content-Type\")).to.include(\"application/problem+json\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "NEG bad page size",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tViewer}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/tool-calls?size=1000"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 400\", () => pm.response.to.have.status(400));",
+         "pm.test(\"errorCode INVALID_PARAMETER\", () => pm.expect(pm.response.json().errorCode).to.eql(\"INVALID_PARAMETER\"));",
+         "pm.test(\"RFC 9457 problem+json\", () => pm.expect(pm.response.headers.get(\"Content-Type\")).to.include(\"application/problem+json\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "NEG bad status filter",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tViewer}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/proposals?status=MAYBE"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 400\", () => pm.response.to.have.status(400));",
+         "pm.test(\"errorCode INVALID_PARAMETER\", () => pm.expect(pm.response.json().errorCode).to.eql(\"INVALID_PARAMETER\"));",
+         "pm.test(\"RFC 9457 problem+json\", () => pm.expect(pm.response.headers.get(\"Content-Type\")).to.include(\"application/problem+json\"));"
+        ]
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "6 Tenancy",
+   "item": [
+    {
+     "name": "NEG platform support must name the tenant",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tPSupport}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/servers"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 400\", () => pm.response.to.have.status(400));",
+         "pm.test(\"errorCode TENANT_REQUIRED\", () => pm.expect(pm.response.json().errorCode).to.eql(\"TENANT_REQUIRED\"));",
+         "pm.test(\"RFC 9457 problem+json\", () => pm.expect(pm.response.headers.get(\"Content-Type\")).to.include(\"application/problem+json\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "platform support reads ACME",
+     "request": {
+      "method": "GET",
+      "header": [
+       {
+        "key": "X-Tenant-Id",
+        "value": "7c9e6679-7425-40de-944b-e07fc1f90ae7"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tPSupport}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/servers"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "pm.test(\"j.length = 3\", () => pm.expect(j.length).to.eql(3));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "NEG platform support does not grant",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "X-Tenant-Id",
+        "value": "7c9e6679-7425-40de-944b-e07fc1f90ae7"
+       },
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tPSupport}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/grants",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"agentClientId\": \"scm-agent-acme-ungranted\",\n  \"server\": \"inventory\",\n  \"tool\": \"list_stock_balances\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 403\", () => pm.response.to.have.status(403));",
+         "pm.test(\"errorCode FORBIDDEN\", () => pm.expect(pm.response.json().errorCode).to.eql(\"FORBIDDEN\"));",
+         "pm.test(\"RFC 9457 problem+json\", () => pm.expect(pm.response.headers.get(\"Content-Type\")).to.include(\"application/problem+json\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Tenants (platform support)",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tPSupport}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/tenants"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "const codes = j.map(t => t.tenantCode);",
+         "pm.test(\"ACME and GLOBEX\", () => pm.expect(codes.includes('ACME') && codes.includes('GLOBEX')).to.be.true);"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "NEG tenants list is for platform staff",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tGov}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/tenants"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 403\", () => pm.response.to.have.status(403));",
+         "pm.test(\"errorCode FORBIDDEN\", () => pm.expect(pm.response.json().errorCode).to.eql(\"FORBIDDEN\"));",
+         "pm.test(\"RFC 9457 problem+json\", () => pm.expect(pm.response.headers.get(\"Content-Type\")).to.include(\"application/problem+json\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "NEG ACME token naming GLOBEX",
+     "request": {
+      "method": "GET",
+      "header": [
+       {
+        "key": "X-Tenant-Id",
+        "value": "3f2b8e1a-5d4c-4b9a-8e7f-1a2b3c4d5e6f"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tViewer}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/servers"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 403\", () => pm.response.to.have.status(403));",
+         "pm.test(\"errorCode TENANT_MISMATCH\", () => pm.expect(pm.response.json().errorCode).to.eql(\"TENANT_MISMATCH\"));",
+         "pm.test(\"RFC 9457 problem+json\", () => pm.expect(pm.response.headers.get(\"Content-Type\")).to.include(\"application/problem+json\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "NEG GLOBEX governor cannot see an ACME proposal",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tGlobexGov}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/proposals/{{adjId}}"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 404\", () => pm.response.to.have.status(404));",
+         "pm.test(\"errorCode PROPOSAL_NOT_FOUND\", () => pm.expect(pm.response.json().errorCode).to.eql(\"PROPOSAL_NOT_FOUND\"));",
+         "pm.test(\"RFC 9457 problem+json\", () => pm.expect(pm.response.headers.get(\"Content-Type\")).to.include(\"application/problem+json\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "GLOBEX tool calls hold no ACME agent",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tGlobexGov}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/tool-calls?size=100"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "pm.test(\"only GLOBEX agents\", () => pm.expect(j.content.every(c => !c.agentClientId.startsWith('scm-agent-acme'))).to.be.true);"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "platform admin reads GLOBEX grants",
+     "request": {
+      "method": "GET",
+      "header": [
+       {
+        "key": "X-Tenant-Id",
+        "value": "3f2b8e1a-5d4c-4b9a-8e7f-1a2b3c4d5e6f"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tPAdmin}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/grants"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "pm.test(\"GLOBEX's own agent only\", () => pm.expect(j.content.every(g => g.agentClientId === 'scm-agent-globex-buyer')).to.be.true);"
+        ]
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "7 Audit evidence",
+   "item": [
+    {
+     "name": "AI events of the gateway reached audit-service",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tAuditReader}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{auditUrl}}/api/v1/audit-events?sourceService=mcp-gateway&category=AI&size=200"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const items = pm.response.json().content || [];",
+         "const types = items.map(i => i.eventType);",
+         "const wanted = [\"ToolCallSucceeded\", \"ToolCallDenied\", \"ToolCallFailed\", \"ProposalCreated\", \"ProposalWithdrawn\"];",
+         "const missing = wanted.filter(w => !types.includes(w));",
+         "const polls = Number(pm.collectionVariables.get('auditPolls') || 0);",
+         "if (missing.length && polls < 20) { pm.collectionVariables.set('auditPolls', polls + 1); const until = Date.now() + 1000; while (Date.now() < until) {} pm.execution.setNextRequest(pm.info.requestName); return; }",
+         "pm.collectionVariables.set('auditPolls', 0);",
+         "pm.test('in the audit trail: ' + wanted.join(', '), () => pm.expect(missing, 'missing').to.eql([]));",
+         "const mine = items.find(i => i.eventType === 'ProposalCreated' && i.actorClientId === 'scm-agent-acme-buyer');",
+         "pm.test(\"the proposal names the agent as an AI_AGENT actor\", () => pm.expect(!!mine && mine.actorType === 'AI_AGENT').to.be.true);",
+         "pm.collectionVariables.set(\"auditEventId\", mine && mine.eventId);"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "An AI event carries the agent and its run",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tAuditReader}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{auditUrl}}/api/v1/audit-events/{{auditEventId}}"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "const ai = j.ai || (j.event && j.event.ai) || {};",
+         "pm.test(\"ai.agentId = scm-agent-acme-buyer\", () => pm.expect(ai.agentId).to.eql(\"scm-agent-acme-buyer\"));",
+         "pm.test(\"execution (agent run) id\", () => pm.expect(!!ai.executionId).to.be.true);",
+         "pm.test(\"ai.approvalRequired = True\", () => pm.expect(ai.approvalRequired).to.eql(true));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Grant changes are ADMINISTRATION events",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tAuditReader}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{auditUrl}}/api/v1/audit-events?sourceService=mcp-gateway&category=ADMINISTRATION&size=200"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const items = pm.response.json().content || [];",
+         "const types = items.map(i => i.eventType);",
+         "const wanted = [\"ToolGrantCreated\", \"ToolGrantRevoked\"];",
+         "const missing = wanted.filter(w => !types.includes(w));",
+         "const polls = Number(pm.collectionVariables.get('auditPolls') || 0);",
+         "if (missing.length && polls < 20) { pm.collectionVariables.set('auditPolls', polls + 1); const until = Date.now() + 1000; while (Date.now() < until) {} pm.execution.setNextRequest(pm.info.requestName); return; }",
+         "pm.collectionVariables.set('auditPolls', 0);",
+         "pm.test('in the audit trail: ' + wanted.join(', '), () => pm.expect(missing, 'missing').to.eql([]));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Tool switches and policies are CONFIGURATION events",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tAuditReader}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{auditUrl}}/api/v1/audit-events?sourceService=mcp-gateway&category=CONFIGURATION&size=200"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const items = pm.response.json().content || [];",
+         "const types = items.map(i => i.eventType);",
+         "const wanted = [\"ToolDisabled\", \"ToolEnabled\", \"ToolPolicyChanged\"];",
+         "const missing = wanted.filter(w => !types.includes(w));",
+         "const polls = Number(pm.collectionVariables.get('auditPolls') || 0);",
+         "if (missing.length && polls < 20) { pm.collectionVariables.set('auditPolls', polls + 1); const until = Date.now() + 1000; while (Date.now() < until) {} pm.execution.setNextRequest(pm.info.requestName); return; }",
+         "pm.collectionVariables.set('auditPolls', 0);",
+         "pm.test('in the audit trail: ' + wanted.join(', '), () => pm.expect(missing, 'missing').to.eql([]));"
+        ]
+       }
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "variable": [
+  {
+   "key": "runId",
+   "value": ""
+  },
+  {
+   "key": "runUuid",
+   "value": ""
+  }
+ ]
+}

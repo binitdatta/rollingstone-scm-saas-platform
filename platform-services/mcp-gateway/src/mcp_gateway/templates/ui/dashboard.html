@@ -1,0 +1,64 @@
+{% extends "base.html" %}
+{% import "macros.html" as m %}
+{% block title %}Overview{% endblock %}
+{% block band %}{{ m.band('Overview', 'bi-speedometer2', "The tenant's MCP servers, what its agents called in the last 24 hours and the proposals waiting for a person.") }}{% endblock %}
+{% block content %}
+{{ m.scope_bar(scope, scopes, csrf, actor) }}
+{% if not d %}
+<div class="alert alert-info d-flex gap-2 align-items-center"><i class="bi bi-info-circle"></i><div>No ACTIVE tenant is registered at the gateway yet. Tenants arrive from platform-management-service over Kafka.</div></div>
+{% else %}
+<h2 class="h6 text-uppercase text-secondary fw-bold mb-2">Last 24 hours</h2>
+<div class="row g-2 mb-3">
+    <div class="col-6 col-md-4 col-xl"><a class="scm-type-tile" href="/ui/tool-calls"><div class="small fw-semibold"><i class="bi bi-activity me-1"></i>Tool calls</div>
+        <div class="scm-count tc-num mt-1">{{ d.calls24h }}</div><div class="small text-secondary">all outcomes</div></a></div>
+    <div class="col-6 col-md-4 col-xl"><a class="scm-type-tile" href="/ui/tool-calls?status=DENIED"><div class="small fw-semibold"><i class="bi bi-shield-x me-1"></i>Denied</div>
+        <div class="scm-count tc-num mt-1">{{ d.denied24h }}</div><div class="small text-secondary">no grant, tool off, not an agent</div></a></div>
+    <div class="col-6 col-md-4 col-xl"><a class="scm-type-tile" href="/ui/tool-calls?status=FAILED"><div class="small fw-semibold"><i class="bi bi-x-octagon me-1"></i>Failed</div>
+        <div class="scm-count tc-num mt-1">{{ d.failed24h }}</div><div class="small text-secondary">service refused or did not answer</div></a></div>
+    <div class="col-6 col-md-4 col-xl"><a class="scm-type-tile" href="/ui/proposals?status=PENDING_APPROVAL"><div class="small fw-semibold"><i class="bi bi-hourglass-split me-1"></i>Waiting for a person</div>
+        <div class="scm-count tc-num mt-1">{{ d.pendingProposals }}</div><div class="small text-secondary">proposals PENDING_APPROVAL</div></a></div>
+    <div class="col-6 col-md-4 col-xl"><a class="scm-type-tile" href="/ui/grants"><div class="small fw-semibold"><i class="bi bi-key me-1"></i>Active grants</div>
+        <div class="scm-count tc-num mt-1">{{ d.activeGrants }}</div><div class="small text-secondary">agent × tool</div></a></div>
+</div>
+<div class="row g-3 mb-3">
+    {% for s in d.servers %}
+    <div class="col-md-4"><div class="card h-100"><div class="card-body">
+        <div class="d-flex justify-content-between align-items-start mb-2">
+            <h2 class="h6 fw-bold mb-0"><i class="bi bi-hdd-network me-1"></i><a href="/ui/servers/{{ s.serverCode }}">{{ s.serverCode }}</a></h2>
+            {{ m.status(s.health or 'UNKNOWN') }}</div>
+        <div class="scm-endpoint mb-2">{{ s.endpoint.uri }}</div>
+        <dl class="scm-kv small">
+            <dt>Tools on</dt><dd>{{ s.toolsActive }} of {{ s.tools }}</dd>
+            <dt>Calls 24 h</dt><dd>{{ s.calls24h }} <span class="text-secondary fw-normal">({{ s.failures24h }} not successful)</span></dd>
+            <dt>Calls go to</dt><dd><code>{{ s.endpoint.audience }}</code></dd>
+            <dt>Version</dt><dd>v{{ s.version }} · MCP {{ s.protocolVersion }}</dd>
+        </dl>
+    </div></div></div>
+    {% endfor %}
+</div>
+<div class="row g-3">
+    <div class="col-lg-7"><div class="card h-100">
+        <div class="card-header"><i class="bi bi-activity me-1"></i>Latest tool calls</div>
+        <div class="tc-table-wrap"><table class="table table-tc align-middle">
+            <thead><tr><th>When (UTC)</th><th>Agent</th><th>Tool</th><th>Status</th><th class="text-end">ms</th></tr></thead>
+            <tbody>
+            {% for c in d.recentCalls %}
+            <tr><td class="small"><a href="/ui/tool-calls/{{ c.invocationId }}">{{ m.ts(c.requestedAt) }}</a></td>
+                <td class="small">{{ c.agentClientId }}</td><td class="small"><code>{{ c.server }}.{{ c.tool }}</code></td>
+                <td>{{ m.status(c.status) }}{% if c.reason %} <span class="scm-reason">{{ c.reason }}</span>{% endif %}</td>
+                <td class="tc-num small text-end">{{ c.durationMs if c.durationMs is not none else '-' }}</td></tr>
+            {% else %}{{ m.empty(5, 'No agent has called a tool yet.') }}{% endfor %}
+            </tbody></table></div></div></div>
+    <div class="col-lg-5"><div class="card h-100">
+        <div class="card-header"><i class="bi bi-hourglass-split me-1"></i>Proposals waiting for a person</div>
+        <div class="tc-table-wrap"><table class="table table-tc align-middle">
+            <thead><tr><th>Proposal</th><th>Expires (UTC)</th></tr></thead>
+            <tbody>
+            {% for p in d.recentProposals %}
+            <tr><td class="small"><a href="/ui/proposals/{{ p.proposalId }}">{{ p.summary }}</a><div class="text-secondary">{{ p.agentClientId }}</div></td>
+                <td class="small">{{ m.ts(p.expiresAt) }}</td></tr>
+            {% else %}{{ m.empty(2, 'Nothing is waiting.') }}{% endfor %}
+            </tbody></table></div></div></div>
+</div>
+{% endif %}
+{% endblock %}

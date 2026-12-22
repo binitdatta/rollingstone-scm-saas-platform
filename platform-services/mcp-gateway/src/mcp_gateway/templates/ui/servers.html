@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% import "macros.html" as m %}
+{% block title %}Servers & tools{% endblock %}
+{% block band %}{{ m.band('Servers & tools', 'bi-hdd-network', 'One MCP server per business domain. Each is a Streamable HTTP endpoint an agent connects to with its own bearer token.') }}{% endblock %}
+{% block content %}
+{{ m.scope_bar(scope, scopes, csrf, actor) }}
+<div class="card"><div class="tc-table-wrap"><table class="table table-tc align-middle">
+    <thead><tr><th>Server</th><th>Endpoint</th><th>Health</th><th>Tools on</th><th>Calls 24 h</th><th>Version</th><th>Token for</th></tr></thead>
+    <tbody>
+    {% for s in servers %}
+    <tr><td class="fw-semibold"><a href="/ui/servers/{{ s.serverCode }}">{{ s.serverCode }}</a><div class="small text-secondary">{{ s.trustTier }}</div></td>
+        <td class="scm-endpoint">{{ s.endpoint.uri }}<div class="text-secondary">{{ s.endpoint.transport }}</div></td>
+        <td>{{ m.status(s.health or 'UNKNOWN') }}</td>
+        <td class="tc-num">{{ s.toolsActive }} / {{ s.tools }}</td>
+        <td class="tc-num">{{ s.calls24h }}{% if s.failures24h %} <span class="text-danger small">({{ s.failures24h }} not ok)</span>{% endif %}</td>
+        <td class="small">v{{ s.version }}<div class="scm-hash">{{ s.manifestHash[:16] }}…</div></td>
+        <td class="small"><code>{{ s.endpoint.audience }}</code></td></tr>
+    {% else %}{{ m.empty(7, 'This tenant has no MCP servers yet (they are created when the tenant becomes ACTIVE).') }}{% endfor %}
+    </tbody></table></div></div>
+{% endblock %}

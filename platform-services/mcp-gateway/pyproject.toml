@@ -1,0 +1,32 @@
+[project]
+name = "scm-mcp-gateway"
+version = "1.0.0"
+description = "Rollingstone SCM MCP gateway: the Java services' read APIs as MCP tools for AI agents, plus proposals for human approval"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "mcp==2.4.0",
+    "flask==3.1.3",
+    "a2wsgi==1.10.11",
+    "uvicorn==0.58.0",
+    "pymysql==1.2.4",
+    "pyjwt[crypto]==2.15.1",
+    "httpx==0.29.0",
+    "confluent-kafka==2.16.2",
+]
+
+[project.scripts]
+mcp-gateway = "mcp_gateway.main:main"
+
+[dependency-groups]
+dev = ["pytest==9.2.0"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/mcp_gateway"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]

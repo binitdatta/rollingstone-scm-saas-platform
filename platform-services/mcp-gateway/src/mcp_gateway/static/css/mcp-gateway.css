@@ -1,0 +1,9 @@
+/* mcp-gateway additions to scm-platform.css: statuses of tool calls, proposals, health and tool effects. */
+.scm-status-PROPOSED, .scm-status-UP, .scm-status-EXECUTED { background: #e3f3ea; color: #11713f; border-color: #bfe3cd; }
+.scm-status-DUPLICATE, .scm-status-AUTHORIZED, .scm-status-READ, .scm-status-CLIENT_ERROR { background: var(--tc-blue-soft); color: var(--tc-blue-dark); border-color: #c9d4ff; }
+.scm-status-PROPOSAL, .scm-status-RUNNING { background: #fff4dd; color: #8a5a00; border-color: #f3dca8; }
+.scm-status-DOWN, .scm-status-TIMEOUT, .scm-status-UNREACHABLE, .scm-status-SERVER_ERROR, .scm-status-TOO_LARGE { background: #fde2e1; color: #b42318; border-color: #f7c5c2; }
+.scm-status-UNKNOWN, .scm-status-NOT_REQUIRED { background: #eceff6; color: #46506b; border-color: #d5dae8; }
+.scm-endpoint { font-family: var(--bs-font-monospace); font-size: .82rem; overflow-wrap: anywhere; }
+.scm-hash { font-family: var(--bs-font-monospace); font-size: .74rem; color: var(--tc-muted); overflow-wrap: anywhere; }
+.scm-reason { font-family: var(--bs-font-monospace); font-size: .78rem; font-weight: 600; color: #b42318; }

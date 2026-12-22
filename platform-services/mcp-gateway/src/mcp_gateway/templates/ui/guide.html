@@ -1,0 +1,63 @@
+{% extends "base.html" %}
+{% import "macros.html" as m %}
+{% block title %}Intern guide{% endblock %}
+{% block band %}{{ m.band('Intern guide', 'bi-mortarboard', 'How an AI agent reaches the SCM services, and what the gateway records on the way.') }}{% endblock %}
+{% block content %}
+<div class="row g-3">
+<div class="col-lg-7">
+<div class="card mb-3"><div class="card-header"><i class="bi bi-signpost-split me-1"></i>The path of one tool call</div><div class="card-body small">
+<ol class="mb-0">
+    <li class="mb-2"><strong>The agent gets a token.</strong> Each agent is a Keycloak client (client credentials), e.g. <code>scm-agent-acme-buyer</code>,
+        with the realm role <code>ai-agent</code>, a <code>tenant_id</code> and audience <code>scm-mcp-gateway</code>.</li>
+    <li class="mb-2"><strong>It connects to an MCP server</strong> with <code>Authorization: Bearer …</code>: <code>{{ public_url }}/mcp/inventory</code>,
+        <code>/mcp/orders</code> or <code>/mcp/procurement</code> (Streamable HTTP). Without a valid token the answer is 401 with a
+        <code>resource_metadata</code> link (OAuth protected resource metadata); a token without <code>ai-agent</code> gets 403.</li>
+    <li class="mb-2"><strong>The gateway decides.</strong> In this order: tenant ACTIVE → caller is an agent → tool switched on → an active grant
+        for this agent and tool. A "no" is recorded (DENY, tool exception, ToolCallDenied event) and the model gets <code>DENIED [reason]</code>.</li>
+    <li class="mb-2"><strong>Token exchange.</strong> The gateway exchanges the agent's token at Keycloak (RFC 8693, standard token exchange) for one
+        whose audience is the domain service. The service sees the agent as the caller (actor type <code>AI_AGENT</code>), with the agent's tenant.</li>
+    <li class="mb-2"><strong>The call and its evidence.</strong> A read goes to the service's REST API (one retry on timeout or 5xx). Each attempt
+        keeps HTTP status, size and SHA-256 of the answer; the answer itself is not stored.</li>
+    <li><strong>Proposals.</strong> <code>propose_*</code> tools check the facts first (does the order exist, is there that much stock), then
+        record a proposal with an approval id and the SHA-256 of exactly what would be done. Nothing is executed here.</li>
+</ol></div></div>
+<div class="card mb-3"><div class="card-header"><i class="bi bi-terminal me-1"></i>Try it with curl</div><div class="card-body">
+<pre class="scm-json mb-0"># 1. a token for the ACME buyer agent (secret from infrastructure/.env)
+TOKEN=$(curl -s {{ issuer }}/protocol/openid-connect/token \
+  -d grant_type=client_credentials -d client_id=scm-agent-acme-buyer \
+  -d client_secret="$SCM_AGENT_ACME_BUYER_SECRET" | jq -r .access_token)
+
+# 2. list the procurement tools
+curl -s {{ public_url }}/mcp/procurement -H "Authorization: Bearer $TOKEN" \
+  -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' \
+  -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' | jq '.result.tools[].name'
+
+# 3. call one (X-Agent-Run-Id groups the calls of one agent run)
+curl -s {{ public_url }}/mcp/procurement -H "Authorization: Bearer $TOKEN" \
+  -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' \
+  -H "X-Agent-Run-Id: $(uuidgen)" \
+  -d '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"list_purchase_orders","arguments":{"size":5}}}'</pre>
+</div></div>
+</div>
+<div class="col-lg-5">
+<div class="card mb-3"><div class="card-header"><i class="bi bi-people me-1"></i>Who does what</div><div class="card-body small">
+    <dl class="scm-kv">
+        <dt><code>ai-agent</code></dt><dd class="fw-normal">calls tools (MCP only; this UI and the REST API are for people)</dd>
+        <dt><code>ai-governance-admin</code></dt><dd class="fw-normal">grants and revokes tools, sets timeouts and size limits, switches tools off</dd>
+        <dt><code>tenant-admin</code></dt><dd class="fw-normal">the same, for the own tenant</dd>
+        <dt><code>ai-agent-operator</code></dt><dd class="fw-normal">watches calls, withdraws proposals</dd>
+        <dt><code>tenant-viewer</code>, <code>auditor</code></dt><dd class="fw-normal">read</dd>
+        <dt><code>platform-admin</code></dt><dd class="fw-normal">any tenant (pick it above each page)</dd>
+        <dt><code>platform-support</code></dt><dd class="fw-normal">any tenant, read only</dd>
+    </dl></div></div>
+<div class="card mb-3"><div class="card-header"><i class="bi bi-database me-1"></i>Where it is kept</div><div class="card-body small">
+    <p><code>scm_mcp_registry_db</code>: <code>mcp_server</code> → <code>server_version</code> → <code>server_endpoint</code>; <code>tool_definition</code> →
+        <code>tool_version</code> (input schema, hash) → <code>tool_policy</code>, <code>tool_permission</code>, <code>tool_grant</code>; <code>active_tool</code>.</p>
+    <p>Per call: <code>tool_request</code>, <code>authorization_check</code>, <code>tool_attempt</code>, <code>tool_result</code>, <code>tool_exception</code>,
+        <code>tool_metric</code>; proposals in <code>business_command</code> + <code>approval_binding</code>. Authorization checks, results and
+        approval bindings are append-only (database triggers refuse updates and deletes).</p>
+    <p class="mb-0">Events go through <code>outbox_event</code> to <code>scm.mcp-gateway.events.v1</code> and, as AI audit envelopes, to
+        <code>scm.audit.events.v1</code>.</p></div></div>
+</div>
+</div>
+{% endblock %}

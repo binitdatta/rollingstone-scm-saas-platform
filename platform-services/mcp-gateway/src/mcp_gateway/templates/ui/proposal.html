@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% import "macros.html" as m %}
+{% block title %}Proposal{% endblock %}
+{% block band %}{% call m.band('Proposal', 'bi-hourglass-split', p.summary) %}<li class="breadcrumb-item"><a href="/ui/proposals">Proposals</a></li>{% endcall %}{% endblock %}
+{% block content %}
+{{ m.scope_bar(scope, scopes, csrf, actor) }}
+{% if p.status == 'PENDING_APPROVAL' %}
+<div class="alert alert-warning d-flex gap-2 align-items-start"><i class="bi bi-hourglass-split"></i><div>Waiting for a person. Nothing has changed in
+    <strong>{{ p.targetService }}</strong>. If nobody decides by {{ m.ts(p.expiresAt) }} UTC it expires.</div></div>
+{% endif %}
+<div class="row g-3">
+    <div class="col-lg-6">
+        <div class="card mb-3"><div class="card-header"><i class="bi bi-info-circle me-1"></i>Proposal</div><div class="card-body">
+            <dl class="scm-kv">
+                <dt>Status</dt><dd>{{ m.status(p.status) }}</dd>
+                <dt>What</dt><dd>{{ p.summary }}</dd>
+                <dt>Type</dt><dd><code>{{ p.commandType }}</code> → {{ p.targetService }}</dd>
+                <dt>Proposed by</dt><dd>{{ p.agentClientId }}</dd>
+                <dt>Proposed (UTC)</dt><dd>{{ m.ts(p.createdAt) }}</dd>
+                <dt>Expires (UTC)</dt><dd>{{ m.ts(p.expiresAt) }}</dd>
+                <dt>Tool call</dt><dd><a href="/ui/tool-calls/{{ p.invocationId }}" class="scm-hash">{{ p.invocationId }}</a></dd>
+                <dt>Proposal id</dt><dd class="scm-hash">{{ p.proposalId }}</dd>
+                <dt>Approval id</dt><dd class="scm-hash">{{ p.approvalId }}</dd>
+                <dt>Action SHA-256</dt><dd class="scm-hash">{{ p.actionHash }}</dd>
+                {% if p.decidedAt %}<dt>Decided</dt><dd>{{ m.ts(p.decidedAt) }} by {{ p.decidedBy }}{% if p.decisionNote %}<div class="small fw-normal">{{ p.decisionNote }}</div>{% endif %}</dd>{% endif %}
+            </dl></div></div>
+        <div class="card mb-3"><div class="card-header"><i class="bi bi-chat-left-text me-1"></i>The agent's rationale</div>
+            <div class="card-body small">{{ p.rationale or '-' }}</div></div>
+        {% if can_withdraw and p.status == 'PENDING_APPROVAL' %}
+        <div class="card mb-3"><div class="card-header"><i class="bi bi-x-circle me-1"></i>Withdraw</div><div class="card-body">
+            <form action="/ui/proposals/{{ p.proposalId }}/withdraw" method="post" class="d-flex gap-2 align-items-end">
+                <input type="hidden" name="_csrf" value="{{ csrf }}">
+                <div class="flex-grow-1"><label class="form-label small" for="reason">Reason</label>
+                    <input class="form-control form-control-sm" id="reason" name="reason" required minlength="3" maxlength="500" placeholder="e.g. agent misread the count"></div>
+                <button class="btn btn-sm btn-outline-danger" type="submit">Withdraw</button></form>
+            <p class="small text-secondary mt-2 mb-0">An operator can take back what an agent proposed before anyone approves it. Approving and rejecting happen in the approval inbox.</p>
+        </div></div>
+        {% endif %}
+    </div>
+    <div class="col-lg-6"><div class="card"><div class="card-header"><i class="bi bi-braces me-1"></i>What would be done <span class="small text-secondary">- the action hash covers exactly this</span></div>
+        <div class="card-body"><pre class="scm-json mb-0">{{ payload }}</pre></div></div></div>
+</div>
+{% endblock %}

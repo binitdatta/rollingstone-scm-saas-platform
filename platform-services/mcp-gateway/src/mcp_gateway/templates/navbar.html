@@ -1,0 +1,61 @@
+{#- Top navbar. Entries follow the caller's roles; the pages and the API enforce them anyway. -#}
+{% macro active(prefix) %}{{ 'active' if current_path.startswith(prefix) }}{% endmacro %}
+<nav class="navbar navbar-expand-xl navbar-dark tc-navbar sticky-top">
+    <div class="container-xxl">
+        <a class="navbar-brand d-flex align-items-center gap-2" href="/">
+            <i class="bi bi-robot"></i><span>Rollingstone SCM <span class="tc-brand-sub">· MCP Gateway</span></span></a>
+        <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#scmNav"
+                aria-controls="scmNav" aria-expanded="false" aria-label="Toggle navigation"><span class="navbar-toggler-icon"></span></button>
+        <div class="collapse navbar-collapse" id="scmNav">
+            {% if actor %}
+            <ul class="navbar-nav me-auto gap-xl-1">
+                <li class="nav-item"><a class="nav-link {{ active('/ui/dashboard') }}" href="/ui/dashboard"><i class="bi bi-speedometer2 me-1"></i>Overview</a></li>
+                <li class="nav-item"><a class="nav-link {{ active('/ui/servers') }}" href="/ui/servers"><i class="bi bi-hdd-network me-1"></i>Servers &amp; tools</a></li>
+                <li class="nav-item"><a class="nav-link {{ active('/ui/grants') }}" href="/ui/grants"><i class="bi bi-key me-1"></i>Grants</a></li>
+                <li class="nav-item"><a class="nav-link {{ active('/ui/agents') }}" href="/ui/agents"><i class="bi bi-robot me-1"></i>Agents</a></li>
+                <li class="nav-item"><a class="nav-link {{ active('/ui/tool-calls') }}" href="/ui/tool-calls"><i class="bi bi-activity me-1"></i>Tool calls</a></li>
+                <li class="nav-item"><a class="nav-link {{ active('/ui/proposals') }}" href="/ui/proposals"><i class="bi bi-hourglass-split me-1"></i>Proposals</a></li>
+                {% if actor.is_staff %}
+                <li class="nav-item"><a class="nav-link {{ active('/ui/tenants') }}" href="/ui/tenants"><i class="bi bi-buildings me-1"></i>Tenants</a></li>
+                {% endif %}
+                <li class="nav-item dropdown">
+                    <a class="nav-link dropdown-toggle" href="#" role="button" data-bs-toggle="dropdown" aria-expanded="false"><i class="bi bi-box-arrow-up-right me-1"></i>More</a>
+                    <ul class="dropdown-menu tc-menu">
+                        <li><h6 class="dropdown-header">This service</h6></li>
+                        <li><a class="dropdown-item" href="/actuator/health" target="_blank" rel="noopener"><i class="bi bi-heart-pulse"></i>Health</a></li>
+                        <li><hr class="dropdown-divider"></li>
+                        <li><h6 class="dropdown-header">The services behind the tools</h6></li>
+                        <li><a class="dropdown-item" href="{{ ui['inventory'] }}" target="_blank" rel="noopener"><i class="bi bi-boxes"></i>Inventory</a></li>
+                        <li><a class="dropdown-item" href="{{ ui['order-management'] }}" target="_blank" rel="noopener"><i class="bi bi-receipt"></i>Order management</a></li>
+                        <li><a class="dropdown-item" href="{{ ui['purchase-order'] }}" target="_blank" rel="noopener"><i class="bi bi-cart-check"></i>Purchase orders</a></li>
+                        <li><hr class="dropdown-divider"></li>
+                        <li><a class="dropdown-item" href="{{ ui['platform'] }}" target="_blank" rel="noopener"><i class="bi bi-boxes"></i>Platform management (tenants)</a></li>
+                        <li><a class="dropdown-item" href="{{ ui['audit'] }}" target="_blank" rel="noopener"><i class="bi bi-journal-check"></i>Audit (AI events)</a></li>
+                    </ul>
+                </li>
+                <li class="nav-item"><a class="nav-link {{ active('/ui/guide') }}" href="/ui/guide"><i class="bi bi-mortarboard me-1"></i>Intern guide</a></li>
+            </ul>
+            {% endif %}
+            <div class="ms-auto d-flex align-items-center gap-2">
+                {% if not actor %}
+                <a class="btn btn-sm tc-nav-btn" href="/oauth2/authorization/keycloak"><i class="bi bi-box-arrow-in-right me-1"></i>Sign in with Keycloak</a>
+                {% else %}
+                <div class="dropdown">
+                    <button class="btn btn-sm tc-nav-btn dropdown-toggle d-flex align-items-center gap-2" type="button" data-bs-toggle="dropdown" aria-expanded="false">
+                        <i class="bi bi-person-circle"></i><span>{{ actor.name or actor.display }}</span>
+                        <span class="scm-role d-none d-md-inline">{{ 'platform' if actor.is_staff else 'own tenant' }}</span>
+                    </button>
+                    <ul class="dropdown-menu dropdown-menu-end tc-menu">
+                        <li><h6 class="dropdown-header">Signed in</h6></li>
+                        <li class="px-3 pb-2"><div class="d-flex flex-wrap gap-1">{% for r in actor.roles|sort %}<span class="badge text-bg-light border">{{ r }}</span>{% endfor %}</div></li>
+                        <li><a class="dropdown-item" href="/ui/me"><i class="bi bi-person-vcard"></i>My access &amp; token claims</a></li>
+                        <li><hr class="dropdown-divider"></li>
+                        <li><form action="/logout" method="post" class="px-2"><input type="hidden" name="_csrf" value="{{ csrf }}">
+                            <button type="submit" class="dropdown-item"><i class="bi bi-box-arrow-right"></i>Sign out (ends Keycloak session)</button></form></li>
+                    </ul>
+                </div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</nav>

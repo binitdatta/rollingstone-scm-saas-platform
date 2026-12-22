@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% import "macros.html" as m %}
+{% block title %}My access{% endblock %}
+{% block band %}{{ m.band('My access', 'bi-person-vcard', 'Who the gateway thinks you are, from the access token Keycloak issued for this session.') }}{% endblock %}
+{% block content %}
+<div class="row g-3">
+    <div class="col-lg-5"><div class="card"><div class="card-header"><i class="bi bi-person me-1"></i>You</div><div class="card-body">
+        <dl class="scm-kv">
+            <dt>Name</dt><dd>{{ actor.name or '-' }}</dd><dt>Username</dt><dd>{{ actor.username or '-' }}</dd>
+            <dt>Tenant</dt><dd class="scm-hash">{{ actor.tenant_id or 'none (platform)' }}</dd>
+            <dt>Roles</dt><dd>{% for r in actor.roles|sort %}<span class="badge text-bg-light border">{{ r }}</span> {% endfor %}</dd>
+            <dt>Can change grants and tools</dt><dd>{{ 'yes' if can_change else 'no' }}</dd>
+            <dt>Can withdraw proposals</dt><dd>{{ 'yes' if can_withdraw else 'no' }}</dd>
+            <dt>Can call tools</dt><dd>{{ 'yes (ai-agent)' if actor.is_agent else 'no: only agents with the ai-agent role call tools' }}</dd>
+        </dl></div></div></div>
+    <div class="col-lg-7"><div class="card"><div class="card-header"><i class="bi bi-braces me-1"></i>Access token claims</div>
+        <div class="card-body"><pre class="scm-json mb-0">{{ claims }}</pre></div></div></div>
+</div>
+{% endblock %}

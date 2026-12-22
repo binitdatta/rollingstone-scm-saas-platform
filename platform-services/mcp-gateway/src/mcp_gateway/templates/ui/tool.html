@@ -1,0 +1,81 @@
+{% extends "base.html" %}
+{% import "macros.html" as m %}
+{% block title %}{{ t.server }}.{{ t.name }}{% endblock %}
+{% block band %}{% call m.band(t.name, 'bi-tools', t.description) %}<li class="breadcrumb-item"><a href="/ui/servers">Servers &amp; tools</a></li><li class="breadcrumb-item"><a href="/ui/servers/{{ t.server }}">{{ t.server }}</a></li>{% endcall %}{% endblock %}
+{% block content %}
+{{ m.scope_bar(scope, scopes, csrf, actor) }}
+<div class="row g-3 mb-3">
+    <div class="col-lg-5">
+        <div class="card mb-3"><div class="card-header"><i class="bi bi-info-circle me-1"></i>Tool</div><div class="card-body">
+            <dl class="scm-kv">
+                <dt>Server</dt><dd><a href="/ui/servers/{{ t.server }}">{{ t.server }}</a></dd>
+                <dt>Effect</dt><dd>{{ m.status(t.effect) }} <span class="small text-secondary fw-normal">{{ 'reads only; safe to retry' if t.effect == 'READ' else 'records a proposal; a person approves before anything changes' }}</span></dd>
+                <dt>Switched</dt><dd>{{ m.status('ACTIVE' if t.enabled else 'INACTIVE') }}</dd>
+                <dt>Version</dt><dd>v{{ t.version }} <span class="scm-hash">{{ t.schemaHash[:24] }}…</span></dd>
+                <dt>Needs</dt><dd>{% for p in t.permissions %}<code>{{ p.resource }}:{{ p.action }}</code> <span class="small text-secondary fw-normal">({{ p.scope }})</span><br>{% endfor %}</dd>
+            </dl></div></div>
+        <div class="card mb-3"><div class="card-header"><i class="bi bi-sliders me-1"></i>Policy</div><div class="card-body">
+            {% if can_change %}
+            <form action="/ui/servers/{{ t.server }}/tools/{{ t.name }}/policy" method="post" class="row g-2 align-items-end">
+                <input type="hidden" name="_csrf" value="{{ csrf }}"><input type="hidden" name="rowVersion" value="{{ t.policy.rowVersion }}">
+                <div class="col-5"><label class="form-label small" for="timeoutSeconds">Timeout (s, 1-60)</label>
+                    <input class="form-control form-control-sm" id="timeoutSeconds" name="timeoutSeconds" type="number" min="1" max="60" value="{{ t.policy.timeoutSeconds }}" required></div>
+                <div class="col-7"><label class="form-label small" for="maxResultBytes">Max answer (bytes)</label>
+                    <input class="form-control form-control-sm" id="maxResultBytes" name="maxResultBytes" type="number" min="1024" max="1048576" value="{{ t.policy.maxResultBytes }}" required></div>
+                <div class="col-12 small text-secondary">Approval: <strong>{{ 'always required' if t.policy.approvalRequired else 'not required' }}</strong> (fixed by the effect).</div>
+                <div class="col-12"><button class="btn btn-sm btn-primary" type="submit"><i class="bi bi-save me-1"></i>Save policy</button></div>
+            </form>
+            {% else %}
+            <dl class="scm-kv"><dt>Timeout</dt><dd>{{ t.policy.timeoutSeconds }} s</dd><dt>Max answer</dt><dd>{{ '{:,}'.format(t.policy.maxResultBytes) }} bytes</dd>
+                <dt>Approval</dt><dd>{{ 'required' if t.policy.approvalRequired else 'not required' }}</dd></dl>
+            {% endif %}
+        </div></div>
+        {% if can_change %}
+        <div class="card mb-3"><div class="card-header"><i class="bi bi-toggle-on me-1"></i>{{ 'Switch off for the whole tenant' if t.enabled else 'Switch back on' }}</div><div class="card-body">
+            <form action="/ui/servers/{{ t.server }}/tools/{{ t.name }}/{{ 'disable' if t.enabled else 'enable' }}" method="post" class="d-flex gap-2 align-items-end">
+                <input type="hidden" name="_csrf" value="{{ csrf }}"><input type="hidden" name="rowVersion" value="{{ t.rowVersion }}">
+                <div class="flex-grow-1"><label class="form-label small" for="reason">Reason{{ '' if t.enabled else ' (optional)' }}</label>
+                    <input class="form-control form-control-sm" id="reason" name="reason" maxlength="500" {{ 'required minlength=3' if t.enabled }} placeholder="{{ 'e.g. wrong answers under investigation' if t.enabled else '' }}"></div>
+                <button class="btn btn-sm {{ 'btn-outline-danger' if t.enabled else 'btn-outline-success' }}" type="submit">{{ 'Switch off' if t.enabled else 'Switch on' }}</button>
+            </form>
+            <p class="small text-secondary mt-2 mb-0">Off: every agent's call is denied with <code>TOOL_DISABLED</code>, whatever its grants.</p>
+        </div></div>
+        {% endif %}
+    </div>
+    <div class="col-lg-7">
+        <div class="card mb-3"><div class="card-header"><i class="bi bi-key me-1"></i>Grants <span class="small text-secondary">- which agents may call it</span></div>
+            <div class="tc-table-wrap"><table class="table table-tc align-middle">
+                <thead><tr><th>Agent</th><th>Status</th><th>Valid until (UTC)</th><th>By</th><th></th></tr></thead><tbody>
+                {% for gr in t.grants %}
+                <tr><td class="small fw-semibold">{{ gr.agentClientId }}</td><td>{{ m.status(gr.status) }}</td><td class="small">{{ m.ts(gr.validUntil) if gr.validUntil else 'no end' }}</td>
+                    <td class="small">{{ gr.createdBy }}</td>
+                    <td class="text-end">{% if can_change and gr.status == 'ACTIVE' %}
+                        <form action="/ui/grants/{{ gr.id }}/revoke" method="post" class="d-inline"><input type="hidden" name="_csrf" value="{{ csrf }}">
+                            <input type="hidden" name="rowVersion" value="{{ gr.rowVersion }}"><input type="hidden" name="reason" value="revoked on the tool page">
+                            <button class="btn btn-sm btn-outline-danger" type="submit">Revoke</button></form>{% endif %}</td></tr>
+                {% else %}{{ m.empty(5, 'No agent has been granted this tool.') }}{% endfor %}
+                </tbody></table></div>
+            {% if can_change %}
+            <div class="card-body border-top">
+                <form action="/ui/grants" method="post" class="row g-2 align-items-end">
+                    <input type="hidden" name="_csrf" value="{{ csrf }}"><input type="hidden" name="tool" value="{{ t.server }}.{{ t.name }}">
+                    <div class="col-md-6"><label class="form-label small" for="agentClientId">Agent client id</label>
+                        <input class="form-control form-control-sm" id="agentClientId" name="agentClientId" required pattern="scm-agent-[a-z0-9][a-z0-9-]+" placeholder="scm-agent-acme-buyer"></div>
+                    <div class="col-md-4"><label class="form-label small" for="validUntil">Valid until (UTC, optional)</label>
+                        <input class="form-control form-control-sm" id="validUntil" name="validUntil" type="datetime-local"></div>
+                    <div class="col-md-2"><button class="btn btn-sm btn-primary w-100" type="submit"><i class="bi bi-plus-lg me-1"></i>Grant</button></div>
+                </form></div>
+            {% endif %}
+        </div>
+        <div class="card mb-3"><div class="card-header"><i class="bi bi-braces me-1"></i>Input schema <span class="small text-secondary">- what the agent's model sees, generated from the tool's signature</span></div>
+            <div class="card-body"><pre class="scm-json mb-0">{{ schema }}</pre></div></div>
+    </div>
+</div>
+<div class="card"><div class="card-header"><i class="bi bi-activity me-1"></i>Latest calls of this tool</div>
+<div class="tc-table-wrap"><table class="table table-tc align-middle">
+    <thead><tr><th>When (UTC)</th><th>Agent</th><th>Status</th><th class="text-end">ms</th></tr></thead><tbody>
+    {% for c in calls %}<tr><td class="small"><a href="/ui/tool-calls/{{ c.invocationId }}">{{ m.ts(c.requestedAt) }}</a></td><td class="small">{{ c.agentClientId }}</td>
+        <td>{{ m.status(c.status) }}{% if c.reason %} <span class="scm-reason">{{ c.reason }}</span>{% endif %}</td><td class="tc-num small text-end">{{ c.durationMs if c.durationMs is not none else '-' }}</td></tr>
+    {% else %}{{ m.empty(4, 'Not called yet.') }}{% endfor %}
+    </tbody></table></div></div>
+{% endblock %}

@@ -1,4 +1,4 @@
-# Code generators used to build purchase-order-service, inbound-service and order-management-service
+# Code generators used to build purchase-order-service, inbound-service, order-management-service and later services
 
 Kept as starting points for the next services. Copy one, change the spec at
 its top, run it once, then review and commit what it wrote. Python standard library only.
@@ -91,6 +91,20 @@ would add secrets to `.env`).
 
 Written by hand in warehouse-outbound-service for this one: `OutboundStaged` (in `engine/OutboundState`), the
 `engine/ShipmentFeedback` listener on `scm.shipping.events.v1`, and the stand-in ship removed.
+
+## mcp-gateway (7117, Python)
+
+Run in this order. Checked on 2026-12-22 in a scratch copy of the repository:
+- The schema-edits script, run on main's `database/scm_mcp_registry_db.sql`, reproduces the working schema exactly.
+  Run again, it finds its own edits and changes nothing.
+- The migrations script reproduces the module's `db/` folder exactly.
+- The realm script was not re-run, because it would add secrets to `.env`.
+
+| Script | Writes | Run |
+|---|---|---|
+| `gen-mcp-gateway-schema-edits.py` | Edits `database/scm_mcp_registry_db.sql` in place:<br>• grants per agent client (`agent_client_id`; the agent version is optional)<br>• the call ledger: agent, redacted arguments, correlation id, finish time and duration on `tool_request`; size and HTTP status on `tool_result`; detail on `tool_exception`<br>• proposals in `business_command`: type, agent, summary, rationale, payload, decision<br>Idempotent: a second run finds its own edits | `python3 tools/codegen/gen-mcp-gateway-schema-edits.py` |
+| `gen-mcp-gateway-migrations.py` | Writes `src/mcp_gateway/db/migration`:<br>• V1 (= the schema)<br>• V2 PLATFORM tenant<br>• V3 append-only `authorization_check`, `tool_result` and `approval_binding`<br>It also writes `db/seed-dev/R__dev_tenants.sql`. The service's own runner applies them (`migrations.py`, table `schema_migration_history`) | `python3 tools/codegen/gen-mcp-gateway-migrations.py` |
+| `gen-mcp-gateway-realm-additions.py` | Writes `infrastructure/keycloak/realm/rollingstone-scm-mcp-gateway-additions.json`:<br>• `scm-mcp-gateway` (token-exchange requester, audiences of the three domain services)<br>• `scm-mcp-gateway-web`<br>• 6 agent clients `scm-agent-*` (`ai-agent`, 5-minute tokens, tenant on the service account)<br>• 8 `scm-test-mcp-*` clients<br>• `acme.ai.governor` and `acme.ai.operator`<br>It also adds any missing secrets to `infrastructure/.env` (never printed) | `python3 tools/codegen/gen-mcp-gateway-realm-additions.py`, then `python3 infrastructure/keycloak/render-realm.py` |
 
 ## Other tools
 

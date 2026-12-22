@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% block title %}Welcome{% endblock %}
+{% block content %}
+<section class="tc-hero mb-4">
+    <div class="row g-4 align-items-center">
+        <div class="col-lg-8">
+            <div class="tc-eyebrow tc-eyebrow-light">Rollingstone SCM · Phase 2 · AI workforce</div>
+            <h1>The only door AI agents use</h1>
+            <p class="lead mb-3">AI agents never call the SCM services directly. They connect to this gateway's MCP servers (inventory, orders,
+                procurement), with their own Keycloak identity. The gateway checks the tenant, the agent's role and its grant for the tool,
+                exchanges the agent's token for one the domain service accepts, and records every call. Tools that would change
+                something only record a proposal for a person to approve.</p>
+            {% if not actor %}
+            <a class="btn btn-light btn-lg" href="/oauth2/authorization/keycloak"><i class="bi bi-shield-lock me-1"></i>Sign in with Keycloak</a>
+            {% else %}
+            <a class="btn btn-light btn-lg" href="/ui/dashboard"><i class="bi bi-speedometer2 me-1"></i>Open the overview</a>
+            {% endif %}
+            <a class="btn btn-outline-light btn-lg ms-2" href="/ui/guide"><i class="bi bi-mortarboard me-1"></i>Intern guide</a>
+        </div>
+        <div class="col-lg-4">
+            <div class="row g-2">
+                <div class="col-6"><div class="tc-hero-stat scm-hero-stat"><b>3 servers</b><span>/mcp/inventory · orders · procurement</span></div></div>
+                <div class="col-6"><div class="tc-hero-stat scm-hero-stat"><b>14 tools</b><span>11 read · 3 proposals</span></div></div>
+                <div class="col-6"><div class="tc-hero-stat scm-hero-stat"><b>Token exchange</b><span>the agent's name reaches the service</span></div></div>
+                <div class="col-6"><div class="tc-hero-stat scm-hero-stat"><b>Ledger</b><span>every call, decision and result hash</span></div></div>
+            </div>
+        </div>
+    </div>
+</section>
+<div class="row g-3">
+    <div class="col-md-4"><div class="card h-100"><div class="card-body"><div class="d-flex gap-3"><span class="tc-tile-icon"><i class="bi bi-key"></i></span>
+        <div><h2 class="h6 fw-bold mb-1">Granted, tool by tool</h2>
+        <p class="text-secondary small mb-0">An agent needs the <code>ai-agent</code> role, an ACTIVE tenant and a grant for each tool. A governor grants
+            and revokes; a tool can be switched off for the whole tenant at once.</p></div></div></div></div></div>
+    <div class="col-md-4"><div class="card h-100"><div class="card-body"><div class="d-flex gap-3"><span class="tc-tile-icon"><i class="bi bi-hourglass-split"></i></span>
+        <div><h2 class="h6 fw-bold mb-1">Proposals, not changes</h2>
+        <p class="text-secondary small mb-0">An inventory adjustment, an order hold or a purchase order is checked against live data, then kept as a
+            proposal with the hash of exactly what a person will approve. Nothing changes until the approval inbox (next in Phase 2) says yes.</p></div></div></div></div></div>
+    <div class="col-md-4"><div class="card h-100"><div class="card-body"><div class="d-flex gap-3"><span class="tc-tile-icon"><i class="bi bi-journal-check"></i></span>
+        <div><h2 class="h6 fw-bold mb-1">Every call on the record</h2>
+        <p class="text-secondary small mb-0">Each call keeps its arguments (redacted), the authorization decision, every attempt with HTTP status, size and
+            SHA-256 of the answer, and is announced on Kafka for audit-service as an AI event with the agent and run ids.</p></div></div></div></div></div>
+</div>
+{% endblock %}

@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% import "macros.html" as m %}
+{% block title %}Agents{% endblock %}
+{% block band %}{{ m.band('Agents', 'bi-robot', "Every agent identity this tenant has granted or that has called the gateway. Identities themselves live in Keycloak (client credentials).") }}{% endblock %}
+{% block content %}
+{{ m.scope_bar(scope, scopes, csrf, actor) }}
+<div class="card"><div class="tc-table-wrap"><table class="table table-tc align-middle">
+    <thead><tr><th>Agent client id</th><th>Active grants</th><th>Calls</th><th>Last call (UTC)</th><th></th></tr></thead>
+    <tbody>
+    {% for a in agents %}
+    <tr><td class="fw-semibold">{{ a.agentClientId }}</td><td class="tc-num">{{ a.activeGrants }}</td><td class="tc-num">{{ a.calls }}</td><td class="small">{{ m.ts(a.lastCallAt) }}</td>
+        <td class="text-end small"><a href="/ui/grants?agent={{ a.agentClientId }}">grants</a> · <a href="/ui/tool-calls?agent={{ a.agentClientId }}">calls</a> · <a href="/ui/proposals?agent={{ a.agentClientId }}">proposals</a></td></tr>
+    {% else %}{{ m.empty(5, 'No agents yet.') }}{% endfor %}
+    </tbody></table></div></div>
+{% endblock %}

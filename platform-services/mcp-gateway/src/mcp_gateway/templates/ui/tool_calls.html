@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% import "macros.html" as m %}
+{% block title %}Tool calls{% endblock %}
+{% block band %}{{ m.band('Tool calls', 'bi-activity', 'Every call an agent made through the gateway, allowed or denied. Newest first.') }}{% endblock %}
+{% block content %}
+{{ m.scope_bar(scope, scopes, csrf, actor) }}
+<form class="row g-2 align-items-end mb-3" action="/ui/tool-calls" method="get">
+    <div class="col-sm-3 col-lg-2"><label class="form-label small" for="status">Status</label>
+        <select class="form-select form-select-sm" id="status" name="status"><option value="">Any</option>{% for st in statuses %}<option {{ 'selected' if st == f.status }}>{{ st }}</option>{% endfor %}</select></div>
+    <div class="col-sm-4 col-lg-3"><label class="form-label small" for="agent">Agent</label>
+        <select class="form-select form-select-sm" id="agent" name="agent"><option value="">Any</option>{% for a in agents %}<option {{ 'selected' if a.agentClientId == f.agent }}>{{ a.agentClientId }}</option>{% endfor %}</select></div>
+    <div class="col-sm-3 col-lg-2"><label class="form-label small" for="server">Server</label>
+        <select class="form-select form-select-sm" id="server" name="server"><option value="">Any</option>{% for s in ['inventory', 'orders', 'procurement'] %}<option {{ 'selected' if s == f.server }}>{{ s }}</option>{% endfor %}</select></div>
+    <div class="col-sm-4 col-lg-3"><label class="form-label small" for="tool">Tool</label>
+        <input class="form-control form-control-sm" id="tool" name="tool" value="{{ f.tool or '' }}" placeholder="list_stock_balances"></div>
+    <div class="col-auto"><button class="btn btn-sm btn-primary" type="submit"><i class="bi bi-funnel me-1"></i>Filter</button>
+        <a class="btn btn-sm btn-outline-secondary" href="/ui/tool-calls">Clear</a></div>
+</form>
+<div class="card"><div class="tc-table-wrap"><table class="table table-tc align-middle">
+    <thead><tr><th>When (UTC)</th><th>Agent</th><th>Tool</th><th>Decision</th><th>Status</th><th class="text-end">ms</th><th>Run</th></tr></thead>
+    <tbody>
+    {% for c in p.content %}
+    <tr><td class="small"><a href="/ui/tool-calls/{{ c.invocationId }}">{{ m.ts(c.requestedAt) }}</a></td><td class="small">{{ c.agentClientId }}</td>
+        <td><code>{{ c.server }}.{{ c.tool }}</code> <span class="small text-secondary">v{{ c.toolVersion }}</span></td>
+        <td>{{ m.status(c.decision) }}</td>
+        <td>{{ m.status(c.status) }}{% if c.reason %}<div class="scm-reason">{{ c.reason }}</div>{% endif %}</td>
+        <td class="tc-num small text-end">{{ c.durationMs if c.durationMs is not none else '-' }}</td>
+        <td class="scm-hash">{{ c.agentRunId[:8] }}</td></tr>
+    {% else %}{{ m.empty(7, 'No tool calls match.') }}{% endfor %}
+    </tbody></table></div></div>
+{{ m.pager(p, base) }}
+{% endblock %}

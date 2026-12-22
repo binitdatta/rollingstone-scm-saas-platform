@@ -1,0 +1,146 @@
+"""What the gateway offers: one MCP server per domain and the tools on each.
+
+The code is the source of the catalog; the registry tables (mcp_server, server_version, tool_definition, tool_version,
+tool_permission, tool_policy, active_tool) are its tenant-scoped, versioned record. A change to a tool's name,
+description, input schema, effect or permissions changes the server's manifest hash, which makes a new server version at
+the next start (see registry.py).
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+
+READ = "READ"            # calls a GET of the domain service with the agent's exchanged token
+PROPOSAL = "PROPOSAL"    # records a proposal for a human; changes nothing in the domain service
+
+
+@dataclass(frozen=True)
+class ServerSpec:
+    code: str
+    title: str
+    description: str
+    downstream: str          # key of Settings.downstreams
+    instructions: str
+
+
+@dataclass(frozen=True)
+class ToolSpec:
+    server: str
+    name: str
+    title: str
+    description: str
+    effect: str
+    permissions: tuple[tuple[str, str, str], ...]     # (resource, action, scope) in the domain service
+    timeout_seconds: int = 10
+    max_result_bytes: int = 262144
+    command_type: str | None = None                  # proposals: what a human would be approving
+    target_service: str | None = None
+
+    @property
+    def idempotent(self) -> bool:
+        return self.effect == READ
+
+    @property
+    def approval_required(self) -> bool:
+        return self.effect == PROPOSAL
+
+
+SERVERS: dict[str, ServerSpec] = {
+    "inventory": ServerSpec(
+        "inventory", "Inventory", "Stock, availability, holds and inventory transactions from inventory-service.", "inventory",
+        "Read-only access to the tenant's inventory: availability by facility/owner/item, stock balances by location and lot, "
+        "holds and transactions. To change stock, call propose_inventory_adjustment: it records a proposal that a person "
+        "approves or rejects; nothing changes until then."),
+    "orders": ServerSpec(
+        "orders", "Orders", "Sales orders, fulfillment orders and backorders from order-management-service.", "order-management",
+        "Read-only access to sales orders, their fulfillment orders and backorders. To stop an order, call propose_order_hold: "
+        "it records a proposal for a person to decide; the order is not touched until then."),
+    "procurement": ServerSpec(
+        "procurement", "Procurement", "Purchase orders and expected receipts from purchase-order-service.", "purchase-order",
+        "Read-only access to purchase orders and expected receipts. To buy, call propose_purchase_order: it records a proposal "
+        "that a buyer approves or rejects; no purchase order exists until then."),
+}
+
+TOOLS: list[ToolSpec] = [
+    # ---- inventory
+    ToolSpec("inventory", "get_item_availability", "Item availability",
+             "Available-to-allocate quantity of one item for one owner in one facility: on hand, allocated, held, allocatable, "
+             "with a breakdown by inventory status.", READ, (("availability", "read", "tenant"),)),
+    ToolSpec("inventory", "list_stock_balances", "Stock balances",
+             "Stock balances (item, location, lot, status, on hand, allocated, held, available), filtered by facility, owner, "
+             "item, location, lot or inventory status. Paged, at most 50 rows per page.", READ, (("stock-balance", "read", "tenant"),)),
+    ToolSpec("inventory", "list_inventory_holds", "Inventory holds",
+             "Inventory holds (quality, damage, recall ...), filtered by status, hold type or a search text. Paged.", READ,
+             (("hold", "read", "tenant"),)),
+    ToolSpec("inventory", "list_inventory_transactions", "Inventory transactions",
+             "Inventory transactions (RECEIVE, MOVE, ALLOCATE, ISSUE, ADJUST, HOLD, ...), newest first, filtered by type, time "
+             "window or a search text. Paged.", READ, (("transaction", "read", "tenant"),)),
+    ToolSpec("inventory", "propose_inventory_adjustment", "Propose an inventory adjustment",
+             "Proposes a stock adjustment (positive or negative quantity) of exactly one stock balance - one item at one location, "
+             "narrowed by lot, status or lpn when several balances are there - with a reason code and your rationale. The "
+             "proposal waits for a person to approve it; nothing changes in inventory until then. A negative adjustment must not "
+             "exceed the balance's available quantity (on hand minus allocated and held).", PROPOSAL,
+             (("adjustment", "create", "tenant"),), command_type="inventory.adjustment.create", target_service="inventory-service"),
+    # ---- orders
+    ToolSpec("orders", "get_sales_order", "Sales order",
+             "One sales order by its number: status, customer, ship-to, lines with ordered/allocated/shipped quantities, "
+             "fulfillment orders.", READ, (("sales-order", "read", "tenant"),)),
+    ToolSpec("orders", "list_sales_orders", "Sales orders",
+             "Sales orders filtered by status, channel, customer or a search text, newest first. Paged.", READ,
+             (("sales-order", "read", "tenant"),)),
+    ToolSpec("orders", "list_backorders", "Backorders", "Order lines waiting for stock (backordered quantity). Paged.", READ,
+             (("backorder", "read", "tenant"),)),
+    ToolSpec("orders", "list_fulfillment_orders", "Fulfillment orders",
+             "Fulfillment orders (an order's part for one facility), filtered by status, facility or a search text. Paged.", READ,
+             (("fulfillment-order", "read", "tenant"),)),
+    ToolSpec("orders", "propose_order_hold", "Propose an order hold",
+             "Proposes putting a sales order on hold, with a reason and your rationale. The order must exist and must not be "
+             "shipped, closed or cancelled. A person decides; the order is not touched until then.", PROPOSAL,
+             (("sales-order", "hold", "tenant"),), command_type="order.hold.place", target_service="order-management-service"),
+    # ---- procurement
+    ToolSpec("procurement", "get_purchase_order", "Purchase order",
+             "One purchase order by its number: status, supplier, ship-to facility, lines with ordered/received quantities, "
+             "approvals.", READ, (("purchase-order", "read", "tenant"),)),
+    ToolSpec("procurement", "list_purchase_orders", "Purchase orders",
+             "Purchase orders filtered by status, supplier, buyer or a search text, newest first. Paged.", READ,
+             (("purchase-order", "read", "tenant"),)),
+    ToolSpec("procurement", "list_expected_receipts", "Expected receipts",
+             "Open purchase order lines expected to arrive, by facility and an expected-date window. Paged.", READ,
+             (("expected-receipt", "read", "tenant"),)),
+    ToolSpec("procurement", "propose_purchase_order", "Propose a purchase order",
+             "Proposes a purchase order (supplier, ship-to facility, need-by date, 1-50 lines of item, quantity, unit) with your "
+             "rationale. A buyer approves or rejects it; no purchase order exists until then.", PROPOSAL,
+             (("purchase-order", "create", "tenant"),), command_type="purchase-order.create", target_service="purchase-order-service"),
+]
+
+TOOLS_BY_KEY: dict[tuple[str, str], ToolSpec] = {(t.server, t.name): t for t in TOOLS}
+
+# Local profile: the demo agents' grants (tenant code -> agent client -> [(server, tool)]). Given once: a grant revoked
+# later (UI, API, tests) is not given back at the next start.
+_INV = [("inventory", t.name) for t in TOOLS if t.server == "inventory"]
+_ORD = [("orders", t.name) for t in TOOLS if t.server == "orders"]
+_PROC = [("procurement", t.name) for t in TOOLS if t.server == "procurement"]
+DEV_GRANTS: dict[str, dict[str, list[tuple[str, str]]]] = {
+    "ACME": {
+        "scm-agent-acme-inventory-controller": _INV,
+        "scm-agent-acme-buyer": _PROC + [("inventory", "get_item_availability"), ("inventory", "list_stock_balances")],
+        "scm-agent-acme-order-desk": _ORD + [("inventory", "get_item_availability")],
+    },
+    "GLOBEX": {
+        "scm-agent-globex-buyer": _PROC,
+    },
+}
+
+
+@dataclass
+class ToolManifest:
+    """A tool as the MCP server lists it, plus its governance data: the input of the hashes."""
+    spec: ToolSpec
+    input_schema: dict
+    output_schema: dict | None = None
+    extra: dict = field(default_factory=dict)
+
+    def contract(self) -> dict:
+        return {"name": self.spec.name, "title": self.spec.title, "description": self.spec.description,
+                "inputSchema": self.input_schema, "outputSchema": self.output_schema, "effect": self.spec.effect,
+                "idempotent": self.spec.idempotent, "permissions": [list(p) for p in self.spec.permissions],
+                "commandType": self.spec.command_type}
