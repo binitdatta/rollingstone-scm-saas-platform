@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% import "macros.html" as m %}
+{% block title %}Runs{% endblock %}
+{% block band %}{{ m.band('Runs', 'bi-activity', 'Every task an AI employee worked on: given by a person, or asked by a colleague. Open one to see every step.') }}{% endblock %}
+{% block content %}
+{{ m.scope_bar(scope, scopes, csrf, actor) }}
+<form class="row g-2 align-items-end mb-3" method="get" action="/ui/runs">
+    <div class="col-auto"><label class="form-label small" for="agentF">AI employee</label>
+        <select id="agentF" name="agent" class="form-select form-select-sm"><option value="">all</option>
+        {% for a in agents %}<option value="{{ a.code }}" {{ 'selected' if a.code == agent_f }}>{{ a.name }} ({{ a.title }})</option>{% endfor %}</select></div>
+    <div class="col-auto"><label class="form-label small" for="statusF">Status</label>
+        <select id="statusF" name="status" class="form-select form-select-sm"><option value="">all</option><option value="ACTIVE" {{ 'selected' if status_f == 'ACTIVE' }}>still going</option>
+        {% for s in statuses %}<option {{ 'selected' if s == status_f }}>{{ s }}</option>{% endfor %}</select></div>
+    <div class="col-auto form-check ms-2 mb-1"><input class="form-check-input" type="checkbox" id="mineF" name="mine" value="1" {{ 'checked' if mine }}>
+        <label class="form-check-label small" for="mineF">Only my tasks</label></div>
+    <div class="col-auto"><button class="btn btn-sm btn-primary" type="submit">Show</button> <a class="btn btn-sm btn-link" href="/ui/runs">Reset</a></div>
+</form>
+{% if p %}
+<div class="card"><div class="tc-table-wrap"><table class="table table-tc align-middle mb-0">{{ m.run_head() }}<tbody>
+    {% for r in p.content %}{{ m.run_row(r) }}{% else %}{{ m.empty(6, 'No runs match.') }}{% endfor %}</tbody></table></div></div>
+{{ m.pager(p, base) }}
+{% endif %}
+{% endblock %}

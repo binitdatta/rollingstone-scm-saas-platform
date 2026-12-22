@@ -1,0 +1,52 @@
+{#- Timeline entries of a run. Rendered into the page and, by /ui/runs/<id>/live.json, for the live view's polling. -#}
+{% import "macros.html" as m %}
+{% for e in events %}{% set d = e.detail %}
+<li class="scm-ev scm-ev-{{ e.kind }}" data-seq="{{ e.seq }}">
+    <div class="scm-ev-time">{{ e.at[11:19] if e.at else '' }}</div>
+    <div class="scm-ev-body">
+    {% if e.kind == 'TASK' %}
+        <div class="scm-ev-title"><i class="bi bi-person"></i> {{ e.title }}</div><div class="scm-pre scm-ev-task">{{ d.text }}</div>
+    {% elif e.kind == 'THINKING' %}
+        <details class="scm-think"><summary><i class="bi bi-lightbulb"></i> Claude's reasoning <span class="text-secondary small">(a summary: the raw reasoning is never returned)</span></summary>
+            <div class="scm-pre small">{{ d.text }}</div></details>
+    {% elif e.kind == 'MESSAGE' %}
+        <div class="scm-ev-title"><i class="bi bi-chat-left-text"></i> {{ e.title }}</div><div class="scm-pre">{{ d.text }}</div>
+    {% elif e.kind == 'MODEL_CALL' %}
+        <div class="scm-ev-meta"><i class="bi bi-cpu"></i> Claude call {{ d.step }} via llm-gateway · {{ m.model_chip(d.model) }}
+            {{ '{:,}'.format(d.inputTokens or 0) }} in / {{ '{:,}'.format(d.outputTokens or 0) }} out · {{ d.latencyMs }} ms · stop: {{ d.stopReason }}
+            {% if d.llmRequestId %}· <a href="{{ ui['llm-gateway'] }}/ui/requests/{{ d.llmRequestId }}" target="_blank" rel="noopener">cost &amp; details</a>{% endif %}</div>
+    {% elif e.kind == 'TOOL_CALL' %}
+        <div class="scm-ev-title"><i class="bi bi-plug"></i> MCP tool call: <span class="scm-tool {{ 'is-proposal' if d.tool and d.tool.startswith('propose_') }}">{{ d.tool }}</span>
+            <span class="scm-hash">/mcp/{{ d.server }} on mcp-gateway</span></div>
+        <pre class="scm-json small mb-0">{{ d.input|tojson(indent=2) }}</pre>
+    {% elif e.kind == 'TOOL_RESULT' %}
+        <details class="scm-result-box {{ 'is-error' if d.isError }}"><summary><i class="bi {{ 'bi-x-octagon' if d.isError else 'bi-box-arrow-in-down' }}"></i> {{ e.title }}{% if d.latencyMs is not none %} <span class="text-secondary small">{{ d.latencyMs }} ms</span>{% endif %}</summary>
+            <pre class="scm-json small mb-0">{{ d.text }}</pre></details>
+    {% elif e.kind == 'PROPOSAL' %}
+        <div class="scm-proposal"><div class="fw-semibold"><i class="bi bi-file-earmark-plus"></i> Proposal: {{ d.summary }}</div>
+            <div class="small text-secondary">{{ d.commandType }} on {{ d.targetService }} · nothing has changed yet · expires {{ m.ts(d.expiresAt) }}</div></div>
+    {% elif e.kind == 'WAITING' %}
+        <div class="scm-waiting"><div class="fw-semibold"><i class="bi bi-hourglass-split"></i> {{ e.title }}</div>
+        {% if d.kind == 'approval' %}<div class="small">{{ d.summary }}</div>
+            <a class="btn btn-sm btn-warning mt-2" href="{{ d.inboxUrl }}" target="_blank" rel="noopener"><i class="bi bi-inboxes me-1"></i>Open it in the approval inbox</a>
+            <div class="small text-secondary mt-1">The person with the right role approves or rejects it there. This run continues by itself when they decide.</div>
+        {% else %}<a class="small" href="/ui/runs/{{ d.childRunId }}"><i class="bi bi-diagram-2 me-1"></i>Watch the colleague's run</a>{% endif %}</div>
+    {% elif e.kind == 'DECISION' %}
+        <div class="scm-decision is-{{ d.decision }}"><div class="fw-semibold"><i class="bi {{ 'bi-check2-circle' if d.decision in ('EXECUTED', 'APPROVED', 'APPROVAL_RECORDED', 'STAGE_APPROVED') else 'bi-x-circle' }}"></i> {{ e.title }}</div>
+            {% if d.note %}<div class="small">“{{ d.note }}”</div>{% endif %}
+            {% if d.resultUrl %}<a class="small" href="{{ d.resultUrl }}" target="_blank" rel="noopener"><i class="bi bi-box-arrow-up-right me-1"></i>See it in the SCM service</a>{% endif %}</div>
+    {% elif e.kind == 'COLLEAGUE_ASK' %}
+        <div class="scm-colleague"><div class="fw-semibold"><i class="bi bi-people"></i> {{ e.title }}</div><div class="scm-pre small">{{ d.question }}</div>
+            <a class="small" href="/ui/runs/{{ d.childRunId }}"><i class="bi bi-diagram-2 me-1"></i>Their run</a></div>
+    {% elif e.kind == 'COLLEAGUE_ANSWER' %}
+        <div class="scm-colleague is-answer"><div class="fw-semibold"><i class="bi bi-reply"></i> {{ e.title }}</div><div class="scm-pre small">{{ d.answer }}</div></div>
+    {% elif e.kind == 'FINAL' %}
+        <div class="scm-final"><div class="fw-semibold mb-1"><i class="bi bi-flag"></i> {{ e.title }}</div><div class="scm-pre">{{ d.text }}</div></div>
+    {% elif e.kind in ('ERROR', 'END') %}
+        <div class="scm-ev-error"><i class="bi bi-exclamation-octagon"></i> {{ e.title }}{% if d.message %}<div class="small">{{ d.message }}</div>{% endif %}</div>
+    {% else %}
+        <div class="scm-ev-meta"><i class="bi bi-dot"></i> {{ e.title }}{% if d.reason %} · {{ d.reason }}{% endif %}</div>
+    {% endif %}
+    </div>
+</li>
+{% endfor %}

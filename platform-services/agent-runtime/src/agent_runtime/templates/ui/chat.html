@@ -1,0 +1,87 @@
+{% extends "base.html" %}
+{% import "macros.html" as m %}
+{% block title %}Chat with {{ a.name }}{% endblock %}
+{% block band %}{% call m.band('Give ' ~ a.name ~ ' a task', 'bi-chat-dots', a.title ~ ': ' ~ a.purpose) %}<li class="breadcrumb-item"><a href="/ui/agents">Employees</a></li><li class="breadcrumb-item"><a href="/ui/agents/{{ a.code }}">{{ a.name }}</a></li>{% endcall %}{% endblock %}
+{% block content %}
+{{ m.scope_bar(scope, scopes, csrf, actor) }}
+<div class="row g-3">
+    <div class="col-lg-8">
+        <div class="card scm-chat"><div class="card-body">
+            {% for c in convo %}
+            <div class="scm-bubble is-person"><div class="scm-bubble-meta">You · {{ m.ts(c.startedAt) }}</div><div class="scm-pre">{{ c.task }}</div></div>
+            <div class="scm-bubble is-agent">
+                <div class="scm-bubble-meta d-flex align-items-center gap-2">{{ m.avatar(a.code, 'is-sm') }} {{ a.name }} {{ m.status(c.status) }}</div>
+                {% if c.answer %}<div class="scm-pre">{{ c.answer }}</div>
+                {% elif c.status == 'WAITING_APPROVAL' %}<div>I made a proposal. It waits for a person's decision in the approval inbox.</div>
+                {% elif c.status == 'WAITING_COLLEAGUE' %}<div>I asked a colleague and wait for the answer.</div>
+                {% elif not c.final %}<div class="text-secondary">Working on it…</div>
+                {% else %}<div class="text-danger">{{ c.errorMessage or c.status }}</div>{% endif %}
+                <a class="small" href="/ui/runs/{{ c.runId }}"><i class="bi bi-activity me-1"></i>Watch every step</a>
+            </div>
+            {% else %}
+            <div class="text-center text-secondary py-4">
+                {{ m.avatar(a.code, 'is-lg') }}
+                <p class="mt-2 mb-0">Hi, I'm {{ a.name }}, {{ a.title }}. Tell me what you need. I look things up with my tools, ask colleagues when it helps,
+                    and propose changes for a person to approve.</p>
+            </div>
+            {% endfor %}
+        </div>
+        <div class="card-footer">
+        {% if a.status != 'ACTIVE' %}
+            <div class="alert alert-secondary mb-0 small">{{ a.name }} is paused by AI governance and takes no new tasks.</div>
+        {% elif not a.mayGiveTasks %}
+            <div class="alert alert-secondary mb-0 small">You may look but not give {{ a.name }} tasks: that needs an AI operator, AI governance or tenant admin role,
+                or one of the roles {{ a.name }} works for ({{ a.worksFor|join(', ') }}).
+                {% if actor and actor.is_staff %}AI employees work for their own tenant's people, so platform staff only watch: sign out and sign in as a tenant user such as acme.ai.operator.{% endif %}</div>
+        {% else %}
+            <form method="post" action="/ui/chat/{{ a.code }}">
+                <input type="hidden" name="_csrf" value="{{ csrf }}">
+                <label class="form-label small fw-semibold" for="task">Your task for {{ a.name }}</label>
+                <textarea id="task" name="task" class="form-control mb-2" rows="4" minlength="5" maxlength="4000" required placeholder="Describe the task in plain words"></textarea>
+                <button class="btn btn-primary" type="submit"><i class="bi bi-send me-1"></i>Send to {{ a.name }}</button>
+                <span class="small text-secondary ms-2">You go straight to the live view of the run.</span>
+            </form>
+        {% endif %}
+        </div></div>
+    </div>
+    <div class="col-lg-4">
+        {% set may_send = a.status == 'ACTIVE' and a.mayGiveTasks %}
+        {% if scripted %}
+        <div class="card mb-3 border-warning"><div class="card-header fw-semibold"><i class="bi bi-play-circle me-1"></i>Scripted demos (Simulated Claude)</div><div class="card-body small">
+            <p class="text-secondary">Claude is simulated, so {{ a.name }} cannot decide by itself. Each demo tells the stand-in Claude which tool to call.
+                Everything else is real: {{ a.name }}'s identity, mcp-gateway, the SCM services, the approval inbox. No cost.</p>
+            {% for d in scripted %}
+            <form method="post" action="/ui/chat/{{ a.code }}" class="scm-example mb-2">
+                <input type="hidden" name="_csrf" value="{{ csrf }}">
+                <textarea name="task" hidden>{{ d.task }}</textarea>
+                <div class="fw-semibold">{{ d.label }}</div>
+                <div class="text-secondary mb-1">{{ d.explain }}</div>
+                {% if may_send %}<button class="btn btn-sm btn-warning" type="submit"><i class="bi bi-play-fill me-1"></i>Run this demo</button>{% endif %}
+            </form>
+            {% endfor %}
+        </div></div>
+        {% endif %}
+        {% if examples %}
+        <div class="card mb-3"><div class="card-header fw-semibold"><i class="bi bi-lightbulb me-1"></i>Tasks to try</div><div class="card-body small">
+            {% if scripted %}<p class="text-secondary">These need live Claude: with Simulated Claude, {{ a.name }} answers them with stand-in text and calls no tools.</p>{% endif %}
+            {% for e in examples %}
+            <form method="post" action="/ui/chat/{{ a.code }}" class="scm-example mb-2">
+                <input type="hidden" name="_csrf" value="{{ csrf }}">
+                <textarea name="task" hidden>{{ e }}</textarea>
+                <div class="mb-1">{{ e }}</div>
+                {% if may_send %}<button class="btn btn-sm btn-outline-primary" type="submit"><i class="bi bi-send me-1"></i>Send this task</button>{% endif %}
+            </form>
+            {% endfor %}
+        </div></div>
+        {% endif %}
+        <div class="card mb-3"><div class="card-header fw-semibold"><i class="bi bi-tools me-1"></i>{{ a.name }}'s tools</div><div class="card-body">
+            <div class="d-flex flex-wrap gap-1">{% for t in a.tools %}<span class="scm-tool {{ 'is-proposal' if t.proposal }}">{{ t.name }}</span>{% endfor %}
+                {% if a.colleagues %}<span class="scm-tool is-colleague">ask_colleague</span>{% endif %}</div>
+        </div></div>
+        <div class="card"><div class="card-header fw-semibold"><i class="bi bi-people me-1"></i>Colleagues</div><div class="card-body small">
+            {% for o in others %}<div class="mb-2">{{ m.who(o) }}{% if o.code in a.colleagues %} <span class="badge text-bg-light border">{{ a.name }} may ask</span>{% endif %}
+                <div><a href="/ui/chat/{{ o.code }}">Talk to {{ o.name }}</a></div></div>{% else %}<span class="text-secondary">None.</span>{% endfor %}
+        </div></div>
+    </div>
+</div>
+{% endblock %}

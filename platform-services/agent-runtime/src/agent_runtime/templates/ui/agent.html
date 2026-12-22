@@ -1,0 +1,91 @@
+{% extends "base.html" %}
+{% import "macros.html" as m %}
+{% block title %}{{ a.name }}{% endblock %}
+{% block band %}{% call m.band(a.name ~ ' · ' ~ a.title, 'bi-person-workspace', a.purpose) %}<li class="breadcrumb-item"><a href="/ui/agents">Employees</a></li>{% endcall %}{% endblock %}
+{% block content %}
+{{ m.scope_bar(scope, scopes, csrf, actor) }}
+<div class="row g-3 mb-3">
+    <div class="col-lg-4"><div class="card h-100"><div class="card-body">
+        <div class="d-flex gap-3 align-items-center mb-3">{{ m.avatar(a.code, 'is-lg') }}
+            <div><div class="h5 fw-bold mb-0">{{ a.name }}</div><div class="text-secondary small">{{ a.title }}</div></div></div>
+        <dl class="scm-kv small">
+            <dt>Status</dt><dd>{{ m.status(a.status) }}</dd>
+            <dt>Version</dt><dd>v{{ a.version }} (in production)</dd>
+            <dt>Risk tier</dt><dd>{{ a.riskTier }}</dd>
+            <dt>Keycloak identity</dt><dd class="scm-hash">{{ a.clientId }}</dd>
+            <dt>Identity check</dt><dd>{{ m.status(a.health or 'UNKNOWN') }} {% if a.healthCheckedAt %}<span class="text-secondary">{{ m.ts(a.healthCheckedAt) }}</span>{% endif %}</dd>
+            <dt>Works for</dt><dd>{% for r in a.worksFor %}<span class="badge text-bg-light border me-1">{{ r }}</span>{% endfor %}</dd>
+            <dt>Thinking effort</dt><dd>{{ a.effort }}</dd>
+            <dt>Limits</dt><dd>{{ a.limits.maxSteps }} steps · {{ a.limits.maxRuntimeSeconds // 60 }} min · {{ a.limits.maxParallelRuns }} at a time</dd>
+        </dl>
+        {% if a.mayGiveTasks and a.status == 'ACTIVE' %}<a class="btn btn-primary w-100" href="/ui/chat/{{ a.code }}"><i class="bi bi-chat-dots me-1"></i>Give {{ a.name }} a task</a>{% else %}<a class="btn btn-outline-primary w-100" href="/ui/chat/{{ a.code }}"><i class="bi bi-chat-dots me-1"></i>Open the chat (view only)</a>{% endif %}
+    </div></div></div>
+    <div class="col-lg-8"><div class="card h-100"><div class="card-header fw-semibold"><i class="bi bi-tools me-1"></i>What {{ a.name }} may do</div><div class="card-body">
+        <p class="small text-secondary">These MCP tools are granted to this version. mcp-gateway checks the grant again on every call, with the employee's own token.
+            Tools marked <span class="scm-tool is-proposal">propose</span> change nothing: they create a proposal that a person approves in the approval inbox.</p>
+        <div class="tc-table-wrap"><table class="table table-tc table-sm align-middle mb-3">
+            <thead><tr><th>Tool</th><th>MCP endpoint</th><th>Kind</th></tr></thead><tbody>
+            {% for t in a.tools %}<tr><td><span class="scm-tool {{ 'is-proposal' if t.proposal }}">{{ t.name }}</span></td><td class="scm-hash">/mcp/{{ t.server }}</td>
+                <td class="small">{{ 'proposal: needs a person' if t.proposal else 'read' }}</td></tr>{% endfor %}
+            {% if a.colleagues %}<tr><td><span class="scm-tool is-colleague">ask_colleague</span></td><td class="small">agent-runtime</td>
+                <td class="small">hands a question to {{ a.colleagues|join(', ') }}; that becomes its own run</td></tr>{% endif %}
+            </tbody></table></div>
+        <div class="tc-eyebrow">Instructions (what Claude is told it is)</div>
+        <pre class="scm-json scm-instructions">{{ a.instructions|reflow }}</pre>
+    </div></div></div>
+</div>
+
+<div class="card mb-3"><div class="card-header fw-semibold d-flex"><span><i class="bi bi-activity me-1"></i>Latest runs</span>
+    <a class="ms-auto small" href="/ui/runs?agent={{ a.code }}">All runs of {{ a.name }}</a></div>
+    <div class="tc-table-wrap"><table class="table table-tc align-middle mb-0">{{ m.run_head() }}<tbody>
+        {% for r in runs %}{{ m.run_row(r) }}{% else %}{{ m.empty(6, 'No runs yet.') }}{% endfor %}</tbody></table></div></div>
+
+<div class="row g-3">
+    <div class="col-lg-6"><div class="card h-100"><div class="card-header fw-semibold"><i class="bi bi-layers me-1"></i>Versions</div>
+        <div class="tc-table-wrap"><table class="table table-tc table-sm align-middle mb-0">
+            <thead><tr><th>Version</th><th>Review</th><th>Limits</th><th>Why</th><th>When (UTC)</th></tr></thead><tbody>
+            {% for v in a.versions %}<tr><td>v{{ v.version }}{% if v.active %} {{ m.status('ACTIVE') }}{% endif %}</td><td>{{ m.status(v.review) }}<div class="small text-secondary">{{ v.reviewer }}</div></td>
+                <td class="small">{{ v.maxSteps }} steps · {{ v.maxRuntimeSeconds // 60 }} min · {{ v.maxParallelRuns }}×</td><td class="small">{{ v.reason }}</td>
+                <td class="small">{{ m.ts(v.createdAt) }}<div class="text-secondary">{{ v.createdBy }}</div></td></tr>{% endfor %}
+            </tbody></table></div>
+        <div class="card-header fw-semibold border-top"><i class="bi bi-heart-pulse me-1"></i>Identity checks</div>
+        <div class="card-body small">{% for h in a.healthChecks[:5] %}<div>{{ m.status(h.status) }} {{ m.ts(h.observedAt) }} <span class="text-secondary">by {{ h.by }}</span></div>{% else %}<span class="text-secondary">None yet.</span>{% endfor %}
+            {% if can_govern %}<form method="post" action="/ui/agents/{{ a.code }}/identity-check" class="mt-2"><input type="hidden" name="_csrf" value="{{ csrf }}">
+                <button class="btn btn-sm btn-outline-primary" type="submit"><i class="bi bi-shield-check me-1"></i>Check the identity now</button></form>{% endif %}
+        </div>
+    </div></div>
+    <div class="col-lg-6"><div class="card h-100"><div class="card-header fw-semibold"><i class="bi bi-sliders me-1"></i>Governance</div><div class="card-body">
+    {% if can_govern %}
+        <form method="post" action="/ui/agents/{{ a.code }}/{{ 'pause' if a.status == 'ACTIVE' else 'resume' }}" class="mb-4">
+            <input type="hidden" name="_csrf" value="{{ csrf }}"><input type="hidden" name="rowVersion" value="{{ a.rowVersion }}">
+            <label class="form-label small fw-semibold" for="pauseReason">{{ 'Pause' if a.status == 'ACTIVE' else 'Resume' }} {{ a.name }}: why?</label>
+            <div class="input-group input-group-sm">
+                <input id="pauseReason" class="form-control" name="reason" required minlength="3" maxlength="500" placeholder="{{ 'e.g. reviewing its proposals this week' if a.status == 'ACTIVE' else 'e.g. review finished' }}">
+                <button class="btn {{ 'btn-outline-danger' if a.status == 'ACTIVE' else 'btn-outline-success' }}" type="submit">{{ 'Pause' if a.status == 'ACTIVE' else 'Resume' }}</button>
+            </div>
+            <div class="form-text">A paused employee takes no new tasks. Runs already going finish.</div>
+        </form>
+        <form method="post" action="/ui/agents/{{ a.code }}/change">
+            <input type="hidden" name="_csrf" value="{{ csrf }}"><input type="hidden" name="rowVersion" value="{{ a.rowVersion }}">
+            <div class="fw-semibold small mb-2">Deploy a new version</div>
+            <label class="form-label small" for="instructions">Instructions</label>
+            <textarea id="instructions" class="form-control form-control-sm mb-2" name="instructions" rows="6" minlength="50" maxlength="12000" required>{{ a.instructions }}</textarea>
+            <div class="row g-2 mb-2">
+                <div class="col-3"><label class="form-label small" for="effort">Effort</label><select id="effort" name="effort" class="form-select form-select-sm">
+                    {% for e in ['low', 'medium', 'high', 'xhigh'] %}<option {{ 'selected' if e == a.effort }}>{{ e }}</option>{% endfor %}</select></div>
+                <div class="col-3"><label class="form-label small" for="maxSteps">Steps</label><input id="maxSteps" class="form-control form-control-sm" type="number" name="maxSteps" min="1" max="40" value="{{ a.limits.maxSteps }}"></div>
+                <div class="col-3"><label class="form-label small" for="maxRuntime">Seconds</label><input id="maxRuntime" class="form-control form-control-sm" type="number" name="maxRuntimeSeconds" min="60" max="7200" value="{{ a.limits.maxRuntimeSeconds }}"></div>
+                <div class="col-3"><label class="form-label small" for="maxParallel">At a time</label><input id="maxParallel" class="form-control form-control-sm" type="number" name="maxParallelRuns" min="1" max="10" value="{{ a.limits.maxParallelRuns }}"></div>
+            </div>
+            <label class="form-label small" for="changeReason">Why</label>
+            <input id="changeReason" class="form-control form-control-sm mb-2" name="reason" required minlength="3" maxlength="500" placeholder="e.g. answer in a table">
+            <button class="btn btn-sm btn-primary" type="submit"><i class="bi bi-rocket-takeoff me-1"></i>Deploy version {{ a.version + 1 }}</button>
+            <div class="form-text">The tools stay as granted. New tasks use the new version; runs already going keep theirs.</div>
+        </form>
+    {% else %}
+        <p class="small text-secondary mb-0">AI governance (ai-governance-admin), tenant admins and platform admins pause, resume and change AI employees.
+            You can look at everything here.</p>
+    {% endif %}
+    </div></div></div>
+</div>
+{% endblock %}

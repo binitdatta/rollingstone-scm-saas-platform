@@ -1,0 +1,64 @@
+{% extends "base.html" %}
+{% import "macros.html" as m %}
+{% block title %}Run · {{ r.taskTitle }}{% endblock %}
+{% block band %}{% call m.band(r.taskTitle, 'bi-activity', (r.agent.name ~ ' · ' ~ r.agent.title) if r.agent else None) %}<li class="breadcrumb-item"><a href="/ui/runs">Runs</a></li>{% endcall %}{% endblock %}
+{% block content %}
+{{ m.scope_bar(scope, scopes, csrf, actor) }}
+<div class="row g-3" id="runLive" data-run="{{ r.runId }}" data-last="{{ r.events[-1].seq if r.events else 0 }}" data-final="{{ 'true' if r.final else 'false' }}">
+    <div class="col-lg-8">
+        {% if parent %}<div class="alert alert-light border small"><i class="bi bi-arrow-return-right me-1"></i>A question from a colleague:
+            <a href="/ui/runs/{{ parent.runId }}">{{ parent.agent.name }}'s run “{{ parent.taskTitle }}”</a></div>{% endif %}
+        <div class="card"><div class="card-header d-flex align-items-center gap-2">
+            {{ m.who(r.agent) }}
+            <span class="ms-auto" id="runStatus">{{ m.status(r.status) }}</span>
+            <span id="runSpinner" class="spinner-border spinner-border-sm text-primary {{ 'd-none' if r.final or r.status.startswith('WAITING') }}" role="status"><span class="visually-hidden">working</span></span>
+        </div>
+        <div class="card-body">
+            <ol class="scm-timeline" id="timeline">{% with events = r.events %}{% include "ui/_events.html" %}{% endwith %}</ol>
+            <div id="liveNote" class="small text-secondary {{ 'd-none' if r.final }}"><i class="bi bi-broadcast me-1"></i>Live: new steps appear here as they happen.</div>
+        </div></div>
+    </div>
+    <div class="col-lg-4">
+        <div class="card mb-3"><div class="card-header fw-semibold"><i class="bi bi-info-circle me-1"></i>This run</div><div class="card-body small">
+            <dl class="scm-kv">
+                <dt>Run id</dt><dd class="scm-hash">{{ r.runId }}</dd>
+                <dt>Status</dt><dd id="runStatus2">{{ m.status(r.status) }}</dd>
+                <dt>Given by</dt><dd>{{ r.initiator }} ({{ 'a colleague' if r.trigger == 'COLLEAGUE' else 'a person' }})</dd>
+                <dt>Employee version</dt><dd>v{{ r.agentVersion }}</dd>
+                <dt>Steps</dt><dd><span id="runSteps">{{ r.steps or 0 }}</span> of {{ r.maxSteps }}</dd>
+                <dt>Tokens</dt><dd><span id="runTokens">{{ '{:,}'.format((r.inputTokens or 0) + (r.outputTokens or 0)) }}</span></dd>
+                <dt>Started</dt><dd>{{ m.ts(r.startedAt) }}</dd>
+                <dt>Ended</dt><dd>{{ m.ts(r.endedAt) }}</dd>
+                <dt>Correlation</dt><dd class="scm-hash">{{ r.correlationId }}</dd>
+                <dt>Checkpoints</dt><dd>{{ r.checkpoints }} (LangGraph state, in MySQL) · {{ r.attempts }} worker attempt(s)</dd>
+            </dl>
+            {% if may_cancel %}
+            <form method="post" action="/ui/runs/{{ r.runId }}/cancel" class="mt-2"><input type="hidden" name="_csrf" value="{{ csrf }}">
+                <div class="input-group input-group-sm"><input class="form-control" name="reason" maxlength="500" placeholder="Why cancel? (optional)" aria-label="Why cancel">
+                <button class="btn btn-outline-danger" type="submit">Cancel the run</button></div></form>
+            {% endif %}
+            {% if r.final and may_assign and r.trigger == 'PERSON' %}<a class="btn btn-sm btn-primary mt-2" href="/ui/chat/{{ r.agent.code }}"><i class="bi bi-chat-dots me-1"></i>Give {{ r.agent.name }} another task</a>{% endif %}
+        </div></div>
+        <div class="card mb-3"><div class="card-header fw-semibold"><i class="bi bi-diagram-2 me-1"></i>Colleagues asked</div><div class="card-body small" id="children">
+            {% for c in r.children %}<div class="mb-2">{{ m.who(c.agent) }} {{ m.status(c.status) }}<div><a href="/ui/runs/{{ c.runId }}">{{ c.taskTitle }}</a></div></div>
+            {% else %}<span class="text-secondary">Nobody so far.</span>{% endfor %}
+        </div></div>
+        <div class="card mb-3"><div class="card-header fw-semibold"><i class="bi bi-diagram-3 me-1"></i>How a run works</div><div class="card-body small">
+            <ol class="scm-flow">
+                <li><strong>Think</strong>: Claude (through llm-gateway, with the employee's token) reads the task and the results so far and decides the next step.</li>
+                <li><strong>Act</strong>: the runtime calls the MCP tools Claude chose, through mcp-gateway, which checks the employee's grants.</li>
+                <li><strong>Wait</strong>: a proposal waits for a person in the approval inbox; a question waits for the colleague. The run sleeps, saved in MySQL.</li>
+                <li><strong>Finish</strong>: when Claude has the answer, it writes the final report.</li>
+            </ol>
+            <div class="mt-2">This loop is a LangGraph state graph; every step is checkpointed, so a run survives a restart.</div>
+        </div></div>
+        {% if r.toolCalls %}
+        <div class="card"><div class="card-header fw-semibold"><i class="bi bi-plug me-1"></i>Tool calls</div>
+            <div class="tc-table-wrap"><table class="table table-tc table-sm align-middle mb-0"><tbody>
+            {% for t in r.toolCalls %}<tr><td><span class="scm-tool {{ 'is-proposal' if t.proposalId }}">{{ t.tool }}</span></td><td>{{ m.status(t.status) }}</td><td class="text-end small">{{ t.latencyMs }} ms</td></tr>{% endfor %}
+            </tbody></table></div></div>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}
+{% block scripts %}<script src="/js/run-live.js"></script>{% endblock %}

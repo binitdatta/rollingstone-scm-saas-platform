@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+{% import "macros.html" as m %}
+{% block title %}Overview{% endblock %}
+{% block band %}{{ m.band('Overview', 'bi-speedometer2', 'What the AI employees are doing, what waits for a person, and what they did in the last 24 hours.') }}{% endblock %}
+{% block content %}
+{{ m.scope_bar(scope, scopes, csrf, actor) }}
+{% if d %}
+<div class="row g-3 mb-3">
+    {% for a in d.agents %}
+    <div class="col-lg-4"><div class="card h-100 scm-employee"><div class="card-body">
+        <div class="d-flex gap-3 align-items-start">
+            {{ m.avatar(a.code) }}
+            <div class="flex-grow-1">
+                <div class="d-flex align-items-center gap-2"><h2 class="h5 fw-bold mb-0"><a href="/ui/agents/{{ a.code }}" class="text-reset">{{ a.name }}</a></h2>{{ m.status(a.status) }}</div>
+                <div class="text-secondary small">{{ a.title }} · version {{ a.version }}</div>
+            </div>
+        </div>
+        <p class="small mt-2 mb-2">{{ a.purpose }}</p>
+        <div class="d-flex flex-wrap gap-3 small mb-2">
+            <span><strong>{{ a.working }}</strong> working</span><span><strong>{{ a.waiting }}</strong> waiting</span>
+            <span><strong>{{ a.completed24h }}</strong> done (24 h)</span>{% if a.failed24h %}<span class="text-danger"><strong>{{ a.failed24h }}</strong> failed</span>{% endif %}
+        </div>
+        {% if a.mayGiveTasks and a.status == 'ACTIVE' %}<a class="btn btn-sm btn-primary" href="/ui/chat/{{ a.code }}"><i class="bi bi-chat-dots me-1"></i>Give {{ a.name }} a task</a>{% else %}<a class="btn btn-sm btn-outline-primary" href="/ui/chat/{{ a.code }}"><i class="bi bi-chat-dots me-1"></i>Chat (view only)</a>{% endif %}
+        <a class="btn btn-sm btn-outline-secondary" href="/ui/agents/{{ a.code }}">Profile</a>
+    </div></div></div>
+    {% else %}
+    <div class="col-12"><div class="alert alert-info">This tenant has no AI employees yet.</div></div>
+    {% endfor %}
+</div>
+<div class="row g-3">
+    <div class="col-lg-7"><div class="card h-100"><div class="card-header fw-semibold d-flex"><span><i class="bi bi-activity me-1"></i>Working now</span>
+        <a class="ms-auto small" href="/ui/runs">All runs</a></div>
+        <div class="tc-table-wrap"><table class="table table-tc align-middle mb-0">{{ m.run_head() }}<tbody>
+            {% for r in d.active %}{{ m.run_row(r) }}{% else %}{{ m.empty(6, 'Nobody is working on anything right now.') }}{% endfor %}</tbody></table></div>
+        <div class="card-header fw-semibold border-top"><i class="bi bi-clock-history me-1"></i>Latest</div>
+        <div class="tc-table-wrap"><table class="table table-tc align-middle mb-0">{{ m.run_head() }}<tbody>
+            {% for r in d.recent %}{{ m.run_row(r) }}{% else %}{{ m.empty(6, 'No runs yet. Give an employee a task.') }}{% endfor %}</tbody></table></div>
+    </div></div>
+    <div class="col-lg-5"><div class="card h-100"><div class="card-header fw-semibold"><i class="bi bi-hourglass-split me-1"></i>Waiting for a person's decision</div>
+        <div class="card-body small">
+        {% for w in d.waitingForApproval %}
+            <div class="scm-wait mb-3">
+                <div>{{ m.who(w.agent) }}</div>
+                <div class="mt-1"><a href="/ui/runs/{{ w.runId }}">{{ w.taskTitle }}</a></div>
+                <div class="text-secondary">{{ w.summary }}</div>
+                <a class="btn btn-sm btn-warning mt-1" href="{{ w.inboxUrl }}" target="_blank" rel="noopener"><i class="bi bi-inboxes me-1"></i>Decide in the approval inbox</a>
+            </div>
+        {% else %}<span class="text-secondary">No proposal is waiting.</span>{% endfor %}
+        <hr>
+        <div class="tc-eyebrow">Runs in the last 24 hours</div>
+        <div class="d-flex flex-wrap gap-2 mt-1">{% for k, v in d.statuses24h.items() %}<span>{{ m.status(k) }} {{ v }}</span>{% else %}<span class="text-secondary">none</span>{% endfor %}</div>
+        </div></div></div>
+</div>
+{% endif %}
+{% endblock %}

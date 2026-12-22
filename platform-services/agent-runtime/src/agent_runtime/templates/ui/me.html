@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% import "macros.html" as m %}
+{% block title %}Me{% endblock %}
+{% block band %}{{ m.band('What I may do', 'bi-person-vcard', 'Your roles here and the claims of your access token (the token itself is never shown).') }}{% endblock %}
+{% block content %}
+<div class="row g-3">
+    <div class="col-lg-5"><div class="card h-100"><div class="card-body">
+        <dl class="scm-kv"><dt>Name</dt><dd>{{ actor.name or '-' }}</dd><dt>User</dt><dd>{{ actor.username or actor.display }}</dd>
+            <dt>Tenant</dt><dd>{{ scope.tenantCode if scope else (actor.tenant_id or 'none (platform staff)') }}</dd>
+            <dt>Roles</dt><dd>{% for r in actor.roles|sort %}<span class="badge text-bg-light border me-1">{{ r }}</span>{% endfor %}</dd>
+            <dt>Look at runs</dt><dd>yes</dd>
+            <dt>Give tasks to</dt><dd>{% for a in may %}<div>{{ m.who(a) }}</div>{% else %}nobody{% if actor.is_staff %} (platform staff look; the tenant's people give tasks){% endif %}{% endfor %}</dd>
+            <dt>Pause / change employees</dt><dd>{{ 'yes' if can_govern else 'no' }}</dd>
+            <dt>Approve proposals</dt><dd>in the approval inbox, if your role is the one the proposal needs</dd></dl>
+    </div></div></div>
+    <div class="col-lg-7"><div class="card h-100"><div class="card-body"><pre class="scm-json">{{ claims|tojson(indent=2) }}</pre></div></div></div>
+</div>
+{% endblock %}

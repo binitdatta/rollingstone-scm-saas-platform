@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% import "macros.html" as m %}
+{% block title %}Tenants{% endblock %}
+{% block band %}{{ m.band('Tenants', 'bi-buildings', 'Tenants as platform-management-service announced them on scm.platform.events.v1. A tenant that becomes ACTIVE gets its AI employees and the agent workflow at once.') }}{% endblock %}
+{% block content %}
+<div class="card mb-3"><div class="card-body small">
+    <dl class="scm-kv">
+        {% for name, c in sync.consumers.items() %}<dt>{{ name }}</dt><dd>{{ c.applied }} event(s) applied since start{% if c.lastError %} · <span class="text-danger">{{ c.lastError }}</span>{% endif %}</dd>{% endfor %}
+        <dt>Outbox (employees)</dt><dd>{% for k, v in sync.outbox.registry.items() %}{{ m.status(k) }} {{ v }} &nbsp;{% else %}empty{% endfor %}</dd>
+        <dt>Outbox (runs)</dt><dd>{% for k, v in sync.outbox.orchestration.items() %}{{ m.status(k) }} {{ v }} &nbsp;{% else %}empty{% endfor %}</dd>
+        {% for e in sync.relayErrors %}<dt>Relay error</dt><dd class="text-danger">{{ e }}</dd>{% endfor %}
+        <dt>Workers</dt><dd>{{ sync.workers.count }} · {{ sync.workers.processed }} run step(s) since start{% if sync.workers.lastError %} · <span class="text-danger">{{ sync.workers.lastError }}</span>{% endif %}</dd>
+        <dt>Sweeper</dt><dd>{% for k, v in sync.sweeper.items() %}{{ k }} {{ v }} &nbsp;{% endfor %}</dd>
+    </dl>
+</div></div>
+<div class="card"><div class="tc-table-wrap"><table class="table table-tc align-middle mb-0">
+    <thead><tr><th>Tenant</th><th>Id</th><th>Status</th></tr></thead>
+    <tbody>{% for t in tenants %}<tr><td class="fw-semibold">{{ t.tenantCode }}</td><td class="scm-hash">{{ t.tenantId }}</td><td>{{ m.status(t.status) }}</td></tr>{% endfor %}</tbody>
+</table></div></div>
+{% endblock %}

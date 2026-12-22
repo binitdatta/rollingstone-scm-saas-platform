@@ -1,0 +1,79 @@
+{% extends "base.html" %}
+{% import "macros.html" as m %}
+{% block title %}Intern guide{% endblock %}
+{% block band %}{{ m.band('Intern guide', 'bi-mortarboard', 'What an AI employee is, how one run works, and how to watch it, all in the browser.') }}{% endblock %}
+{% block content %}
+<div class="row g-3">
+    <div class="col-lg-8">
+        <div class="card mb-3"><div class="card-body">
+            <h2 class="h5 fw-bold">What is an AI employee?</h2>
+            <p>An <strong>agent</strong> is a program in which a language model (here Claude) decides, step by step, what to do next. It reads the task, chooses a tool,
+                reads the tool's answer, and repeats until it can answer. We call ours <em>AI employees</em> because each has what a person in a job has:</p>
+            <ul class="tc-bullets">
+                <li><strong>A job description</strong>: its instructions (open an employee's profile to read them).</li>
+                <li><strong>A badge</strong>: its own Keycloak identity (a client such as <code>scm-agent-acme-buyer</code>). Every call it makes carries that token, so the
+                    gateways know exactly who is acting.</li>
+                <li><strong>Permissions</strong>: the MCP tools granted to it. Riley the AI Buyer can look up purchase orders and stock and propose a purchase order;
+                    it cannot touch sales orders.</li>
+                <li><strong>A manager</strong>: a person must approve any change it proposes.</li>
+                <li><strong>Colleagues</strong>: other AI employees it may ask for help.</li>
+            </ul>
+            <h2 class="h5 fw-bold mt-4">The three doors</h2>
+            <ul class="tc-bullets">
+                <li><strong>llm-gateway</strong>: the only way to Claude. It picks the model, stops a call that would break the budget, and records the cost.</li>
+                <li><strong>mcp-gateway</strong>: the only way to the SCM services. MCP (Model Context Protocol) is a standard way to offer tools to a model: each tool has a
+                    name, a description and an input schema. The gateway checks the employee's grant on every call.</li>
+                <li><strong>approval-inbox</strong>: where proposals wait for the right person. When they approve, the inbox (not the AI) carries out the change.</li>
+            </ul>
+            <h2 class="h5 fw-bold mt-4">One run, step by step</h2>
+            <ol class="scm-flow">
+                <li>You type a task on the employee's chat page and send it. A <strong>run</strong> starts and you land on its live view.</li>
+                <li><strong>Think</strong>: Claude reads the task and the list of tools and decides what to look up. You see a short summary of its reasoning and the Claude call (model, tokens, time).</li>
+                <li><strong>Act</strong>: the runtime calls the tools Claude chose. Each call and its answer appear in the timeline.</li>
+                <li>Claude reads the answers and thinks again. This loop repeats until it knows enough.</li>
+                <li>If it needs another employee, it <strong>asks a colleague</strong>: a second run starts (linked to the first), and the first waits for the answer.</li>
+                <li>If a change is needed, it calls a <strong>propose</strong> tool. The proposal goes to the approval inbox and the run shows <em>Waiting for approval</em> with a button to the inbox.</li>
+                <li>The right person opens the inbox, reads the proposal, and approves or rejects it. The run wakes up by itself and Claude learns the outcome.</li>
+                <li><strong>Finish</strong>: Claude writes a short final report. If something was created, the timeline links to it in the SCM service.</li>
+            </ol>
+        </div></div>
+        <div class="card mb-3"><div class="card-body">
+            <h2 class="h5 fw-bold">Try it (all in the browser)</h2>
+            <ol class="scm-flow">
+                <li>Sign in as the AI operator (<code>acme.ai.operator</code>). Open <a href="/ui/agents">AI employees</a>.</li>
+                <li>On Riley's card choose <strong>Give a task</strong>. Pick one of the tasks to try on the right, paste it in the box, and press <strong>Send to Riley</strong>.</li>
+                <li>Watch the live view fill in. Open <em>Claude's reasoning</em> and the tool results to see what Riley saw.</li>
+                <li>If Riley proposes a purchase order, press <strong>Open it in the approval inbox</strong>. Sign in there as the buyer (<code>acme.buyer</code>) and approve it.</li>
+                <li>Come back to the run. Within a few seconds it shows the decision, the created purchase order, and Riley's final report.</li>
+                <li>Follow the <em>cost &amp; details</em> link on any Claude call to see it in llm-gateway, with its tokens and cost.</li>
+            </ol>
+            <p class="small text-secondary mb-0">If the yellow banner says <em>Simulated Claude</em>, llm-gateway is running without a Claude sign-in. The employees then answer with
+                fixed stand-in text and use tools only when told to, which is how the automated tests run without cost. Each chat page then offers
+                <em>Scripted demos</em>: one click, and the employee calls a real tool, makes a real proposal or asks a real colleague; only the
+                thinking is scripted.</p>
+        </div></div>
+    </div>
+    <div class="col-lg-4">
+        <div class="card mb-3"><div class="card-body small">
+            <div class="tc-eyebrow">Words you will meet</div>
+            <dl class="mb-0">
+                <dt>Run</dt><dd>One task, from the request to the final answer.</dd>
+                <dt>Tool call</dt><dd>The employee asking an SCM service something, through mcp-gateway.</dd>
+                <dt>Proposal</dt><dd>A change the employee wants. It does nothing until a person approves it.</dd>
+                <dt>Checkpoint</dt><dd>The run's state saved after each step (LangGraph, in MySQL), so it can wait for hours and survive a restart.</dd>
+                <dt>Version</dt><dd>An employee's instructions, tools and limits at one time. Governance deploys a new version; old runs keep theirs.</dd>
+                <dt>Paused</dt><dd>AI governance stopped the employee from taking new tasks.</dd>
+            </dl>
+        </div></div>
+        <div class="card"><div class="card-body small">
+            <div class="tc-eyebrow">Who may do what</div>
+            <ul class="tc-bullets mb-0">
+                <li>Give tasks: AI operators, AI governance, tenant admins, and the business roles an employee works for (a procurement buyer may give Riley tasks).</li>
+                <li>Pause, resume, change: AI governance, tenant admins, platform admins.</li>
+                <li>Look: everyone with a role in the tenant, and platform staff.</li>
+                <li>Approve: the business person the proposal needs, in the approval inbox.</li>
+            </ul>
+        </div></div>
+    </div>
+</div>
+{% endblock %}

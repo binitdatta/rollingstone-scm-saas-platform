@@ -1,0 +1,89 @@
+{#- Shared pieces: page band, status pill, timestamp, pager, tenant scope bar, employee avatar, run row. -#}
+{% macro band(title, icon, subtitle=None) %}
+<header class="tc-page-band">
+    <div class="container-xxl">
+        <nav aria-label="breadcrumb"><ol class="breadcrumb tc-breadcrumb">
+            <li class="breadcrumb-item"><a href="/ui/dashboard">AI employees</a></li>
+            {{ caller() if caller }}
+            <li class="breadcrumb-item active" aria-current="page">{{ title }}</li>
+        </ol></nav>
+        <h1><i class="bi {{ icon }}"></i><span>{{ title }}</span></h1>
+        {% if subtitle %}<div class="tc-hero-small">{{ subtitle }}</div>{% endif %}
+    </div>
+</header>
+{% endmacro %}
+
+{% macro status(value) %}<span class="scm-status scm-status-{{ value }}">{{ value if value is not none else '-' }}</span>{% endmacro %}
+
+{% macro ts(value) %}<span class="tc-num text-nowrap">{{ value[:19].replace('T', ' ') if value else '-' }}</span>{% endmacro %}
+
+{% macro usd(v, digits=4) %}{% if v is none %}<span class="text-secondary">-</span>{% else %}<span class="scm-money">${{ '%.*f'|format(digits, v|float) }}</span>{% endif %}{% endmacro %}
+
+{% macro model(code, default=False) %}{% if code %}<span class="scm-model {{ 'is-default' if default }}">{{ code }}</span>{% else %}-{% endif %}{% endmacro %}
+
+{% macro meter(p) %}
+{% if p %}
+{% set spent = p.spentPct if p.spentPct < 100 else 100 %}
+{% set reserved = (p.usedPct - p.spentPct) if (p.usedPct - p.spentPct) > 0 else 0 %}
+{% if spent + reserved > 100 %}{% set reserved = 100 - spent %}{% endif %}
+<div class="scm-meter {{ 'is-over' if p.usedPct >= 100 else ('is-warn' if p.usedPct >= 80) }}" role="img"
+     aria-label="{{ p.usedPct }} percent of the budget used or reserved">
+    <span class="spent pct-{{ ((spent / 5)|round|int) * 5 }}"></span><span class="reserved pct-{{ ((reserved / 5)|round|int) * 5 }}"></span></div>
+<div class="scm-meter-label">${{ '%.2f'|format(p.committed|float) }} spent{% if p.reserved|float > 0 %} · ${{ '%.2f'|format(p.reserved|float) }} in flight{% endif %}
+    of ${{ '%.2f'|format(p.effectiveLimit|float) }}{% if p.extra|float > 0 %} (incl. +${{ '%.2f'|format(p.extra|float) }} override){% endif %} · {{ p.usedPct }}%</div>
+{% else %}<span class="text-secondary small">no budget</span>{% endif %}
+{% endmacro %}
+
+{% macro pager(p, base) %}
+{% if p.totalPages > 1 %}
+{% set sep = '&' if '?' in base else '?' %}
+<nav aria-label="Pagination" class="mt-3"><ul class="pagination pagination-sm mb-0">
+    <li class="page-item {{ 'disabled' if p.page == 0 }}"><a class="page-link" href="{{ base }}{{ sep }}page={{ p.page - 1 }}">Previous</a></li>
+    <li class="page-item disabled"><span class="page-link">Page {{ p.page + 1 }} of {{ p.totalPages }} · {{ p.totalElements }} rows</span></li>
+    <li class="page-item {{ 'disabled' if p.page + 1 >= p.totalPages }}"><a class="page-link" href="{{ base }}{{ sep }}page={{ p.page + 1 }}">Next</a></li>
+</ul></nav>
+{% endif %}
+{% endmacro %}
+
+{% macro scope_bar(scope, scopes, csrf, actor) %}
+<div class="scm-scope">
+    {% if scope %}
+    <span><i class="bi bi-database me-1"></i>Tenant <strong>{{ scope.tenantCode }}</strong></span>
+    {{ status(scope.status) }}
+    {% if actor.is_staff and 'platform-admin' not in actor.roles %}<span class="text-secondary small">read only: platform support looks; the tenant's governors change things</span>{% endif %}
+    {% else %}
+    <span><i class="bi bi-database me-1"></i>No tenant chosen</span>
+    {% endif %}
+    {% if actor.is_staff %}
+    <form action="/ui/scope" method="post" class="ms-auto d-flex gap-2 align-items-center">
+        <input type="hidden" name="_csrf" value="{{ csrf }}">
+        <label for="scopeSelect" class="small text-secondary">Look at</label>
+        <select id="scopeSelect" name="tenantId" class="form-select form-select-sm">
+            {% for t in scopes if not t.platform %}
+            <option value="{{ t.tenantId }}" {{ 'selected' if scope and t.tenantId == scope.tenantId }}>{{ t.tenantCode }} ({{ t.status }})</option>
+            {% endfor %}
+        </select>
+        <button class="btn btn-sm btn-outline-primary" type="submit">Switch</button>
+    </form>
+    {% endif %}
+</div>
+{% endmacro %}
+
+{% macro empty(cols, text) %}<tr><td colspan="{{ cols }}" class="scm-empty">{{ text }}</td></tr>{% endmacro %}
+
+{% macro avatar(code, size='') %}<span class="scm-avatar scm-avatar-{{ code }} {{ size }}" aria-hidden="true"><i class="bi {{ {'buyer': 'bi-cart3', 'order-desk': 'bi-headset', 'inventory-controller': 'bi-box-seam'}.get(code, 'bi-person-workspace') }}"></i></span>{% endmacro %}
+
+{% macro who(a) %}{% if a %}<span class="d-inline-flex align-items-center gap-2">{{ avatar(a.code, 'is-sm') }}<span><strong>{{ a.name }}</strong> <span class="text-secondary small">{{ a.title }}</span></span></span>{% endif %}{% endmacro %}
+
+{% macro run_head() %}<thead><tr><th>Task</th><th>AI employee</th><th>Status</th><th>From</th><th class="text-end">Tokens</th><th>Started (UTC)</th></tr></thead>{% endmacro %}
+
+{% macro run_row(r) %}
+<tr><td class="scm-task-cell"><a href="/ui/runs/{{ r.runId }}">{{ r.taskTitle }}</a>{% if r.parentRunId %}<div class="small text-secondary"><i class="bi bi-arrow-return-right"></i> asked by a colleague</div>{% endif %}</td>
+    <td>{{ who(r.agent) }}</td>
+    <td>{{ status(r.status) }}{% if r.errorCode %}<div class="small text-secondary">{{ r.errorCode }}</div>{% endif %}</td>
+    <td class="small">{{ r.initiator }}</td>
+    <td class="text-end tc-num small">{{ '{:,}'.format((r.inputTokens or 0) + (r.outputTokens or 0)) }}</td>
+    <td class="small">{{ ts(r.startedAt) }}</td></tr>
+{% endmacro %}
+
+{% macro model_chip(code) %}{% if code %}<span class="scm-model">{{ code }}</span>{% endif %}{% endmacro %}

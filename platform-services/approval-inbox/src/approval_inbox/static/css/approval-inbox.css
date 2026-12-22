@@ -8,7 +8,7 @@
 .scm-hash { font-family: var(--bs-font-monospace); font-size: .74rem; color: var(--tc-muted); overflow-wrap: anywhere; }
 .scm-reason { font-family: var(--bs-font-monospace); font-size: .78rem; font-weight: 600; color: #b42318; }
 .scm-call { font-family: var(--bs-font-monospace); font-size: .85rem; font-weight: 600; overflow-wrap: anywhere; }
-.scm-json { font-size: .78rem; max-height: 26rem; overflow: auto; background: #f6f8fd; border: 1px solid #dde2ee; border-radius: .5rem;
+.scm-json { font-size: .78rem; max-height: 26rem; overflow: auto; background: #f6f8fd; color: #1b2a41; border: 1px solid #dde2ee; border-radius: .5rem;
             padding: .75rem; margin: 0; }
 .scm-stages { list-style: none; padding: 0; margin: 0; display: grid; gap: .75rem; }
 .scm-stage { border: 1px solid #dde2ee; border-left: 4px solid #d5dae8; border-radius: .5rem; padding: .75rem 1rem; background: #fff; }

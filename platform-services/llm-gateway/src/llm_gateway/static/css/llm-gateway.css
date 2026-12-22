@@ -14,7 +14,7 @@
 .scm-meter.is-over > .spent { background: #d64545; }
 .scm-meter-label { font-size: .75rem; color: var(--tc-muted); white-space: nowrap; }
 .scm-money { font-variant-numeric: tabular-nums; font-weight: 600; white-space: nowrap; }
-.scm-json { font-size: .78rem; max-height: 26rem; overflow: auto; background: #f6f8fd; border: 1px solid #dde2ee; border-radius: .5rem; padding: .75rem; margin: 0; }
+.scm-json { font-size: .78rem; max-height: 26rem; overflow: auto; background: #f6f8fd; color: #1b2a41; border: 1px solid #dde2ee; border-radius: .5rem; padding: .75rem; margin: 0; }
 .scm-flow { list-style: none; counter-reset: step; padding: 0; margin: 0; display: grid; gap: .5rem; }
 .scm-flow li { counter-increment: step; position: relative; padding-left: 2.1rem; font-size: .9rem; }
 .scm-flow li::before { content: counter(step); position: absolute; left: 0; top: .05rem; width: 1.5rem; height: 1.5rem; border-radius: 50%;

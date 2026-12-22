@@ -1,6 +1,7 @@
 -- Rollingstone SCM SaaS | 68 | scm_ai_orchestration_db
 -- Durable agent runs, bounded execution and recoverable tool workflows.
 -- MySQL 8.0.16+ / 8.4; run once on empty schema. UTC; external references are logical.
+-- agent-runtime schema edits (2026-12-22) applied.
 CREATE DATABASE IF NOT EXISTS `scm_ai_orchestration_db` CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;
 USE `scm_ai_orchestration_db`;
 SET SESSION time_zone = '+00:00';
@@ -110,10 +111,21 @@ CREATE TABLE `agent_run` (
   `agent_version_ref` BIGINT UNSIGNED NOT NULL,
   `initiator_subject` VARCHAR(255) NOT NULL,
   `identity_ref` BIGINT UNSIGNED NOT NULL,
+  `agent_code` VARCHAR(100) NOT NULL,
+  `agent_client_id` VARCHAR(255) NOT NULL,
+  `task_title` VARCHAR(200) NOT NULL,
+  `parent_run_id` BIGINT UNSIGNED NULL,
   `trigger_type` VARCHAR(64) NOT NULL,
   `status` VARCHAR(64) NOT NULL,
   `started_at` DATETIME(6) NOT NULL,
   `deadline_at` DATETIME(6) NOT NULL,
+  `ended_at` DATETIME(6) NULL,
+  `summary` VARCHAR(2000) NULL,
+  `error_code` VARCHAR(100) NULL,
+  `error_message` VARCHAR(1000) NULL,
+  `input_tokens` BIGINT UNSIGNED NOT NULL DEFAULT 0,
+  `output_tokens` BIGINT UNSIGNED NOT NULL DEFAULT 0,
+  `correlation_id` VARCHAR(64) NOT NULL,
   lifecycle_status ENUM('ACTIVE','INACTIVE','DRAFT','ARCHIVED') NOT NULL DEFAULT 'ACTIVE',
   row_version BIGINT UNSIGNED NOT NULL DEFAULT 0,
   created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
@@ -127,7 +139,9 @@ CREATE TABLE `agent_run` (
   FOREIGN KEY (tenant_id, `version_id`) REFERENCES `workflow_version` (tenant_id, id),
   UNIQUE KEY (tenant_id, `run_uuid`),
   KEY (tenant_id, `status`, `deadline_at`),
-  CHECK (`deadline_at`>`started_at`)
+  CHECK (`deadline_at`>`started_at`),
+  KEY ix_parent (tenant_id, `parent_run_id`),
+  KEY ix_agent_started (tenant_id, `agent_code`, `started_at`)
 ) ENGINE=InnoDB;
 
 CREATE TABLE `run_scope` (
@@ -335,6 +349,16 @@ CREATE TABLE `model_call` (
   `execution_id` BIGINT UNSIGNED NOT NULL,
   `request_uuid` BINARY(16) NOT NULL,
   `status` VARCHAR(64) NOT NULL,
+  `llm_request_id` VARCHAR(64) NULL,
+  `model` VARCHAR(100) NULL,
+  `stop_reason` VARCHAR(64) NULL,
+  `input_tokens` INT UNSIGNED NOT NULL DEFAULT 0,
+  `output_tokens` INT UNSIGNED NOT NULL DEFAULT 0,
+  `http_status` SMALLINT UNSIGNED NULL,
+  `error_code` VARCHAR(100) NULL,
+  `started_at` DATETIME(6) NOT NULL,
+  `ended_at` DATETIME(6) NULL,
+  `latency_ms` INT UNSIGNED NULL,
   lifecycle_status ENUM('ACTIVE','INACTIVE','DRAFT','ARCHIVED') NOT NULL DEFAULT 'ACTIVE',
   row_version BIGINT UNSIGNED NOT NULL DEFAULT 0,
   created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
@@ -356,6 +380,14 @@ CREATE TABLE `tool_call` (
   `invocation_uuid` BINARY(16) NOT NULL,
   `action_hash` BINARY(32) NOT NULL,
   `status` VARCHAR(64) NOT NULL,
+  `mcp_server` VARCHAR(64) NOT NULL,
+  `tool_name` VARCHAR(100) NOT NULL,
+  `tool_use_id` VARCHAR(64) NOT NULL,
+  `is_error` BOOLEAN NOT NULL DEFAULT FALSE,
+  `proposal_uuid` BINARY(16) NULL,
+  `started_at` DATETIME(6) NOT NULL,
+  `ended_at` DATETIME(6) NULL,
+  `latency_ms` INT UNSIGNED NULL,
   lifecycle_status ENUM('ACTIVE','INACTIVE','DRAFT','ARCHIVED') NOT NULL DEFAULT 'ACTIVE',
   row_version BIGINT UNSIGNED NOT NULL DEFAULT 0,
   created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
@@ -367,7 +399,8 @@ CREATE TABLE `tool_call` (
   KEY ix_tenant_lifecycle (tenant_id, lifecycle_status, id),
   FOREIGN KEY (tenant_id) REFERENCES tenant_registry(tenant_id),
   FOREIGN KEY (tenant_id, `execution_id`) REFERENCES `node_execution` (tenant_id, id),
-  UNIQUE KEY (tenant_id, `invocation_uuid`)
+  UNIQUE KEY (tenant_id, `invocation_uuid`),
+  KEY ix_proposal (tenant_id, `proposal_uuid`)
 ) ENGINE=InnoDB;
 
 CREATE TABLE `approval_wait` (
@@ -378,6 +411,12 @@ CREATE TABLE `approval_wait` (
   `action_hash` BINARY(32) NOT NULL,
   `expires_at` DATETIME(6) NOT NULL,
   `status` VARCHAR(64) NOT NULL,
+  `proposal_uuid` BINARY(16) NOT NULL,
+  `decision` VARCHAR(64) NULL,
+  `decided_at` DATETIME(6) NULL,
+  `decided_by` VARCHAR(255) NULL,
+  `result_ref` VARCHAR(512) NULL,
+  `note` VARCHAR(1000) NULL,
   lifecycle_status ENUM('ACTIVE','INACTIVE','DRAFT','ARCHIVED') NOT NULL DEFAULT 'ACTIVE',
   row_version BIGINT UNSIGNED NOT NULL DEFAULT 0,
   created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
@@ -389,7 +428,8 @@ CREATE TABLE `approval_wait` (
   KEY ix_tenant_lifecycle (tenant_id, lifecycle_status, id),
   FOREIGN KEY (tenant_id) REFERENCES tenant_registry(tenant_id),
   FOREIGN KEY (tenant_id, `execution_id`) REFERENCES `node_execution` (tenant_id, id),
-  UNIQUE KEY (tenant_id, `approval_uuid`)
+  UNIQUE KEY (tenant_id, `approval_uuid`),
+  KEY ix_proposal (tenant_id, `proposal_uuid`)
 ) ENGINE=InnoDB;
 
 CREATE TABLE `run_signal` (
@@ -400,6 +440,8 @@ CREATE TABLE `run_signal` (
   `signal_type` VARCHAR(64) NOT NULL,
   `payload_ref` VARCHAR(512) NULL,
   `received_at` DATETIME(6) NOT NULL,
+  `payload` JSON NULL,
+  `consumed_at` DATETIME(6) NULL,
   lifecycle_status ENUM('ACTIVE','INACTIVE','DRAFT','ARCHIVED') NOT NULL DEFAULT 'ACTIVE',
   row_version BIGINT UNSIGNED NOT NULL DEFAULT 0,
   created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
@@ -411,7 +453,8 @@ CREATE TABLE `run_signal` (
   KEY ix_tenant_lifecycle (tenant_id, lifecycle_status, id),
   FOREIGN KEY (tenant_id) REFERENCES tenant_registry(tenant_id),
   FOREIGN KEY (tenant_id, `run_id`) REFERENCES `agent_run` (tenant_id, id),
-  UNIQUE KEY (tenant_id, `signal_uuid`)
+  UNIQUE KEY (tenant_id, `signal_uuid`),
+  KEY ix_open (tenant_id, `run_id`, `consumed_at`)
 ) ENGINE=InnoDB;
 
 CREATE TABLE `business_outcome` (
@@ -557,6 +600,71 @@ CREATE TABLE `run_metric` (
   FOREIGN KEY (tenant_id, `version_id`) REFERENCES `workflow_version` (tenant_id, id),
   UNIQUE KEY (tenant_id, `version_id`, `bucket_start`),
   CHECK (`success_count`<=`run_count`)
+) ENGINE=InnoDB;
+
+-- The run's timeline (agent-runtime): what the live view shows, in order. Append-only.
+CREATE TABLE `run_event` (
+  tenant_id VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `run_id` BIGINT UNSIGNED NOT NULL,
+  `sequence_no` INT UNSIGNED NOT NULL,
+  `event_kind` VARCHAR(32) NOT NULL,
+  `title` VARCHAR(300) NOT NULL,
+  `detail` JSON NULL,
+  `occurred_at` DATETIME(6) NOT NULL,
+  created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+  PRIMARY KEY (tenant_id, id),
+  UNIQUE KEY (id),
+  FOREIGN KEY (tenant_id) REFERENCES tenant_registry(tenant_id),
+  FOREIGN KEY (tenant_id, `run_id`) REFERENCES `agent_run` (tenant_id, id),
+  UNIQUE KEY (tenant_id, `run_id`, `sequence_no`)
+) ENGINE=InnoDB;
+
+-- LangGraph checkpoints of a run (agent-runtime/checkpoint.py): thread_id is the run's UUID. Serialized by LangGraph's
+-- own serializer (type + bytes). run_checkpoint indexes them.
+CREATE TABLE `graph_checkpoint` (
+  tenant_id VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  `thread_id` VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  `checkpoint_ns` VARCHAR(255) NOT NULL DEFAULT '',
+  `checkpoint_id` VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  `parent_checkpoint_id` VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NULL,
+  `checkpoint_type` VARCHAR(32) NOT NULL,
+  `checkpoint_data` LONGBLOB NOT NULL,
+  `metadata_type` VARCHAR(32) NOT NULL,
+  `metadata_data` LONGBLOB NOT NULL,
+  created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+  PRIMARY KEY (`thread_id`, `checkpoint_ns`, `checkpoint_id`),
+  KEY ix_tenant_thread (tenant_id, `thread_id`),
+  FOREIGN KEY (tenant_id) REFERENCES tenant_registry(tenant_id)
+) ENGINE=InnoDB;
+
+CREATE TABLE `graph_blob` (
+  tenant_id VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  `thread_id` VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  `checkpoint_ns` VARCHAR(255) NOT NULL DEFAULT '',
+  `channel` VARCHAR(255) NOT NULL,
+  `channel_version` VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  `value_type` VARCHAR(32) NOT NULL,
+  `value_data` LONGBLOB NOT NULL,
+  created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+  PRIMARY KEY (`thread_id`, `checkpoint_ns`, `channel`, `channel_version`),
+  FOREIGN KEY (tenant_id) REFERENCES tenant_registry(tenant_id)
+) ENGINE=InnoDB;
+
+CREATE TABLE `graph_write` (
+  tenant_id VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  `thread_id` VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  `checkpoint_ns` VARCHAR(255) NOT NULL DEFAULT '',
+  `checkpoint_id` VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  `task_id` VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  `write_idx` INT NOT NULL,
+  `channel` VARCHAR(255) NOT NULL,
+  `value_type` VARCHAR(32) NOT NULL,
+  `value_data` LONGBLOB NOT NULL,
+  `task_path` VARCHAR(255) NOT NULL DEFAULT '',
+  created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+  PRIMARY KEY (`thread_id`, `checkpoint_ns`, `checkpoint_id`, `task_id`, `write_idx`),
+  FOREIGN KEY (tenant_id) REFERENCES tenant_registry(tenant_id)
 ) ENGINE=InnoDB;
 
 -- External identifiers are owned by this domain; validate polymorphic entity references in service.

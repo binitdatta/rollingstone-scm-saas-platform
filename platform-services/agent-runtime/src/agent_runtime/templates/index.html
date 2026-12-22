@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% block title %}Welcome{% endblock %}
+{% block content %}
+<section class="tc-hero mb-4">
+    <div class="row g-4 align-items-center">
+        <div class="col-lg-8">
+            <div class="tc-eyebrow tc-eyebrow-light">Rollingstone SCM · Phase 2 · AI workforce</div>
+            <h1>AI employees that do real supply-chain work, with a person in charge</h1>
+            <p class="lead mb-3">Give an AI employee a task in plain words. It thinks with Claude, looks things up through the SCM tools,
+                asks a colleague when it needs to, and proposes changes. A person approves each change before anything happens.
+                You watch every step as it happens.</p>
+            {% if not actor %}
+            <a class="btn btn-light btn-lg" href="/oauth2/authorization/keycloak"><i class="bi bi-shield-lock me-1"></i>Sign in with Keycloak</a>
+            {% else %}
+            <a class="btn btn-light btn-lg" href="/ui/agents"><i class="bi bi-people me-1"></i>Meet the AI employees</a>
+            {% endif %}
+            <a class="btn btn-outline-light btn-lg ms-2" href="/ui/guide"><i class="bi bi-mortarboard me-1"></i>Intern guide</a>
+        </div>
+        <div class="col-lg-4">
+            <div class="row g-2">
+                <div class="col-6"><div class="tc-hero-stat scm-hero-stat"><b>Claude</b><span>thinks, via llm-gateway</span></div></div>
+                <div class="col-6"><div class="tc-hero-stat scm-hero-stat"><b>MCP tools</b><span>act, via mcp-gateway</span></div></div>
+                <div class="col-6"><div class="tc-hero-stat scm-hero-stat"><b>A person</b><span>approves every change</span></div></div>
+                <div class="col-6"><div class="tc-hero-stat scm-hero-stat"><b>Colleagues</b><span>employees ask each other</span></div></div>
+            </div>
+        </div>
+    </div>
+</section>
+<div class="row g-3">
+    <div class="col-md-4"><div class="card h-100"><div class="card-body"><div class="d-flex gap-3"><span class="tc-tile-icon"><i class="bi bi-chat-dots"></i></span>
+        <div><h2 class="h6 fw-bold mb-1">Talk to them like colleagues</h2>
+        <p class="text-secondary small mb-0">Riley the AI Buyer, Morgan at the Order Desk and Kai the Inventory Controller each have a job, a set of tools and
+            colleagues they may ask. Type a task; the live view shows what they think and do.</p></div></div></div></div></div>
+    <div class="col-md-4"><div class="card h-100"><div class="card-body"><div class="d-flex gap-3"><span class="tc-tile-icon"><i class="bi bi-shield-check"></i></span>
+        <div><h2 class="h6 fw-bold mb-1">Nothing changes without a person</h2>
+        <p class="text-secondary small mb-0">An employee never writes to an SCM service. It proposes; the proposal waits in the approval inbox; the run waits too.
+            When the right person approves, the inbox carries it out and the employee reports the result.</p></div></div></div></div></div>
+    <div class="col-md-4"><div class="card h-100"><div class="card-body"><div class="d-flex gap-3"><span class="tc-tile-icon"><i class="bi bi-journal-check"></i></span>
+        <div><h2 class="h6 fw-bold mb-1">Every step on the record</h2>
+        <p class="text-secondary small mb-0">Each Claude call, tool call, proposal and decision is recorded with the employee's own Keycloak identity,
+            costed by llm-gateway and written to the audit trail.</p></div></div></div></div></div>
+</div>
+{% endblock %}

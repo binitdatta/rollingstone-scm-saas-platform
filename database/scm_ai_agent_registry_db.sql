@@ -1,6 +1,7 @@
 -- Rollingstone SCM SaaS | 64 | scm_ai_agent_registry_db
 -- Agent registration, deployment identity and capability lifecycle.
 -- MySQL 8.0.16+ / 8.4; run once on empty schema. UTC; external references are logical.
+-- agent-runtime schema edits (2026-12-22) applied.
 CREATE DATABASE IF NOT EXISTS `scm_ai_agent_registry_db` CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;
 USE `scm_ai_agent_registry_db`;
 SET SESSION time_zone = '+00:00';
@@ -62,7 +63,7 @@ CREATE TABLE `identity_binding` (
   tenant_id VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
   id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
   `agent_id` BIGINT UNSIGNED NOT NULL,
-  `issuer` VARCHAR(512) NOT NULL,
+  `issuer` VARCHAR(512) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
   `subject` VARCHAR(255) NOT NULL,
   `client_id` VARCHAR(100) NOT NULL,
   `identity_type` VARCHAR(64) NOT NULL,
@@ -164,7 +165,9 @@ CREATE TABLE `agent_tool_grant` (
   tenant_id VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
   id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
   `version_id` BIGINT UNSIGNED NOT NULL,
-  `tool_version_ref` BIGINT UNSIGNED NOT NULL,
+  `mcp_server` VARCHAR(64) NOT NULL,
+  `tool_name` VARCHAR(100) NOT NULL,
+  `tool_version_ref` BIGINT UNSIGNED NULL,
   `scope_ref` VARCHAR(100) NOT NULL,
   `valid_from` DATETIME(6) NOT NULL,
   `valid_until` DATETIME(6) NULL,
@@ -179,7 +182,8 @@ CREATE TABLE `agent_tool_grant` (
   KEY ix_tenant_lifecycle (tenant_id, lifecycle_status, id),
   FOREIGN KEY (tenant_id) REFERENCES tenant_registry(tenant_id),
   FOREIGN KEY (tenant_id, `version_id`) REFERENCES `agent_version` (tenant_id, id),
-  CHECK (`valid_until` IS NULL OR `valid_until`>`valid_from`)
+  CHECK (`valid_until` IS NULL OR `valid_until`>`valid_from`),
+  UNIQUE KEY uq_version_tool (tenant_id, `version_id`, `mcp_server`, `tool_name`)
 ) ENGINE=InnoDB;
 
 CREATE TABLE `agent_model_grant` (
@@ -365,7 +369,8 @@ CREATE TABLE `agent_limit` (
   KEY ix_tenant_lifecycle (tenant_id, lifecycle_status, id),
   FOREIGN KEY (tenant_id) REFERENCES tenant_registry(tenant_id),
   FOREIGN KEY (tenant_id, `version_id`) REFERENCES `agent_version` (tenant_id, id),
-  CHECK (`max_steps`>0 AND `max_runtime_seconds`>0 AND `max_parallel_runs`>0 U:`version_id`)
+  CHECK (`max_steps`>0 AND `max_runtime_seconds`>0 AND `max_parallel_runs`>0),
+  UNIQUE KEY (tenant_id, `version_id`)
 ) ENGINE=InnoDB;
 
 CREATE TABLE `agent_health` (

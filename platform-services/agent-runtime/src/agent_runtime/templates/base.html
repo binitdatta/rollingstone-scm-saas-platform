@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+{#- Master layout. Pages extend it and fill: title, band (optional page band), content.
+    No inline scripts (the Content-Security-Policy forbids them); CDN assets pinned with Subresource Integrity. -#}
+{% import "macros.html" as m %}
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{% block title %}Welcome{% endblock %} · Rollingstone SCM AI Employees</title>
+    <link rel="icon" href="/img/favicon.svg" type="image/svg+xml">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css"
+          integrity="sha384-QWTKZyjpPEjISv5WaRU9OFeRpok6YctnYmDr5pNlyT2bRjXh0JMhjY6hW+ALEwIH" crossorigin="anonymous">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css"
+          integrity="sha384-XGjxtQfXaH2tnPFa9x+ruJTuLE3Aa6LhHSWRr1XeTyhezb4abCG4ccI5AkVDxqC+" crossorigin="anonymous">
+    <link rel="stylesheet" href="/css/academy.css">
+    <link rel="stylesheet" href="/css/scm-platform.css">
+    <link rel="stylesheet" href="/css/agent-runtime.css">
+</head>
+<body>
+{% include "navbar.html" %}
+{% block band %}{% endblock %}
+<main class="container-xxl tc-content">
+    {% if flash %}
+    <div class="alert alert-{{ flash.kind }} alert-dismissible fade show d-flex gap-2 align-items-start" role="alert">
+        <i class="bi {{ 'bi-check-circle-fill' if flash.kind == 'success' else ('bi-info-circle-fill' if flash.kind == 'info' else 'bi-exclamation-triangle-fill') }}"></i>
+        <div>{{ flash.message }}</div>
+        <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+    </div>
+    {% endif %}
+    {% if actor and peers and peers.llmGateway.providerMode != 'LIVE' %}
+    <div class="alert alert-warning d-flex gap-2 align-items-start small" role="status"><i class="bi bi-cone-striped"></i>
+        <div>{% if peers.llmGateway.status != 'UP' %}<strong>llm-gateway is not answering.</strong> AI employees cannot think until it is running.
+        {% else %}<strong>Simulated Claude.</strong> llm-gateway runs without a Claude sign-in, so the employees' "thinking" is a stand-in that costs nothing.
+            It answers plain text; it only calls tools when the task text holds a <code>simulate:tool</code> line. For real reasoning, llm-gateway must run with Claude signed in.{% endif %}
+        {% if peers.mcpGateway.status != 'UP' %}<div><strong>mcp-gateway is not answering:</strong> the employees have no tools until it is running.</div>{% endif %}</div></div>
+    {% endif %}
+    {% block content %}{% endblock %}
+</main>
+<footer class="tc-footer mt-auto">
+    <div class="container-xxl d-flex flex-wrap justify-content-between gap-2">
+        <span><i class="bi bi-boxes me-1"></i>Rollingstone SCM · <code>{{ service_name }}</code> · environment <strong>{{ environment }}</strong></span>
+        <span><a href="/ui/guide">Intern guide</a> · <a href="/actuator/health">Health</a> · Keycloak realm <code>rollingstone-scm</code></span>
+    </div>
+</footer>
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"
+        integrity="sha384-YvpcrYf0tY3lHB60NNkmXc5s9fDVZLESaAA55NDzOxhy9GkcIdslK1eN7N6jIeHz" crossorigin="anonymous"></script>
+{% block scripts %}{% endblock %}
+</body>
+</html>
