@@ -1,0 +1,67 @@
+{% extends "base.html" %}
+{% import "macros.html" as m %}
+{% block title %}Policy {{ p.code }}{% endblock %}
+{% block band %}{% call m.band(p.code ~ ' · ' ~ p.name, 'bi-diagram-3', p.action ~ ' from size ' ~ p.minMagnitude ~ ' · version ' ~ p.version) %}
+<li class="breadcrumb-item"><a href="/ui/policies">Policies</a></li>{% endcall %}{% endblock %}
+{% block content %}
+{{ m.scope_bar(scope, scopes, csrf, actor) }}
+<div class="row g-3">
+    <div class="col-lg-5">
+        <div class="card mb-3"><div class="card-body">
+            <dl class="scm-kv small mb-3">
+                <dt>Action</dt><dd>{{ p.action }} <code>{{ p.commandType }}</code></dd>
+                <dt>Applies from</dt><dd>size {{ p.minMagnitude }}</dd>
+                <dt>Risk tier</dt><dd>{{ m.status(p.riskTier) }}</dd>
+                <dt>Timeout</dt><dd>{{ (p.timeoutSeconds / 3600)|round(1) }} hours</dd>
+                <dt>Changed</dt><dd>{{ m.ts(p.updatedAt) }} by {{ p.updatedBy }}</dd>
+            </dl>
+            <ol class="scm-stages">
+                {% for s in p.stages %}
+                <li class="scm-stage"><strong>{{ s.sequenceNo }}. {{ s.name }}</strong>
+                    <div class="small mt-1">{{ s.quorum }} different approver{{ 's' if s.quorum > 1 }} among {{ m.roles(s.roles) }}</div>
+                    {% if loop.last %}<div class="small text-secondary mt-1"><i class="bi bi-lightning-charge"></i> carries the action out as its last approver</div>{% endif %}</li>
+                {% endfor %}
+            </ol>
+        </div></div>
+        <div class="card"><div class="card-header"><i class="bi bi-clock-history me-1"></i>Versions</div>
+            <div class="tc-table-wrap"><table class="table table-tc align-middle">
+                <thead><tr><th>Version</th><th>Status</th><th>Since (UTC)</th><th>By</th><th class="text-end">Requests</th></tr></thead>
+                <tbody>{% for v in p.versions %}
+                <tr><td>v{{ v.version }}</td><td>{{ m.status(v.status) }}</td><td class="small">{{ m.ts(v.updatedAt) }}</td><td class="small">{{ v.updatedBy }}</td><td class="tc-num text-end">{{ v.requests }}</td></tr>
+                {% endfor %}</tbody></table></div></div>
+    </div>
+    <div class="col-lg-7">
+        {% if can_change %}
+        <div class="card"><div class="card-header"><i class="bi bi-pencil-square me-1"></i>Change the policy (saved as version {{ p.version + 1 }})</div>
+            <div class="card-body">
+                <form method="post" action="/ui/policies/{{ p.code }}">
+                    <input type="hidden" name="_csrf" value="{{ csrf }}"><input type="hidden" name="rowVersion" value="{{ p.rowVersion }}">
+                    <div class="row g-2 mb-2">
+                        <div class="col-md-6"><label class="form-label small" for="name">Name</label>
+                            <input class="form-control form-control-sm" id="name" name="name" value="{{ p.name }}" maxlength="200" required></div>
+                        <div class="col-md-2"><label class="form-label small" for="riskTier">Risk</label>
+                            <select class="form-select form-select-sm" id="riskTier" name="riskTier">{% for t in tiers %}<option {{ 'selected' if t == p.riskTier }}>{{ t }}</option>{% endfor %}</select></div>
+                        <div class="col-md-2"><label class="form-label small" for="minMagnitude">From size</label>
+                            <input class="form-control form-control-sm" id="minMagnitude" name="minMagnitude" value="{{ p.minMagnitude }}" inputmode="decimal"></div>
+                        <div class="col-md-2"><label class="form-label small" for="timeoutHours">Timeout (h)</label>
+                            <input class="form-control form-control-sm" id="timeoutHours" name="timeoutHours" value="{{ (p.timeoutSeconds / 3600)|round(1) }}" inputmode="decimal"></div>
+                    </div>
+                    <p class="small text-secondary mb-1">Stages in order (leave a row empty to drop it). Roles: realm role names separated by spaces.</p>
+                    {% for s in rows %}{% set i = loop.index0 %}
+                    <div class="row g-2 mb-1">
+                        <div class="col-md-4"><input class="form-control form-control-sm" name="stageName{{ i }}" value="{{ s.name }}" placeholder="Stage {{ i + 1 }} name" aria-label="Stage {{ i + 1 }} name"></div>
+                        <div class="col-md-6"><input class="form-control form-control-sm" name="stageRoles{{ i }}" value="{{ s.roles|join(' ') }}" placeholder="procurement-manager" aria-label="Stage {{ i + 1 }} roles"></div>
+                        <div class="col-md-2"><input class="form-control form-control-sm" name="stageQuorum{{ i }}" value="{{ s.quorum }}" inputmode="numeric" aria-label="Stage {{ i + 1 }} quorum"></div>
+                    </div>
+                    {% endfor %}
+                    <p class="small text-secondary mt-2 mb-2">The last stage's roles must be ones {{ actions[p.commandType].target_service }} lets make the call:
+                        {{ m.roles(actions[p.commandType].executor_roles|sort) }}. Requests already open keep the version they started with.</p>
+                    <button class="btn btn-primary btn-sm" type="submit"><i class="bi bi-save me-1"></i>Save as a new version</button>
+                </form>
+            </div></div>
+        {% else %}
+        <div class="alert alert-light border small"><i class="bi bi-info-circle me-1"></i>Approval policies are changed by an AI governance admin, a tenant admin or a platform admin.</div>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}

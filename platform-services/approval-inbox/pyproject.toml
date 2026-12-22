@@ -1,0 +1,33 @@
+[project]
+name = "scm-approval-inbox"
+version = "1.0.0"
+description = "Rollingstone SCM approval inbox: human approval of AI agents' proposals, policies with stages and quorum, execution as the approver"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "flask==3.1.3",
+    "a2wsgi==1.10.11",
+    "starlette==1.11.2",
+    "uvicorn==0.58.0",
+    "anyio==4.16.0",
+    "pymysql==1.2.4",
+    "pyjwt[crypto]==2.15.1",
+    "httpx==0.29.0",
+    "confluent-kafka==2.16.2",
+]
+
+[project.scripts]
+approval-inbox = "approval_inbox.main:main"
+
+[dependency-groups]
+dev = ["pytest==9.2.0"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/approval_inbox"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]

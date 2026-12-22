@@ -57,7 +57,7 @@ SERVERS: dict[str, ServerSpec] = {
     "procurement": ServerSpec(
         "procurement", "Procurement", "Purchase orders and expected receipts from purchase-order-service.", "purchase-order",
         "Read-only access to purchase orders and expected receipts. To buy, call propose_purchase_order: it records a proposal "
-        "that a buyer approves or rejects; no purchase order exists until then."),
+        "that a buyer approves or rejects in the approval inbox; no purchase order exists until then."),
 }
 
 TOOLS: list[ToolSpec] = [
@@ -77,8 +77,9 @@ TOOLS: list[ToolSpec] = [
     ToolSpec("inventory", "propose_inventory_adjustment", "Propose an inventory adjustment",
              "Proposes a stock adjustment (positive or negative quantity) of exactly one stock balance - one item at one location, "
              "narrowed by lot, status or lpn when several balances are there - with a reason code and your rationale. The "
-             "proposal waits for a person to approve it; nothing changes in inventory until then. A negative adjustment must not "
-             "exceed the balance's available quantity (on hand minus allocated and held).", PROPOSAL,
+             "proposal waits for an inventory controller or warehouse manager in the approval inbox; approval creates an "
+             "adjustment request in inventory-service, which a second person approves there before stock changes. A negative "
+             "adjustment must not exceed the balance's available quantity (on hand minus allocated and held).", PROPOSAL,
              (("adjustment", "create", "tenant"),), command_type="inventory.adjustment.create", target_service="inventory-service"),
     # ---- orders
     ToolSpec("orders", "get_sales_order", "Sales order",
@@ -93,8 +94,10 @@ TOOLS: list[ToolSpec] = [
              "Fulfillment orders (an order's part for one facility), filtered by status, facility or a search text. Paged.", READ,
              (("fulfillment-order", "read", "tenant"),)),
     ToolSpec("orders", "propose_order_hold", "Propose an order hold",
-             "Proposes putting a sales order on hold, with a reason and your rationale. The order must exist and must not be "
-             "shipped, closed or cancelled. A person decides; the order is not touched until then.", PROPOSAL,
+             "Proposes putting a sales order on hold (CREDIT, FRAUD, CUSTOMER or MANUAL), with a reason and your rationale. The "
+             "order must exist, must not be shipped, closed or cancelled, and must not already have an active hold of that type. "
+             "A person with the order-manager or finance-analyst role decides in the approval inbox; the order is not touched "
+             "until then.", PROPOSAL,
              (("sales-order", "hold", "tenant"),), command_type="order.hold.place", target_service="order-management-service"),
     # ---- procurement
     ToolSpec("procurement", "get_purchase_order", "Purchase order",
@@ -108,7 +111,9 @@ TOOLS: list[ToolSpec] = [
              (("expected-receipt", "read", "tenant"),)),
     ToolSpec("procurement", "propose_purchase_order", "Propose a purchase order",
              "Proposes a purchase order (supplier, ship-to facility, need-by date, 1-50 lines of item, quantity, unit) with your "
-             "rationale. A buyer approves or rejects it; no purchase order exists until then.", PROPOSAL,
+             "rationale. Organization, legal entity, supplier site, currency and order type default to those of the supplier's "
+             "latest order. A buyer approves or rejects it in the approval inbox; approval creates a DRAFT purchase order that "
+             "goes through purchase-order-service's own submit and approval.", PROPOSAL,
              (("purchase-order", "create", "tenant"),), command_type="purchase-order.create", target_service="purchase-order-service"),
 ]
 

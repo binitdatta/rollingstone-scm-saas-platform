@@ -1,0 +1,766 @@
+{
+  "realm": "rollingstone-scm",
+  "ifResourceExists": "SKIP",
+  "clients": [
+    {
+      "clientId": "scm-approval-inbox",
+      "name": "Approval inbox",
+      "description": "Approval inbox: audience of /api/v1 and of the UI's tokens; requester client of standard token exchange (approver's token -> token for purchase-order, inventory or order-management, one audience at a time)",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "${SCM_APPROVAL_INBOX_CLIENT_SECRET}",
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
+      "frontchannelLogout": false,
+      "fullScopeAllowed": true,
+      "attributes": {
+        "standard.token.exchange.enabled": "true",
+        "access.token.lifespan": "300"
+      },
+      "protocolMappers": [
+        {
+          "name": "audience scm-inventory-service",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.client.audience": "scm-inventory-service",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
+        },
+        {
+          "name": "audience scm-order-management-service",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.client.audience": "scm-order-management-service",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
+        },
+        {
+          "name": "audience scm-purchase-order-service",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.client.audience": "scm-purchase-order-service",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
+        }
+      ],
+      "defaultClientScopes": [
+        "basic",
+        "acr",
+        "profile",
+        "scm-claims"
+      ],
+      "optionalClientScopes": []
+    },
+    {
+      "clientId": "scm-approval-inbox-web",
+      "name": "Approval inbox - UI",
+      "description": "Confidential OIDC client for the approval inbox UI (authorization code + PKCE S256). 17118 is the spare port used for smoke tests.",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "${SCM_APPROVAL_INBOX_WEB_CLIENT_SECRET}",
+      "standardFlowEnabled": true,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
+      "frontchannelLogout": false,
+      "rootUrl": "http://localhost:7118",
+      "baseUrl": "/",
+      "redirectUris": [
+        "http://localhost:7118/login/oauth2/code/keycloak",
+        "http://localhost:17118/login/oauth2/code/keycloak"
+      ],
+      "webOrigins": [
+        "http://localhost:7118",
+        "http://localhost:17118"
+      ],
+      "attributes": {
+        "pkce.code.challenge.method": "S256",
+        "post.logout.redirect.uris": "http://localhost:7118/##http://localhost:17118/",
+        "use.refresh.tokens": "true",
+        "backchannel.logout.session.required": "true"
+      },
+      "fullScopeAllowed": true,
+      "protocolMappers": [
+        {
+          "name": "audience scm-approval-inbox",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.client.audience": "scm-approval-inbox",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
+        }
+      ],
+      "defaultClientScopes": [
+        "basic",
+        "acr",
+        "web-origins",
+        "profile",
+        "email",
+        "scm-claims"
+      ],
+      "optionalClientScopes": []
+    },
+    {
+      "clientId": "scm-test-hitl-platform-admin",
+      "name": "scm-test-hitl-platform-admin",
+      "description": "NON-PRODUCTION API test identity: platform admin (every tenant, X-Tenant-Id)",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "${SCM_TEST_HITL_PLATFORM_ADMIN_SECRET}",
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true,
+      "frontchannelLogout": false,
+      "fullScopeAllowed": true,
+      "attributes": {
+        "access.token.lifespan": "300",
+        "client_credentials.use_refresh_token": "true"
+      },
+      "protocolMappers": [
+        {
+          "name": "audience scm-approval-inbox",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.client.audience": "scm-approval-inbox",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
+        }
+      ],
+      "defaultClientScopes": [
+        "basic",
+        "acr",
+        "service_account",
+        "scm-claims"
+      ],
+      "optionalClientScopes": []
+    },
+    {
+      "clientId": "scm-test-hitl-platform-support",
+      "name": "scm-test-hitl-platform-support",
+      "description": "NON-PRODUCTION API test identity: platform support (reads every tenant, X-Tenant-Id)",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "${SCM_TEST_HITL_PLATFORM_SUPPORT_SECRET}",
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true,
+      "frontchannelLogout": false,
+      "fullScopeAllowed": true,
+      "attributes": {
+        "access.token.lifespan": "300",
+        "client_credentials.use_refresh_token": "true"
+      },
+      "protocolMappers": [
+        {
+          "name": "audience scm-approval-inbox",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.client.audience": "scm-approval-inbox",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
+        }
+      ],
+      "defaultClientScopes": [
+        "basic",
+        "acr",
+        "service_account",
+        "scm-claims"
+      ],
+      "optionalClientScopes": []
+    },
+    {
+      "clientId": "scm-test-hitl-acme-buyer",
+      "name": "scm-test-hitl-acme-buyer",
+      "description": "NON-PRODUCTION API test identity: ACME buyer: approves purchase orders (stage 1)",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "${SCM_TEST_HITL_ACME_BUYER_SECRET}",
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true,
+      "frontchannelLogout": false,
+      "fullScopeAllowed": true,
+      "attributes": {
+        "access.token.lifespan": "300",
+        "client_credentials.use_refresh_token": "true"
+      },
+      "protocolMappers": [
+        {
+          "name": "audience scm-approval-inbox",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.client.audience": "scm-approval-inbox",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
+        }
+      ],
+      "defaultClientScopes": [
+        "basic",
+        "acr",
+        "service_account",
+        "scm-claims"
+      ],
+      "optionalClientScopes": []
+    },
+    {
+      "clientId": "scm-test-hitl-acme-buyer2",
+      "name": "scm-test-hitl-acme-buyer2",
+      "description": "NON-PRODUCTION API test identity: ACME second buyer (quorum of two)",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "${SCM_TEST_HITL_ACME_BUYER2_SECRET}",
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true,
+      "frontchannelLogout": false,
+      "fullScopeAllowed": true,
+      "attributes": {
+        "access.token.lifespan": "300",
+        "client_credentials.use_refresh_token": "true"
+      },
+      "protocolMappers": [
+        {
+          "name": "audience scm-approval-inbox",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.client.audience": "scm-approval-inbox",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
+        }
+      ],
+      "defaultClientScopes": [
+        "basic",
+        "acr",
+        "service_account",
+        "scm-claims"
+      ],
+      "optionalClientScopes": []
+    },
+    {
+      "clientId": "scm-test-hitl-acme-procurement",
+      "name": "scm-test-hitl-acme-procurement",
+      "description": "NON-PRODUCTION API test identity: ACME procurement manager: approves large purchase orders (stage 2)",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "${SCM_TEST_HITL_ACME_PROCUREMENT_SECRET}",
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true,
+      "frontchannelLogout": false,
+      "fullScopeAllowed": true,
+      "attributes": {
+        "access.token.lifespan": "300",
+        "client_credentials.use_refresh_token": "true"
+      },
+      "protocolMappers": [
+        {
+          "name": "audience scm-approval-inbox",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.client.audience": "scm-approval-inbox",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
+        }
+      ],
+      "defaultClientScopes": [
+        "basic",
+        "acr",
+        "service_account",
+        "scm-claims"
+      ],
+      "optionalClientScopes": []
+    },
+    {
+      "clientId": "scm-test-hitl-acme-controller",
+      "name": "scm-test-hitl-acme-controller",
+      "description": "NON-PRODUCTION API test identity: ACME inventory controller: approves adjustments",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "${SCM_TEST_HITL_ACME_CONTROLLER_SECRET}",
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true,
+      "frontchannelLogout": false,
+      "fullScopeAllowed": true,
+      "attributes": {
+        "access.token.lifespan": "300",
+        "client_credentials.use_refresh_token": "true"
+      },
+      "protocolMappers": [
+        {
+          "name": "audience scm-approval-inbox",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.client.audience": "scm-approval-inbox",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
+        }
+      ],
+      "defaultClientScopes": [
+        "basic",
+        "acr",
+        "service_account",
+        "scm-claims"
+      ],
+      "optionalClientScopes": []
+    },
+    {
+      "clientId": "scm-test-hitl-acme-manager",
+      "name": "scm-test-hitl-acme-manager",
+      "description": "NON-PRODUCTION API test identity: ACME warehouse manager: approves large adjustments (stage 2)",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "${SCM_TEST_HITL_ACME_MANAGER_SECRET}",
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true,
+      "frontchannelLogout": false,
+      "fullScopeAllowed": true,
+      "attributes": {
+        "access.token.lifespan": "300",
+        "client_credentials.use_refresh_token": "true"
+      },
+      "protocolMappers": [
+        {
+          "name": "audience scm-approval-inbox",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.client.audience": "scm-approval-inbox",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
+        }
+      ],
+      "defaultClientScopes": [
+        "basic",
+        "acr",
+        "service_account",
+        "scm-claims"
+      ],
+      "optionalClientScopes": []
+    },
+    {
+      "clientId": "scm-test-hitl-acme-orders",
+      "name": "scm-test-hitl-acme-orders",
+      "description": "NON-PRODUCTION API test identity: ACME order manager: approves order holds",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "${SCM_TEST_HITL_ACME_ORDERS_SECRET}",
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true,
+      "frontchannelLogout": false,
+      "fullScopeAllowed": true,
+      "attributes": {
+        "access.token.lifespan": "300",
+        "client_credentials.use_refresh_token": "true"
+      },
+      "protocolMappers": [
+        {
+          "name": "audience scm-approval-inbox",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.client.audience": "scm-approval-inbox",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
+        }
+      ],
+      "defaultClientScopes": [
+        "basic",
+        "acr",
+        "service_account",
+        "scm-claims"
+      ],
+      "optionalClientScopes": []
+    },
+    {
+      "clientId": "scm-test-hitl-acme-governor",
+      "name": "scm-test-hitl-acme-governor",
+      "description": "NON-PRODUCTION API test identity: ACME AI governance admin (policies)",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "${SCM_TEST_HITL_ACME_GOVERNOR_SECRET}",
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true,
+      "frontchannelLogout": false,
+      "fullScopeAllowed": true,
+      "attributes": {
+        "access.token.lifespan": "300",
+        "client_credentials.use_refresh_token": "true"
+      },
+      "protocolMappers": [
+        {
+          "name": "audience scm-approval-inbox",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.client.audience": "scm-approval-inbox",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
+        }
+      ],
+      "defaultClientScopes": [
+        "basic",
+        "acr",
+        "service_account",
+        "scm-claims"
+      ],
+      "optionalClientScopes": []
+    },
+    {
+      "clientId": "scm-test-hitl-acme-viewer",
+      "name": "scm-test-hitl-acme-viewer",
+      "description": "NON-PRODUCTION API test identity: ACME viewer (read only)",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "${SCM_TEST_HITL_ACME_VIEWER_SECRET}",
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true,
+      "frontchannelLogout": false,
+      "fullScopeAllowed": true,
+      "attributes": {
+        "access.token.lifespan": "300",
+        "client_credentials.use_refresh_token": "true"
+      },
+      "protocolMappers": [
+        {
+          "name": "audience scm-approval-inbox",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.client.audience": "scm-approval-inbox",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
+        }
+      ],
+      "defaultClientScopes": [
+        "basic",
+        "acr",
+        "service_account",
+        "scm-claims"
+      ],
+      "optionalClientScopes": []
+    },
+    {
+      "clientId": "scm-test-hitl-acme-warehouse-associate",
+      "name": "scm-test-hitl-acme-warehouse-associate",
+      "description": "NON-PRODUCTION API test identity: ACME warehouse associate (no inbox role: 403)",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "${SCM_TEST_HITL_ACME_WAREHOUSE_ASSOCIATE_SECRET}",
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true,
+      "frontchannelLogout": false,
+      "fullScopeAllowed": true,
+      "attributes": {
+        "access.token.lifespan": "300",
+        "client_credentials.use_refresh_token": "true"
+      },
+      "protocolMappers": [
+        {
+          "name": "audience scm-approval-inbox",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.client.audience": "scm-approval-inbox",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
+        }
+      ],
+      "defaultClientScopes": [
+        "basic",
+        "acr",
+        "service_account",
+        "scm-claims"
+      ],
+      "optionalClientScopes": []
+    },
+    {
+      "clientId": "scm-test-hitl-globex-buyer",
+      "name": "scm-test-hitl-globex-buyer",
+      "description": "NON-PRODUCTION API test identity: GLOBEX buyer (tenant isolation)",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "${SCM_TEST_HITL_GLOBEX_BUYER_SECRET}",
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true,
+      "frontchannelLogout": false,
+      "fullScopeAllowed": true,
+      "attributes": {
+        "access.token.lifespan": "300",
+        "client_credentials.use_refresh_token": "true"
+      },
+      "protocolMappers": [
+        {
+          "name": "audience scm-approval-inbox",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.client.audience": "scm-approval-inbox",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
+        }
+      ],
+      "defaultClientScopes": [
+        "basic",
+        "acr",
+        "service_account",
+        "scm-claims"
+      ],
+      "optionalClientScopes": []
+    }
+  ],
+  "users": [
+    {
+      "username": "service-account-scm-test-hitl-platform-admin",
+      "enabled": true,
+      "serviceAccountClientId": "scm-test-hitl-platform-admin",
+      "realmRoles": [
+        "platform-admin"
+      ]
+    },
+    {
+      "username": "service-account-scm-test-hitl-platform-support",
+      "enabled": true,
+      "serviceAccountClientId": "scm-test-hitl-platform-support",
+      "realmRoles": [
+        "platform-support"
+      ]
+    },
+    {
+      "username": "service-account-scm-test-hitl-acme-buyer",
+      "enabled": true,
+      "serviceAccountClientId": "scm-test-hitl-acme-buyer",
+      "realmRoles": [
+        "procurement-buyer"
+      ],
+      "attributes": {
+        "tenant_id": [
+          "7c9e6679-7425-40de-944b-e07fc1f90ae7"
+        ]
+      }
+    },
+    {
+      "username": "service-account-scm-test-hitl-acme-buyer2",
+      "enabled": true,
+      "serviceAccountClientId": "scm-test-hitl-acme-buyer2",
+      "realmRoles": [
+        "procurement-buyer"
+      ],
+      "attributes": {
+        "tenant_id": [
+          "7c9e6679-7425-40de-944b-e07fc1f90ae7"
+        ]
+      }
+    },
+    {
+      "username": "service-account-scm-test-hitl-acme-procurement",
+      "enabled": true,
+      "serviceAccountClientId": "scm-test-hitl-acme-procurement",
+      "realmRoles": [
+        "procurement-manager"
+      ],
+      "attributes": {
+        "tenant_id": [
+          "7c9e6679-7425-40de-944b-e07fc1f90ae7"
+        ]
+      }
+    },
+    {
+      "username": "service-account-scm-test-hitl-acme-controller",
+      "enabled": true,
+      "serviceAccountClientId": "scm-test-hitl-acme-controller",
+      "realmRoles": [
+        "inventory-controller"
+      ],
+      "attributes": {
+        "tenant_id": [
+          "7c9e6679-7425-40de-944b-e07fc1f90ae7"
+        ]
+      }
+    },
+    {
+      "username": "service-account-scm-test-hitl-acme-manager",
+      "enabled": true,
+      "serviceAccountClientId": "scm-test-hitl-acme-manager",
+      "realmRoles": [
+        "warehouse-manager"
+      ],
+      "attributes": {
+        "tenant_id": [
+          "7c9e6679-7425-40de-944b-e07fc1f90ae7"
+        ]
+      }
+    },
+    {
+      "username": "service-account-scm-test-hitl-acme-orders",
+      "enabled": true,
+      "serviceAccountClientId": "scm-test-hitl-acme-orders",
+      "realmRoles": [
+        "order-manager"
+      ],
+      "attributes": {
+        "tenant_id": [
+          "7c9e6679-7425-40de-944b-e07fc1f90ae7"
+        ]
+      }
+    },
+    {
+      "username": "service-account-scm-test-hitl-acme-governor",
+      "enabled": true,
+      "serviceAccountClientId": "scm-test-hitl-acme-governor",
+      "realmRoles": [
+        "ai-governance-admin"
+      ],
+      "attributes": {
+        "tenant_id": [
+          "7c9e6679-7425-40de-944b-e07fc1f90ae7"
+        ]
+      }
+    },
+    {
+      "username": "service-account-scm-test-hitl-acme-viewer",
+      "enabled": true,
+      "serviceAccountClientId": "scm-test-hitl-acme-viewer",
+      "realmRoles": [
+        "tenant-viewer"
+      ],
+      "attributes": {
+        "tenant_id": [
+          "7c9e6679-7425-40de-944b-e07fc1f90ae7"
+        ]
+      }
+    },
+    {
+      "username": "service-account-scm-test-hitl-acme-warehouse-associate",
+      "enabled": true,
+      "serviceAccountClientId": "scm-test-hitl-acme-warehouse-associate",
+      "realmRoles": [
+        "warehouse-associate"
+      ],
+      "attributes": {
+        "tenant_id": [
+          "7c9e6679-7425-40de-944b-e07fc1f90ae7"
+        ]
+      }
+    },
+    {
+      "username": "service-account-scm-test-hitl-globex-buyer",
+      "enabled": true,
+      "serviceAccountClientId": "scm-test-hitl-globex-buyer",
+      "realmRoles": [
+        "procurement-buyer"
+      ],
+      "attributes": {
+        "tenant_id": [
+          "3f2b8e1a-5d4c-4b9a-8e7f-1a2b3c4d5e6f"
+        ]
+      }
+    }
+  ]
+}

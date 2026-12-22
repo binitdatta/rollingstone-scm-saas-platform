@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% import "macros.html" as m %}
+{% block title %}Policies{% endblock %}
+{% block band %}{{ m.band('Approval policies', 'bi-diagram-3', "Which people approve which agent proposals. For each action, the policy with the highest minimum size the request reaches applies.") }}{% endblock %}
+{% block content %}
+{{ m.scope_bar(scope, scopes, csrf, actor) }}
+<div class="card"><div class="tc-table-wrap"><table class="table table-tc align-middle">
+    <thead><tr><th>Policy</th><th>Action</th><th class="text-end">From size</th><th>Stages</th><th>Risk</th><th>Timeout</th><th>Version</th></tr></thead>
+    <tbody>
+    {% for p in policies %}
+    <tr><td><a href="/ui/policies/{{ p.code }}">{{ p.code }}</a><div class="small text-secondary">{{ p.name }}</div></td>
+        <td class="small">{{ p.action }}<div class="text-secondary"><code>{{ p.commandType }}</code></div></td>
+        <td class="tc-num text-end">{{ p.minMagnitude }}</td>
+        <td class="small">{% for s in p.stages %}<div>{{ s.sequenceNo }}. {{ s.name }} · {{ s.quorum }} of {{ m.roles(s.roles) }}</div>{% endfor %}</td>
+        <td>{{ m.status(p.riskTier) }}</td><td class="small">{{ (p.timeoutSeconds / 3600)|round(1) }} h</td><td class="small">v{{ p.version }}</td></tr>
+    {% else %}{{ m.empty(7, 'No policies yet: they are written when the tenant becomes ACTIVE.') }}{% endfor %}
+    </tbody></table></div></div>
+<p class="small text-secondary mt-2">The size is a purchase order's total quantity, an adjustment's absolute quantity; an order hold has size 0.
+    The last stage carries the action out as its approver, so its roles must be ones the target service accepts for that call.</p>
+{% endblock %}

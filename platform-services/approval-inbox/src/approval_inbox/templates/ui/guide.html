@@ -1,0 +1,70 @@
+{% extends "base.html" %}
+{% import "macros.html" as m %}
+{% block title %}Intern guide{% endblock %}
+{% block band %}{{ m.band('Intern guide', 'bi-mortarboard', 'How a human approves what an AI agent proposed, and how the approved action reaches the domain service.') }}{% endblock %}
+{% block content %}
+<div class="row g-3">
+    <div class="col-lg-8">
+        <div class="card mb-3"><div class="card-body">
+            <h2 class="h5 fw-bold">The flow, end to end</h2>
+            <ol class="mb-0">
+                <li class="mb-2"><strong>An agent proposes.</strong> Through the MCP gateway (port 7117) an agent calls <code>propose_purchase_order</code>,
+                    <code>propose_inventory_adjustment</code> or <code>propose_order_hold</code>. The gateway checks the agent's grant, reads live data from the
+                    domain service, and records a proposal: the exact call it would make, and the SHA-256 <em>action hash</em> of
+                    {commandType, targetService, tenantId, payload}. It publishes <code>ProposalCreated</code> on <code>scm.mcp-gateway.events.v1</code>.</li>
+                <li class="mb-2"><strong>The inbox takes it in.</strong> This service consumes that topic. It computes the hash again. A mismatch, or a call that
+                    the action type does not allow, makes the request <code>INVALID</code>. Otherwise it picks the tenant's policy for the action and the
+                    request's size (a PO's total quantity, an adjustment's absolute quantity), opens stage 1 and waits.</li>
+                <li class="mb-2"><strong>People decide, stage by stage.</strong> A person who holds a role of the current stage approves or rejects. Each
+                    decision stores the person, the roles they held and the action hash they saw. One person decides once per request, so a
+                    two-stage policy always needs two people. One rejection ends it.</li>
+                <li class="mb-2"><strong>The last approval carries it out.</strong> The inbox writes a single-use grant for the hash, checks the hash again, and
+                    exchanges the approver's own token at Keycloak (standard token exchange) for one whose audience is the target service. Then it
+                    makes the one call, with <code>Idempotency-Key: approval-&lt;grant&gt;</code>. The service sees the approver as the actor and applies its
+                    own permissions.</li>
+                <li class="mb-2"><strong>The domain's own steps still apply.</strong> A purchase order starts as <code>DRAFT</code> and goes through the purchase
+                    order service's submit and approval. An adjustment starts as a <em>request</em> that an inventory controller or warehouse manager
+                    approves there. A hold stays until the order desk releases it.</li>
+                <li><strong>Everyone hears about it.</strong> The inbox publishes <code>ApprovalRequestApproved</code>, <code>ApprovalRequestRejected</code>,
+                    <code>ApprovalActionExecuted</code> or <code>ApprovalActionFailed</code> on <code>scm.approval-inbox.events.v1</code>. The gateway moves its
+                    proposal to the same state, and audit-service records an AI event for each.</li>
+            </ol>
+        </div></div>
+        <div class="card mb-3"><div class="card-body">
+            <h2 class="h5 fw-bold">Try it with the demo people (tenant ACME)</h2>
+            <table class="table table-sm small">
+                <thead><tr><th>Action</th><th>Default policy</th><th>Who approves</th></tr></thead>
+                <tbody>
+                <tr><td>Purchase order under 1,000 units</td><td>PO-STANDARD</td><td>acme.buyer (procurement-buyer) or acme.procurement</td></tr>
+                <tr><td>Purchase order of 1,000 units or more</td><td>PO-LARGE</td><td>a buyer, then a procurement manager (acme.procurement) — two different people</td></tr>
+                <tr><td>Inventory adjustment under 500</td><td>ADJ-STANDARD</td><td>acme.controller, acme.manager or acme.supervisor</td></tr>
+                <tr><td>Inventory adjustment of 500 or more</td><td>ADJ-LARGE</td><td>acme.controller or acme.supervisor, then acme.manager</td></tr>
+                <tr><td>Order hold</td><td>HOLD-STANDARD</td><td>acme.orders (order-manager) or acme.finance (finance-analyst)</td></tr>
+                </tbody></table>
+            <p class="small mb-0">Let the scripted demo agent propose something at the MCP gateway (see its runbook), then sign in here as the person in
+                the table. The request is in <a href="/ui/inbox">My inbox</a>. After the approval, follow the link to the PO, adjustment or order.</p>
+        </div></div>
+    </div>
+    <div class="col-lg-4">
+        <div class="card mb-3"><div class="card-body small">
+            <h2 class="h6 fw-bold">REST API</h2>
+            <p>Base <code>{{ public_url }}/api/v1</code>, bearer tokens from <code>{{ issuer }}</code> with audience <code>scm-approval-inbox</code>.</p>
+            <ul class="mb-0">
+                <li><code>GET /requests?mine=true</code> my inbox</li>
+                <li><code>GET /requests/{id}</code> one request, with its stages</li>
+                <li><code>POST /requests/{id}/approve</code> <code>{"actionHash", "justification"}</code></li>
+                <li><code>POST /requests/{id}/reject</code> justification required</li>
+                <li><code>POST /requests/{id}/retry</code> after a failed execution</li>
+                <li><code>GET /policies</code>, <code>PUT /policies/{code}</code></li>
+                <li><code>GET /dashboard</code>, <code>GET /metrics?hours=168</code></li>
+            </ul>
+        </div></div>
+        <div class="card"><div class="card-body small">
+            <h2 class="h6 fw-bold">Why the hash?</h2>
+            <p class="mb-0">An approval must mean "do exactly this". The hash is checked when the proposal arrives, on every decision (the form sends the
+                hash you were shown) and right before the call. The decision and grant rows cannot be changed afterwards, not even by the service's own
+                database account: triggers forbid it.</p>
+        </div></div>
+    </div>
+</div>
+{% endblock %}

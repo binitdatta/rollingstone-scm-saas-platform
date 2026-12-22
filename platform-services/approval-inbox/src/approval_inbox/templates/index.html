@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% block title %}Welcome{% endblock %}
+{% block content %}
+<section class="tc-hero mb-4">
+    <div class="row g-4 align-items-center">
+        <div class="col-lg-8">
+            <div class="tc-eyebrow tc-eyebrow-light">Rollingstone SCM · Phase 2 · AI workforce</div>
+            <h1>People decide what AI agents may change</h1>
+            <p class="lead mb-3">AI agents only propose: a purchase order, an inventory adjustment, an order hold. Each proposal from the MCP gateway
+                lands here under the tenant's approval policy. The right people approve or reject it, stage by stage. When the last stage
+                approves, the inbox carries out exactly that action in the domain service, as the person who approved it.</p>
+            {% if not actor %}
+            <a class="btn btn-light btn-lg" href="/oauth2/authorization/keycloak"><i class="bi bi-shield-lock me-1"></i>Sign in with Keycloak</a>
+            {% else %}
+            <a class="btn btn-light btn-lg" href="{{ '/ui/inbox' if actor.tenant_id else '/ui/requests' }}"><i class="bi bi-inbox me-1"></i>Open the inbox</a>
+            {% endif %}
+            <a class="btn btn-outline-light btn-lg ms-2" href="/ui/guide"><i class="bi bi-mortarboard me-1"></i>Intern guide</a>
+        </div>
+        <div class="col-lg-4">
+            <div class="row g-2">
+                <div class="col-6"><div class="tc-hero-stat scm-hero-stat"><b>3 actions</b><span>PO · adjustment · order hold</span></div></div>
+                <div class="col-6"><div class="tc-hero-stat scm-hero-stat"><b>Stages + quorum</b><span>roles per stage, versioned policies</span></div></div>
+                <div class="col-6"><div class="tc-hero-stat scm-hero-stat"><b>Hash-bound</b><span>you approve exactly what runs</span></div></div>
+                <div class="col-6"><div class="tc-hero-stat scm-hero-stat"><b>As the approver</b><span>token exchange to the service</span></div></div>
+            </div>
+        </div>
+    </div>
+</section>
+<div class="row g-3">
+    <div class="col-md-4"><div class="card h-100"><div class="card-body"><div class="d-flex gap-3"><span class="tc-tile-icon"><i class="bi bi-diagram-3"></i></span>
+        <div><h2 class="h6 fw-bold mb-1">Policies with stages</h2>
+        <p class="text-secondary small mb-0">Each tenant has a policy per action and size: a large purchase order needs a buyer and then a procurement manager.
+            Each stage names its roles and how many different people must approve. Nobody approves the same request twice.</p></div></div></div></div></div>
+    <div class="col-md-4"><div class="card h-100"><div class="card-body"><div class="d-flex gap-3"><span class="tc-tile-icon"><i class="bi bi-fingerprint"></i></span>
+        <div><h2 class="h6 fw-bold mb-1">Bound to the action</h2>
+        <p class="text-secondary small mb-0">The gateway hashed the exact call it would make. The inbox checks that hash on arrival, on every decision and
+            right before the call. If anything differs, nothing runs. One approval can be used once.</p></div></div></div></div></div>
+    <div class="col-md-4"><div class="card h-100"><div class="card-body"><div class="d-flex gap-3"><span class="tc-tile-icon"><i class="bi bi-person-check"></i></span>
+        <div><h2 class="h6 fw-bold mb-1">The domain still decides</h2>
+        <p class="text-secondary small mb-0">The call is made with the approver's own Keycloak identity. Purchase order and inventory apply their own role
+            checks and their own approvals afterwards: an approved PO starts as a DRAFT, and an adjustment as a request.</p></div></div></div></div></div>
+</div>
+{% endblock %}

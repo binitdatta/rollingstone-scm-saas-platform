@@ -69,7 +69,9 @@ On start the gateway:
 1. creates `scm_mcp_registry_db` if it is missing;
 2. runs the migrations (table `schema_migration_history`);
 3. registers the three MCP servers and 14 tools for every ACTIVE tenant (and, locally, the demo agents' grants);
-4. starts the outbox relay, the tenant-sync consumer (group `mcp-gateway-tenant-sync`) and the monitors.
+4. starts the outbox relay, the tenant-sync consumer (group `mcp-gateway-tenant-sync`), the approval sync (group
+   `mcp-gateway-approval-sync`, topic `scm.approval-inbox.events.v1`: proposals follow approval-inbox's decisions) and
+   the monitors.
 
 `GET /actuator/health` is UP once all of that is done.
 
@@ -85,7 +87,8 @@ Settings are environment variables. All are optional locally:
 | `SCM_PURCHASE_ORDER_URL` | |
 | `SCM_KAFKA_BOOTSTRAP` | |
 | `SCM_PROPOSAL_TTL_HOURS` | 72 |
-| `SCM_TENANT_SYNC_ENABLED`, `SCM_OUTBOX_RELAY_ENABLED`, `SCM_MONITORS_ENABLED` | |
+| `SCM_TENANT_SYNC_ENABLED`, `SCM_OUTBOX_RELAY_ENABLED`, `SCM_MONITORS_ENABLED`, `SCM_APPROVAL_SYNC_ENABLED` | on |
+| `SCM_APPROVAL_INBOX_UI_URL` | `http://localhost:7118` (link from a proposal to its approval request) |
 | `SCM_DEV_SEED` | on for the local profile |
 
 ## 3. Use it
@@ -108,6 +111,8 @@ From an MCP client (an agent framework, Claude Code, the MCP Inspector):
 - Server URL: `http://localhost:7117/mcp/procurement`
 - Transport: Streamable HTTP
 - Header: `Authorization: Bearer <agent token>`
+
+A proposal is decided by people in approval-inbox (http://localhost:7118): see its RUNBOOK.
 
 ## 4. Tests
 
@@ -148,5 +153,6 @@ are put back.
 | `DENIED [TENANT_NOT_ACTIVE]` | platform-management suspended the tenant (see `/ui/tenants`). |
 | MCP answers 403 `insufficient_scope` | The token has no `ai-agent` role: people use the UI, not the MCP endpoints. |
 | `DOWNSTREAM_UNAVAILABLE` | The domain service is down. The overview shows each server's health. |
+| A proposal stays PENDING_APPROVAL after a person decided in approval-inbox | The approval sync is off or stuck: `/ui/tenants` (platform staff) shows its state, the decisions applied and the last error. Check that approval-inbox's outbox is publishing to `scm.approval-inbox.events.v1`. |
 | `outbox_event` rows stay PENDING | Kafka is down or refused the topic. `last_error` on the row and the log line `Outbox relay pass failed: ...` give the reason. Rows are sent once it is fixed. |
 | A start failure in the migrations | A changed `V*.sql` file (checksum mismatch). Never edit an applied migration: add a new one. |

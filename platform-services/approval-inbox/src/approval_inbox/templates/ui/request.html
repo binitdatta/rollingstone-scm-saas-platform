@@ -1,0 +1,157 @@
+{% extends "base.html" %}
+{% import "macros.html" as m %}
+{% block title %}{{ r.action }} request{% endblock %}
+{% block band %}{% call m.band(r.summary, 'bi-file-earmark-check', r.action ~ ' proposed by ' ~ r.agentClientId ~ ' · policy ' ~ r.policy.code ~ ' v' ~ r.policy.version) %}
+<li class="breadcrumb-item"><a href="/ui/requests">All requests</a></li>{% endcall %}{% endblock %}
+{% block content %}
+{{ m.scope_bar(scope, scopes, csrf, actor) }}
+
+{% if r.status == 'EXECUTED' %}
+<div class="alert alert-success d-flex gap-2 align-items-start"><i class="bi bi-check-circle-fill"></i>
+    <div><strong>Carried out</strong> by {{ r.executedBy }} at {{ m.ts(r.executedAt) }}: {{ r.resultRef }}.
+        {% if r.links.result %}<a href="{{ r.links.result }}" target="_blank" rel="noopener">Open it in {{ r.targetService }}</a>.{% endif %}
+        {% if r.commandType == 'purchase-order.create' %}It starts as a DRAFT: the purchase order service's own submit and approval steps still apply.
+        {% elif r.commandType == 'inventory.adjustment.create' %}It is an adjustment <em>request</em>: an inventory controller or warehouse manager (not the requester) approves it in the inventory service before stock changes.
+        {% else %}The order stays on hold until the order desk releases it in the order management service.{% endif %}</div></div>
+{% elif r.status == 'EXECUTION_FAILED' %}
+<div class="alert alert-danger d-flex gap-2 align-items-start"><i class="bi bi-exclamation-octagon-fill"></i>
+    <div><strong>Approved, but not carried out.</strong> {{ r.targetService }} did not do it; see the exceptions below. Fix the cause
+        (for example a role the approver lacks in that service, or a service that was down) and retry: the approval holds until {{ m.ts(r.grant.expiresAt) if r.grant else '-' }}.</div></div>
+{% elif r.status == 'INVALID' %}
+<div class="alert alert-danger d-flex gap-2 align-items-start"><i class="bi bi-shield-x"></i>
+    <div><strong>Not accepted.</strong> The proposal did not match its action hash or asked for a call its action does not allow. It can never be approved.</div></div>
+{% elif r.status in ('REJECTED', 'CANCELLED', 'EXPIRED') %}
+<div class="alert alert-secondary d-flex gap-2 align-items-start"><i class="bi bi-slash-circle"></i>
+    <div><strong>{{ r.status|capitalize }}.</strong> Nothing was changed in {{ r.targetService }}.</div></div>
+{% endif %}
+
+<div class="row g-3">
+    <div class="col-lg-7">
+        <div class="card mb-3">
+            <div class="card-header d-flex justify-content-between align-items-center"><span><i class="bi bi-lightning-charge me-1"></i>What would be done</span>{{ m.status(r.status) }}</div>
+            <div class="card-body">
+                <p class="mb-2"><span class="scm-call">{{ intended.method }} {{ r.targetService }}{{ intended.path }}</span></p>
+                <p class="small text-secondary mb-2">Called as the person whose approval completes the last stage, with Idempotency-Key
+                    <code>{{ r.grant.idempotencyKey if r.grant else 'approval-&lt;grant id&gt;' }}</code> and X-Source-System <code>AI-APPROVAL-INBOX</code>.</p>
+                <pre class="scm-json mb-3">{{ intended_body }}</pre>
+                {% if r.rationale %}<h3 class="h6 fw-bold">The agent's rationale</h3><p class="mb-3">{{ r.rationale }}</p>{% endif %}
+                <dl class="scm-kv small mb-0">
+                    <dt>Action hash</dt><dd class="scm-hash">{{ r.actionHash }}</dd>
+                    <dt>Size</dt><dd>{{ r.magnitude }} {% if r.commandType == 'purchase-order.create' %}units ordered{% elif r.commandType == 'inventory.adjustment.create' %}units adjusted{% endif %}</dd>
+                    <dt>Requested</dt><dd>{{ m.ts(r.requestedAt) }} UTC</dd>
+                    <dt>Expires</dt><dd>{{ m.ts(r.expiresAt) }} UTC</dd>
+                    {% if r.decidedAt %}<dt>Decided</dt><dd>{{ m.ts(r.decidedAt) }} UTC</dd>{% endif %}
+                    <dt>Agent</dt><dd>{{ r.agentClientId }} · run <span class="scm-hash">{{ r.agentRunId }}</span></dd>
+                    <dt>At the gateway</dt><dd><a href="{{ r.links.proposal }}" target="_blank" rel="noopener">proposal</a>
+                        {% if r.links.toolCall %} · <a href="{{ r.links.toolCall }}" target="_blank" rel="noopener">tool call</a>{% endif %}</dd>
+                </dl>
+            </div>
+        </div>
+        <div class="card mb-3">
+            <div class="card-header"><i class="bi bi-search me-1"></i>What the agent saw and proposed</div>
+            <div class="card-body"><pre class="scm-json">{{ facts }}</pre>
+                {% if r.scopes %}<div class="small mt-2">Touches: {% for s in r.scopes %}<span class="badge text-bg-light border me-1">{{ s.type }} {{ s.ref }}</span>{% endfor %}</div>{% endif %}
+            </div>
+        </div>
+        {% if r.exceptions %}
+        <div class="card mb-3">
+            <div class="card-header"><i class="bi bi-exclamation-triangle me-1"></i>Exceptions</div>
+            <div class="tc-table-wrap"><table class="table table-tc align-middle">
+                <thead><tr><th>When (UTC)</th><th>Reason</th><th>HTTP</th><th>Detail</th><th>Status</th></tr></thead>
+                <tbody>{% for x in r.exceptions %}
+                <tr><td class="small">{{ m.ts(x.at) }}</td><td class="scm-reason">{{ x.reason }}</td><td class="tc-num small">{{ x.httpStatus or '-' }}</td>
+                    <td class="small">{{ x.detail }}<div class="text-secondary">{{ x.by }}</div></td><td>{{ m.status(x.status) }}</td></tr>
+                {% endfor %}</tbody></table></div>
+        </div>
+        {% endif %}
+    </div>
+
+    <div class="col-lg-5">
+        {% if rights.decide %}
+        <div class="card scm-decide mb-3"><div class="card-body">
+            <h2 class="h6 fw-bold"><i class="bi bi-person-check me-1"></i>Your decision on stage {{ r.currentStage.sequenceNo }} ({{ r.currentStage.name }})</h2>
+            <p class="small text-secondary">
+                {% if r.currentStage.sequenceNo == r.currentStage.of and r.currentStage.approvals + 1 >= r.currentStage.quorum %}
+                Your approval completes the request: the call on the left is made at once, as you, in {{ r.targetService }}.
+                {% else %}Your approval counts toward stage {{ r.currentStage.sequenceNo }}; the request then waits for the next approval.{% endif %}</p>
+            <form method="post" action="/ui/requests/{{ r.approvalId }}/approve" class="mb-3">
+                <input type="hidden" name="_csrf" value="{{ csrf }}"><input type="hidden" name="actionHash" value="{{ r.actionHash }}">
+                <label class="form-label small" for="approveNote">Note (optional)</label>
+                <input class="form-control form-control-sm mb-2" id="approveNote" name="justification" maxlength="1000" placeholder="Checked against the forecast">
+                <button class="btn btn-success" type="submit"><i class="bi bi-check2-circle me-1"></i>Approve</button>
+            </form>
+            <form method="post" action="/ui/requests/{{ r.approvalId }}/reject">
+                <input type="hidden" name="_csrf" value="{{ csrf }}"><input type="hidden" name="actionHash" value="{{ r.actionHash }}">
+                <label class="form-label small" for="rejectNote">Why reject (10-1000 characters, required)</label>
+                <textarea class="form-control form-control-sm mb-2" id="rejectNote" name="justification" rows="2" minlength="10" maxlength="1000" required></textarea>
+                <button class="btn btn-outline-danger" type="submit"><i class="bi bi-x-circle me-1"></i>Reject</button>
+            </form>
+        </div></div>
+        {% elif rights.retry %}
+        <div class="card scm-decide mb-3"><div class="card-body">
+            <h2 class="h6 fw-bold"><i class="bi bi-arrow-repeat me-1"></i>Carry it out again</h2>
+            <p class="small text-secondary">The approval stands. Retrying makes the same call as you, with the same Idempotency-Key, so a call that did
+                reach the service is not done twice.</p>
+            <form method="post" action="/ui/requests/{{ r.approvalId }}/retry"><input type="hidden" name="_csrf" value="{{ csrf }}">
+                <button class="btn btn-primary" type="submit"><i class="bi bi-arrow-repeat me-1"></i>Retry</button></form>
+        </div></div>
+        {% elif rights.why and r.status in ('PENDING', 'APPROVED', 'EXECUTION_FAILED') %}
+        <div class="alert alert-light border small"><i class="bi bi-info-circle me-1"></i>{{ rights.why }}</div>
+        {% endif %}
+
+        <div class="card mb-3">
+            <div class="card-header"><i class="bi bi-diagram-3 me-1"></i>Stages</div>
+            <div class="card-body"><ol class="scm-stages">
+                {% for s in r.stages %}
+                <li class="scm-stage is-{{ s.status }}">
+                    <div class="d-flex justify-content-between align-items-start">
+                        <strong>{{ s.sequenceNo }}. {{ s.name }}</strong>{{ m.status(s.status) }}</div>
+                    <div class="small mt-1">{{ m.roles(s.roles) }} · {{ s.quorum }} approval{{ 's' if s.quorum > 1 }} needed</div>
+                    {% for d in s.decisions %}
+                    <div class="scm-decision">{{ m.status(d.decision) }} <strong>{{ d.by }}</strong> · {{ m.ts(d.decidedAt) }}
+                        <div class="text-secondary small">as {{ d.rolesHeld|join(', ') }}</div>
+                        {% if d.justification %}<div>{{ d.justification }}</div>{% endif %}</div>
+                    {% endfor %}
+                </li>
+                {% endfor %}
+            </ol></div>
+        </div>
+
+        {% if r.grant %}
+        <div class="card mb-3"><div class="card-body small">
+            <h2 class="h6 fw-bold"><i class="bi bi-ticket-perforated me-1"></i>Approval grant</h2>
+            <dl class="scm-kv mb-0"><dt>Grant</dt><dd class="scm-hash">{{ r.grant.grantId }}</dd>
+                <dt>Valid until</dt><dd>{{ m.ts(r.grant.expiresAt) }} UTC</dd>
+                <dt>Used</dt><dd>{{ m.ts(r.grant.consumedAt) if r.grant.consumedAt else 'not yet' }}</dd></dl>
+        </div></div>
+        {% endif %}
+
+        <div class="card mb-3">
+            <div class="card-header"><i class="bi bi-clock-history me-1"></i>History</div>
+            <div class="card-body"><ul class="scm-timeline">
+                {% for h in r.history %}
+                <li>{{ m.status(h.status) }} <span class="text-secondary small">{{ m.ts(h.at) }} · {{ h.actor }}</span>
+                    {% if h.detail %}<div class="small">{{ h.detail }}</div>{% endif %}</li>
+                {% endfor %}
+            </ul></div>
+        </div>
+
+        <div class="card mb-3">
+            <div class="card-header"><i class="bi bi-chat-left-text me-1"></i>Comments</div>
+            <div class="card-body">
+                {% for c in r.comments %}
+                <div class="mb-2"><strong class="small">{{ c.author }}</strong> <span class="text-secondary small">{{ m.ts(c.at) }}</span><div>{{ c.comment }}</div></div>
+                {% else %}<p class="text-secondary small">No comments.</p>{% endfor %}
+                {% if rights.comment %}
+                <form method="post" action="/ui/requests/{{ r.approvalId }}/comment" class="mt-2">
+                    <input type="hidden" name="_csrf" value="{{ csrf }}">
+                    <label class="form-label small" for="comment">Add a comment</label>
+                    <textarea class="form-control form-control-sm mb-2" id="comment" name="comment" rows="2" minlength="2" maxlength="1000" required></textarea>
+                    <button class="btn btn-sm btn-outline-primary" type="submit">Comment</button>
+                </form>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

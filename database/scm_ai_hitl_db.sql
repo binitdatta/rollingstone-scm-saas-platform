@@ -1,5 +1,7 @@
 -- Rollingstone SCM SaaS | 69 | scm_ai_hitl_db
 -- Human approval of exact proposed agent actions.
+-- Edited 2026-12-22 for approval-inbox (tools/codegen/gen-approval-inbox-schema-edits.py): policies per action type and
+-- size, request content from mcp-gateway proposals, decision roles, execution results.
 -- MySQL 8.0.16+ / 8.4; run once on empty schema. UTC; external references are logical.
 CREATE DATABASE IF NOT EXISTS `scm_ai_hitl_db` CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;
 USE `scm_ai_hitl_db`;
@@ -20,7 +22,10 @@ CREATE TABLE `approval_policy` (
   id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
   `policy_code` VARCHAR(100) NOT NULL,
   `version` INT UNSIGNED NOT NULL,
+  `command_type` VARCHAR(100) NOT NULL,
+  `name` VARCHAR(200) NOT NULL,
   `risk_tier` VARCHAR(64) NOT NULL,
+  `min_magnitude` DECIMAL(20,6) NOT NULL DEFAULT 0,
   `quorum` INT UNSIGNED NOT NULL,
   `timeout_seconds` INT UNSIGNED NOT NULL,
   lifecycle_status ENUM('ACTIVE','INACTIVE','DRAFT','ARCHIVED') NOT NULL DEFAULT 'ACTIVE',
@@ -34,7 +39,8 @@ CREATE TABLE `approval_policy` (
   KEY ix_tenant_lifecycle (tenant_id, lifecycle_status, id),
   FOREIGN KEY (tenant_id) REFERENCES tenant_registry(tenant_id),
   UNIQUE KEY (tenant_id, `policy_code`, `version`),
-  CHECK (`quorum`>0 AND `timeout_seconds`>0)
+  CHECK (`quorum`>0 AND `timeout_seconds`>0),
+  KEY ix_policy_command (tenant_id, `command_type`, lifecycle_status, `min_magnitude`)
 ) ENGINE=InnoDB;
 
 CREATE TABLE `approval_stage` (
@@ -42,7 +48,8 @@ CREATE TABLE `approval_stage` (
   id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
   `policy_id` BIGINT UNSIGNED NOT NULL,
   `sequence_no` INT UNSIGNED NOT NULL,
-  `required_role` VARCHAR(100) NOT NULL,
+  `name` VARCHAR(100) NOT NULL,
+  `required_role` VARCHAR(255) NOT NULL,
   `quorum` INT UNSIGNED NOT NULL,
   lifecycle_status ENUM('ACTIVE','INACTIVE','DRAFT','ARCHIVED') NOT NULL DEFAULT 'ACTIVE',
   row_version BIGINT UNSIGNED NOT NULL DEFAULT 0,
@@ -68,10 +75,25 @@ CREATE TABLE `approval_request` (
   `initiator_subject` VARCHAR(255) NOT NULL,
   `action_hash` BINARY(32) NOT NULL,
   `action_ref` VARCHAR(512) NOT NULL,
-  `tool_version_ref` BIGINT UNSIGNED NOT NULL,
+  `proposal_uuid` BINARY(16) NOT NULL,
+  `command_type` VARCHAR(100) NOT NULL,
+  `target_service` VARCHAR(100) NOT NULL,
+  `agent_client_id` VARCHAR(255) NOT NULL,
+  `invocation_uuid` BINARY(16) NULL,
+  `summary` VARCHAR(500) NOT NULL,
+  `rationale` VARCHAR(2000) NULL,
+  `payload` JSON NOT NULL,
+  `magnitude` DECIMAL(20,6) NOT NULL DEFAULT 0,
+  `current_stage` INT UNSIGNED NULL,
+  `tool_version_ref` BIGINT UNSIGNED NULL,
   `status` VARCHAR(64) NOT NULL,
   `requested_at` DATETIME(6) NOT NULL,
   `expires_at` DATETIME(6) NOT NULL,
+  `decided_at` DATETIME(6) NULL,
+  `executed_at` DATETIME(6) NULL,
+  `executed_by` VARCHAR(255) NULL,
+  `result_ref` VARCHAR(255) NULL,
+  `result` JSON NULL,
   lifecycle_status ENUM('ACTIVE','INACTIVE','DRAFT','ARCHIVED') NOT NULL DEFAULT 'ACTIVE',
   row_version BIGINT UNSIGNED NOT NULL DEFAULT 0,
   created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
@@ -85,7 +107,9 @@ CREATE TABLE `approval_request` (
   FOREIGN KEY (tenant_id, `policy_id`) REFERENCES `approval_policy` (tenant_id, id),
   UNIQUE KEY (tenant_id, `request_uuid`),
   KEY (tenant_id, `status`, `expires_at`),
-  CHECK (`expires_at`>`requested_at`)
+  CHECK (`expires_at`>`requested_at`),
+  UNIQUE KEY uq_request_proposal (tenant_id, `proposal_uuid`),
+  KEY ix_request_command (tenant_id, `command_type`, `status`)
 ) ENGINE=InnoDB;
 
 CREATE TABLE `request_scope` (
@@ -156,6 +180,7 @@ CREATE TABLE `stage_instance` (
   `request_id` BIGINT UNSIGNED NOT NULL,
   `stage_id` BIGINT UNSIGNED NOT NULL,
   `status` VARCHAR(64) NOT NULL,
+  `completed_at` DATETIME(6) NULL,
   lifecycle_status ENUM('ACTIVE','INACTIVE','DRAFT','ARCHIVED') NOT NULL DEFAULT 'ACTIVE',
   row_version BIGINT UNSIGNED NOT NULL DEFAULT 0,
   created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
@@ -176,7 +201,9 @@ CREATE TABLE `approval_candidate` (
   id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
   `stage_instance_id` BIGINT UNSIGNED NOT NULL,
   `approver_subject` VARCHAR(255) NOT NULL,
-  `entitlement_ref` BIGINT UNSIGNED NOT NULL,
+  `approver_name` VARCHAR(255) NULL,
+  `roles_held` VARCHAR(500) NOT NULL,
+  `entitlement_ref` BIGINT UNSIGNED NULL,
   lifecycle_status ENUM('ACTIVE','INACTIVE','DRAFT','ARCHIVED') NOT NULL DEFAULT 'ACTIVE',
   row_version BIGINT UNSIGNED NOT NULL DEFAULT 0,
   created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
@@ -448,6 +475,8 @@ CREATE TABLE `approval_history` (
   `request_id` BIGINT UNSIGNED NOT NULL,
   `status` VARCHAR(64) NOT NULL,
   `occurred_at` DATETIME(6) NOT NULL,
+  `actor` VARCHAR(255) NULL,
+  `detail` VARCHAR(500) NULL,
   lifecycle_status ENUM('ACTIVE','INACTIVE','DRAFT','ARCHIVED') NOT NULL DEFAULT 'ACTIVE',
   row_version BIGINT UNSIGNED NOT NULL DEFAULT 0,
   created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
@@ -487,6 +516,9 @@ CREATE TABLE `approval_exception` (
   `request_id` BIGINT UNSIGNED NOT NULL,
   `reason` VARCHAR(64) NOT NULL,
   `status` VARCHAR(64) NOT NULL,
+  `http_status` SMALLINT UNSIGNED NULL,
+  `detail` VARCHAR(1000) NULL,
+  `occurred_at` DATETIME(6) NOT NULL,
   lifecycle_status ENUM('ACTIVE','INACTIVE','DRAFT','ARCHIVED') NOT NULL DEFAULT 'ACTIVE',
   row_version BIGINT UNSIGNED NOT NULL DEFAULT 0,
   created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
@@ -528,6 +560,8 @@ CREATE TABLE `approval_metric` (
   `request_count` BIGINT UNSIGNED NOT NULL,
   `approved_count` BIGINT UNSIGNED NOT NULL,
   `rejected_count` BIGINT UNSIGNED NOT NULL,
+  `executed_count` BIGINT UNSIGNED NOT NULL DEFAULT 0,
+  `failed_count` BIGINT UNSIGNED NOT NULL DEFAULT 0,
   lifecycle_status ENUM('ACTIVE','INACTIVE','DRAFT','ARCHIVED') NOT NULL DEFAULT 'ACTIVE',
   row_version BIGINT UNSIGNED NOT NULL DEFAULT 0,
   created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),

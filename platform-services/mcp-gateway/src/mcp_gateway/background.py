@@ -1,5 +1,6 @@
 """Work that runs beside the request path.
 
+ApprovalSync    scm.approval-inbox.events.v1 -> the status of proposals (approvals.py).
 TenantSync      scm.platform.events.v1 -> tenant_registry (the Java services' TenantSyncListener, in Python). A tenant that
                 becomes ACTIVE gets its MCP servers and tools at once (and, locally, the demo agents' grants).
 Monitors        every 30 s: each domain service's /actuator/health; a change of state is written to server_health for
@@ -16,6 +17,7 @@ from typing import Callable
 
 import anyio
 
+from .approvals import CONSUMER as APPROVAL_CONSUMER, apply_inbox_event
 from .catalog import SERVERS, ToolManifest
 from .config import PLATFORM_TENANT, Settings
 from .db import Database
@@ -100,16 +102,19 @@ def apply_platform_event(db: Database, settings: Settings, manifests: dict[str, 
     return f"{code}: {before} -> {after}"
 
 
-class TenantSync:
-    def __init__(self, settings: Settings, db: Database, manifests: dict[str, list[ToolManifest]]):
-        self._s, self._db, self._m = settings, db, manifests
+class EventConsumer:
+    """One Kafka topic, one consumer group, manual commits: a message is committed only after `handle` succeeded; on a
+    failure the consumer rewinds to it and tries again in 5 s, so nothing is skipped."""
+
+    def __init__(self, settings: Settings, name: str, topic: str, group: str, handle: Callable[[bytes], str]):
+        self._s, self._name, self._topic, self._group, self._handle = settings, name, topic, group, handle
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
         self.last_error: str | None = None
         self.applied = 0
 
     def start(self) -> None:
-        self._thread = threading.Thread(target=self._run, name="tenant-sync", daemon=True)
+        self._thread = threading.Thread(target=self._run, name=self._name, daemon=True)
         self._thread.start()
 
     def stop(self) -> None:
@@ -118,11 +123,11 @@ class TenantSync:
             self._thread.join(timeout=10)
 
     def _run(self) -> None:
-        from confluent_kafka import Consumer, KafkaError
+        from confluent_kafka import Consumer, KafkaError, TopicPartition
 
-        consumer = Consumer({"bootstrap.servers": self._s.kafka_bootstrap, "group.id": CONSUMER, "auto.offset.reset": "earliest",
-                             "enable.auto.commit": False, "client.id": "mcp-gateway-tenant-sync"})
-        consumer.subscribe([self._s.platform_topic])
+        consumer = Consumer({"bootstrap.servers": self._s.kafka_bootstrap, "group.id": self._group, "auto.offset.reset": "earliest",
+                             "enable.auto.commit": False, "client.id": self._group})
+        consumer.subscribe([self._topic])
         try:
             while not self._stop.is_set():
                 msg = consumer.poll(1.0)
@@ -133,21 +138,33 @@ class TenantSync:
                         self.last_error = str(msg.error())
                     continue
                 try:
-                    outcome = apply_platform_event(self._db, self._s, self._m, msg.value())
+                    outcome = self._handle(msg.value())
                     if not outcome.startswith("ignored"):
-                        log.info("Tenant event: %s", outcome)
+                        log.info("%s: %s", self._name, outcome)
                         self.applied += 1
                     consumer.commit(message=msg, asynchronous=False)
                     self.last_error = None
                 except Exception as e:  # not committed: rewind to it and try again in 5 s
                     self.last_error = type(e).__name__
-                    log.warning("Tenant event at %s[%d]@%d failed (%s); retrying in 5 s", msg.topic(), msg.partition(), msg.offset(),
-                                type(e).__name__)
-                    from confluent_kafka import TopicPartition
+                    log.warning("%s: message %s[%d]@%d failed (%s); retrying in 5 s", self._name, msg.topic(), msg.partition(),
+                                msg.offset(), type(e).__name__)
                     consumer.seek(TopicPartition(msg.topic(), msg.partition(), msg.offset()))
                     self._stop.wait(5)
         finally:
             consumer.close()
+
+
+class TenantSync(EventConsumer):
+    def __init__(self, settings: Settings, db: Database, manifests: dict[str, list[ToolManifest]]):
+        super().__init__(settings, "tenant-sync", settings.platform_topic, CONSUMER,
+                         lambda raw: apply_platform_event(db, settings, manifests, raw))
+
+
+class ApprovalSync(EventConsumer):
+    """The approval inbox's outcomes -> the gateway's proposals (see approvals.py)."""
+
+    def __init__(self, settings: Settings, db: Database):
+        super().__init__(settings, "approval-sync", settings.approval_topic, APPROVAL_CONSUMER, lambda raw: apply_inbox_event(db, raw))
 
 
 class Monitors:

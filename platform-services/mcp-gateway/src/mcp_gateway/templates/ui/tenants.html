@@ -6,6 +6,8 @@
 <div class="card mb-3"><div class="card-body small">
     <dl class="scm-kv"><dt>Tenant sync</dt><dd>{{ status.tenantSync }}</dd><dt>Events applied since start</dt><dd>{{ status.applied }}</dd>
         {% if status.lastError %}<dt>Last error</dt><dd class="text-danger">{{ status.lastError }}</dd>{% endif %}
+        <dt>Approval sync</dt><dd>{{ status.approvalSync }} &middot; {{ status.approvalsApplied }} decision(s) applied since start</dd>
+        {% if status.approvalLastError %}<dt>Approval sync error</dt><dd class="text-danger">{{ status.approvalLastError }}</dd>{% endif %}
         <dt>Outbox</dt><dd>{% for k, v in status.outbox.items() %}{{ m.status(k) }} {{ v }} &nbsp;{% else %}empty{% endfor %}</dd></dl>
 </div></div>
 <div class="card"><div class="tc-table-wrap"><table class="table table-tc align-middle">

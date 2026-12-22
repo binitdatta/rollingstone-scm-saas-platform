@@ -106,6 +106,16 @@ Run in this order. Checked on 2026-12-22 in a scratch copy of the repository:
 | `gen-mcp-gateway-migrations.py` | Writes `src/mcp_gateway/db/migration`:<br>• V1 (= the schema)<br>• V2 PLATFORM tenant<br>• V3 append-only `authorization_check`, `tool_result` and `approval_binding`<br>It also writes `db/seed-dev/R__dev_tenants.sql`. The service's own runner applies them (`migrations.py`, table `schema_migration_history`) | `python3 tools/codegen/gen-mcp-gateway-migrations.py` |
 | `gen-mcp-gateway-realm-additions.py` | Writes `infrastructure/keycloak/realm/rollingstone-scm-mcp-gateway-additions.json`:<br>• `scm-mcp-gateway` (token-exchange requester, audiences of the three domain services)<br>• `scm-mcp-gateway-web`<br>• 6 agent clients `scm-agent-*` (`ai-agent`, 5-minute tokens, tenant on the service account)<br>• 8 `scm-test-mcp-*` clients<br>• `acme.ai.governor` and `acme.ai.operator`<br>It also adds any missing secrets to `infrastructure/.env` (never printed) | `python3 tools/codegen/gen-mcp-gateway-realm-additions.py`, then `python3 infrastructure/keycloak/render-realm.py` |
 
+## approval-inbox (7118, Python)
+
+Run in this order. The schema-edits script is idempotent: a second run finds its own edits and changes nothing.
+
+| Script | Writes | Run |
+|---|---|---|
+| `gen-approval-inbox-schema-edits.py` | Edits `database/scm_ai_hitl_db.sql` in place:<br>• `approval_policy`: command type, name, `min_magnitude`; stages name one or more roles<br>• `approval_request`: the proposal copied from mcp-gateway's ProposalCreated event (agent, tool call, summary, rationale, payload, size, current stage) and its outcome (decided, executed by, the domain service's answer)<br>• the roles a person held when deciding, exception detail, history actor, executed/failed metrics | `python3 tools/codegen/gen-approval-inbox-schema-edits.py` |
+| `gen-approval-inbox-migrations.py` | Writes `src/approval_inbox/db/migration`:<br>• V1 (= the schema)<br>• V2 PLATFORM tenant<br>• V3 append-only `approval_candidate`, `approval_decision`, `approval_grant`, `grant_consumption`, `approval_history`<br>It also writes `db/seed-dev/R__dev_tenants.sql` | `python3 tools/codegen/gen-approval-inbox-migrations.py` |
+| `gen-approval-inbox-realm-additions.py` | Writes `infrastructure/keycloak/realm/rollingstone-scm-approval-inbox-additions.json`:<br>• `scm-approval-inbox` (token-exchange requester, audiences of purchase-order-, inventory- and order-management-service)<br>• `scm-approval-inbox-web`<br>• 12 `scm-test-hitl-*` clients (tenant as a user attribute, a refresh token with client credentials so their tokens can be exchanged)<br>The approving people already exist (acme.buyer, acme.procurement, acme.controller, acme.orders, ...). It also adds any missing secrets to `infrastructure/.env` (never printed) | `python3 tools/codegen/gen-approval-inbox-realm-additions.py`, then `python3 infrastructure/keycloak/render-realm.py` |
+
 ## Other tools
 
 | Script | What | Run |

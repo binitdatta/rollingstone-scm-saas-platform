@@ -64,8 +64,18 @@ inventory-service 7111 · order-management-service 7114 · purchase-order-servic
      the location must be narrowed with `lot`, `status` or `lpn`. The unit must be the balance's base unit. A write-off
      cannot exceed what is available (on hand minus allocated and held), which is the same rule inventory-service applies
      when the adjustment is approved. The proposal records the `balanceId` and the intended call's body.
-   - `propose_order_hold`: the order must exist and not be SHIPPED, CLOSED or CANCELLED.
-   - `propose_purchase_order`: 1-50 lines, no item and unit twice, need-by date not in the past.
+   - `propose_order_hold`: the order must exist and not be SHIPPED, CLOSED or CANCELLED, and must not already have an
+     active hold of the same type (`hold_type` CREDIT, FRAUD, CUSTOMER or MANUAL, default MANUAL; `reason_code` default
+     AGENT-REVIEW).
+   - `propose_purchase_order`: 1-50 lines, no item and unit twice, need-by date not in the past. purchase-order-service
+     needs a whole header, so what the agent leaves out (supplier site, organization, legal entity, currency, order type)
+     is taken from the supplier's latest purchase order in the tenant, with its supplier SKUs and incoterm. Without a
+     line's `unit_price` the supplier's contract price applies when the order is placed. Contract prices have minimum
+     quantities, so below them, or for an item without a contract price, the agent must give `unit_price`, or
+     purchase-order-service refuses the approved order (`PRICE_REQUIRED`).
+
+   Every proposal's payload ends in `intendedCall` {method, path, body}: the exact request approval-inbox will send, so
+   the action hash covers the request body a person approves.
 
    Then it records the proposal:
    - a `business_command` row (PENDING_APPROVAL, summary, rationale, payload with the intended call);
@@ -102,6 +112,24 @@ Every ACTIVE tenant gets the three servers, at start-up and when platform-manage
 - Monitors run every 30 s:
   - domain-service health is written to `server_health` when it changes;
   - pending proposals past their window become EXPIRED.
+
+### Approval sync (`approvals.py`, `background.py`)
+
+approval-inbox (7118) turns each proposal into an approval request and publishes the outcome on
+`scm.approval-inbox.events.v1`. The gateway consumes that topic (group `mcp-gateway-approval-sync`) so the proposal, and
+the agent that made it, sees what became of it:
+
+| Inbox event | Proposal |
+|---|---|
+| `ApprovalRequestApproved` | PENDING_APPROVAL → APPROVED |
+| `ApprovalRequestRejected` | PENDING_APPROVAL → REJECTED |
+| `ApprovalActionExecuted` | → EXECUTED; the decision note says what the domain service created (e.g. the purchase order number) |
+| `ApprovalActionFailed` | → FAILED; the approver may retry in the inbox |
+
+- Each event is applied once (`inbox_event`).
+- An outcome that no longer fits is recorded in `business_audit` and otherwise ignored. That happens when the proposal
+  was withdrawn or expired here before the decision arrived.
+- The proposal page links to its request in the inbox. Switch the sync off with `SCM_APPROVAL_SYNC_ENABLED=false`.
 
 ### Governance (`governance.py`, REST + UI)
 

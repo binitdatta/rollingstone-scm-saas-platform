@@ -17,6 +17,7 @@ from mcp.server.auth.middleware.bearer_auth import AuthenticatedUser
 from mcp.server.auth.provider import AccessToken
 from mcp.server.mcpserver.exceptions import ToolError
 
+from mcp_gateway.approvals import apply_inbox_event
 from mcp_gateway.background import apply_platform_event, provision_all
 from mcp_gateway.config import load_settings
 from mcp_gateway.db import Database
@@ -312,6 +313,19 @@ async def test_order_hold_on_shipped_order_is_refused(env):
     assert c["status"] == "FAILED" and c["proposal"] is None
 
 
+async def test_order_hold_refuses_a_second_active_hold_of_the_type(env):
+    agent("scm-agent-acme-order-desk")
+    env["down"].routes["/api/v1/orders/SO-7"] = [(200, {"orderNumber": "SO-7", "status": "PLACED",
+                                                        "holds": [{"holdType": "FRAUD", "status": "ACTIVE"}]})]
+    with pytest.raises(ToolError, match="already has an active FRAUD hold"):
+        await call(env, "orders", "propose_order_hold", {"order_number": "SO-7", "reason": "fraud check", "hold_type": "FRAUD",
+                                                         "rationale": "Customer flagged twice today"})
+    r = await call(env, "orders", "propose_order_hold", {"order_number": "SO-7", "reason": "credit check", "hold_type": "CREDIT",
+                                                         "reason_code": "over-limit", "rationale": "Balance above the credit limit"})
+    body = env["q"].proposal(ACME, r["proposalId"])["payload"]["intendedCall"]["body"]
+    assert body == {"holdType": "CREDIT", "reasonCode": "OVER-LIMIT", "comment": "credit check"}
+
+
 async def test_order_hold_proposal_is_recorded_not_executed(env):
     agent("scm-agent-acme-order-desk")
     env["down"].routes["/api/v1/orders/SO-1"] = [(200, {"orderNumber": "SO-1", "status": "PLACED", "revision": 3})]
@@ -323,6 +337,8 @@ async def test_order_hold_proposal_is_recorded_not_executed(env):
     p = env["q"].proposal(ACME, r["proposalId"])
     assert p["commandType"] == "order.hold.place" and p["targetService"] == "order-management-service"
     assert p["payload"]["orderStatusSeen"] == "PLACED" and p["payload"]["revisionSeen"] == 3
+    assert p["payload"]["intendedCall"] == {"method": "POST", "path": "/api/v1/orders/SO-1/holds",
+                                            "body": {"holdType": "MANUAL", "reasonCode": "AGENT-REVIEW", "comment": "address check"}}
     c = env["q"].tool_call(ACME, p["invocationId"])
     assert c["status"] == "PROPOSED" and c["proposal"]["proposalId"] == r["proposalId"]
     assert [a["outcome"] for a in c["attempts"]] == ["SUCCESS", "PROPOSED"]
@@ -379,11 +395,27 @@ async def test_inventory_adjustment_targets_exactly_one_balance(env):
 async def test_purchase_order_proposal_and_expiry(env):
     agent("scm-agent-acme-buyer")
     args = {"supplier": "SUP-1", "facility": "DC-CHI", "need_by_date": "2099-01-15", "rationale": "Below reorder point for two weeks",
-            "lines": [{"item": "SKU-1", "quantity": 48, "uom": "EA"}, {"item": "SKU-2", "quantity": 2, "uom": "CS24"}]}
+            "lines": [{"item": "SKU-1", "quantity": 48, "uom": "EA"}, {"item": "SKU-2", "quantity": 2, "uom": "CS24", "unit_price": 9.75}]}
     with pytest.raises(ToolError, match="appears twice"):
         await call(env, "procurement", "propose_purchase_order", dict(args, lines=args["lines"] + [args["lines"][0]]))
     with pytest.raises(ToolError, match="past"):
         await call(env, "procurement", "propose_purchase_order", dict(args, need_by_date="2001-01-01"))
+    env["down"].routes["/api/v1/purchase-orders"] = [(200, {"content": []})]
+    with pytest.raises(ToolError, match="no earlier purchase order.*supplier_site, organization, legal_entity, currency, order_type"):
+        await call(env, "procurement", "propose_purchase_order", args)
+    last = {"poNumber": "PO-7", "orderTypeCode": "STANDARD", "organizationCode": "ORG-1", "legalEntityCode": "LE-1",
+            "supplierSiteCode": "SITE-A", "currencyCode": "USD", "incotermCode": "FOB"}
+    env["down"].routes["/api/v1/purchase-orders"] = [(200, {"content": [last]})]
+    env["down"].routes["/api/v1/purchase-orders/PO-7"] = [(200, dict(last, lines=[{"itemCode": "SKU-1", "uomCode": "EA", "supplierSku": "S-1"}]))]
+    r = await call(env, "procurement", "propose_purchase_order", dict(args, currency="EUR", request_key="po-full"))
+    body = env["q"].proposal(ACME, r["proposalId"])["payload"]["intendedCall"]["body"]
+    assert body == {"orderTypeCode": "STANDARD", "organizationCode": "ORG-1", "legalEntityCode": "LE-1", "supplierCode": "SUP-1",
+                    "supplierSiteCode": "SITE-A", "currencyCode": "EUR", "incotermCode": "FOB",
+                    "lines": [{"itemCode": "SKU-1", "quantity": 48, "uomCode": "EA", "facilityCode": "DC-CHI", "deliveryDate": "2099-01-15",
+                               "supplierSku": "S-1"},
+                              {"itemCode": "SKU-2", "quantity": 2, "uomCode": "CS24", "facilityCode": "DC-CHI", "deliveryDate": "2099-01-15",
+                               "unitPrice": 9.75}]}
+    assert env["down"].seen[-2].url.params["supplier"] == "SUP-1"
     gw0 = Gateway(dataclasses.replace(env["settings"], proposal_ttl_hours=0), env["db"], env["exchanger"], env["gw"].downstream)
     servers0 = build_servers(gw0, env["settings"], McpTokenVerifier(JwtVerifier(env["settings"])))
     r = await servers0["procurement"].call_tool("propose_purchase_order", args)
@@ -394,6 +426,39 @@ async def test_purchase_order_proposal_and_expiry(env):
     assert p["status"] == "EXPIRED" and p["decidedBy"] == "mcp-gateway"
     et, _ = last_event(env)
     assert et == "ProposalExpired"
+
+
+def inbox_event(event_type, proposal_id, **payload):
+    return json.dumps({"eventId": str(uuid.uuid4()), "eventType": event_type, "tenantId": ACME, "aggregateType": "ApprovalRequest",
+                       "payload": dict(payload, proposalId=proposal_id)})
+
+
+async def test_inbox_decisions_drive_the_proposal_status(env):
+    agent("scm-agent-acme-order-desk")
+    env["down"].routes["/api/v1/orders/SO-5"] = [(200, {"orderNumber": "SO-5", "status": "PLACED"})]
+    a = await call(env, "orders", "propose_order_hold", {"order_number": "SO-5", "reason": "check", "rationale": "Needs a second look"})
+    b = await call(env, "orders", "propose_order_hold", {"order_number": "SO-5", "reason": "check", "hold_type": "CREDIT",
+                                                         "rationale": "Needs a second look"})
+    db, q = env["db"], env["q"]
+    assert apply_inbox_event(db, inbox_event("ApprovalActionFailed", a["proposalId"], error="x")).endswith("ignored, proposal is PENDING_APPROVAL")
+    ev = inbox_event("ApprovalRequestApproved", a["proposalId"], decidedBy="acme.orders", note="ok")
+    assert apply_inbox_event(db, ev).endswith("PENDING_APPROVAL -> APPROVED")
+    assert apply_inbox_event(db, ev) == "duplicate"
+    p = q.proposal(ACME, a["proposalId"])
+    assert p["status"] == "APPROVED" and p["decidedBy"] == "acme.orders"
+    with pytest.raises(ProposalStateError, match="APPROVED"):
+        withdraw_proposal(db, ACME, a["proposalId"], Actor.from_claims({"sub": "u", "preferred_username": "acme.ai.operator"}), "too late")
+    assert apply_inbox_event(db, inbox_event("ApprovalActionFailed", a["proposalId"], executedBy="acme.orders",
+                                             error="HOLD_ALREADY_ACTIVE: x")).endswith("APPROVED -> FAILED")
+    assert apply_inbox_event(db, inbox_event("ApprovalActionExecuted", a["proposalId"], executedBy="acme.orders",
+                                             resultRef="hold 12 on SO-5")).endswith("FAILED -> EXECUTED")
+    p = q.proposal(ACME, a["proposalId"])
+    assert p["status"] == "EXECUTED" and p["decisionNote"] == "hold 12 on SO-5" and p["decidedBy"] == "acme.orders"
+    assert apply_inbox_event(db, inbox_event("ApprovalRequestRejected", b["proposalId"], decidedBy="acme.finance",
+                                             note="not needed")).endswith("-> REJECTED")
+    assert q.proposal(ACME, b["proposalId"])["decisionNote"] == "not needed"
+    assert apply_inbox_event(db, inbox_event("ApprovalRequestCancelled", b["proposalId"])).startswith("ignored")
+    assert apply_inbox_event(db, inbox_event("ApprovalRequestApproved", str(uuid.uuid4()))) == "ignored: unknown proposal"
 
 
 async def test_evidence_tables_are_append_only(env):

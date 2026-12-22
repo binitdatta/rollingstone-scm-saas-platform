@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% import "macros.html" as m %}
+{% block title %}My inbox{% endblock %}
+{% block band %}{{ m.band('My inbox', 'bi-inbox', "Requests whose current stage you may decide and that you have not decided yet. The ones expiring first come first.") }}{% endblock %}
+{% block content %}
+{{ m.scope_bar(scope, scopes, csrf, actor) }}
+{% if not stages %}
+<div class="alert alert-info d-flex gap-2 align-items-center"><i class="bi bi-info-circle"></i>
+    <div>None of your roles decides a stage of {{ scope.tenantCode }}'s approval policies, so nothing will reach your inbox. You can still read
+        <a href="/ui/requests">all requests</a>.</div></div>
+{% else %}
+<p class="small text-secondary mb-2">You decide:
+    {% for pol, s in stages %}<a href="/ui/policies/{{ pol.code }}">{{ pol.code }}</a> stage {{ s.sequenceNo }} ({{ s.name }}){{ ', ' if not loop.last }}{% endfor %}.</p>
+{% endif %}
+<div class="card"><div class="tc-table-wrap"><table class="table table-tc align-middle">
+    {{ m.request_head() }}
+    <tbody>
+    {% for x in p.content %}{{ m.request_row(x) }}{% else %}{{ m.empty(7, 'Nothing waits for you.') }}{% endfor %}
+    </tbody></table></div></div>
+{{ m.pager(p, base) }}
+{% endblock %}

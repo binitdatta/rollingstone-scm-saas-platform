@@ -28,7 +28,7 @@ from starlette.routing import Route
 
 from . import SERVICE_NAME, VERSION
 from .api import bp as api_bp
-from .background import Monitors, TenantSync, provision_all
+from .background import ApprovalSync, Monitors, TenantSync, provision_all
 from .catalog import SERVERS
 from .config import Settings, load_settings
 from .db import Database
@@ -60,6 +60,7 @@ class Context:
         self.governance = Governance(db, self.queries)
         self.monitors: Monitors | None = None
         self.tenant_sync: TenantSync | None = None
+        self.approval_sync: ApprovalSync | None = None
         self.relay: OutboxRelay | None = None
 
     def live_health(self) -> dict[str, str]:
@@ -67,9 +68,10 @@ class Context:
 
     def sync_status(self) -> dict:
         rows = self.db.all("SELECT publish_status, COUNT(*) AS n FROM outbox_event GROUP BY publish_status ORDER BY publish_status")
-        ts = self.tenant_sync
+        ts, ap = self.tenant_sync, self.approval_sync
         return {"tenantSync": "running" if ts else "off", "applied": ts.applied if ts else 0, "lastError": ts.last_error if ts else None,
-                "outbox": {r["publish_status"]: r["n"] for r in rows}}
+                "approvalSync": "running" if ap else "off", "approvalsApplied": ap.applied if ap else 0,
+                "approvalLastError": ap.last_error if ap else None, "outbox": {r["publish_status"]: r["n"] for r in rows}}
 
 
 def create_flask(ctx: Context) -> Flask:
@@ -150,6 +152,9 @@ def build_app(settings: Settings | None = None):
         if settings.tenant_sync_enabled:
             ctx.tenant_sync = TenantSync(settings, db, state["manifests"])
             ctx.tenant_sync.start()
+        if settings.approval_sync_enabled:
+            ctx.approval_sync = ApprovalSync(settings, db)
+            ctx.approval_sync.start()
         stop = anyio.Event()
         async with contextlib.AsyncExitStack() as stack:
             for s in servers.values():
@@ -167,6 +172,8 @@ def build_app(settings: Settings | None = None):
                     stop.set()
         if ctx.tenant_sync:
             await anyio.to_thread.run_sync(ctx.tenant_sync.stop)
+        if ctx.approval_sync:
+            await anyio.to_thread.run_sync(ctx.approval_sync.stop)
         if ctx.relay:
             await anyio.to_thread.run_sync(ctx.relay.stop)
         await http.aclose()

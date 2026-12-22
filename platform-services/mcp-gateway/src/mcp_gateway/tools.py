@@ -7,7 +7,7 @@ ledger. Paths and query parameters are those of the Java services' REST APIs.
 from __future__ import annotations
 
 import datetime as dt
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 from urllib.parse import quote
 
 from mcp.server.auth.settings import AuthSettings
@@ -37,6 +37,9 @@ class PoLine(BaseModel):
     item: Code = Field(description="Item code")
     quantity: Annotated[float, Field(gt=0, le=1_000_000)] = Field(description="Quantity to order, in the unit below")
     uom: Annotated[str, Field(min_length=1, max_length=16)] = Field(description="Unit of measure, e.g. EA or CS24")
+    unit_price: Annotated[float | None, Field(gt=0, le=10_000_000)] = Field(
+        default=None, description="Price per unit in the order's currency. Leave it out to use the supplier's contract price; give it when "
+                                  "the quantity is below the contract's minimum or the item has no contract price")
 
 
 def opt(desc: str):
@@ -177,8 +180,13 @@ def build_servers(gw: Gateway, settings: Settings, verifier: McpTokenVerifier) -
     @tool("orders", "propose_order_hold")
     async def propose_order_hold(order_number: Annotated[Code, Field(description="Sales order number")],
                                  reason: Annotated[str, Field(min_length=3, max_length=200, description="Short reason shown on the order")],
-                                 rationale: Rationale, ctx: Context, request_key: RequestKey = None) -> dict[str, Any]:
-        args = {"order_number": order_number, "reason": reason, "rationale": rationale, "request_key": request_key}
+                                 rationale: Rationale, ctx: Context,
+                                 hold_type: Annotated[Literal["CREDIT", "FRAUD", "CUSTOMER", "MANUAL"],
+                                                      Field(description="Kind of hold: CREDIT, FRAUD, CUSTOMER or MANUAL")] = "MANUAL",
+                                 reason_code: Annotated[Code, Field(description="Reason code stored on the hold, e.g. SUSPECTED-FRAUD")] = "AGENT-REVIEW",
+                                 request_key: RequestKey = None) -> dict[str, Any]:
+        args = {"order_number": order_number, "reason": reason, "hold_type": hold_type, "reason_code": reason_code, "rationale": rationale,
+                "request_key": request_key}
 
         async def ground(g: Gateway, call: Call) -> Proposal:
             r = await g.fetch(call, "/api/v1/orders/" + quote(order_number, safe=""))
@@ -186,12 +194,18 @@ def build_servers(gw: Gateway, settings: Settings, verifier: McpTokenVerifier) -
                 raise ToolError(f"There is no sales order {order_number}")
             if not r.ok:
                 raise ToolError(f"order-management-service answered {r.status} when checking the order: {r.problem()}")
-            status = (r.body or {}).get("status")
+            o = r.body or {}
+            status = o.get("status")
             if status in ("SHIPPED", "CLOSED", "CANCELLED"):
                 raise ToolError(f"Sales order {order_number} is {status}; it can no longer be held")
-            return Proposal(summary=f"Hold sales order {order_number} ({status}): {reason}",
-                            payload={"orderNumber": order_number, "orderStatusSeen": status, "revisionSeen": (r.body or {}).get("revision"),
-                                     "reason": reason, "intendedCall": {"method": "POST", "path": f"/api/v1/orders/{order_number}/holds"}},
+            if any(h.get("holdType") == hold_type and h.get("status") == "ACTIVE" for h in o.get("holds") or []):
+                raise ToolError(f"Sales order {order_number} already has an active {hold_type} hold")
+            body = {"holdType": hold_type, "reasonCode": reason_code.upper(), "comment": reason}
+            return Proposal(summary=f"{hold_type} hold on sales order {order_number} ({status}): {reason}",
+                            payload={"orderNumber": order_number, "orderStatusSeen": status, "revisionSeen": o.get("revision"),
+                                     "holdType": hold_type, "reasonCode": body["reasonCode"], "reason": reason,
+                                     "intendedCall": {"method": "POST", "path": f"/api/v1/orders/{quote(order_number, safe='')}/holds",
+                                                      "body": body}},
                             rationale=rationale)
 
         return await gw.propose(ctx, "orders", "propose_order_hold", args, request_key, ground)
@@ -225,7 +239,14 @@ def build_servers(gw: Gateway, settings: Settings, verifier: McpTokenVerifier) -
                                      facility: Annotated[Code, Field(description="Ship-to facility code")],
                                      need_by_date: Annotated[dt.date, Field(description="Date the goods are needed (YYYY-MM-DD), today or later")],
                                      lines: Annotated[list[PoLine], Field(min_length=1, max_length=50, description="1-50 order lines")],
-                                     rationale: Rationale, ctx: Context, request_key: RequestKey = None) -> dict[str, Any]:
+                                     rationale: Rationale, ctx: Context,
+                                     supplier_site: Code | None = opt("Supplier site; default: the site of this supplier's latest order"),
+                                     organization: Code | None = opt("Buying organization; default: that of this supplier's latest order"),
+                                     legal_entity: Code | None = opt("Legal entity; default: that of this supplier's latest order"),
+                                     currency: Annotated[str | None, Field(pattern=r"^[A-Z]{3}$", description="ISO currency; default: "
+                                                                           "that of this supplier's latest order")] = None,
+                                     order_type: Code | None = opt("Purchase order type; default: that of this supplier's latest order"),
+                                     request_key: RequestKey = None) -> dict[str, Any]:
         if need_by_date < dt.datetime.now(dt.timezone.utc).date():
             raise ToolError("need_by_date is in the past")
         seen = set()
@@ -233,16 +254,57 @@ def build_servers(gw: Gateway, settings: Settings, verifier: McpTokenVerifier) -
             if (ln.item, ln.uom) in seen:
                 raise ToolError(f"Item {ln.item} ({ln.uom}) appears twice; use one line per item and unit")
             seen.add((ln.item, ln.uom))
-        plain = [{"item": ln.item, "quantity": ln.quantity, "uom": ln.uom} for ln in lines]
+        plain = [{"item": ln.item, "quantity": ln.quantity, "uom": ln.uom} | ({"unit_price": ln.unit_price} if ln.unit_price else {})
+                 for ln in lines]
+        given = {"supplierSiteCode": supplier_site, "organizationCode": organization, "legalEntityCode": legal_entity,
+                 "currencyCode": currency, "orderTypeCode": order_type}
         args = {"supplier": supplier, "facility": facility, "need_by_date": need_by_date.isoformat(), "lines": plain, "rationale": rationale,
-                "request_key": request_key}
+                "supplier_site": supplier_site, "organization": organization, "legal_entity": legal_entity, "currency": currency,
+                "order_type": order_type, "request_key": request_key}
 
         async def ground(g: Gateway, call: Call) -> Proposal:
+            # purchase-order-service needs the whole header (organization, legal entity, supplier site, currency, type). What
+            # the agent does not give comes from this supplier's latest order in the tenant, so the proposal - and its action
+            # hash - holds the exact request body a person approves.
+            r = await g.fetch(call, "/api/v1/purchase-orders", {"supplier": supplier, "size": 1})
+            if not r.ok:
+                raise ToolError(f"purchase-order-service answered {r.status} when looking up {supplier}: {r.problem()}")
+            recent = (r.body or {}).get("content") or []
+            last = recent[0] if recent else {}
+            header = {k: (v or last.get(k)) for k, v in given.items()}
+            names = {"supplierSiteCode": "supplier_site", "organizationCode": "organization", "legalEntityCode": "legal_entity",
+                     "currencyCode": "currency", "orderTypeCode": "order_type"}
+            missing = [names[k] for k, v in header.items() if not v]
+            if missing:
+                raise ToolError(f"Supplier {supplier} has no earlier purchase order to take the header from; give {', '.join(missing)}")
+            skus: dict[tuple[str, str], str] = {}
+            if last.get("poNumber"):
+                d = await g.fetch(call, "/api/v1/purchase-orders/" + quote(str(last["poNumber"]), safe=""))
+                if d.ok:
+                    for ln in (d.body or {}).get("lines") or []:
+                        if ln.get("supplierSku"):
+                            skus.setdefault((ln.get("itemCode"), ln.get("uomCode")), ln["supplierSku"])
+            body_lines = []
+            for x in plain:
+                line = {"itemCode": x["item"], "quantity": x["quantity"], "uomCode": x["uom"], "facilityCode": facility,
+                        "deliveryDate": need_by_date.isoformat()}
+                if skus.get((x["item"], x["uom"])):
+                    line["supplierSku"] = skus[(x["item"], x["uom"])]
+                if x.get("unit_price"):
+                    line["unitPrice"] = x["unit_price"]
+                body_lines.append(line)
+            body = {"orderTypeCode": header["orderTypeCode"], "organizationCode": header["organizationCode"],
+                    "legalEntityCode": header["legalEntityCode"], "supplierCode": supplier, "supplierSiteCode": header["supplierSiteCode"],
+                    "currencyCode": header["currencyCode"], "lines": body_lines}
+            if last.get("incotermCode") and header["supplierSiteCode"] == last.get("supplierSiteCode"):
+                body["incotermCode"] = last["incotermCode"]
             return Proposal(summary=f"Purchase order to {supplier} for {facility}, need by {need_by_date.isoformat()}: "
-                                    + ", ".join(f"{x['quantity']:g} {x['uom']} {x['item']}" for x in plain[:5])
+                                    + ", ".join(f"{x['quantity']:g} {x['uom']} {x['item']}" + (f" at {x['unit_price']:g}" if x.get("unit_price") else "")
+                                                for x in plain[:5])
                                     + (f" and {len(plain) - 5} more line(s)" if len(plain) > 5 else ""),
                             payload={"supplier": supplier, "facility": facility, "needByDate": need_by_date.isoformat(), "lines": plain,
-                                     "intendedCall": {"method": "POST", "path": "/api/v1/purchase-orders"}},
+                                     "headerFrom": last.get("poNumber"), "totalQuantity": sum(x["quantity"] for x in plain),
+                                     "intendedCall": {"method": "POST", "path": "/api/v1/purchase-orders", "body": body}},
                             rationale=rationale)
 
         return await gw.propose(ctx, "procurement", "propose_purchase_order", args, request_key, ground)

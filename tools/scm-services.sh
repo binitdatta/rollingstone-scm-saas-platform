@@ -8,11 +8,11 @@
 #   tools/scm-services.sh logs    <service>      follow a service's log (Ctrl-C to leave)
 #   tools/scm-services.sh build   [service...]   mvn package / uv sync (refuses while that service is running)
 #
-# Service names: platform audit gateway reference enterprise item supplier warehouse customer carrier store inventory purchase-order inbound order-management warehouse-outbound shipping mcp-gateway (or "all").
+# Service names: platform audit gateway reference enterprise item supplier warehouse customer carrier store inventory purchase-order inbound order-management warehouse-outbound shipping mcp-gateway approval-inbox (or "all").
 #
 # Logs and pid files: <repo>/logs/<service>.log and .pid (both git-ignored).
 # Every jar runs from its own module folder, because it reads ../../infrastructure/.env.
-# mcp-gateway is Python: it runs from platform-services/mcp-gateway/.venv (created with `uv sync`, needs uv and Python 3.12).
+# mcp-gateway and approval-inbox are Python: each runs from platform-services/<module>/.venv (created with `uv sync`, needs uv and Python 3.12).
 # MySQL (3306) and Keycloak (8080) run standalone and are only checked, never started.
 # Kafka (9094) runs in Docker: `start` launches Docker Desktop and `docker compose up -d kafka` if needed.
 # Extra JVM options: SCM_JAVA_OPTS="-Xmx512m" tools/scm-services.sh start
@@ -44,6 +44,7 @@ order-management:7114:order-management-service
 warehouse-outbound:7115:warehouse-outbound-service
 shipping:7116:shipping-service
 mcp-gateway:7117:mcp-gateway
+approval-inbox:7118:approval-inbox
 "
 
 if [ -t 1 ]; then G=$'\e[32m'; R=$'\e[31m'; Y=$'\e[33m'; B=$'\e[1m'; N=$'\e[0m'; else G=; R=; Y=; B=; N=; fi

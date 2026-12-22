@@ -73,7 +73,9 @@ class Settings:
     platform_topic: str = "scm.platform.events.v1"
     domain_topic: str = "scm.mcp-gateway.events.v1"
     audit_topic: str = "scm.audit.events.v1"
+    approval_topic: str = "scm.approval-inbox.events.v1"
     tenant_sync_enabled: bool = True
+    approval_sync_enabled: bool = True
     outbox_relay_enabled: bool = True
     monitors_enabled: bool = True
     dev_seed: bool = True
@@ -124,6 +126,7 @@ def load_settings() -> Settings:
         web_client_secret=_env("SCM_MCP_GATEWAY_WEB_CLIENT_SECRET", ""),
         kafka_bootstrap=_env("SCM_KAFKA_BOOTSTRAP", "localhost:9094"),
         tenant_sync_enabled=_flag("SCM_TENANT_SYNC_ENABLED", True),
+        approval_sync_enabled=_flag("SCM_APPROVAL_SYNC_ENABLED", True),
         outbox_relay_enabled=_flag("SCM_OUTBOX_RELAY_ENABLED", True),
         monitors_enabled=_flag("SCM_MONITORS_ENABLED", True),
         dev_seed=_flag("SCM_DEV_SEED", local),
@@ -132,6 +135,7 @@ def load_settings() -> Settings:
         ui_links={
             "platform": _env("SCM_PLATFORM_UI_URL", "http://localhost:7101"),
             "audit": _env("SCM_AUDIT_UI_URL", "http://localhost:7102"),
+            "approval-inbox": _env("SCM_APPROVAL_INBOX_UI_URL", "http://localhost:7118"),
             "inventory": downstreams["inventory"].ui_url,
             "order-management": downstreams["order-management"].ui_url,
             "purchase-order": downstreams["purchase-order"].ui_url,

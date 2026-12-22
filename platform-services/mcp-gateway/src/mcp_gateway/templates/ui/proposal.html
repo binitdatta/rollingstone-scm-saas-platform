@@ -5,8 +5,19 @@
 {% block content %}
 {{ m.scope_bar(scope, scopes, csrf, actor) }}
 {% if p.status == 'PENDING_APPROVAL' %}
-<div class="alert alert-warning d-flex gap-2 align-items-start"><i class="bi bi-hourglass-split"></i><div>Waiting for a person. Nothing has changed in
+<div class="alert alert-warning d-flex gap-2 align-items-start"><i class="bi bi-hourglass-split"></i><div>Waiting for a person in the
+    <a href="{{ ui['approval-inbox'] }}/ui/requests/{{ p.approvalId }}">approval inbox</a>. Nothing has changed in
     <strong>{{ p.targetService }}</strong>. If nobody decides by {{ m.ts(p.expiresAt) }} UTC it expires.</div></div>
+{% elif p.status == 'EXECUTED' %}
+<div class="alert alert-success d-flex gap-2 align-items-start"><i class="bi bi-check2-circle"></i><div>Approved by {{ p.decidedBy }} and carried out
+    in <strong>{{ p.targetService }}</strong>{% if p.decisionNote %}: {{ p.decisionNote }}{% endif %}.
+    <a href="{{ ui['approval-inbox'] }}/ui/requests/{{ p.approvalId }}">Decision in the approval inbox</a>.</div></div>
+{% elif p.status in ('APPROVED', 'REJECTED', 'FAILED') %}
+<div class="alert {{ 'alert-danger' if p.status == 'FAILED' else 'alert-secondary' }} d-flex gap-2 align-items-start"><i class="bi bi-info-circle"></i><div>
+    {% if p.status == 'APPROVED' %}Approved by {{ p.decidedBy }}; the approval inbox is carrying it out.
+    {% elif p.status == 'REJECTED' %}Rejected by {{ p.decidedBy }}{% if p.decisionNote %}: {{ p.decisionNote }}{% endif %}. Nothing was changed in <strong>{{ p.targetService }}</strong>.
+    {% else %}Approved by {{ p.decidedBy }}, but {{ p.targetService }} refused the call{% if p.decisionNote %}: {{ p.decisionNote }}{% endif %}. The approver can retry in the inbox.{% endif %}
+    <a href="{{ ui['approval-inbox'] }}/ui/requests/{{ p.approvalId }}">Open in the approval inbox</a>.</div></div>
 {% endif %}
 <div class="row g-3">
     <div class="col-lg-6">
@@ -23,6 +34,7 @@
                 <dt>Approval id</dt><dd class="scm-hash">{{ p.approvalId }}</dd>
                 <dt>Action SHA-256</dt><dd class="scm-hash">{{ p.actionHash }}</dd>
                 {% if p.decidedAt %}<dt>Decided</dt><dd>{{ m.ts(p.decidedAt) }} by {{ p.decidedBy }}{% if p.decisionNote %}<div class="small fw-normal">{{ p.decisionNote }}</div>{% endif %}</dd>{% endif %}
+                <dt>Approval inbox</dt><dd><a href="{{ ui['approval-inbox'] }}/ui/requests/{{ p.approvalId }}">open the request</a></dd>
             </dl></div></div>
         <div class="card mb-3"><div class="card-header"><i class="bi bi-chat-left-text me-1"></i>The agent's rationale</div>
             <div class="card-body small">{{ p.rationale or '-' }}</div></div>
@@ -33,7 +45,7 @@
                 <div class="flex-grow-1"><label class="form-label small" for="reason">Reason</label>
                     <input class="form-control form-control-sm" id="reason" name="reason" required minlength="3" maxlength="500" placeholder="e.g. agent misread the count"></div>
                 <button class="btn btn-sm btn-outline-danger" type="submit">Withdraw</button></form>
-            <p class="small text-secondary mt-2 mb-0">An operator can take back what an agent proposed before anyone approves it. Approving and rejecting happen in the approval inbox.</p>
+            <p class="small text-secondary mt-2 mb-0">An operator can take back what an agent proposed before anyone approves it. Approving and rejecting happen in the <a href="{{ ui['approval-inbox'] }}/ui/requests/{{ p.approvalId }}">approval inbox</a>.</p>
         </div></div>
         {% endif %}
     </div>
