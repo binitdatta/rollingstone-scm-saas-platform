@@ -1,0 +1,2916 @@
+{
+  "info": {
+    "name": "Rollingstone SCM - end-to-end demo (procure to ship)",
+    "description": "One case of Cola Zero cans from the purchase order to the customer's truck, through the six transactional services:\n\n1. Buy - purchase-order-service: a buyer raises 100 CS24 COLA-ZERO-330-CAN from SUP-CANCO for DC-CHI, a second buyer approves it (four eyes), it is issued.\n2. Receive - inbound-service: the supplier's ASN (lot LD-<run>), a receipt at dock 1; inventory-service gets 2400 EA, purchase-order-service 100 CS24 received.\n3. Put away - inbound-service asks inventory-service to move the stock into pick bin WH-CHI-PICK-A-A02-01-A.\n4. Sell - order-management-service: 1 CS24 + 6 EA for customer MW-100045, reserved in inventory, released to the warehouse.\n5. Pick and stage - warehouse-outbound-service: the case into tote A, the cans into tote B (each pick issues stock in inventory), both totes to staging.\n6. Ship - shipping-service: SBX / GROUND checked with carrier-master, both totes weighed, booked (labels, tracking numbers), manifested; closing the manifest ships it.\n7. Every service agrees: warehouse-outbound and order-management SHIPPED, the order closed, inventory 2400 EA in and 30 EA out.\n8. The audit trail: audit-service holds every step of every document, by its business number.\n\nInventory reserves the oldest stock first: the first run ships its own lot, later runs a lot an earlier run received; every pick must be a demo lot (LD-).\nRun it with tools/run-demo.sh, or import this collection and postman/end-to-end-demo/local.postman_environment.json, fill the *Secret values from infrastructure/.env and run it. The walkthrough by hand: docs/demo-walkthrough.md.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "0 Tokens",
+      "item": [
+        {
+          "name": "Token: buyer (purchase-order)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/x-www-form-urlencoded"
+              }
+            ],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "grant_type",
+                  "value": "client_credentials"
+                },
+                {
+                  "key": "client_id",
+                  "value": "scm-test-po-acme-buyer"
+                },
+                {
+                  "key": "client_secret",
+                  "value": "{{poBuyerSecret}}"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{tokenUrl}}",
+              "host": [
+                "{{tokenUrl}}"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "description": "client_credentials token for `scm-test-po-acme-buyer` (procurement-buyer). The secret is injected from infrastructure/.env by tools/api-testing/run-end-to-end-demo.sh."
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const run = Date.now().toString(36).toUpperCase();",
+                  "pm.collectionVariables.set(\"runId\", run);",
+                  "const day = n => new Date(Date.now() + n * 86400000).toISOString().substring(0, 10);",
+                  "pm.collectionVariables.set(\"today\", day(0));",
+                  "pm.collectionVariables.set(\"d20\", day(20));",
+                  "pm.collectionVariables.set(\"nowIso\", new Date(Date.now() - 3600000).toISOString());",
+                  "pm.collectionVariables.set(\"in2dIso\", new Date(Date.now() + 2 * 86400000).toISOString());",
+                  "pm.collectionVariables.set(\"polls\", 0);",
+                  "pm.collectionVariables.set(\"rounds\", 0);"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "const t = pm.response.json().access_token;",
+                  "pm.collectionVariables.set(\"tBuyer\", t);",
+                  "const claims = JSON.parse(Buffer.from(t.split('.')[1], 'base64').toString());",
+                  "pm.test(\"audience includes scm-purchase-order-service\", () => pm.expect([].concat(claims.aud)).to.include(\"scm-purchase-order-service\"));",
+                  "pm.test(\"roles include procurement-buyer\", () => pm.expect(claims.roles).to.include(\"procurement-buyer\"));",
+                  "pm.test(\"ACME token\", () => pm.expect(claims.tenant_id).to.eql(\"7c9e6679-7425-40de-944b-e07fc1f90ae7\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Token: second buyer (purchase-order, four eyes)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/x-www-form-urlencoded"
+              }
+            ],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "grant_type",
+                  "value": "client_credentials"
+                },
+                {
+                  "key": "client_id",
+                  "value": "scm-test-po-acme-buyer2"
+                },
+                {
+                  "key": "client_secret",
+                  "value": "{{poBuyer2Secret}}"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{tokenUrl}}",
+              "host": [
+                "{{tokenUrl}}"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "description": "client_credentials token for `scm-test-po-acme-buyer2` (procurement-buyer). The secret is injected from infrastructure/.env by tools/api-testing/run-end-to-end-demo.sh."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "const t = pm.response.json().access_token;",
+                  "pm.collectionVariables.set(\"tBuyer2\", t);",
+                  "const claims = JSON.parse(Buffer.from(t.split('.')[1], 'base64').toString());",
+                  "pm.test(\"audience includes scm-purchase-order-service\", () => pm.expect([].concat(claims.aud)).to.include(\"scm-purchase-order-service\"));",
+                  "pm.test(\"roles include procurement-buyer\", () => pm.expect(claims.roles).to.include(\"procurement-buyer\"));",
+                  "pm.test(\"ACME token\", () => pm.expect(claims.tenant_id).to.eql(\"7c9e6679-7425-40de-944b-e07fc1f90ae7\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Token: buyer keying the supplier's ASN (inbound)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/x-www-form-urlencoded"
+              }
+            ],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "grant_type",
+                  "value": "client_credentials"
+                },
+                {
+                  "key": "client_id",
+                  "value": "scm-test-inb-acme-buyer"
+                },
+                {
+                  "key": "client_secret",
+                  "value": "{{inbBuyerSecret}}"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{tokenUrl}}",
+              "host": [
+                "{{tokenUrl}}"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "description": "client_credentials token for `scm-test-inb-acme-buyer` (procurement-buyer). The secret is injected from infrastructure/.env by tools/api-testing/run-end-to-end-demo.sh."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "const t = pm.response.json().access_token;",
+                  "pm.collectionVariables.set(\"tAsn\", t);",
+                  "const claims = JSON.parse(Buffer.from(t.split('.')[1], 'base64').toString());",
+                  "pm.test(\"audience includes scm-inbound-service\", () => pm.expect([].concat(claims.aud)).to.include(\"scm-inbound-service\"));",
+                  "pm.test(\"roles include procurement-buyer\", () => pm.expect(claims.roles).to.include(\"procurement-buyer\"));",
+                  "pm.test(\"ACME token\", () => pm.expect(claims.tenant_id).to.eql(\"7c9e6679-7425-40de-944b-e07fc1f90ae7\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Token: receiving associate (inbound)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/x-www-form-urlencoded"
+              }
+            ],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "grant_type",
+                  "value": "client_credentials"
+                },
+                {
+                  "key": "client_id",
+                  "value": "scm-test-inb-acme-associate"
+                },
+                {
+                  "key": "client_secret",
+                  "value": "{{inbAssociateSecret}}"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{tokenUrl}}",
+              "host": [
+                "{{tokenUrl}}"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "description": "client_credentials token for `scm-test-inb-acme-associate` (warehouse-associate). The secret is injected from infrastructure/.env by tools/api-testing/run-end-to-end-demo.sh."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "const t = pm.response.json().access_token;",
+                  "pm.collectionVariables.set(\"tRcv\", t);",
+                  "const claims = JSON.parse(Buffer.from(t.split('.')[1], 'base64').toString());",
+                  "pm.test(\"audience includes scm-inbound-service\", () => pm.expect([].concat(claims.aud)).to.include(\"scm-inbound-service\"));",
+                  "pm.test(\"roles include warehouse-associate\", () => pm.expect(claims.roles).to.include(\"warehouse-associate\"));",
+                  "pm.test(\"ACME token\", () => pm.expect(claims.tenant_id).to.eql(\"7c9e6679-7425-40de-944b-e07fc1f90ae7\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Token: receiving supervisor (inbound)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/x-www-form-urlencoded"
+              }
+            ],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "grant_type",
+                  "value": "client_credentials"
+                },
+                {
+                  "key": "client_id",
+                  "value": "scm-test-inb-acme-supervisor"
+                },
+                {
+                  "key": "client_secret",
+                  "value": "{{inbSupervisorSecret}}"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{tokenUrl}}",
+              "host": [
+                "{{tokenUrl}}"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "description": "client_credentials token for `scm-test-inb-acme-supervisor` (warehouse-supervisor). The secret is injected from infrastructure/.env by tools/api-testing/run-end-to-end-demo.sh."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "const t = pm.response.json().access_token;",
+                  "pm.collectionVariables.set(\"tRcvSup\", t);",
+                  "const claims = JSON.parse(Buffer.from(t.split('.')[1], 'base64').toString());",
+                  "pm.test(\"audience includes scm-inbound-service\", () => pm.expect([].concat(claims.aud)).to.include(\"scm-inbound-service\"));",
+                  "pm.test(\"roles include warehouse-supervisor\", () => pm.expect(claims.roles).to.include(\"warehouse-supervisor\"));",
+                  "pm.test(\"ACME token\", () => pm.expect(claims.tenant_id).to.eql(\"7c9e6679-7425-40de-944b-e07fc1f90ae7\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Token: inventory associate (reads stock)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/x-www-form-urlencoded"
+              }
+            ],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "grant_type",
+                  "value": "client_credentials"
+                },
+                {
+                  "key": "client_id",
+                  "value": "scm-test-inventory-acme-associate"
+                },
+                {
+                  "key": "client_secret",
+                  "value": "{{invAssociateSecret}}"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{tokenUrl}}",
+              "host": [
+                "{{tokenUrl}}"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "description": "client_credentials token for `scm-test-inventory-acme-associate` (warehouse-associate). The secret is injected from infrastructure/.env by tools/api-testing/run-end-to-end-demo.sh."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "const t = pm.response.json().access_token;",
+                  "pm.collectionVariables.set(\"tInv\", t);",
+                  "const claims = JSON.parse(Buffer.from(t.split('.')[1], 'base64').toString());",
+                  "pm.test(\"audience includes scm-inventory-service\", () => pm.expect([].concat(claims.aud)).to.include(\"scm-inventory-service\"));",
+                  "pm.test(\"roles include warehouse-associate\", () => pm.expect(claims.roles).to.include(\"warehouse-associate\"));",
+                  "pm.test(\"ACME token\", () => pm.expect(claims.tenant_id).to.eql(\"7c9e6679-7425-40de-944b-e07fc1f90ae7\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Token: order manager (order-management)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/x-www-form-urlencoded"
+              }
+            ],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "grant_type",
+                  "value": "client_credentials"
+                },
+                {
+                  "key": "client_id",
+                  "value": "scm-test-om-acme-orders"
+                },
+                {
+                  "key": "client_secret",
+                  "value": "{{omOrdersSecret}}"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{tokenUrl}}",
+              "host": [
+                "{{tokenUrl}}"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "description": "client_credentials token for `scm-test-om-acme-orders` (order-manager). The secret is injected from infrastructure/.env by tools/api-testing/run-end-to-end-demo.sh."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "const t = pm.response.json().access_token;",
+                  "pm.collectionVariables.set(\"tOrders\", t);",
+                  "const claims = JSON.parse(Buffer.from(t.split('.')[1], 'base64').toString());",
+                  "pm.test(\"audience includes scm-order-management-service\", () => pm.expect([].concat(claims.aud)).to.include(\"scm-order-management-service\"));",
+                  "pm.test(\"roles include order-manager\", () => pm.expect(claims.roles).to.include(\"order-manager\"));",
+                  "pm.test(\"ACME token\", () => pm.expect(claims.tenant_id).to.eql(\"7c9e6679-7425-40de-944b-e07fc1f90ae7\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Token: warehouse supervisor (warehouse-outbound)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/x-www-form-urlencoded"
+              }
+            ],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "grant_type",
+                  "value": "client_credentials"
+                },
+                {
+                  "key": "client_id",
+                  "value": "scm-test-wo-acme-supervisor"
+                },
+                {
+                  "key": "client_secret",
+                  "value": "{{woSupervisorSecret}}"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{tokenUrl}}",
+              "host": [
+                "{{tokenUrl}}"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "description": "client_credentials token for `scm-test-wo-acme-supervisor` (warehouse-supervisor). The secret is injected from infrastructure/.env by tools/api-testing/run-end-to-end-demo.sh."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "const t = pm.response.json().access_token;",
+                  "pm.collectionVariables.set(\"tWoSup\", t);",
+                  "const claims = JSON.parse(Buffer.from(t.split('.')[1], 'base64').toString());",
+                  "pm.test(\"audience includes scm-warehouse-outbound-service\", () => pm.expect([].concat(claims.aud)).to.include(\"scm-warehouse-outbound-service\"));",
+                  "pm.test(\"roles include warehouse-supervisor\", () => pm.expect(claims.roles).to.include(\"warehouse-supervisor\"));",
+                  "pm.test(\"ACME token\", () => pm.expect(claims.tenant_id).to.eql(\"7c9e6679-7425-40de-944b-e07fc1f90ae7\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Token: picker (warehouse-outbound)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/x-www-form-urlencoded"
+              }
+            ],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "grant_type",
+                  "value": "client_credentials"
+                },
+                {
+                  "key": "client_id",
+                  "value": "scm-test-wo-acme-associate"
+                },
+                {
+                  "key": "client_secret",
+                  "value": "{{woAssociateSecret}}"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{tokenUrl}}",
+              "host": [
+                "{{tokenUrl}}"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "description": "client_credentials token for `scm-test-wo-acme-associate` (warehouse-associate). The secret is injected from infrastructure/.env by tools/api-testing/run-end-to-end-demo.sh."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "const t = pm.response.json().access_token;",
+                  "pm.collectionVariables.set(\"tPicker\", t);",
+                  "const claims = JSON.parse(Buffer.from(t.split('.')[1], 'base64').toString());",
+                  "pm.test(\"audience includes scm-warehouse-outbound-service\", () => pm.expect([].concat(claims.aud)).to.include(\"scm-warehouse-outbound-service\"));",
+                  "pm.test(\"roles include warehouse-associate\", () => pm.expect(claims.roles).to.include(\"warehouse-associate\"));",
+                  "pm.test(\"ACME token\", () => pm.expect(claims.tenant_id).to.eql(\"7c9e6679-7425-40de-944b-e07fc1f90ae7\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Token: pack bench associate (shipping)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/x-www-form-urlencoded"
+              }
+            ],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "grant_type",
+                  "value": "client_credentials"
+                },
+                {
+                  "key": "client_id",
+                  "value": "scm-test-ship-acme-associate"
+                },
+                {
+                  "key": "client_secret",
+                  "value": "{{shipAssociateSecret}}"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{tokenUrl}}",
+              "host": [
+                "{{tokenUrl}}"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "description": "client_credentials token for `scm-test-ship-acme-associate` (warehouse-associate). The secret is injected from infrastructure/.env by tools/api-testing/run-end-to-end-demo.sh."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "const t = pm.response.json().access_token;",
+                  "pm.collectionVariables.set(\"tPack\", t);",
+                  "const claims = JSON.parse(Buffer.from(t.split('.')[1], 'base64').toString());",
+                  "pm.test(\"audience includes scm-shipping-service\", () => pm.expect([].concat(claims.aud)).to.include(\"scm-shipping-service\"));",
+                  "pm.test(\"roles include warehouse-associate\", () => pm.expect(claims.roles).to.include(\"warehouse-associate\"));",
+                  "pm.test(\"ACME token\", () => pm.expect(claims.tenant_id).to.eql(\"7c9e6679-7425-40de-944b-e07fc1f90ae7\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Token: shipping supervisor (shipping)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/x-www-form-urlencoded"
+              }
+            ],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "grant_type",
+                  "value": "client_credentials"
+                },
+                {
+                  "key": "client_id",
+                  "value": "scm-test-ship-acme-supervisor"
+                },
+                {
+                  "key": "client_secret",
+                  "value": "{{shipSupervisorSecret}}"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{tokenUrl}}",
+              "host": [
+                "{{tokenUrl}}"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "description": "client_credentials token for `scm-test-ship-acme-supervisor` (warehouse-supervisor). The secret is injected from infrastructure/.env by tools/api-testing/run-end-to-end-demo.sh."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "const t = pm.response.json().access_token;",
+                  "pm.collectionVariables.set(\"tShipSup\", t);",
+                  "const claims = JSON.parse(Buffer.from(t.split('.')[1], 'base64').toString());",
+                  "pm.test(\"audience includes scm-shipping-service\", () => pm.expect([].concat(claims.aud)).to.include(\"scm-shipping-service\"));",
+                  "pm.test(\"roles include warehouse-supervisor\", () => pm.expect(claims.roles).to.include(\"warehouse-supervisor\"));",
+                  "pm.test(\"ACME token\", () => pm.expect(claims.tenant_id).to.eql(\"7c9e6679-7425-40de-944b-e07fc1f90ae7\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Token: audit reader (security-admin)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/x-www-form-urlencoded"
+              }
+            ],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "grant_type",
+                  "value": "client_credentials"
+                },
+                {
+                  "key": "client_id",
+                  "value": "scm-test-security-admin"
+                },
+                {
+                  "key": "client_secret",
+                  "value": "{{auditSecurityAdminSecret}}"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{tokenUrl}}",
+              "host": [
+                "{{tokenUrl}}"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.collectionVariables.set(\"tAudit\", pm.response.json().access_token);"
+                ]
+              }
+            }
+          ]
+        }
+      ],
+      "description": "One client per role, each from the service it works in."
+    },
+    {
+      "name": "1 Starting point (inventory)",
+      "item": [
+        {
+          "name": "What DC-CHI can supply of COLA-ZERO-330-CAN before the run",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tInv}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "url": "{{inventoryUrl}}/api/v1/availability?facility=DC-CHI&owner=ACME-US&item=COLA-ZERO-330-CAN",
+            "description": "inventory-service. The starting point: how much COLA-ZERO-330-CAN DC-CHI can still promise (`allocatable`). Only this demo brings the item into DC-CHI, so this is what earlier runs left. The run checks the end state against it."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "const free = Number(j.allocatable || 0);",
+                  "pm.collectionVariables.set(\"freeBefore\", free);",
+                  "pm.collectionVariables.set(\"onHandBefore\", Number(j.onHand || 0));",
+                  "pm.test(\"allocatable read: COLA-ZERO-330-CAN\", () => pm.expect(free >= 0).to.be.true);"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "2 Buy (purchase-order-service)",
+      "item": [
+        {
+          "name": "Buyer raises purchase order PD-{{runId}}: 100 CS24 COLA-ZERO-330-CAN for DC-CHI",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Idempotency-Key",
+                "value": "demo-po-{{runId}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tBuyer}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "url": "{{poUrl}}/api/v1/purchase-orders",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"poNumber\": \"PD-{{runId}}\",\n  \"orderTypeCode\": \"STANDARD\",\n  \"organizationCode\": \"ACME-NA-PROC\",\n  \"legalEntityCode\": \"ACME-US\",\n  \"supplierCode\": \"SUP-CANCO\",\n  \"supplierSiteCode\": \"DET-PLANT\",\n  \"currencyCode\": \"USD\",\n  \"incotermCode\": \"FOB\",\n  \"orderDate\": \"{{today}}\",\n  \"lines\": [\n    {\n      \"itemCode\": \"COLA-ZERO-330-CAN\",\n      \"supplierSku\": \"CC-Z330-24\",\n      \"quantity\": 100,\n      \"uomCode\": \"CS24\",\n      \"facilityCode\": \"DC-CHI\",\n      \"deliveryDate\": \"{{d20}}\"\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "purchase-order-service. A buyer orders 100 cases (the supplier's minimum) of Cola Zero from SUP-CANCO's Detroit plant, for delivery to DC-CHI. The price comes from the supplier contract in supplier-service."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 201\", () => pm.response.to.have.status(201));",
+                  "const j = pm.response.json();",
+                  "pm.test(\"j.status = DRAFT\", () => pm.expect(j.status).to.eql(\"DRAFT\"));",
+                  "pm.test(\"contract price 9.75 USD a case (supplier-service)\", () => pm.expect(Number(j.lines[0].unitPrice)).to.eql(9.75));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Buyer submits PD-{{runId}} for approval",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tBuyer}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "url": "{{poUrl}}/api/v1/purchase-orders/PD-{{runId}}/submit",
+            "description": "Four eyes: the buyer who wrote the order cannot approve it."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "pm.test(\"j.status = PENDING_APPROVAL\", () => pm.expect(j.status).to.eql(\"PENDING_APPROVAL\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Second buyer approves PD-{{runId}}",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tBuyer2}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "url": "{{poUrl}}/api/v1/purchase-orders/PD-{{runId}}/approve",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"comment\": \"Cola Zero launch stock for DC-CHI\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "pm.test(\"j.status = APPROVED\", () => pm.expect(j.status).to.eql(\"APPROVED\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Buyer issues PD-{{runId}} to the supplier",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tBuyer}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "url": "{{poUrl}}/api/v1/purchase-orders/PD-{{runId}}/issue",
+            "description": "The order is sent to SUP-CANCO; receiving at DC-CHI now expects it."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "pm.test(\"j.status = ISSUED\", () => pm.expect(j.status).to.eql(\"ISSUED\"));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "3 Receive (inbound-service -> inventory, purchase-order)",
+      "item": [
+        {
+          "name": "The supplier ships: ASN-D{{runId}}, one pallet of 100 CS24, lot LD-{{runId}}",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Idempotency-Key",
+                "value": "demo-asn-{{runId}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tAsn}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "url": "{{inboundUrl}}/api/v1/asns",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"asnNumber\": \"ASN-D{{runId}}\",\n  \"supplierCode\": \"SUP-CANCO\",\n  \"supplierSiteCode\": \"DET-PLANT\",\n  \"facilityCode\": \"DC-CHI\",\n  \"shipmentReference\": \"BOL-{{runId}}\",\n  \"transportMode\": \"TRUCK\",\n  \"shippedAt\": \"{{nowIso}}\",\n  \"expectedArrival\": \"{{in2dIso}}\",\n  \"lines\": [\n    {\n      \"poNumber\": \"PD-{{runId}}\",\n      \"poLineNumber\": 1,\n      \"scheduleNumber\": 1,\n      \"quantity\": 100,\n      \"uomCode\": \"CS24\",\n      \"lotCode\": \"LD-{{runId}}\"\n    }\n  ],\n  \"packages\": [\n    {\n      \"packageCode\": \"PAL-{{runId}}\",\n      \"packageType\": \"PALLET\",\n      \"contents\": [\n        {\n          \"lineNumber\": 1,\n          \"quantity\": 100\n        }\n      ]\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "inbound-service. The supplier's advance ship notice (keyed by the buyer): what is on the truck, against which purchase order line, in which lot."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 201\", () => pm.response.to.have.status(201));",
+                  "const j = pm.response.json();",
+                  "pm.test(\"j.status = ANNOUNCED\", () => pm.expect(j.status).to.eql(\"ANNOUNCED\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Receiving plans inbound order IB-D{{runId}} from the ASN",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Idempotency-Key",
+                "value": "demo-ib-{{runId}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tRcv}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "url": "{{inboundUrl}}/api/v1/inbound-orders",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"asnNumber\": \"ASN-D{{runId}}\",\n  \"inboundNumber\": \"IB-D{{runId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 201\", () => pm.response.to.have.status(201));",
+                  "const j = pm.response.json();",
+                  "pm.test(\"j.status = OPEN\", () => pm.expect(j.status).to.eql(\"OPEN\"));",
+                  "pm.test(\"j.lines[0].expectedQty = 100\", () => pm.expect(Number(j.lines[0].expectedQty)).to.eql(100));",
+                  "pm.test(\"j.lines[0].poNumber = PD-{{runId}}\", () => pm.expect(j.lines[0].poNumber).to.eql(pm.variables.replaceIn(\"PD-{{runId}}\")));",
+                  "pm.test(\"j.lines[0].baseUnitsPerUom = 24\", () => pm.expect(Number(j.lines[0].baseUnitsPerUom)).to.eql(24));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "The truck is at dock 1: open a receipt",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Idempotency-Key",
+                "value": "demo-rcv-{{runId}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tRcv}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "url": "{{inboundUrl}}/api/v1/inbound-orders/IB-D{{runId}}/receipts",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"dockCode\": \"DOCK-01\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 201\", () => pm.response.to.have.status(201));",
+                  "const j = pm.response.json();",
+                  "pm.test(\"j.status = OPEN\", () => pm.expect(j.status).to.eql(\"OPEN\"));",
+                  "pm.collectionVariables.set(\"rcv\", j.receiptNumber);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Count the pallet: 100 CS24, lot LD-{{runId}}",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Idempotency-Key",
+                "value": "demo-rcl-{{runId}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tRcv}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "url": "{{inboundUrl}}/api/v1/receipts/{{rcv}}/lines",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"orderLineNumber\": 1,\n  \"quantity\": 100,\n  \"receivingLocationCode\": \"WH-CHI-RCV-RCV-01\",\n  \"lotCode\": \"LD-{{runId}}\",\n  \"asnPackageCode\": \"PAL-{{runId}}\",\n  \"lpn\": \"LPN-D{{runId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 201\", () => pm.response.to.have.status(201));",
+                  "const j = pm.response.json();",
+                  "pm.test(\"j.lines[0].acceptedQty = 100\", () => pm.expect(Number(j.lines[0].acceptedQty)).to.eql(100));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Confirm the receipt: inventory and purchase-order are told",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tRcv}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "url": "{{inboundUrl}}/api/v1/receipts/{{rcv}}/confirm",
+            "description": "One command per target, delivered by inbound-service's command log (retried until confirmed)."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "pm.test(\"j.status = CONFIRMED\", () => pm.expect(j.status).to.eql(\"CONFIRMED\"));",
+                  "pm.test(\"inventory receives 100 CS24 = 2400 EA\", () => pm.expect(j.lines[0].commands.some(c => c.target === \"INVENTORY\" && Number(c.quantity) === 2400)).to.be.true);",
+                  "pm.test(\"the purchase order is told 100 arrived\", () => pm.expect(j.lines[0].commands.some(c => c.target === \"PURCHASE_ORDER\" && Number(c.quantity) === 100)).to.be.true);",
+                  "pm.test(\"no discrepancy\", () => pm.expect(!j.discrepancies.length).to.be.true);",
+                  "pm.test(\"j.putawayTasks.length = 1\", () => pm.expect(Number(j.putawayTasks.length)).to.eql(1));",
+                  "pm.collectionVariables.set(\"pw\", j.putawayTasks[0].workNumber);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Both targets confirmed the receipt",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tRcv}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "url": "{{inboundUrl}}/api/v1/receipts/{{rcv}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "const done = (j.commandSummary.CONFIRMED === 2);",
+                  "const n = Number(pm.collectionVariables.get('polls') || 0);",
+                  "if (!done && n < 30) { pm.collectionVariables.set('polls', n + 1); const until = Date.now() + 1000; while (Date.now() < until) {} pm.execution.setNextRequest(pm.info.requestName); return; }",
+                  "pm.collectionVariables.set('polls', 0);",
+                  "pm.test(\"reached: j.commandSummary.CONFIRMED === 2\", () => pm.expect(done).to.be.true);",
+                  "pm.collectionVariables.set(\"invRcvTx\", j.lines[0].commands.find(c => c.target === \"INVENTORY\").targetReference);",
+                  "pm.test(\"inventory's transaction number kept\", () => pm.expect(pm.collectionVariables.get(\"invRcvTx\").startsWith(\"TX-\")).to.be.true);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "purchase-order-service: PD-{{runId}} fully RECEIVED",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tBuyer}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "url": "{{poUrl}}/api/v1/purchase-orders/PD-{{runId}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "const done = (j.status === \"RECEIVED\");",
+                  "const n = Number(pm.collectionVariables.get('polls') || 0);",
+                  "if (!done && n < 30) { pm.collectionVariables.set('polls', n + 1); const until = Date.now() + 1000; while (Date.now() < until) {} pm.execution.setNextRequest(pm.info.requestName); return; }",
+                  "pm.collectionVariables.set('polls', 0);",
+                  "pm.test(\"reached: j.status === \\\"RECEIVED\\\"\", () => pm.expect(done).to.be.true);",
+                  "pm.test(\"j.lines[0].receivedQty = 100\", () => pm.expect(Number(j.lines[0].receivedQty)).to.eql(100));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "inventory-service: lot LD-{{runId}} is at the receiving dock",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tInv}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "url": "{{inventoryUrl}}/api/v1/stock-balances?facility=DC-CHI&item=COLA-ZERO-330-CAN&lot=LD-{{runId}}",
+            "description": "Stock is kept in the base unit: 100 CS24 = 2400 EA."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "pm.test(\"j.totalElements = 1\", () => pm.expect(Number(j.totalElements)).to.eql(1));",
+                  "pm.test(\"j.content[0].locationCode = WH-CHI-RCV-RCV-01\", () => pm.expect(j.content[0].locationCode).to.eql(\"WH-CHI-RCV-RCV-01\"));",
+                  "pm.test(\"j.content[0].onHand = 2400\", () => pm.expect(Number(j.content[0].onHand)).to.eql(2400));",
+                  "pm.test(\"j.content[0].uom = EA\", () => pm.expect(j.content[0].uom).to.eql(\"EA\"));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "4 Put away (inbound-service -> inventory)",
+      "item": [
+        {
+          "name": "Putaway task is OPEN once inventory holds the stock",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tRcv}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "url": "{{inboundUrl}}/api/v1/putaway-tasks/{{pw}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "const done = (j.status === \"OPEN\");",
+                  "const n = Number(pm.collectionVariables.get('polls') || 0);",
+                  "if (!done && n < 30) { pm.collectionVariables.set('polls', n + 1); const until = Date.now() + 1000; while (Date.now() < until) {} pm.execution.setNextRequest(pm.info.requestName); return; }",
+                  "pm.collectionVariables.set('polls', 0);",
+                  "pm.test(\"reached: j.status === \\\"OPEN\\\"\", () => pm.expect(done).to.be.true);",
+                  "pm.test(\"j.openQty = 2400\", () => pm.expect(Number(j.openQty)).to.eql(2400));",
+                  "pm.test(\"j.fromLocationCode = WH-CHI-RCV-RCV-01\", () => pm.expect(j.fromLocationCode).to.eql(\"WH-CHI-RCV-RCV-01\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Associate puts the cases away in pick bin WH-CHI-PICK-A-A02-01-A",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Idempotency-Key",
+                "value": "demo-pw-{{runId}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tRcv}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "url": "{{inboundUrl}}/api/v1/putaway-tasks/{{pw}}/confirm",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"toLocationCode\": \"WH-CHI-PICK-A-A02-01-A\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "No quantity = everything open. inbound-service asks inventory-service to move the stock. The bin takes mixed items; a single-item slot already holding another item would be refused by inventory (LOCATION_SINGLE_ITEM) and the task would stay open."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "pm.test(\"j.moves.length = 1\", () => pm.expect(Number(j.moves.length)).to.eql(1));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Inventory moved it: putaway COMPLETED",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tRcv}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "url": "{{inboundUrl}}/api/v1/putaway-tasks/{{pw}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "const done = (j.status === \"COMPLETED\");",
+                  "const n = Number(pm.collectionVariables.get('polls') || 0);",
+                  "if (!done && n < 30) { pm.collectionVariables.set('polls', n + 1); const until = Date.now() + 1000; while (Date.now() < until) {} pm.execution.setNextRequest(pm.info.requestName); return; }",
+                  "pm.collectionVariables.set('polls', 0);",
+                  "pm.test(\"reached: j.status === \\\"COMPLETED\\\"\", () => pm.expect(done).to.be.true);",
+                  "pm.test(\"j.confirmedQty = 2400\", () => pm.expect(Number(j.confirmedQty)).to.eql(2400));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "inventory-service: lot LD-{{runId}} is in the pick bin",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tInv}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "url": "{{inventoryUrl}}/api/v1/stock-balances?facility=DC-CHI&item=COLA-ZERO-330-CAN&lot=LD-{{runId}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "pm.test(\"j.totalElements = 1\", () => pm.expect(Number(j.totalElements)).to.eql(1));",
+                  "pm.test(\"j.content[0].locationCode = WH-CHI-PICK-A-A02-01-A\", () => pm.expect(j.content[0].locationCode).to.eql(\"WH-CHI-PICK-A-A02-01-A\"));",
+                  "pm.test(\"j.content[0].onHand = 2400\", () => pm.expect(Number(j.content[0].onHand)).to.eql(2400));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "DC-CHI can now promise 2400 EA more",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tInv}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "url": "{{inventoryUrl}}/api/v1/availability?facility=DC-CHI&owner=ACME-US&item=COLA-ZERO-330-CAN"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "pm.test(\"allocatable = before + 2400\", () => pm.expect(Number(j.allocatable)).to.eql(Number(pm.collectionVariables.get(\"freeBefore\")) + 2400));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Receiving supervisor closes IB-D{{runId}}",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tRcvSup}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "url": "{{inboundUrl}}/api/v1/inbound-orders/IB-D{{runId}}/close",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"comment\": \"Received in full\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "pm.test(\"j.status = CLOSED\", () => pm.expect(j.status).to.eql(\"CLOSED\"));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "5 Sell (order-management-service -> inventory)",
+      "item": [
+        {
+          "name": "Order desk takes customer order SO-D{{runId}}: 1 CS24 + 6 EA Cola Zero for Midwest Grocers",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Idempotency-Key",
+                "value": "demo-so-{{runId}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tOrders}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "url": "{{omUrl}}/api/v1/orders",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"orderNumber\": \"SO-D{{runId}}\",\n  \"channelCode\": \"WEB\",\n  \"customerAccountNumber\": \"MW-100045\",\n  \"legalEntityCode\": \"ACME-US\",\n  \"currencyCode\": \"USD\",\n  \"shipTo\": {\n    \"name\": \"Midwest Grocers DC\",\n    \"line1\": \"2400 Channahon Rd\",\n    \"city\": \"Joliet\",\n    \"subdivision\": \"US-IL\",\n    \"postalCode\": \"60436\",\n    \"countryCode\": \"US\"\n  },\n  \"lines\": [\n    {\n      \"lineNumber\": 1,\n      \"itemCode\": \"COLA-ZERO-330-CAN\",\n      \"quantity\": 1,\n      \"uomCode\": \"CS24\",\n      \"unitPrice\": 15.6\n    },\n    {\n      \"lineNumber\": 2,\n      \"itemCode\": \"COLA-ZERO-330-CAN\",\n      \"quantity\": 6,\n      \"uomCode\": \"EA\",\n      \"unitPrice\": 0.7\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "order-management-service. A case and six single cans for customer MW-100045, shipped to its Joliet DC."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 201\", () => pm.response.to.have.status(201));",
+                  "const j = pm.response.json();",
+                  "pm.test(\"j.status = DRAFT\", () => pm.expect(j.status).to.eql(\"DRAFT\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Place SO-D{{runId}}: inventory reserves the stock",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tOrders}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "url": "{{omUrl}}/api/v1/orders/SO-D{{runId}}/place",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"comment\": \"demo\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Inventory reserved both lines: ALLOCATED",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tOrders}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "url": "{{omUrl}}/api/v1/orders/SO-D{{runId}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "const done = (j.status === \"ALLOCATED\");",
+                  "const n = Number(pm.collectionVariables.get('polls') || 0);",
+                  "if (!done && n < 30) { pm.collectionVariables.set('polls', n + 1); const until = Date.now() + 1000; while (Date.now() < until) {} pm.execution.setNextRequest(pm.info.requestName); return; }",
+                  "pm.collectionVariables.set('polls', 0);",
+                  "pm.test(\"reached: j.status === \\\"ALLOCATED\\\"\", () => pm.expect(done).to.be.true);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "DC-CHI can promise 30 EA less",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tInv}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "url": "{{inventoryUrl}}/api/v1/availability?facility=DC-CHI&owner=ACME-US&item=COLA-ZERO-330-CAN"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "pm.test(\"allocatable = before + 2400 - 30\", () => pm.expect(Number(j.allocatable)).to.eql(Number(pm.collectionVariables.get(\"freeBefore\")) + 2370));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Order manager releases SO-D{{runId}} to the warehouse",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tOrders}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "url": "{{omUrl}}/api/v1/orders/SO-D{{runId}}/release",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"comment\": \"go\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "pm.test(\"j.status = RELEASED\", () => pm.expect(j.status).to.eql(\"RELEASED\"));",
+                  "pm.collectionVariables.set(\"fo\", j.fulfillments[0].fulfillmentNumber);"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "6 Pick and stage (warehouse-outbound-service -> inventory)",
+      "item": [
+        {
+          "name": "warehouse-outbound: the order arrived (FulfillmentReleased over Kafka)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tWoSup}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "url": "{{outboundUrl}}/api/v1/outbound-orders?q={{fo}}",
+            "description": "warehouse-outbound-service. The released fulfillment order becomes an outbound order at DC-CHI."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "const done = (j.totalElements === 1);",
+                  "const n = Number(pm.collectionVariables.get('polls') || 0);",
+                  "if (!done && n < 30) { pm.collectionVariables.set('polls', n + 1); const until = Date.now() + 1000; while (Date.now() < until) {} pm.execution.setNextRequest(pm.info.requestName); return; }",
+                  "pm.collectionVariables.set('polls', 0);",
+                  "pm.test(\"reached: j.totalElements === 1\", () => pm.expect(done).to.be.true);",
+                  "pm.collectionVariables.set(\"obNo\", j.content[0].outboundNumber);",
+                  "pm.test(\"j.content[0].status = RECEIVED\", () => pm.expect(j.content[0].status).to.eql(\"RECEIVED\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Supervisor releases {{obNo}} to picking",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tWoSup}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "url": "{{outboundUrl}}/api/v1/outbound-orders/{{obNo}}/release",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"comment\": \"demo wave\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "A pick run with pick work per location, one pick line per reserved balance."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "pm.test(\"j.status = RELEASED\", () => pm.expect(j.status).to.eql(\"RELEASED\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Picker reads the pick list",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tPicker}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "url": "{{outboundUrl}}/api/v1/outbound-orders/{{obNo}}",
+            "description": "Reads every pick line (location, lot, quantity) and picks them one by one: this request runs again after each pick."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "const works = ((j.pickRuns[0] || {}).work || []).map(w => w.workNumber);",
+                  "const rounds = Number(pm.collectionVariables.get('rounds') || 0);",
+                  "const open = []; const all = []; let done = 0;",
+                  "works.forEach(w => pm.sendRequest({url: pm.variables.get('outboundUrl') + '/api/v1/pick-work/' + encodeURIComponent(w), method: 'GET',",
+                  "    header: {Authorization: 'Bearer ' + pm.collectionVariables.get('tPicker')}}, (e, r) => {",
+                  "  if (!e && r.code === 200) { r.json().pickLines.forEach(p => { all.push(p); if (Number(p.open) > 0) open.push(Object.assign({work: w}, p)); }); }",
+                  "  done++;",
+                  "  if (done === works.length) {",
+                  "    if (rounds === 0) {",
+                  "      pm.test('pick work to do', () => pm.expect(all.length).to.be.above(0));",
+                  "      pm.test('every pick is COLA-ZERO-330-CAN from a demo lot (LD-...)', () => pm.expect(all.every(p => p.itemCode === 'COLA-ZERO-330-CAN' && String(p.lotCode).startsWith('LD-'))).to.be.true);",
+                  "      const lots = [...new Set(all.map(p => p.lotCode))];",
+                  "      pm.collectionVariables.set('pickedLots', lots.join(','));",
+                  "      console.log('picking lot(s) ' + lots.join(', ') + (lots.includes(pm.variables.replaceIn('LD-{{runId}}')) ? ' (this run\\'s receipt)' : ' (received by an earlier demo run: FIFO)'));",
+                  "    }",
+                  "    if (open.length && rounds < 20) {",
+                  "      const p = open[0];",
+                  "      pm.collectionVariables.set('rounds', rounds + 1);",
+                  "      pm.collectionVariables.set('curWork', p.work); pm.collectionVariables.set('curLine', p.id); pm.collectionVariables.set('curQty', Number(p.open));",
+                  "      pm.collectionVariables.set('curTote', pm.variables.replaceIn(Number(p.orderLineNumber) === 1 ? 'TD{{runId}}A' : 'TD{{runId}}B'));",
+                  "      pm.execution.setNextRequest('Picker picks the next open pick line (the case into tote A, the cans into tote B)');",
+                  "    } else {",
+                  "      pm.collectionVariables.set('rounds', 0);",
+                  "      pm.test(\"nothing left to pick\", () => pm.expect(open.length).to.eql(0));",
+                  "      pm.execution.setNextRequest('Inventory confirmed every pick: PICKED');",
+                  "    }",
+                  "  }",
+                  "}));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Picker picks the next open pick line (the case into tote A, the cans into tote B)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Idempotency-Key",
+                "value": "demo-pick-{{curLine}}-{{runId}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tPicker}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "url": "{{outboundUrl}}/api/v1/pick-work/{{curWork}}/confirm",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"pickLineId\": {{curLine}}, \"quantity\": {{curQty}}, \"containerBarcode\": \"{{curTote}}\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Each pick takes the stock off hand in inventory-service (an ISSUE command)."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.execution.setNextRequest('Picker reads the pick list');"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Inventory confirmed every pick: PICKED",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tWoSup}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "url": "{{outboundUrl}}/api/v1/outbound-orders/{{obNo}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "const done = (j.status === \"PICKED\" && j.inventoryCommands.every(c => c.status === \"CONFIRMED\"));",
+                  "const n = Number(pm.collectionVariables.get('polls') || 0);",
+                  "if (!done && n < 30) { pm.collectionVariables.set('polls', n + 1); const until = Date.now() + 1000; while (Date.now() < until) {} pm.execution.setNextRequest(pm.info.requestName); return; }",
+                  "pm.collectionVariables.set('polls', 0);",
+                  "pm.test(\"reached: j.status === \\\"PICKED\\\" && j.inventoryCommands.every(c => c.status === \\\"CONFIRMED\\\")\", () => pm.expect(done).to.be.true);",
+                  "pm.test(\"j.lines[0].picked = 24\", () => pm.expect(Number(j.lines[0].picked)).to.eql(24));",
+                  "pm.test(\"j.lines[1].picked = 6\", () => pm.expect(Number(j.lines[1].picked)).to.eql(6));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Hand tote A off to staging",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tPicker}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "url": "{{outboundUrl}}/api/v1/containers/TD{{runId}}A/handoff",
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "pm.test(\"j.status = PICKED\", () => pm.expect(j.status).to.eql(\"PICKED\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Hand tote B off to staging: STAGED",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tPicker}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "url": "{{outboundUrl}}/api/v1/containers/TD{{runId}}B/handoff",
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Every tote with picks is at staging: the order is STAGED and handed to shipping-service (OutboundStaged)."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "pm.test(\"j.status = STAGED\", () => pm.expect(j.status).to.eql(\"STAGED\"));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "7 Ship (shipping-service <-> carrier-master)",
+      "item": [
+        {
+          "name": "shipping-service: the shipment arrived (OutboundStaged over Kafka)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tPack}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "url": "{{shippingUrl}}/api/v1/shipments/by-outbound/{{obNo}}",
+            "description": "shipping-service. One shipment for the outbound order, one package per staged tote."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const n = Number(pm.collectionVariables.get('polls') || 0);",
+                  "if (pm.response.code === 404 && n < 30) { pm.collectionVariables.set('polls', n + 1); const until = Date.now() + 1000; while (Date.now() < until) {} pm.execution.setNextRequest(pm.info.requestName); return; }",
+                  "pm.collectionVariables.set('polls', 0);",
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "pm.test(\"j.status = OPEN\", () => pm.expect(j.status).to.eql(\"OPEN\"));",
+                  "pm.test(\"j.orderNumber = SO-D{{runId}}\", () => pm.expect(j.orderNumber).to.eql(pm.variables.replaceIn(\"SO-D{{runId}}\")));",
+                  "pm.test(\"j.shipTo.city = Joliet\", () => pm.expect(j.shipTo.city).to.eql(\"Joliet\"));",
+                  "pm.test(\"two packages: one per tote\", () => pm.expect(Number(j.packages.length)).to.eql(2));",
+                  "pm.test(\"tote A holds the case (24 EA)\", () => pm.expect(Number(j.packages.find(p => p.packageCode === pm.variables.replaceIn(\"TD{{runId}}A\")).contents[0].quantity)).to.eql(24));",
+                  "pm.test(\"tote B holds 6 EA\", () => pm.expect(Number(j.packages.find(p => p.packageCode === pm.variables.replaceIn(\"TD{{runId}}B\")).contents[0].quantity)).to.eql(6));",
+                  "pm.collectionVariables.set(\"shipNo\", j.shipmentNumber);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Pack bench chooses SBX / GROUND (checked with carrier-master)",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tPack}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "url": "{{shippingUrl}}/api/v1/shipments/{{shipNo}}/carrier",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"carrierCode\": \"SBX\",\n  \"serviceCode\": \"GROUND\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "pm.test(\"j.carrierCode = SBX\", () => pm.expect(j.carrierCode).to.eql(\"SBX\"));",
+                  "pm.test(\"j.serviceCode = GROUND\", () => pm.expect(j.serviceCode).to.eql(\"GROUND\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Tote A weighs 8.7 kg",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tPack}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "url": "{{shippingUrl}}/api/v1/shipments/{{shipNo}}/packages/TD{{runId}}A/weight",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"weight\": 8.7,\n  \"weightUom\": \"KG\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Tote B weighs 2.2 kg",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tPack}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "url": "{{shippingUrl}}/api/v1/shipments/{{shipNo}}/packages/TD{{runId}}B/weight",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"weight\": 2.2,\n  \"weightUom\": \"KG\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "pm.test(\"both packages weighed\", () => pm.expect(j.packages.every(p => p.status === 'WEIGHED')).to.be.true);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Book SBX: a label and a tracking number per package",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tPack}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "url": "{{shippingUrl}}/api/v1/shipments/{{shipNo}}/book",
+            "description": "The built-in carrier simulator stands in for the carrier's booking API."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "pm.test(\"j.status = BOOKED\", () => pm.expect(j.status).to.eql(\"BOOKED\"));",
+                  "pm.test(\"BK-SBX- booking\", () => pm.expect(j.bookingReference.startsWith(\"BK-SBX-\")).to.be.true);",
+                  "pm.test(\"SBX tracking numbers\", () => pm.expect(j.packages.every(p => p.trackingNumber && p.trackingNumber.startsWith('SBX'))).to.be.true);",
+                  "pm.collectionVariables.set(\"trk\", j.packages[0].trackingNumber);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Put it on DC-CHI's SBX manifest",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tPack}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "url": "{{shippingUrl}}/api/v1/shipments/{{shipNo}}/manifest"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "pm.test(\"j.status = MANIFESTED\", () => pm.expect(j.status).to.eql(\"MANIFESTED\"));",
+                  "pm.collectionVariables.set(\"mf\", j.manifestNumber);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "The truck left: supervisor closes the manifest",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tShipSup}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "url": "{{shippingUrl}}/api/v1/manifests/{{mf}}/close",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"comment\": \"SBX collected at the dock\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Closing the manifest ship-confirms every shipment on it (ShipmentShipped), including any other shipment waiting on it."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "pm.test(\"j.status = CLOSED\", () => pm.expect(j.status).to.eql(\"CLOSED\"));",
+                  "pm.test(\"every shipment on it SHIPPED\", () => pm.expect(j.shipments.every(s => s.status === 'SHIPPED')).to.be.true);"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "8 Every service agrees",
+      "item": [
+        {
+          "name": "shipping-service: SHIPPED, confirmed",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tPack}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "url": "{{shippingUrl}}/api/v1/shipments/{{shipNo}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "pm.test(\"j.status = SHIPPED\", () => pm.expect(j.status).to.eql(\"SHIPPED\"));",
+                  "pm.test(\"j.shipConfirmation.status = COMMITTED\", () => pm.expect(j.shipConfirmation.status).to.eql(\"COMMITTED\"));",
+                  "pm.test(\"j.lines.length = 2\", () => pm.expect(Number(j.lines.length)).to.eql(2));",
+                  "pm.test(\"every line shipped in full\", () => pm.expect(j.lines.every(l => Number(l.shipped) === Number(l.planned))).to.be.true);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "warehouse-outbound-service: SHIPPED with the tracking number (ShipmentShipped)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tWoSup}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "url": "{{outboundUrl}}/api/v1/outbound-orders/{{obNo}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "const done = (j.status === \"SHIPPED\");",
+                  "const n = Number(pm.collectionVariables.get('polls') || 0);",
+                  "if (!done && n < 30) { pm.collectionVariables.set('polls', n + 1); const until = Date.now() + 1000; while (Date.now() < until) {} pm.execution.setNextRequest(pm.info.requestName); return; }",
+                  "pm.collectionVariables.set('polls', 0);",
+                  "pm.test(\"reached: j.status === \\\"SHIPPED\\\"\", () => pm.expect(done).to.be.true);",
+                  "pm.test(\"j.shipments[0].trackingNumber = {{trk}}\", () => pm.expect(j.shipments[0].trackingNumber).to.eql(pm.variables.replaceIn(\"{{trk}}\")));",
+                  "pm.test(\"j.lines[0].shipped = 24\", () => pm.expect(Number(j.lines[0].shipped)).to.eql(24));",
+                  "pm.test(\"j.lines[1].shipped = 6\", () => pm.expect(Number(j.lines[1].shipped)).to.eql(6));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "order-management-service: SO-D{{runId}} SHIPPED (OutboundShipped)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tOrders}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "url": "{{omUrl}}/api/v1/orders/SO-D{{runId}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "const done = (j.status === \"SHIPPED\");",
+                  "const n = Number(pm.collectionVariables.get('polls') || 0);",
+                  "if (!done && n < 30) { pm.collectionVariables.set('polls', n + 1); const until = Date.now() + 1000; while (Date.now() < until) {} pm.execution.setNextRequest(pm.info.requestName); return; }",
+                  "pm.collectionVariables.set('polls', 0);",
+                  "pm.test(\"reached: j.status === \\\"SHIPPED\\\"\", () => pm.expect(done).to.be.true);",
+                  "pm.test(\"1 CS24 shipped\", () => pm.expect(Number(j.lines[0].shippedQty)).to.eql(1));",
+                  "pm.test(\"6 EA shipped\", () => pm.expect(Number(j.lines[1].shippedQty)).to.eql(6));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Order desk closes SO-D{{runId}}",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tOrders}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "url": "{{omUrl}}/api/v1/orders/SO-D{{runId}}/close",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"comment\": \"delivered\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "pm.test(\"j.status = CLOSED\", () => pm.expect(j.status).to.eql(\"CLOSED\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "inventory-service: 30 EA left DC-CHI, the rest is still there",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tInv}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "url": "{{inventoryUrl}}/api/v1/availability?facility=DC-CHI&owner=ACME-US&item=COLA-ZERO-330-CAN"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "pm.test(\"on hand = before + 2400 - 30\", () => pm.expect(Number(j.onHand)).to.eql(Number(pm.collectionVariables.get(\"onHandBefore\")) + 2370));",
+                  "pm.test(\"allocatable = before + 2400 - 30\", () => pm.expect(Number(j.allocatable)).to.eql(Number(pm.collectionVariables.get(\"freeBefore\")) + 2370));",
+                  "pm.test(\"nothing reserved any more\", () => pm.expect(Number(j.allocated)).to.eql(0));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "purchase-order-service: PD-{{runId}} RECEIVED, 100 CS24",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tBuyer}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "url": "{{poUrl}}/api/v1/purchase-orders/PD-{{runId}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "pm.test(\"j.status = RECEIVED\", () => pm.expect(j.status).to.eql(\"RECEIVED\"));",
+                  "pm.test(\"j.lines[0].receivedQty = 100\", () => pm.expect(Number(j.lines[0].receivedQty)).to.eql(100));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "9 Audit trail (audit-service)",
+      "item": [
+        {
+          "name": "purchase order",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tAudit}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "url": "{{auditUrl}}/api/v1/audit-events?sourceService=purchase-order-service&resourceId=PD-{{runId}}&size=200",
+            "description": "audit-service holds every step of every document, by its business number."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "const done = ((() => { const t = (j.content || []).map(i => i.eventType); return [\"PurchaseOrderCreated\", \"PurchaseOrderSubmitted\", \"PurchaseOrderApproved\", \"PurchaseOrderIssued\", \"PurchaseOrderReceiptRecorded\", \"PurchaseOrderReceived\"].every(w => t.includes(w)); })());",
+                  "const n = Number(pm.collectionVariables.get('polls') || 0);",
+                  "if (!done && n < 20) { pm.collectionVariables.set('polls', n + 1); const until = Date.now() + 1000; while (Date.now() < until) {} pm.execution.setNextRequest(pm.info.requestName); return; }",
+                  "pm.collectionVariables.set('polls', 0);",
+                  "pm.test(\"reached: (() => { const t = (j.content || []).map(i => i.eventType); return [\\\"PurchaseOrderCreated\\\", \\\"PurchaseOrderSubmitted\\\", \\\"PurchaseOrderApproved\\\", \\\"PurchaseOrderIssued\\\", \\\"PurchaseOrderReceiptRecorded\\\", \\\"PurchaseOrderReceived\\\"].every(w => t.includes(w)); })()\", () => pm.expect(done).to.be.true);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "ASN",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tAudit}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "url": "{{auditUrl}}/api/v1/audit-events?sourceService=inbound-service&resourceId=ASN-D{{runId}}&size=200"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "const done = ((() => { const t = (j.content || []).map(i => i.eventType); return [\"AsnAnnounced\", \"AsnArrived\", \"AsnClosed\"].every(w => t.includes(w)); })());",
+                  "const n = Number(pm.collectionVariables.get('polls') || 0);",
+                  "if (!done && n < 20) { pm.collectionVariables.set('polls', n + 1); const until = Date.now() + 1000; while (Date.now() < until) {} pm.execution.setNextRequest(pm.info.requestName); return; }",
+                  "pm.collectionVariables.set('polls', 0);",
+                  "pm.test(\"reached: (() => { const t = (j.content || []).map(i => i.eventType); return [\\\"AsnAnnounced\\\", \\\"AsnArrived\\\", \\\"AsnClosed\\\"].every(w => t.includes(w)); })()\", () => pm.expect(done).to.be.true);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "inbound order",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tAudit}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "url": "{{auditUrl}}/api/v1/audit-events?sourceService=inbound-service&resourceId=IB-D{{runId}}&size=200"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "const done = ((() => { const t = (j.content || []).map(i => i.eventType); return [\"InboundOrderCreated\", \"InboundOrderReceived\", \"InboundOrderClosed\"].every(w => t.includes(w)); })());",
+                  "const n = Number(pm.collectionVariables.get('polls') || 0);",
+                  "if (!done && n < 20) { pm.collectionVariables.set('polls', n + 1); const until = Date.now() + 1000; while (Date.now() < until) {} pm.execution.setNextRequest(pm.info.requestName); return; }",
+                  "pm.collectionVariables.set('polls', 0);",
+                  "pm.test(\"reached: (() => { const t = (j.content || []).map(i => i.eventType); return [\\\"InboundOrderCreated\\\", \\\"InboundOrderReceived\\\", \\\"InboundOrderClosed\\\"].every(w => t.includes(w)); })()\", () => pm.expect(done).to.be.true);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "inventory's receipt transaction",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tAudit}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "url": "{{auditUrl}}/api/v1/audit-events?sourceService=inventory-service&resourceId={{invRcvTx}}&size=200"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "const done = ((() => { const t = (j.content || []).map(i => i.eventType); return [\"InventoryReceived\"].every(w => t.includes(w)); })());",
+                  "const n = Number(pm.collectionVariables.get('polls') || 0);",
+                  "if (!done && n < 20) { pm.collectionVariables.set('polls', n + 1); const until = Date.now() + 1000; while (Date.now() < until) {} pm.execution.setNextRequest(pm.info.requestName); return; }",
+                  "pm.collectionVariables.set('polls', 0);",
+                  "pm.test(\"reached: (() => { const t = (j.content || []).map(i => i.eventType); return [\\\"InventoryReceived\\\"].every(w => t.includes(w)); })()\", () => pm.expect(done).to.be.true);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "putaway task",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tAudit}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "url": "{{auditUrl}}/api/v1/audit-events?sourceService=inbound-service&resourceId={{pw}}&size=200"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "const done = ((() => { const t = (j.content || []).map(i => i.eventType); return [\"PutawayMoveRequested\", \"PutawayConfirmed\"].every(w => t.includes(w)); })());",
+                  "const n = Number(pm.collectionVariables.get('polls') || 0);",
+                  "if (!done && n < 20) { pm.collectionVariables.set('polls', n + 1); const until = Date.now() + 1000; while (Date.now() < until) {} pm.execution.setNextRequest(pm.info.requestName); return; }",
+                  "pm.collectionVariables.set('polls', 0);",
+                  "pm.test(\"reached: (() => { const t = (j.content || []).map(i => i.eventType); return [\\\"PutawayMoveRequested\\\", \\\"PutawayConfirmed\\\"].every(w => t.includes(w)); })()\", () => pm.expect(done).to.be.true);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "customer order",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tAudit}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "url": "{{auditUrl}}/api/v1/audit-events?sourceService=order-management-service&resourceId=SO-D{{runId}}&size=200"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "const done = ((() => { const t = (j.content || []).map(i => i.eventType); return [\"OrderCreated\", \"OrderPlaced\", \"OrderClosed\"].every(w => t.includes(w)); })());",
+                  "const n = Number(pm.collectionVariables.get('polls') || 0);",
+                  "if (!done && n < 20) { pm.collectionVariables.set('polls', n + 1); const until = Date.now() + 1000; while (Date.now() < until) {} pm.execution.setNextRequest(pm.info.requestName); return; }",
+                  "pm.collectionVariables.set('polls', 0);",
+                  "pm.test(\"reached: (() => { const t = (j.content || []).map(i => i.eventType); return [\\\"OrderCreated\\\", \\\"OrderPlaced\\\", \\\"OrderClosed\\\"].every(w => t.includes(w)); })()\", () => pm.expect(done).to.be.true);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "fulfillment order",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tAudit}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "url": "{{auditUrl}}/api/v1/audit-events?sourceService=order-management-service&resourceId={{fo}}&size=200"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "const done = ((() => { const t = (j.content || []).map(i => i.eventType); return [\"FulfillmentReleased\", \"FulfillmentAccepted\", \"FulfillmentPicked\", \"FulfillmentShipped\"].every(w => t.includes(w)); })());",
+                  "const n = Number(pm.collectionVariables.get('polls') || 0);",
+                  "if (!done && n < 20) { pm.collectionVariables.set('polls', n + 1); const until = Date.now() + 1000; while (Date.now() < until) {} pm.execution.setNextRequest(pm.info.requestName); return; }",
+                  "pm.collectionVariables.set('polls', 0);",
+                  "pm.test(\"reached: (() => { const t = (j.content || []).map(i => i.eventType); return [\\\"FulfillmentReleased\\\", \\\"FulfillmentAccepted\\\", \\\"FulfillmentPicked\\\", \\\"FulfillmentShipped\\\"].every(w => t.includes(w)); })()\", () => pm.expect(done).to.be.true);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "outbound order",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tAudit}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "url": "{{auditUrl}}/api/v1/audit-events?sourceService=warehouse-outbound-service&resourceId={{obNo}}&size=200"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "const done = ((() => { const t = (j.content || []).map(i => i.eventType); return [\"OutboundAccepted\", \"OutboundReleasedToPicking\", \"OutboundPicked\", \"OutboundStaged\", \"OutboundShipped\"].every(w => t.includes(w)); })());",
+                  "const n = Number(pm.collectionVariables.get('polls') || 0);",
+                  "if (!done && n < 20) { pm.collectionVariables.set('polls', n + 1); const until = Date.now() + 1000; while (Date.now() < until) {} pm.execution.setNextRequest(pm.info.requestName); return; }",
+                  "pm.collectionVariables.set('polls', 0);",
+                  "pm.test(\"reached: (() => { const t = (j.content || []).map(i => i.eventType); return [\\\"OutboundAccepted\\\", \\\"OutboundReleasedToPicking\\\", \\\"OutboundPicked\\\", \\\"OutboundStaged\\\", \\\"OutboundShipped\\\"].every(w => t.includes(w)); })()\", () => pm.expect(done).to.be.true);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "shipment",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tAudit}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "url": "{{auditUrl}}/api/v1/audit-events?sourceService=shipping-service&resourceId={{shipNo}}&size=200"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "const done = ((() => { const t = (j.content || []).map(i => i.eventType); return [\"ShipmentCreated\", \"ShipmentCarrierChosen\", \"ShipmentBooked\", \"ShipmentManifested\", \"ShipmentShipped\"].every(w => t.includes(w)); })());",
+                  "const n = Number(pm.collectionVariables.get('polls') || 0);",
+                  "if (!done && n < 20) { pm.collectionVariables.set('polls', n + 1); const until = Date.now() + 1000; while (Date.now() < until) {} pm.execution.setNextRequest(pm.info.requestName); return; }",
+                  "pm.collectionVariables.set('polls', 0);",
+                  "pm.test(\"reached: (() => { const t = (j.content || []).map(i => i.eventType); return [\\\"ShipmentCreated\\\", \\\"ShipmentCarrierChosen\\\", \\\"ShipmentBooked\\\", \\\"ShipmentManifested\\\", \\\"ShipmentShipped\\\"].every(w => t.includes(w)); })()\", () => pm.expect(done).to.be.true);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "manifest",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tAudit}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "url": "{{auditUrl}}/api/v1/audit-events?sourceService=shipping-service&resourceId={{mf}}&size=200"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "const done = ((() => { const t = (j.content || []).map(i => i.eventType); return [\"CarrierManifestClosed\"].every(w => t.includes(w)); })());",
+                  "const n = Number(pm.collectionVariables.get('polls') || 0);",
+                  "if (!done && n < 20) { pm.collectionVariables.set('polls', n + 1); const until = Date.now() + 1000; while (Date.now() < until) {} pm.execution.setNextRequest(pm.info.requestName); return; }",
+                  "pm.collectionVariables.set('polls', 0);",
+                  "pm.test(\"reached: (() => { const t = (j.content || []).map(i => i.eventType); return [\\\"CarrierManifestClosed\\\"].every(w => t.includes(w)); })()\", () => pm.expect(done).to.be.true);"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "variable": [
+    {
+      "key": "runId",
+      "value": ""
+    },
+    {
+      "key": "polls",
+      "value": ""
+    },
+    {
+      "key": "rounds",
+      "value": ""
+    }
+  ]
+}
