@@ -1,6 +1,7 @@
 -- Rollingstone SCM SaaS | 71 | scm_ai_cost_db
 -- AI usage normalization, pricing, budgets and financial reconciliation.
 -- MySQL 8.0.16+ / 8.4; run once on empty schema. UTC; external references are logical.
+-- llm-gateway schema edits (2026-12-22) applied.
 CREATE DATABASE IF NOT EXISTS `scm_ai_cost_db` CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;
 USE `scm_ai_cost_db`;
 SET SESSION time_zone = '+00:00';
@@ -102,10 +103,12 @@ CREATE TABLE `budget_policy` (
   tenant_id VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
   id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
   `scope_id` BIGINT UNSIGNED NOT NULL,
+  `period_type` ENUM('DAY','MONTH') NOT NULL,
   `version` INT UNSIGNED NOT NULL,
   `currency_code` CHAR(3) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
   `limit_amount` DECIMAL(20,6) NOT NULL,
   `hard_limit` BOOLEAN NOT NULL,
+  `change_reason` VARCHAR(500) NULL,
   lifecycle_status ENUM('ACTIVE','INACTIVE','DRAFT','ARCHIVED') NOT NULL DEFAULT 'ACTIVE',
   row_version BIGINT UNSIGNED NOT NULL DEFAULT 0,
   created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
@@ -117,7 +120,7 @@ CREATE TABLE `budget_policy` (
   KEY ix_tenant_lifecycle (tenant_id, lifecycle_status, id),
   FOREIGN KEY (tenant_id) REFERENCES tenant_registry(tenant_id),
   FOREIGN KEY (tenant_id, `scope_id`) REFERENCES `billing_scope` (tenant_id, id),
-  UNIQUE KEY (tenant_id, `scope_id`, `version`),
+  UNIQUE KEY (tenant_id, `scope_id`, `period_type`, `version`),
   CHECK (`limit_amount`>=0)
 ) ENGINE=InnoDB;
 
@@ -151,10 +154,12 @@ CREATE TABLE `budget_reservation` (
   `period_id` BIGINT UNSIGNED NOT NULL,
   `reservation_uuid` BINARY(16) NOT NULL,
   `agent_run_uuid` BINARY(16) NOT NULL,
+  `request_uuid` BINARY(16) NOT NULL,
   `estimated_amount` DECIMAL(20,6) NOT NULL,
   `remaining_amount` DECIMAL(20,6) NOT NULL,
   `expires_at` DATETIME(6) NOT NULL,
   `status` VARCHAR(64) NOT NULL,
+  `settled_amount` DECIMAL(20,6) NULL,
   lifecycle_status ENUM('ACTIVE','INACTIVE','DRAFT','ARCHIVED') NOT NULL DEFAULT 'ACTIVE',
   row_version BIGINT UNSIGNED NOT NULL DEFAULT 0,
   created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
@@ -167,7 +172,9 @@ CREATE TABLE `budget_reservation` (
   FOREIGN KEY (tenant_id) REFERENCES tenant_registry(tenant_id),
   FOREIGN KEY (tenant_id, `period_id`) REFERENCES `budget_period` (tenant_id, id),
   UNIQUE KEY (tenant_id, `reservation_uuid`),
-  CHECK (`estimated_amount`>=0 AND `remaining_amount`>=0 AND `remaining_amount`<=`estimated_amount`)
+  CHECK (`estimated_amount`>=0 AND `remaining_amount`>=0 AND `remaining_amount`<=`estimated_amount`),
+  KEY ix_request (tenant_id, `request_uuid`),
+  KEY ix_open (`status`, `expires_at`)
 ) ENGINE=InnoDB;
 
 CREATE TABLE `reservation_event` (
@@ -175,6 +182,7 @@ CREATE TABLE `reservation_event` (
   id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
   `reservation_id` BIGINT UNSIGNED NOT NULL,
   `event_uuid` BINARY(16) NOT NULL,
+  `event_type` VARCHAR(32) NOT NULL,
   `delta_amount` DECIMAL(20,6) NOT NULL,
   `occurred_at` DATETIME(6) NOT NULL,
   lifecycle_status ENUM('ACTIVE','INACTIVE','DRAFT','ARCHIVED') NOT NULL DEFAULT 'ACTIVE',
@@ -199,6 +207,10 @@ CREATE TABLE `usage_event` (
   `provider_request_id` VARCHAR(100) NULL,
   `model_version_ref` BIGINT UNSIGNED NOT NULL,
   `agent_run_uuid` BINARY(16) NOT NULL,
+  `request_uuid` BINARY(16) NOT NULL,
+  `agent_client_id` VARCHAR(255) NOT NULL,
+  `model_code` VARCHAR(100) NOT NULL,
+  `iteration_type` VARCHAR(32) NOT NULL DEFAULT 'message',
   `occurred_at` DATETIME(6) NOT NULL,
   `source_revision` INT UNSIGNED NOT NULL,
   `estimated` BOOLEAN NOT NULL,
@@ -213,7 +225,8 @@ CREATE TABLE `usage_event` (
   KEY ix_tenant_lifecycle (tenant_id, lifecycle_status, id),
   FOREIGN KEY (tenant_id) REFERENCES tenant_registry(tenant_id),
   UNIQUE KEY (tenant_id, `usage_uuid`),
-  KEY (tenant_id, `agent_run_uuid`, `occurred_at`)
+  KEY (tenant_id, `agent_run_uuid`, `occurred_at`),
+  KEY ix_request (tenant_id, `request_uuid`)
 ) ENGINE=InnoDB;
 
 CREATE TABLE `usage_component` (
@@ -342,7 +355,8 @@ CREATE TABLE `cost_allocation` (
   FOREIGN KEY (tenant_id) REFERENCES tenant_registry(tenant_id),
   FOREIGN KEY (tenant_id, `charge_id`) REFERENCES `rated_charge` (tenant_id, id),
   FOREIGN KEY (tenant_id, `scope_id`) REFERENCES `billing_scope` (tenant_id, id),
-  CHECK (`amount`>=0 U:`charge_id`,`scope_id`)
+  CHECK (`amount`>=0),
+  UNIQUE KEY (tenant_id, `charge_id`, `scope_id`)
 ) ENGINE=InnoDB;
 
 CREATE TABLE `budget_charge` (
@@ -409,7 +423,8 @@ CREATE TABLE `budget_alert` (
   FOREIGN KEY (tenant_id) REFERENCES tenant_registry(tenant_id),
   FOREIGN KEY (tenant_id, `period_id`) REFERENCES `budget_period` (tenant_id, id),
   FOREIGN KEY (tenant_id, `threshold_id`) REFERENCES `budget_threshold` (tenant_id, id),
-  UNIQUE KEY (tenant_id, `event_uuid`)
+  UNIQUE KEY (tenant_id, `event_uuid`),
+  UNIQUE KEY uq_period_threshold (tenant_id, `period_id`, `threshold_id`)
 ) ENGINE=InnoDB;
 
 CREATE TABLE `budget_override` (
@@ -419,6 +434,7 @@ CREATE TABLE `budget_override` (
   `approver` VARCHAR(255) NOT NULL,
   `extra_amount` DECIMAL(20,6) NOT NULL,
   `expires_at` DATETIME(6) NOT NULL,
+  `reason` VARCHAR(500) NOT NULL,
   lifecycle_status ENUM('ACTIVE','INACTIVE','DRAFT','ARCHIVED') NOT NULL DEFAULT 'ACTIVE',
   row_version BIGINT UNSIGNED NOT NULL DEFAULT 0,
   created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
@@ -550,6 +566,8 @@ CREATE TABLE `cost_metric` (
   `amount` DECIMAL(20,6) NOT NULL,
   `input_tokens` BIGINT UNSIGNED NOT NULL,
   `output_tokens` BIGINT UNSIGNED NOT NULL,
+  `cache_read_tokens` BIGINT UNSIGNED NOT NULL DEFAULT 0,
+  `request_count` BIGINT UNSIGNED NOT NULL DEFAULT 0,
   lifecycle_status ENUM('ACTIVE','INACTIVE','DRAFT','ARCHIVED') NOT NULL DEFAULT 'ACTIVE',
   row_version BIGINT UNSIGNED NOT NULL DEFAULT 0,
   created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),

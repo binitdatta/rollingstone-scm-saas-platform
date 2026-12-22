@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+{% import "macros.html" as m %}
+{% block title %}Call {{ r.requestId[:8] }}{% endblock %}
+{% block band %}{% call m.band('Call ' ~ r.requestId[:8], 'bi-chat-square-text', 'One POST /v1/messages: identity, routing, budget, the provider\'s answer, usage and cost.') %}<li class="breadcrumb-item"><a href="/ui/requests">Model calls</a></li>{% endcall %}{% endblock %}
+{% block content %}
+{{ m.scope_bar(scope, scopes, csrf, actor) }}
+<div class="row g-3 mb-3">
+    <div class="col-lg-6"><div class="card h-100"><div class="card-header fw-semibold">The call</div><div class="card-body">
+        <dl class="scm-kv">
+            <dt>Status</dt><dd>{{ m.status(r.status) }}{% if r.errorCode %} <span class="small text-danger">{{ r.errorCode }}</span>{% endif %}{% if r.httpStatus %} <span class="small text-secondary">HTTP {{ r.httpStatus }}</span>{% endif %}</dd>
+            <dt>Agent</dt><dd><a href="/ui/agents/{{ r.agentClientId }}">{{ r.agentClientId }}</a></dd>
+            <dt>Agent run</dt><dd class="scm-hash">{{ r.agentRunId }}</dd>
+            <dt>Requested model</dt><dd>{{ m.model(r.requestedModel) }}</dd>
+            <dt>Routed to</dt><dd>{{ m.model(r.routedModel) }} via {{ r.provider }}{% if r.policy %} · policy {{ r.policy.code }} v{{ r.policy.version }}{% endif %}</dd>
+            <dt>Answered by</dt><dd>{{ m.model(r.servedModel) }}{% if r.servedModel and r.servedModel != r.routedModel %} <span class="small text-secondary">(server-side refusal fallback)</span>{% endif %}</dd>
+            <dt>Stop reason</dt><dd>{{ r.stopReason or '-' }}</dd>
+            <dt>Streaming</dt><dd>{{ 'yes' if r.stream else 'no' }} · max_tokens {{ r.maxTokens }}</dd>
+            <dt>Requested</dt><dd>{{ m.ts(r.requestedAt) }} · {{ r.latencyMs if r.latencyMs is not none else '-' }} ms</dd>
+            <dt>Correlation id</dt><dd class="scm-hash">{{ r.correlationId }}</dd>
+            <dt>Prompt SHA-256</dt><dd class="scm-hash">{{ r.inputHash }}</dd>
+        </dl></div></div></div>
+    <div class="col-lg-6"><div class="card h-100"><div class="card-header fw-semibold">Money</div><div class="card-body">
+        <dl class="scm-kv"><dt>Reserved before</dt><dd>{{ m.usd(r.reservedUsd) }} <span class="small text-secondary">(worst case)</span></dd>
+            <dt>Cost</dt><dd>{{ m.usd(r.costUsd, 6) }}</dd></dl>
+        <div class="tc-eyebrow mt-3">Reservations</div>
+        <table class="table table-sm small mb-2"><thead><tr><th>Budget</th><th class="text-end">Reserved</th><th class="text-end">Settled</th><th>Status</th></tr></thead><tbody>
+        {% for x in r.reservations %}<tr><td>{{ x.scope }} · {{ x.period|lower }}</td><td class="text-end">{{ m.usd(x.estimated) }}</td><td class="text-end">{{ m.usd(x.settled) }}</td><td>{{ m.status(x.status) }}</td></tr>
+        {% else %}<tr><td colspan="4" class="text-secondary">None (refused before reserving, or nothing to reserve).</td></tr>{% endfor %}</tbody></table>
+        <div class="tc-eyebrow">Charges</div>
+        <table class="table table-sm small mb-0"><thead><tr><th>Model</th><th>Category</th><th class="text-end">Tokens</th><th class="text-end">$/MTok</th><th class="text-end">Amount</th></tr></thead><tbody>
+        {% for c in r.charges %}<tr><td>{{ c.model }}{% if c.iteration != 'message' %} <span class="text-secondary">({{ c.iteration }})</span>{% endif %}</td><td>{{ c.category }}</td>
+            <td class="text-end tc-num">{{ '{:,}'.format(c.units) }}</td><td class="text-end">{{ c.unitPriceUsdPerMTok or '-' }}</td><td class="text-end">{{ m.usd(c.amount, 6) }}</td></tr>
+        {% else %}<tr><td colspan="5" class="text-secondary">No usage.</td></tr>{% endfor %}</tbody></table>
+    </div></div></div>
+</div>
+<div class="card mb-3"><div class="card-header fw-semibold">Routing decision</div><div class="card-body small">
+    {% for d in r.routing %}<div>#{{ d.decisionNo }} {{ m.model(d.model) }} on <code>{{ d.deployment }}</code> · {{ d.reason }}</div>{% endfor %}
+</div></div>
+{% for a in r.attempts %}
+<div class="card mb-3"><div class="card-header fw-semibold">Attempt {{ a.attemptNo }} {{ m.status(a.status) }}
+    <span class="small text-secondary ms-2">provider request {{ a.providerRequestId or '-' }} · {{ a.latencyMs if a.latencyMs is not none else '-' }} ms
+        (first byte {{ a.firstByteMs if a.firstByteMs is not none else '-' }} ms)</span></div>
+    <div class="tc-table-wrap"><table class="table table-tc table-sm align-middle mb-0">
+        <thead><tr><th>#</th><th>Kind</th><th>Model</th><th class="text-end">Prompt</th><th class="text-end">Cache read</th><th class="text-end">Cache write</th><th class="text-end">Output</th><th class="text-end">Cost</th></tr></thead><tbody>
+        {% for u in a.usage %}<tr><td>{{ u.iteration }}</td><td>{{ u.type }}{% if u.estimated %} <span class="badge text-bg-warning">partial</span>{% endif %}</td><td>{{ m.model(u.model) }}</td>
+            <td class="text-end tc-num">{{ '{:,}'.format(u.promptTokens) }}</td><td class="text-end tc-num">{{ '{:,}'.format(u.cacheReadTokens) }}</td>
+            <td class="text-end tc-num">{{ '{:,}'.format(u.cacheWriteTokens) }}</td><td class="text-end tc-num">{{ '{:,}'.format(u.outputTokens) }}</td><td class="text-end">{{ m.usd(u.costUsd, 6) }}</td></tr>
+        {% else %}{{ m.empty(8, 'No usage reported.') }}{% endfor %}</tbody></table></div>
+    {% if a.errors or a.response %}<div class="card-body small">
+        {% for e in a.errors %}<div class="text-danger">{{ e.type }} (HTTP {{ e.httpStatus }}{{ ', retryable' if e.retryable }}): {{ e.message }}</div>{% endfor %}
+        {% if a.response %}<div>Reply SHA-256 <span class="scm-hash">{{ a.response.hash }}</span> · finish {{ a.response.finishReason }}</div>{% endif %}
+    </div>{% endif %}
+</div>
+{% endfor %}
+{% endblock %}

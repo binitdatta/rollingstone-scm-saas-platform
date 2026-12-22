@@ -1,0 +1,68 @@
+{% extends "base.html" %}
+{% import "macros.html" as m %}
+{% block title %}Budgets{% endblock %}
+{% block band %}{{ m.band('Budgets', 'bi-piggy-bank', 'Hard stops in USD: the tenant and each agent have a daily and a monthly budget (UTC). A call whose worst-case cost would break any of the four is refused before it reaches Claude.') }}{% endblock %}
+{% block content %}
+{{ m.scope_bar(scope, scopes, csrf, actor) }}
+{% if b %}
+<div class="row g-3 mb-3">
+    <div class="col-lg-7"><div class="card h-100"><div class="card-header fw-semibold">Tenant · {{ b.tenant.scope }}</div><div class="card-body">
+        <div class="row g-3">
+            <div class="col-md-6"><div class="tc-eyebrow">Today</div>{{ m.meter(b.tenant.day) }}
+                {% if b.tenant.day %}<div class="small text-secondary mt-1">v{{ b.tenant.day.policyVersion }} · {{ b.tenant.day.reason }}</div>{% endif %}</div>
+            <div class="col-md-6"><div class="tc-eyebrow">This month</div>{{ m.meter(b.tenant.month) }}
+                {% if b.tenant.month %}<div class="small text-secondary mt-1">v{{ b.tenant.month.policyVersion }} · {{ b.tenant.month.reason }}</div>{% endif %}</div>
+        </div>
+        {% if can_change %}
+        <form method="post" action="/ui/budgets/tenant" class="row g-2 mt-3">
+            <input type="hidden" name="_csrf" value="{{ csrf }}">
+            <div class="col-sm-3"><label class="form-label small" for="tdaily">Daily (USD)</label>
+                <input class="form-control form-control-sm" id="tdaily" name="daily" type="number" min="0" step="0.01" value="{{ b.tenant.day.limit|float if b.tenant.day else '' }}"></div>
+            <div class="col-sm-3"><label class="form-label small" for="tmonthly">Monthly (USD)</label>
+                <input class="form-control form-control-sm" id="tmonthly" name="monthly" type="number" min="0" step="0.01" value="{{ b.tenant.month.limit|float if b.tenant.month else '' }}"></div>
+            <div class="col-sm-6"><label class="form-label small" for="treason">Reason (recorded)</label>
+                <input class="form-control form-control-sm" id="treason" name="reason" required minlength="5" maxlength="500"></div>
+            <div class="col-12"><button class="btn btn-sm btn-primary" type="submit"><i class="bi bi-check2 me-1"></i>Change the tenant budget</button></div>
+        </form>
+        {% endif %}
+    </div></div></div>
+    <div class="col-lg-5"><div class="card h-100"><div class="card-header fw-semibold">Extra money for the running period</div><div class="card-body">
+        {% if can_change %}
+        <form method="post" action="/ui/budgets/overrides" class="row g-2">
+            <input type="hidden" name="_csrf" value="{{ csrf }}">
+            <div class="col-sm-4"><label class="form-label small" for="oscope">Scope</label>
+                <select class="form-select form-select-sm" id="oscope" name="scope"><option value="TENANT">Tenant</option><option value="AGENT">Agent</option></select></div>
+            <div class="col-sm-8"><label class="form-label small" for="oagent">Agent (for scope Agent)</label>
+                <input class="form-control form-control-sm" id="oagent" name="agentClientId" list="agentList" placeholder="scm-agent-acme-buyer">
+                <datalist id="agentList">{% for a in b.agents %}<option value="{{ a.agentClientId }}">{% endfor %}</datalist></div>
+            <div class="col-sm-4"><label class="form-label small" for="operiod">Period</label>
+                <select class="form-select form-select-sm" id="operiod" name="period"><option value="DAY">today</option><option value="MONTH">this month</option></select></div>
+            <div class="col-sm-4"><label class="form-label small" for="oextra">+USD</label>
+                <input class="form-control form-control-sm" id="oextra" name="extraUsd" type="number" min="0.01" step="0.01" required></div>
+            <div class="col-sm-4"><label class="form-label small" for="ohours">Hours</label>
+                <input class="form-control form-control-sm" id="ohours" name="hours" type="number" min="1" max="744" value="24"></div>
+            <div class="col-12"><label class="form-label small" for="oreason">Reason (recorded)</label>
+                <input class="form-control form-control-sm" id="oreason" name="reason" required minlength="5" maxlength="500"></div>
+            <div class="col-12"><button class="btn btn-sm btn-outline-primary" type="submit"><i class="bi bi-plus-circle me-1"></i>Grant</button></div>
+        </form>
+        {% else %}<p class="small text-secondary mb-0">AI governance admins and tenant admins grant overrides.</p>{% endif %}
+        <p class="small text-secondary mt-2 mb-0">New agents start with {{ m.usd(b.defaults.agentDay, 2) }} a day and {{ m.usd(b.defaults.agentMonth, 2) }} a month;
+            alerts at {{ b.defaults.alertPct|float|int }}% and 100%.</p>
+    </div></div></div>
+</div>
+<div class="card mb-3"><div class="card-header fw-semibold">Agents</div>
+    <div class="tc-table-wrap"><table class="table table-tc align-middle mb-0">
+        <thead><tr><th>Agent</th><th>Today</th><th>This month</th><th>Overrides</th></tr></thead><tbody>
+        {% for a in b.agents %}
+        <tr><td><a href="/ui/agents/{{ a.agentClientId }}">{{ a.agentClientId }}</a></td><td>{{ m.meter(a.day) }}</td><td>{{ m.meter(a.month) }}</td>
+            <td class="small">{% for p in [a.day, a.month] if p %}{% for o in p.overrides if o.active %}+${{ o.extra }} {{ p.period|lower }} until {{ m.ts(o.expiresAt) }}<br>{% endfor %}{% endfor %}</td></tr>
+        {% else %}{{ m.empty(4, 'No agent budgets yet: an agent gets its budget on its first call.') }}{% endfor %}
+        </tbody></table></div></div>
+<div class="card"><div class="card-header fw-semibold"><i class="bi bi-bell me-1"></i>Alerts</div>
+    <div class="tc-table-wrap"><table class="table table-tc table-sm align-middle mb-0">
+        <thead><tr><th>Raised (UTC)</th><th>Scope</th><th>Period</th><th>Threshold</th><th>Action</th><th class="text-end">Observed</th></tr></thead><tbody>
+        {% for a in b.alerts %}<tr><td class="small">{{ m.ts(a.raisedAt) }}</td><td>{{ a.scope }}</td><td class="small">{{ a.period }} from {{ m.ts(a.periodStart) }}</td>
+            <td class="tc-num">{{ a.thresholdPct|int }}%</td><td>{{ m.status(a.action) }}</td><td class="text-end">{{ m.usd(a.observed) }}</td></tr>
+        {% else %}{{ m.empty(6, 'No alerts.') }}{% endfor %}</tbody></table></div></div>
+{% endif %}
+{% endblock %}

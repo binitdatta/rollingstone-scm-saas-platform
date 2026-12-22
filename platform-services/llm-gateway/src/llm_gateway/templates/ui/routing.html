@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% import "macros.html" as m %}
+{% block title %}Routing{% endblock %}
+{% block band %}{{ m.band('Routing', 'bi-signpost-split', 'Which model each agent\'s calls go to. TENANT-DEFAULT applies to every agent without a policy of its own; every change is a new version, with its reason.') }}{% endblock %}
+{% block content %}
+{{ m.scope_bar(scope, scopes, csrf, actor) }}
+<div class="card"><div class="tc-table-wrap"><table class="table table-tc align-middle mb-0">
+    <thead><tr><th>Policy</th><th>Version</th><th>Model</th><th>Status</th><th>Reason</th><th>Changed by</th></tr></thead><tbody>
+    {% for p in policies %}
+    <tr><td class="fw-semibold">{% if p.agentClientId %}<a href="/ui/agents/{{ p.agentClientId }}">{{ p.policyCode }}</a>{% else %}{{ p.policyCode }}{% endif %}</td>
+        <td class="tc-num">v{{ p.version }}</td><td>{{ m.model(p.model) }}</td><td>{{ m.status(p.status) }}</td><td class="small">{{ p.reason }}</td>
+        <td class="small">{{ p.updatedBy }}<div class="text-secondary">{{ m.ts(p.updatedAt) }}</div></td></tr>
+    {% else %}{{ m.empty(6, 'No routing policies.') }}{% endfor %}
+    </tbody></table></div></div>
+{% endblock %}

@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% import "macros.html" as m %}
+{% block title %}Me{% endblock %}
+{% block band %}{{ m.band('What I may do', 'bi-person-vcard', 'Your roles at the LLM gateway and the claims of your access token (the token itself is never shown).') }}{% endblock %}
+{% block content %}
+<div class="row g-3">
+    <div class="col-lg-5"><div class="card h-100"><div class="card-body">
+        <dl class="scm-kv"><dt>Name</dt><dd>{{ actor.name or '-' }}</dd><dt>User</dt><dd>{{ actor.username or actor.display }}</dd>
+            <dt>Tenant</dt><dd>{{ actor.tenant_id or 'none (platform staff)' }}</dd>
+            <dt>Roles</dt><dd>{% for r in actor.roles|sort %}<span class="badge text-bg-light border me-1">{{ r }}</span>{% endfor %}</dd>
+            <dt>Read</dt><dd>yes</dd>
+            <dt>Change models &amp; budgets</dt><dd>{{ 'yes' if can_change else 'no' }}</dd>
+            <dt>Call Claude</dt><dd>no: only AI agents (role ai-agent) call POST /v1/messages</dd></dl>
+    </div></div></div>
+    <div class="col-lg-7"><div class="card h-100"><div class="card-body"><pre class="scm-json">{{ claims }}</pre></div></div></div>
+</div>
+{% endblock %}

@@ -1,0 +1,60 @@
+{% extends "base.html" %}
+{% import "macros.html" as m %}
+{% block title %}Intern guide{% endblock %}
+{% block band %}{{ m.band('Intern guide', 'bi-mortarboard', 'How an AI agent\'s call to Claude goes through the gateway, and what each page shows.') }}{% endblock %}
+{% block content %}
+<div class="row g-3">
+    <div class="col-lg-7"><div class="card h-100"><div class="card-body">
+        <h2 class="h5 fw-bold">One call, step by step</h2>
+        <ol class="scm-flow mb-3">
+            <li><strong>The agent calls the gateway like it would call Claude.</strong> It uses the official Anthropic SDK with
+                <code>base_url={{ settings.public_url }}</code> and its Keycloak access token as the credential. The body is a normal Messages API request.</li>
+            <li><strong>Identity.</strong> The token must name audience <code>scm-llm-gateway</code>, carry the realm role <code>ai-agent</code> and a tenant.
+                The agent is the token's client id, e.g. <code>scm-agent-acme-buyer</code>.</li>
+            <li><strong>Routing.</strong> The agent's routing policy decides the model (Claude Opus 5.5 unless AI governance chose another).
+                The model the request names is replaced; the decision and its reason are recorded.</li>
+            <li><strong>Gateway parameters.</strong> Opus 5.5 and Sonnet 5.5 requests get server-side refusal fallbacks (<code>fallbacks: "default"</code>):
+                if the model's safety classifiers decline, the API re-runs the request on another model.</li>
+            <li><strong>Budget.</strong> The worst case (the whole prompt at the dearest input rate, plus <code>max_tokens</code> of output, on the dearest model
+                that may answer) is reserved on four budgets: agent today, agent this month, tenant today, tenant this month. If any would go over:
+                HTTP 402 <code>billing_error</code> with <code>BUDGET_EXHAUSTED</code>, and nothing goes to Claude.</li>
+            <li><strong>The call.</strong> To the Claude API ({{ 'live now' if settings.live else 'when the gateway runs with SCM_LLM_PROVIDER_MODE=LIVE' }}) or the simulated
+                Claude ({{ 'not now' if settings.live else 'now' }}). Streaming responses are passed through as they come.</li>
+            <li><strong>Metering.</strong> The usage the API reports (per attempt, in <code>usage.iterations</code> when a fallback ran) is priced with the tenant's
+                price book. The real cost replaces the reservation; crossing 80 % or 100 % of a budget raises an alert.</li>
+        </ol>
+        <h2 class="h5 fw-bold">What is never stored</h2>
+        <p class="small">The prompts and the replies. The gateway keeps their SHA-256, the token counts and the cost. Audit events carry the same metadata.</p>
+        <h2 class="h5 fw-bold">Try it with the simulated Claude</h2>
+        <p class="small mb-1">In the simulated mode, words in the last user message steer the reply:</p>
+        <ul class="small">
+            <li><code>simulate:text Hello</code>: reply with exactly that text</li>
+            <li><code>simulate:tool check_stock {"sku": "COLA-330-CAN"}</code>: call a tool</li>
+            <li><code>simulate:tokens 5000</code>: report 5000 output tokens (to watch a budget fill)</li>
+            <li><code>simulate:refusal</code>, <code>simulate:fallback</code>, <code>simulate:error 529</code>: a refusal, a fallback model answering, an overloaded API</li>
+        </ul>
+    </div></div></div>
+    <div class="col-lg-5"><div class="card h-100"><div class="card-body">
+        <h2 class="h5 fw-bold">The pages</h2>
+        <dl class="scm-kv">
+            <dt><a href="/ui/dashboard">Overview</a></dt><dd>tenant budget, calls today, spend per model and per agent</dd>
+            <dt><a href="/ui/agents">Agents</a></dt><dd>each agent's model and budgets; governors change them here</dd>
+            <dt><a href="/ui/requests">Model calls</a></dt><dd>every call: routing, reservation, usage per attempt, charges</dd>
+            <dt><a href="/ui/budgets">Budgets</a></dt><dd>the tenant's budgets, overrides, alerts</dd>
+            <dt><a href="/ui/models">Models &amp; prices</a></dt><dd>catalog, deployments and circuit state, the price book</dd>
+            <dt><a href="/ui/routing">Routing</a></dt><dd>every version of every routing policy</dd>
+        </dl>
+        <h2 class="h5 fw-bold mt-3">Who may do what</h2>
+        <dl class="scm-kv">
+            <dt><code>ai-agent</code></dt><dd>call POST /v1/messages (nothing else)</dd>
+            <dt><code>ai-governance-admin</code>, <code>tenant-admin</code></dt><dd>read; change models and budgets</dd>
+            <dt><code>ai-agent-operator</code>, <code>finance-analyst</code>, <code>tenant-viewer</code>, <code>auditor</code></dt><dd>read</dd>
+            <dt><code>platform-admin</code></dt><dd>any tenant; may change</dd>
+            <dt><code>platform-support</code></dt><dd>any tenant; read only</dd>
+        </dl>
+        <h2 class="h5 fw-bold mt-3">The two databases</h2>
+        <p class="small mb-0"><code>scm_llm_gateway_db</code>: catalog, routing, requests, attempts, usage, errors, metrics.
+            <code>scm_ai_cost_db</code>: price book, budgets and periods, reservations, usage events, rated charges, alerts.</p>
+    </div></div></div>
+</div>
+{% endblock %}

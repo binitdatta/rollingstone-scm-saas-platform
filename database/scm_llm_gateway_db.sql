@@ -1,6 +1,7 @@
 -- Rollingstone SCM SaaS | 65 | scm_llm_gateway_db
 -- Approved model catalog, routing and provider invocation metadata.
 -- MySQL 8.0.16+ / 8.4; run once on empty schema. UTC; external references are logical.
+-- llm-gateway schema edits (2026-12-22) applied.
 CREATE DATABASE IF NOT EXISTS `scm_llm_gateway_db` CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;
 USE `scm_llm_gateway_db`;
 SET SESSION time_zone = '+00:00';
@@ -126,6 +127,8 @@ CREATE TABLE `routing_policy` (
   `policy_code` VARCHAR(100) NOT NULL,
   `version` INT UNSIGNED NOT NULL,
   `selection_rule` JSON NOT NULL,
+  `agent_client_id` VARCHAR(255) NULL,
+  `change_reason` VARCHAR(500) NULL,
   lifecycle_status ENUM('ACTIVE','INACTIVE','DRAFT','ARCHIVED') NOT NULL DEFAULT 'ACTIVE',
   row_version BIGINT UNSIGNED NOT NULL DEFAULT 0,
   created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
@@ -136,7 +139,8 @@ CREATE TABLE `routing_policy` (
   UNIQUE KEY (id),
   KEY ix_tenant_lifecycle (tenant_id, lifecycle_status, id),
   FOREIGN KEY (tenant_id) REFERENCES tenant_registry(tenant_id),
-  UNIQUE KEY (tenant_id, `policy_code`, `version`)
+  UNIQUE KEY (tenant_id, `policy_code`, `version`),
+  KEY ix_agent_policy (tenant_id, `agent_client_id`, lifecycle_status)
 ) ENGINE=InnoDB;
 
 CREATE TABLE `routing_candidate` (
@@ -230,12 +234,28 @@ CREATE TABLE `model_request` (
   id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
   `request_uuid` BINARY(16) NOT NULL,
   `agent_run_uuid` BINARY(16) NOT NULL,
-  `agent_version_ref` BIGINT UNSIGNED NOT NULL,
+  `agent_version_ref` BIGINT UNSIGNED NULL,
+  `agent_client_id` VARCHAR(255) NOT NULL,
   `policy_id` BIGINT UNSIGNED NOT NULL,
   `input_hash` BINARY(32) NOT NULL,
   `input_ref` VARCHAR(512) NULL,
   `status` VARCHAR(64) NOT NULL,
   `requested_at` DATETIME(6) NOT NULL,
+  `requested_model` VARCHAR(100) NOT NULL,
+  `routed_model` VARCHAR(100) NULL,
+  `served_model` VARCHAR(100) NULL,
+  `provider_code` VARCHAR(100) NULL,
+  `stream_mode` BOOLEAN NOT NULL,
+  `max_tokens` INT UNSIGNED NOT NULL,
+  `currency_code` CHAR(3) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT 'USD',
+  `estimated_cost` DECIMAL(20,6) NULL,
+  `actual_cost` DECIMAL(20,6) NULL,
+  `stop_reason` VARCHAR(64) NULL,
+  `error_code` VARCHAR(100) NULL,
+  `http_status` SMALLINT UNSIGNED NULL,
+  `completed_at` DATETIME(6) NULL,
+  `latency_ms` INT UNSIGNED NULL,
+  `correlation_id` VARCHAR(64) NOT NULL,
   lifecycle_status ENUM('ACTIVE','INACTIVE','DRAFT','ARCHIVED') NOT NULL DEFAULT 'ACTIVE',
   row_version BIGINT UNSIGNED NOT NULL DEFAULT 0,
   created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
@@ -248,7 +268,8 @@ CREATE TABLE `model_request` (
   FOREIGN KEY (tenant_id) REFERENCES tenant_registry(tenant_id),
   FOREIGN KEY (tenant_id, `policy_id`) REFERENCES `routing_policy` (tenant_id, id),
   UNIQUE KEY (tenant_id, `request_uuid`),
-  KEY (tenant_id, `status`, `requested_at`)
+  KEY (tenant_id, `status`, `requested_at`),
+  KEY ix_agent_requests (tenant_id, `agent_client_id`, `requested_at`)
 ) ENGINE=InnoDB;
 
 CREATE TABLE `routing_decision` (
@@ -257,7 +278,9 @@ CREATE TABLE `routing_decision` (
   `request_id` BIGINT UNSIGNED NOT NULL,
   `deployment_id` BIGINT UNSIGNED NOT NULL,
   `decision_no` INT UNSIGNED NOT NULL,
-  `reason` VARCHAR(64) NOT NULL,
+  `selected_model` VARCHAR(100) NOT NULL,
+  `policy_version` INT UNSIGNED NOT NULL,
+  `reason` VARCHAR(500) NOT NULL,
   lifecycle_status ENUM('ACTIVE','INACTIVE','DRAFT','ARCHIVED') NOT NULL DEFAULT 'ACTIVE',
   row_version BIGINT UNSIGNED NOT NULL DEFAULT 0,
   created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
@@ -283,6 +306,8 @@ CREATE TABLE `model_attempt` (
   `status` VARCHAR(64) NOT NULL,
   `started_at` DATETIME(6) NOT NULL,
   `ended_at` DATETIME(6) NULL,
+  `latency_ms` INT UNSIGNED NULL,
+  `first_byte_ms` INT UNSIGNED NULL,
   lifecycle_status ENUM('ACTIVE','INACTIVE','DRAFT','ARCHIVED') NOT NULL DEFAULT 'ACTIVE',
   row_version BIGINT UNSIGNED NOT NULL DEFAULT 0,
   created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
@@ -329,8 +354,14 @@ CREATE TABLE `model_usage` (
   `input_tokens` BIGINT UNSIGNED NOT NULL,
   `output_tokens` BIGINT UNSIGNED NOT NULL,
   `cached_input_tokens` BIGINT UNSIGNED NOT NULL,
+  `cache_creation_tokens` BIGINT UNSIGNED NOT NULL DEFAULT 0,
+  `cache_creation_1h_tokens` BIGINT UNSIGNED NOT NULL DEFAULT 0,
   `reasoning_tokens` BIGINT UNSIGNED NOT NULL,
   `estimated` BOOLEAN NOT NULL,
+  `iteration_no` SMALLINT UNSIGNED NOT NULL DEFAULT 1,
+  `iteration_type` VARCHAR(32) NOT NULL DEFAULT 'message',
+  `model_code` VARCHAR(100) NOT NULL,
+  `cost_amount` DECIMAL(20,6) NOT NULL DEFAULT 0,
   lifecycle_status ENUM('ACTIVE','INACTIVE','DRAFT','ARCHIVED') NOT NULL DEFAULT 'ACTIVE',
   row_version BIGINT UNSIGNED NOT NULL DEFAULT 0,
   created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
@@ -343,7 +374,7 @@ CREATE TABLE `model_usage` (
   FOREIGN KEY (tenant_id) REFERENCES tenant_registry(tenant_id),
   FOREIGN KEY (tenant_id, `attempt_id`) REFERENCES `model_attempt` (tenant_id, id),
   UNIQUE KEY (tenant_id, `usage_uuid`),
-  CHECK (`cached_input_tokens`<=`input_tokens` AND `reasoning_tokens`<=`output_tokens`)
+  CHECK (`cached_input_tokens`+`cache_creation_tokens`<=`input_tokens` AND `cache_creation_1h_tokens`<=`cache_creation_tokens` AND `reasoning_tokens`<=`output_tokens`)
 ) ENGINE=InnoDB;
 
 CREATE TABLE `model_error` (
@@ -353,6 +384,9 @@ CREATE TABLE `model_error` (
   `error_code` VARCHAR(100) NOT NULL,
   `retryable` BOOLEAN NOT NULL,
   `detail_ref` VARCHAR(512) NULL,
+  `http_status` SMALLINT UNSIGNED NULL,
+  `error_type` VARCHAR(64) NULL,
+  `message` VARCHAR(1000) NULL,
   lifecycle_status ENUM('ACTIVE','INACTIVE','DRAFT','ARCHIVED') NOT NULL DEFAULT 'ACTIVE',
   row_version BIGINT UNSIGNED NOT NULL DEFAULT 0,
   created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
@@ -545,6 +579,9 @@ CREATE TABLE `gateway_metric` (
   `error_count` BIGINT UNSIGNED NOT NULL,
   `input_tokens` BIGINT UNSIGNED NOT NULL,
   `output_tokens` BIGINT UNSIGNED NOT NULL,
+  `cache_read_tokens` BIGINT UNSIGNED NOT NULL DEFAULT 0,
+  `refused_count` BIGINT UNSIGNED NOT NULL DEFAULT 0,
+  `cost_amount` DECIMAL(20,6) NOT NULL DEFAULT 0,
   lifecycle_status ENUM('ACTIVE','INACTIVE','DRAFT','ARCHIVED') NOT NULL DEFAULT 'ACTIVE',
   row_version BIGINT UNSIGNED NOT NULL DEFAULT 0,
   created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),

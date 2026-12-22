@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% import "macros.html" as m %}
+{% block title %}Models &amp; prices{% endblock %}
+{% block band %}{{ m.band('Models & prices', 'bi-boxes', 'The models agents may be routed to, the refusal-fallback models the API may answer with, their deployments and the tenant\'s price book (USD per million tokens).') }}{% endblock %}
+{% block content %}
+{{ m.scope_bar(scope, scopes, csrf, actor) }}
+<div class="card"><div class="tc-table-wrap"><table class="table table-tc align-middle mb-0">
+    <thead><tr><th>Model</th><th class="text-end">Input</th><th class="text-end">Output</th><th class="text-end">Cache read</th><th class="text-end">Cache write 5m / 1h</th><th>Limits</th><th>Deployments</th></tr></thead>
+    <tbody>
+    {% for x in models %}
+    {% set p = x.pricesUsdPerMTok %}
+    <tr><td>{{ m.model(x.model) }}<div class="small">{{ x.name }}</div>
+            <div class="small text-secondary">{% if x.deployable %}effort default {{ x.effortDefault }}{% if x.refusalFallbacks %} · refusal fallbacks to {{ x.refusalFallbacks|join(', ') }}{% endif %}{% else %}priced only: the API may fall back to it{% endif %}</div></td>
+        <td class="text-end">{{ p.INPUT or '-' }}{% if p['INPUT#LONG'] %}<div class="small text-secondary">{{ p['INPUT#LONG'] }} over 100K</div>{% endif %}</td>
+        <td class="text-end">{{ p.OUTPUT or '-' }}{% if p['OUTPUT#LONG'] %}<div class="small text-secondary">{{ p['OUTPUT#LONG'] }} over 100K</div>{% endif %}</td>
+        <td class="text-end">{{ p.CACHE_READ or '-' }}</td><td class="text-end">{{ p.CACHE_WRITE_5M or '-' }} / {{ p.CACHE_WRITE_1H or '-' }}</td>
+        <td class="small">{{ '{:,}'.format(x.contextLimit) }} context<br>{{ '{:,}'.format(x.outputLimit) }} output</td>
+        <td class="small">{% for d in x.deployments %}<div><code>{{ d.code }}</code> {{ m.status(d.circuit) }}{% if d.inUse %} <span class="badge text-bg-primary">in use</span>{% endif %}
+            {% if d.health %}<span class="text-secondary">last {{ d.health }} {{ m.ts(d.lastSeen) }}</span>{% endif %}</div>{% else %}-{% endfor %}</td></tr>
+    {% endfor %}
+    </tbody></table></div></div>
+<p class="small text-secondary mt-2">Prices are the Claude API list prices as of December 2026, seeded as price version 1. The circuit of a deployment opens after 5 provider failures in a row and is probed again after 30 seconds.</p>
+{% endblock %}

@@ -1,0 +1,43 @@
+/* llm-gateway additions to scm-platform.css: request statuses, budget meters, model chips. */
+.scm-status-COMPLETED, .scm-status-UP, .scm-status-ACTIVE, .scm-status-CLOSED, .scm-status-SUCCEEDED, .scm-status-SETTLED, .scm-status-LIVE { background: #e3f3ea; color: #11713f; border-color: #bfe3cd; }
+.scm-status-PROVIDER_ERROR, .scm-status-REFUSED_BUDGET, .scm-status-OPEN, .scm-status-FAILED, .scm-status-ERROR, .scm-status-BLOCK, .scm-status-DOWN { background: #fde2e1; color: #b42318; border-color: #f7c5c2; }
+.scm-status-REFUSAL, .scm-status-CLIENT_CANCELLED, .scm-status-ALERT, .scm-status-RESERVED, .scm-status-IN_PROGRESS, .scm-status-SIMULATED { background: #fff4dd; color: #8a5a00; border-color: #f3dca8; }
+.scm-status-ARCHIVED, .scm-status-RELEASED, .scm-status-EXPIRED, .scm-status-INACTIVE, .scm-status-RECEIVED { background: #eceff6; color: #46506b; border-color: #d5dae8; }
+.scm-hash { font-family: var(--bs-font-monospace); font-size: .74rem; color: var(--tc-muted); overflow-wrap: anywhere; }
+.scm-model { display: inline-block; font-family: var(--bs-font-monospace); font-size: .78rem; font-weight: 600; background: var(--tc-blue-soft);
+             color: var(--tc-blue-dark); border: 1px solid #c9d4ff; border-radius: .35rem; padding: .05rem .45rem; white-space: nowrap; }
+.scm-model.is-default { background: #f6f8fd; color: #46506b; border-color: #dde2ee; }
+.scm-meter { height: .55rem; background: #eceff6; border-radius: 1rem; overflow: hidden; display: flex; min-width: 8rem; }
+.scm-meter > .spent { background: #3b5bdb; }
+.scm-meter > .reserved { background: #f0b429; }
+.scm-meter.is-warn > .spent { background: #e8890c; }
+.scm-meter.is-over > .spent { background: #d64545; }
+.scm-meter-label { font-size: .75rem; color: var(--tc-muted); white-space: nowrap; }
+.scm-money { font-variant-numeric: tabular-nums; font-weight: 600; white-space: nowrap; }
+.scm-json { font-size: .78rem; max-height: 26rem; overflow: auto; background: #f6f8fd; border: 1px solid #dde2ee; border-radius: .5rem; padding: .75rem; margin: 0; }
+.scm-flow { list-style: none; counter-reset: step; padding: 0; margin: 0; display: grid; gap: .5rem; }
+.scm-flow li { counter-increment: step; position: relative; padding-left: 2.1rem; font-size: .9rem; }
+.scm-flow li::before { content: counter(step); position: absolute; left: 0; top: .05rem; width: 1.5rem; height: 1.5rem; border-radius: 50%;
+                       background: var(--tc-blue-soft); color: var(--tc-blue-dark); font-weight: 700; font-size: .78rem; display: grid; place-items: center; }
+/* Meter widths as classes: the Content-Security-Policy allows no inline style attributes. */
+.scm-meter > .pct-0 { width: 0%; }
+.scm-meter > .pct-5 { width: 5%; }
+.scm-meter > .pct-10 { width: 10%; }
+.scm-meter > .pct-15 { width: 15%; }
+.scm-meter > .pct-20 { width: 20%; }
+.scm-meter > .pct-25 { width: 25%; }
+.scm-meter > .pct-30 { width: 30%; }
+.scm-meter > .pct-35 { width: 35%; }
+.scm-meter > .pct-40 { width: 40%; }
+.scm-meter > .pct-45 { width: 45%; }
+.scm-meter > .pct-50 { width: 50%; }
+.scm-meter > .pct-55 { width: 55%; }
+.scm-meter > .pct-60 { width: 60%; }
+.scm-meter > .pct-65 { width: 65%; }
+.scm-meter > .pct-70 { width: 70%; }
+.scm-meter > .pct-75 { width: 75%; }
+.scm-meter > .pct-80 { width: 80%; }
+.scm-meter > .pct-85 { width: 85%; }
+.scm-meter > .pct-90 { width: 90%; }
+.scm-meter > .pct-95 { width: 95%; }
+.scm-meter > .pct-100 { width: 100%; }

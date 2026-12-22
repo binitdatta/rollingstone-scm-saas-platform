@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% block title %}Welcome{% endblock %}
+{% block content %}
+<section class="tc-hero mb-4">
+    <div class="row g-4 align-items-center">
+        <div class="col-lg-8">
+            <div class="tc-eyebrow tc-eyebrow-light">Rollingstone SCM · Phase 2 · AI workforce</div>
+            <h1>Every AI agent's call to Claude goes through one door</h1>
+            <p class="lead mb-3">SCM agents talk to Claude through this gateway, with the official Anthropic SDK and their own Keycloak identity.
+                The gateway decides which model each agent uses, stops a call that would break a budget before it costs anything,
+                and records what every call used and cost. It never stores the prompts or the replies.</p>
+            {% if not actor %}
+            <a class="btn btn-light btn-lg" href="/oauth2/authorization/keycloak"><i class="bi bi-shield-lock me-1"></i>Sign in with Keycloak</a>
+            {% else %}
+            <a class="btn btn-light btn-lg" href="/ui/dashboard"><i class="bi bi-speedometer2 me-1"></i>Open the overview</a>
+            {% endif %}
+            <a class="btn btn-outline-light btn-lg ms-2" href="/ui/guide"><i class="bi bi-mortarboard me-1"></i>Intern guide</a>
+        </div>
+        <div class="col-lg-4">
+            <div class="row g-2">
+                <div class="col-6"><div class="tc-hero-stat scm-hero-stat"><b>Messages API</b><span>same shape as Claude's</span></div></div>
+                <div class="col-6"><div class="tc-hero-stat scm-hero-stat"><b>Opus 5.5</b><span>default; per-agent choice</span></div></div>
+                <div class="col-6"><div class="tc-hero-stat scm-hero-stat"><b>Hard stop</b><span>day &amp; month, agent &amp; tenant</span></div></div>
+                <div class="col-6"><div class="tc-hero-stat scm-hero-stat"><b>{{ 'Live' if settings.live else 'Simulated' }}</b><span>{{ 'Claude API' if settings.live else 'no cost, no network' }}</span></div></div>
+            </div>
+        </div>
+    </div>
+</section>
+<div class="row g-3">
+    <div class="col-md-4"><div class="card h-100"><div class="card-body"><div class="d-flex gap-3"><span class="tc-tile-icon"><i class="bi bi-signpost-split"></i></span>
+        <div><h2 class="h6 fw-bold mb-1">The right model per agent</h2>
+        <p class="text-secondary small mb-0">Every agent uses Claude Opus 5.5 unless AI governance gives it Sonnet 5.5 or Haiku 5.5. The model the agent names is
+            replaced by its assigned one, and each call records why it went where it went.</p></div></div></div></div></div>
+    <div class="col-md-4"><div class="card h-100"><div class="card-body"><div class="d-flex gap-3"><span class="tc-tile-icon"><i class="bi bi-piggy-bank"></i></span>
+        <div><h2 class="h6 fw-bold mb-1">Budgets that stop</h2>
+        <p class="text-secondary small mb-0">Before a call, its worst-case cost is reserved on the agent's and the tenant's daily and monthly budgets. If any would go
+            over, the call is refused with BUDGET_EXHAUSTED. Afterwards the real cost replaces the reservation.</p></div></div></div></div></div>
+    <div class="col-md-4"><div class="card h-100"><div class="card-body"><div class="d-flex gap-3"><span class="tc-tile-icon"><i class="bi bi-receipt"></i></span>
+        <div><h2 class="h6 fw-bold mb-1">Every token accounted for</h2>
+        <p class="text-secondary small mb-0">Input, output, cache reads and writes, per attempt (a refused attempt and its fallback model are billed apart),
+            priced with the tenant's price book and charged to the agent.</p></div></div></div></div></div>
+</div>
+{% endblock %}

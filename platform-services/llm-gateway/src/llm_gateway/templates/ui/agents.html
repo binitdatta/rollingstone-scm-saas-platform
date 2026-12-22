@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% import "macros.html" as m %}
+{% block title %}Agents{% endblock %}
+{% block band %}{{ m.band('Agents', 'bi-robot', 'Each AI agent is a Keycloak client with the ai-agent role. Its model and its budgets are set here; an agent appears once it has called the gateway or been configured.') }}{% endblock %}
+{% block content %}
+{{ m.scope_bar(scope, scopes, csrf, actor) }}
+{% if scope %}
+<p class="small text-secondary">Tenant default model: {{ m.model(default_model, True) }}. Agents without a model of their own use it.</p>
+<div class="card"><div class="tc-table-wrap"><table class="table table-tc align-middle mb-0">
+    <thead><tr><th>Agent (Keycloak client)</th><th>Model</th><th class="text-end">Calls</th><th class="text-end">Refused</th><th>Today</th><th>This month</th><th>Last call (UTC)</th></tr></thead>
+    <tbody>
+    {% for a in agents %}
+    <tr><td class="fw-semibold"><a href="/ui/agents/{{ a.agentClientId }}">{{ a.agentClientId }}</a></td>
+        <td>{{ m.model(a.model, a.modelSource == 'tenant default') }}<div class="small text-secondary">{{ a.modelSource }}</div></td>
+        <td class="text-end tc-num">{{ a.calls }}</td><td class="text-end tc-num">{{ a.refusedForBudget }}</td>
+        <td>{{ m.meter(a.day) }}</td><td>{{ m.meter(a.month) }}</td><td class="small">{{ m.ts(a.lastCall) }}</td></tr>
+    {% else %}{{ m.empty(7, 'No agent has called the gateway yet.') }}{% endfor %}
+    </tbody></table></div></div>
+{% endif %}
+{% endblock %}

@@ -116,6 +116,16 @@ Run in this order. The schema-edits script is idempotent: a second run finds its
 | `gen-approval-inbox-migrations.py` | Writes `src/approval_inbox/db/migration`:<br>• V1 (= the schema)<br>• V2 PLATFORM tenant<br>• V3 append-only `approval_candidate`, `approval_decision`, `approval_grant`, `grant_consumption`, `approval_history`<br>It also writes `db/seed-dev/R__dev_tenants.sql` | `python3 tools/codegen/gen-approval-inbox-migrations.py` |
 | `gen-approval-inbox-realm-additions.py` | Writes `infrastructure/keycloak/realm/rollingstone-scm-approval-inbox-additions.json`:<br>• `scm-approval-inbox` (token-exchange requester, audiences of purchase-order-, inventory- and order-management-service)<br>• `scm-approval-inbox-web`<br>• 12 `scm-test-hitl-*` clients (tenant as a user attribute, a refresh token with client credentials so their tokens can be exchanged)<br>The approving people already exist (acme.buyer, acme.procurement, acme.controller, acme.orders, ...). It also adds any missing secrets to `infrastructure/.env` (never printed) | `python3 tools/codegen/gen-approval-inbox-realm-additions.py`, then `python3 infrastructure/keycloak/render-realm.py` |
 
+## llm-gateway (7119, Python)
+
+Run in this order. The schema-edits script is idempotent: a second run finds its own edits and changes nothing.
+
+| Script | Writes | Run |
+|---|---|---|
+| `gen-llm-gateway-schema-edits.py` | Edits `database/scm_llm_gateway_db.sql` and `database/scm_ai_cost_db.sql` in place:<br>• routing policies per agent client, with the reason of each change<br>• `model_request`: agent client, requested / routed / served model, stream, `max_tokens`, estimated and actual cost, stop reason, error, latency<br>• `model_usage`: cache writes (5m and 1h), one row per attempt (`iteration_type`, model, cost)<br>• budgets per period (`DAY` / `MONTH`), reservations and usage events per request, override reasons<br>• fixes the broken `CHECK` of `cost_allocation` | `python3 tools/codegen/gen-llm-gateway-schema-edits.py` |
+| `gen-llm-gateway-migrations.py` | Writes `src/llm_gateway/db/gateway/migration` and `db/cost/migration`:<br>• V1 (= the schema)<br>• V2 PLATFORM tenant<br>• V3 append-only evidence (routing decisions, usage, responses; reservation and usage events, charges, alerts)<br>It also writes `db/*/seed-dev/R__dev_tenants.sql` | `python3 tools/codegen/gen-llm-gateway-migrations.py` |
+| `gen-llm-gateway-realm-additions.py` | Writes `infrastructure/keycloak/realm/rollingstone-scm-llm-gateway-additions.json`:<br>• `scm-llm-gateway` (the API audience)<br>• `scm-llm-gateway-web`<br>• 13 `scm-test-llm-*` clients (agents with `ai-agent`, governors, viewers, platform staff; audience and tenant in the token)<br>It also adds any missing secrets to `infrastructure/.env` (never printed) | `python3 tools/codegen/gen-llm-gateway-realm-additions.py`, then `python3 infrastructure/keycloak/render-realm.py` |
+
 ## Other tools
 
 | Script | What | Run |

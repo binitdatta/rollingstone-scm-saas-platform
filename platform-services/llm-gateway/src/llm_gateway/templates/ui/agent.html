@@ -1,0 +1,74 @@
+{% extends "base.html" %}
+{% import "macros.html" as m %}
+{% block title %}{{ a.agentClientId }}{% endblock %}
+{% block band %}{% call m.band(a.agentClientId, 'bi-robot', 'An AI agent: its model, its budgets, and its latest calls.') %}<li class="breadcrumb-item"><a href="/ui/agents">Agents</a></li>{% endcall %}{% endblock %}
+{% block content %}
+{{ m.scope_bar(scope, scopes, csrf, actor) }}
+<div class="row g-3 mb-3">
+    <div class="col-lg-6"><div class="card h-100"><div class="card-header fw-semibold"><i class="bi bi-signpost-split me-1"></i>Model</div><div class="card-body">
+        <p class="mb-2">{{ m.model(a.model, a.modelSource == 'tenant default') }} <span class="small text-secondary">({{ a.modelSource }}{% if a.policy %}: {{ a.policy.policyCode }} v{{ a.policy.version }}, by {{ a.policy.by }}{% endif %})</span></p>
+        {% if a.policy and a.policy.reason %}<p class="small text-secondary">Reason: {{ a.policy.reason }}</p>{% endif %}
+        {% if can_change %}
+        <form method="post" action="/ui/agents/{{ a.agentClientId }}/model" class="row g-2">
+            <input type="hidden" name="_csrf" value="{{ csrf }}">
+            <div class="col-sm-5"><label class="form-label small" for="model">Model</label>
+                <select class="form-select form-select-sm" id="model" name="model">
+                    {% for code in deployable %}<option value="{{ code }}" {{ 'selected' if code == a.model }}>{{ model_specs[code].name }} ({{ code }})</option>{% endfor %}
+                    {% if a.policy %}<option value="__default__">Back to the tenant default ({{ default_model }})</option>{% endif %}
+                </select></div>
+            <div class="col-sm-7"><label class="form-label small" for="reason">Reason (recorded)</label>
+                <input class="form-control form-control-sm" id="reason" name="reason" required minlength="5" maxlength="500" placeholder="e.g. routine replenishment checks do well on Sonnet"></div>
+            <div class="col-12"><button class="btn btn-sm btn-primary" type="submit"><i class="bi bi-check2 me-1"></i>Change the model</button>
+                <span class="small text-secondary ms-2">Takes effect on the agent's next call.</span></div>
+        </form>
+        {% endif %}
+    </div></div></div>
+    <div class="col-lg-6"><div class="card h-100"><div class="card-header fw-semibold"><i class="bi bi-piggy-bank me-1"></i>Budgets</div><div class="card-body">
+        <div class="tc-eyebrow">Today</div>{{ m.meter(a.day) }}
+        <div class="tc-eyebrow mt-2">This month</div>{{ m.meter(a.month) }}
+        {% if can_change %}
+        <form method="post" action="/ui/agents/{{ a.agentClientId }}/budget" class="row g-2 mt-2">
+            <input type="hidden" name="_csrf" value="{{ csrf }}">
+            <div class="col-sm-3"><label class="form-label small" for="daily">Daily (USD)</label>
+                <input class="form-control form-control-sm" id="daily" name="daily" type="number" min="0" step="0.01" value="{{ a.day.limit|float if a.day else '' }}"></div>
+            <div class="col-sm-3"><label class="form-label small" for="monthly">Monthly (USD)</label>
+                <input class="form-control form-control-sm" id="monthly" name="monthly" type="number" min="0" step="0.01" value="{{ a.month.limit|float if a.month else '' }}"></div>
+            <div class="col-sm-6"><label class="form-label small" for="breason">Reason (recorded)</label>
+                <input class="form-control form-control-sm" id="breason" name="reason" required minlength="5" maxlength="500"></div>
+            <div class="col-12"><button class="btn btn-sm btn-primary" type="submit"><i class="bi bi-check2 me-1"></i>Change the budget</button></div>
+        </form>
+        <form method="post" action="/ui/budgets/overrides" class="row g-2 mt-1">
+            <input type="hidden" name="_csrf" value="{{ csrf }}"><input type="hidden" name="scope" value="AGENT">
+            <input type="hidden" name="agentClientId" value="{{ a.agentClientId }}"><input type="hidden" name="back" value="/ui/agents/{{ a.agentClientId }}">
+            <div class="col-sm-3"><label class="form-label small" for="operiod">Override</label>
+                <select class="form-select form-select-sm" id="operiod" name="period"><option value="DAY">today</option><option value="MONTH">this month</option></select></div>
+            <div class="col-sm-2"><label class="form-label small" for="oextra">+USD</label>
+                <input class="form-control form-control-sm" id="oextra" name="extraUsd" type="number" min="0.01" step="0.01" required></div>
+            <div class="col-sm-2"><label class="form-label small" for="ohours">Hours</label>
+                <input class="form-control form-control-sm" id="ohours" name="hours" type="number" min="1" max="744" value="24"></div>
+            <div class="col-sm-5"><label class="form-label small" for="oreason">Reason</label>
+                <input class="form-control form-control-sm" id="oreason" name="reason" required minlength="5" maxlength="500"></div>
+            <div class="col-12"><button class="btn btn-sm btn-outline-primary" type="submit"><i class="bi bi-plus-circle me-1"></i>Grant extra money for the running period</button></div>
+        </form>
+        {% endif %}
+    </div></div></div>
+</div>
+<div class="card mb-3"><div class="card-header fw-semibold d-flex"><span><i class="bi bi-list-ul me-1"></i>Latest calls</span>
+    <a class="ms-auto small" href="/ui/requests?agent={{ a.agentClientId }}">All calls of this agent</a></div>
+    <div class="tc-table-wrap"><table class="table table-tc align-middle mb-0">{{ m.request_head() }}<tbody>
+        {% for x in a.recent %}{{ m.request_row(x) }}{% else %}{{ m.empty(7, 'No calls yet.') }}{% endfor %}</tbody></table></div></div>
+<div class="row g-3">
+    <div class="col-lg-6"><div class="card h-100"><div class="card-header fw-semibold">Model history</div>
+        <div class="tc-table-wrap"><table class="table table-tc table-sm align-middle mb-0">
+            <thead><tr><th>Version</th><th>Model</th><th>Status</th><th>Reason</th><th>By</th></tr></thead><tbody>
+            {% for p in a.routingHistory %}<tr><td class="tc-num">v{{ p.version }}</td><td>{{ m.model(p.model) }}</td><td>{{ m.status(p.status) }}</td>
+                <td class="small">{{ p.reason }}</td><td class="small">{{ p.createdBy }}<div class="text-secondary">{{ m.ts(p.createdAt) }}</div></td></tr>
+            {% else %}{{ m.empty(5, 'Never changed: the tenant default applies.') }}{% endfor %}</tbody></table></div></div></div>
+    <div class="col-lg-6"><div class="card h-100"><div class="card-header fw-semibold">Budget history</div>
+        <div class="tc-table-wrap"><table class="table table-tc table-sm align-middle mb-0">
+            <thead><tr><th>Period</th><th>Version</th><th class="text-end">Limit</th><th>Status</th><th>Reason</th><th>By</th></tr></thead><tbody>
+            {% for p in a.budgetHistory %}<tr><td>{{ p.period }}</td><td class="tc-num">v{{ p.version }}</td><td class="text-end">{{ m.usd(p.limit, 2) }}</td>
+                <td>{{ m.status(p.status) }}</td><td class="small">{{ p.reason }}</td><td class="small">{{ p.by }}</td></tr>
+            {% else %}{{ m.empty(6, 'No budget yet: it is created on the first call.') }}{% endfor %}</tbody></table></div></div></div>
+</div>
+{% endblock %}

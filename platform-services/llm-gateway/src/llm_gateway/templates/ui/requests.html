@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% import "macros.html" as m %}
+{% block title %}Model calls{% endblock %}
+{% block band %}{{ m.band('Model calls', 'bi-list-ul', 'Every POST /v1/messages an agent made: where it was routed, what was reserved, what it cost. Prompts and replies are never stored.') }}{% endblock %}
+{% block content %}
+{{ m.scope_bar(scope, scopes, csrf, actor) }}
+<form method="get" class="row g-2 mb-3 align-items-end">
+    <div class="col-sm-4"><label class="form-label small" for="fagent">Agent</label><input class="form-control form-control-sm" id="fagent" name="agent" value="{{ filters.agent or '' }}"></div>
+    <div class="col-sm-3"><label class="form-label small" for="fstatus">Status</label><select class="form-select form-select-sm" id="fstatus" name="status">
+        <option value="">any</option>{% for s in statuses %}<option value="{{ s }}" {{ 'selected' if filters.status == s }}>{{ s }}</option>{% endfor %}</select></div>
+    <div class="col-sm-3"><label class="form-label small" for="fmodel">Model</label><select class="form-select form-select-sm" id="fmodel" name="model">
+        <option value="">any</option>{% for c in deployable %}<option value="{{ c }}" {{ 'selected' if filters.model == c }}>{{ c }}</option>{% endfor %}</select></div>
+    <div class="col-sm-2"><button class="btn btn-sm btn-primary w-100" type="submit"><i class="bi bi-funnel me-1"></i>Filter</button></div>
+</form>
+{% if p %}
+<div class="card"><div class="tc-table-wrap"><table class="table table-tc align-middle mb-0">{{ m.request_head() }}<tbody>
+    {% for x in p.content %}{{ m.request_row(x) }}{% else %}{{ m.empty(7, 'No calls match.') }}{% endfor %}</tbody></table></div></div>
+{{ m.pager(p, base) }}
+{% endif %}
+{% endblock %}
