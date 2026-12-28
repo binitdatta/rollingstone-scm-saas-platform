@@ -1,8 +1,9 @@
 """REST API /api/v1 (bearer tokens with audience scm-agent-runtime): AI employees, their runs and timelines.
 
-Readers see everything of their tenant. Assigners give an employee a task (POST /agents/{code}/runs) and cancel runs:
+Readers see everything of their tenant, schedules included. Assigners give an employee a task (POST /agents/{code}/runs) and cancel runs:
 AI operators, AI governance, tenant admins, and the business people an employee works for. Governors pause, resume and
-change employees (a new version) and check their identity. Platform staff name the tenant with X-Tenant-Id; they read,
+change employees (a new version), check their identity, and manage their schedules (create, change, switch on and off,
+archive, run now). Platform staff name the tenant with X-Tenant-Id; they read,
 and platform admins govern, but staff give no tasks (an employee works for people of its own tenant). AI agents are
 refused: they work in here, they do not call in.
 Errors: RFC 9457 application/problem+json with errorCode, correlationId, timestamp (and violations for 400s).
@@ -114,7 +115,7 @@ def can_assign(actor, profile) -> bool:
 
 def require_govern(actor) -> None:
     if not can_govern(actor):
-        raise ApiError(403, "FORBIDDEN", "Changing an AI employee needs ai-governance-admin, tenant-admin or platform-admin")
+        raise ApiError(403, "FORBIDDEN", "Changing an AI employee or its schedules needs ai-governance-admin, tenant-admin or platform-admin")
 
 
 def give_task(actor, tenant_id: str, code: str, task, corr: str) -> dict:
@@ -233,6 +234,69 @@ def change(code: str):
 @bp.post("/agents/<code>/identity-check")
 def identity(code: str):
     return jsonify(check_identity(g.actor, _tenant()["tenantId"], code))
+
+
+# ------------------------------------------------------------------------------------------------ schedules
+@bp.get("/schedules")
+def schedules():
+    a = request.args
+    return jsonify(ctx().schedules.list(_tenant()["tenantId"], a.get("agent") or None, a.get("archived") == "true"))
+
+
+@bp.get("/agents/<code>/schedules")
+def agent_schedules(code: str):
+    t = _tenant()
+    ctx().registry.require(t["tenantId"], code)
+    return jsonify(ctx().schedules.list(t["tenantId"], code, request.args.get("archived") == "true"))
+
+
+@bp.post("/agents/<code>/schedules")
+def create_schedule(code: str):
+    require_govern(g.actor)
+    out = ctx().schedules.create(_tenant()["tenantId"], code, g.actor, g.corr, _body())
+    r = jsonify(out)
+    r.status_code = 201
+    r.headers["Location"] = f"/api/v1/schedules/{out['scheduleId']}"
+    return r
+
+
+@bp.get("/schedules/<schedule_id>")
+def schedule(schedule_id: str):
+    return jsonify(ctx().schedules.get(_tenant()["tenantId"], schedule_id))
+
+
+@bp.put("/schedules/<schedule_id>")
+def change_schedule(schedule_id: str):
+    require_govern(g.actor)
+    return jsonify(ctx().schedules.change(_tenant()["tenantId"], schedule_id, g.actor, g.corr, _body()))
+
+
+@bp.post("/schedules/<schedule_id>/enable")
+def enable_schedule(schedule_id: str):
+    require_govern(g.actor)
+    return jsonify(ctx().schedules.set_enabled(_tenant()["tenantId"], schedule_id, True, g.actor, g.corr, _body()))
+
+
+@bp.post("/schedules/<schedule_id>/disable")
+def disable_schedule(schedule_id: str):
+    require_govern(g.actor)
+    return jsonify(ctx().schedules.set_enabled(_tenant()["tenantId"], schedule_id, False, g.actor, g.corr, _body()))
+
+
+@bp.post("/schedules/<schedule_id>/archive")
+def archive_schedule(schedule_id: str):
+    require_govern(g.actor)
+    return jsonify(ctx().schedules.archive(_tenant()["tenantId"], schedule_id, g.actor, g.corr, _body()))
+
+
+@bp.post("/schedules/<schedule_id>/run-now")
+def run_schedule_now(schedule_id: str):
+    require_govern(g.actor)
+    out = ctx().schedules.run_now(_tenant()["tenantId"], schedule_id, g.actor, g.corr)
+    r = jsonify(out)
+    r.status_code = 202
+    r.headers["Location"] = f"/api/v1/runs/{out['runId']}"
+    return r
 
 
 @bp.get("/runs")

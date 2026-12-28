@@ -77,3 +77,8 @@
 .scm-colleague { border: 1px solid #d0bfff; background: #f8f5ff; border-radius: .6rem; padding: .55rem .75rem; }
 .scm-final { border: 1px solid #bfe3cd; background: #f3fbf6; border-radius: .6rem; padding: .7rem .9rem; }
 .scm-ev-error { color: #b42318; font-weight: 600; padding-top: .3rem; }
+
+/* schedules */
+.scm-status-ON, .scm-status-STARTED { background: #e3f3ea; color: #11713f; border-color: #bfe3cd; }
+.scm-status-OFF, .scm-status-ARCHIVED, .scm-status-SKIPPED_PAUSED, .scm-status-SKIPPED_STILL_RUNNING { background: #eceff6; color: #46506b; border-color: #d5dae8; }
+.scm-status-MISSED { background: #fff4dd; color: #8a5a00; border-color: #f3dca8; }

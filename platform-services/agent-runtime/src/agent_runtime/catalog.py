@@ -136,6 +136,22 @@ CATALOG: dict[str, tuple[Employee, ...]] = {
     "GLOBEX": (GLOBEX_BUYER,),
 }
 
+# One demo schedule per ACME employee, written SWITCHED OFF (agent_runtime.schedules.seed). They only read and report: an AI
+# governance admin switches one on, or clicks Run now, in the UI. Times are DC-CHI's (America/Chicago).
+SEED_SCHEDULES: dict[str, dict[str, list[dict]]] = {
+    "ACME": {
+        "buyer": [{"name": "Morning stock check", "frequency": "WEEKDAYS", "atTime": "08:00", "timeZone": "America/Chicago",
+                   "task": "Morning check for DC-CHI: how much COLA-330-CAN and COLA-ZERO-330-CAN is available, and which purchase orders "
+                           "for them are open or expected in the next 7 days. Report in a few lines. Do not propose anything."}],
+        "order-desk": [{"name": "Backorder review", "frequency": "DAILY", "atTime": "09:00", "timeZone": "America/Chicago",
+                        "task": "Daily backorder review: list the sales orders that are backordered right now, with the item and the "
+                                "quantity short, and explain each in one line. Do not propose anything."}],
+        "inventory-controller": [{"name": "Holds review", "frequency": "DAILY", "atTime": "07:30", "timeZone": "America/Chicago",
+                                  "task": "Daily holds review: list the active inventory holds at DC-CHI, what caused them and how long they "
+                                          "have been open. Point out any that look old or unusual. Do not propose anything."}],
+    },
+}
+
 # ------------------------------------------------------------------------------------------- the workflow (LangGraph)
 NODES = [  # code, type, what it does
     ("think", "MODEL", "Asks Claude (through llm-gateway) what to do next, with the conversation so far and the tools."),
@@ -256,6 +272,8 @@ def _deploy(cur, tenant_id: str, agent_id: int, version_id: int, identity_id: in
                     "VALUES (%s,%s,%s,'PRODUCTION',%s,%s)", (tenant_id, agent_id, dep, by, by))
     cur.execute("INSERT INTO deployment_history (tenant_id, deployment_id, status, occurred_at, created_by, updated_by) VALUES (%s,%s,'ACTIVE',%s,%s,%s)",
                 (tenant_id, dep, now, by, by))
+    # the employee's schedules follow it to the new deployment (agent_schedule.deployment_id names the active one)
+    cur.execute("UPDATE agent_schedule SET deployment_id=%s, updated_by=updated_by WHERE tenant_id=%s AND agent_id=%s", (dep, tenant_id, agent_id))
     return dep
 
 

@@ -15,7 +15,9 @@ every other hop is real:
   3. a proposal: the run waits; the proposal arrives in the approval inbox (Kafka); the test buyer approves; the inbox
      creates the purchase order; the decision comes back over Kafka and the run finishes with the result;
   4. a rejection, a colleague question (a second, linked run), refused tools, a refused Claude call, a cancel;
-  5. governance: pause, resume, a new version; reads and filters; the runtime's events in audit-service.
+  5. governance: pause, resume, a new version; reads and filters;
+  6. schedules: only AI governance creates, changes, switches on and off, archives and runs one now; a run started by a
+     schedule; the runtime's events in audit-service.
 Re-runnable: each run uses its own request keys; the cancelled run's proposal is rejected in the inbox at the end.
 Creates one DRAFT purchase order (10 cases) per run in purchase-order-service. Python standard library only.
 """
@@ -344,7 +346,57 @@ governance = [
         ['pm.test("X-Correlation-Id echoed", () => pm.expect(pm.response.headers.get("X-Correlation-Id")).to.eql("nm-echo"));'], headers={"X-Correlation-Id": "nm-echo"}),
 ]
 
-WANT = ["AgentRunQueued", "AgentRunStarted", "AgentRunWaiting", "AgentRunResumed", "AgentRunCompleted", "AgentRunFailed", "AgentRunCancelled",
+# ----------------------------------------------------------------------------------------------- 7 schedules
+SCH = "newman check " + RUN
+SCH_BODY = {"name": SCH, "task": "Scheduled check (newman " + RUN + ").\n" + AVAIL, "frequency": "EVERY_N_MINUTES", "intervalMinutes": 5,
+            "timeZone": "America/Chicago", "enabled": False, "reason": "newman " + RUN}
+schedules = [
+    req("Schedules: the seeded ones, switched off", "GET", "/api/v1/schedules", "viewer", None,
+        [st(200), J, ok("['Morning stock check', 'Backorder review', 'Holds review'].every(n => j.some(s => s.name === n))", "the three demo schedules"),
+         ok("j.filter(s => ['Morning stock check', 'Backorder review', 'Holds review'].includes(s.name)).every(s => s.when && s.agent.code)", "each says when, and whose")]),
+    req("Riley's schedules", "GET", "/api/v1/agents/buyer/schedules", "buyer", None,
+        [st(200), J, ok("j.every(s => s.agent.code === 'buyer')", "only Riley's"), ok("j.some(s => s.name === 'Morning stock check')", "the seeded one")]),
+    neg("an operator cannot create a schedule", "POST", "/api/v1/agents/inventory-controller/schedules", "op", 403, "FORBIDDEN", SCH_BODY),
+    req("NEG schedule validation", "POST", "/api/v1/agents/inventory-controller/schedules", "gov",
+        {"name": "x", "task": "do", "frequency": "MONTHLY", "timeZone": "Mars/Base", "reason": "x"},
+        [st(400), err("VALIDATION_FAILED"), J, ok("['name', 'task', 'frequency', 'timeZone', 'reason'].every(f => j.violations.some(v => v.field === f))", "every field named")]),
+    req("NEG every 3 minutes is too often", "POST", "/api/v1/agents/inventory-controller/schedules", "gov", dict(SCH_BODY, intervalMinutes=3),
+        [st(400), err("VALIDATION_FAILED"), J, eq("j.violations.map(v => v.field)", ["intervalMinutes"])]),
+    req("The governor creates a schedule for Kai (off)", "POST", "/api/v1/agents/inventory-controller/schedules", "gov", SCH_BODY,
+        [st(201), J, eq("j.name", SCH), eq("j.enabled", False), eq("j.nextRunAt", None), eq("j.when", "Every 5 minutes (America/Chicago)"),
+         ok("pm.response.headers.get('Location').endsWith('/' + j.scheduleId)", "Location header"), setv("schId", "j.scheduleId"), setv("schRv", "j.rowVersion")]),
+    neg("the name is taken", "POST", "/api/v1/agents/inventory-controller/schedules", "gov", 409, "SCHEDULE_NAME_TAKEN", SCH_BODY),
+    req("Run now: the switched-off schedule starts Kai's task", "POST", "/api/v1/schedules/{{schId}}/run-now", "gov", None,
+        [st(202), J, eq("j.status", "QUEUED"), eq("j.agent.code", "inventory-controller"), setv("sr1", "j.runId")]),
+    until_status("Kai finishes the scheduled task", "sr1", ["COMPLETED", "FAILED", "TIMED_OUT"],
+                 [eq("j.status", "COMPLETED"), eq("j.toolCalls.map(t => t.tool)", ["get_item_availability"]),
+                  eq("j.events[0].title", "Task from Schedule: " + SCH), eq("j.events[0].detail.trigger", "SCHEDULE")]),
+    req("The schedule remembers the run", "GET", "/api/v1/schedules/{{schId}}", "viewer", None,
+        [st(200), J, eq("j.lastOutcome", "STARTED"), eq("j.lastRunId", "{{sr1}}"), eq("j.startedCount", 1), eq("j.fires[0].kind", "RUN_NOW"),
+         eq("j.fires[0].runId", "{{sr1}}"), eq("j.enabled", False), eq("j.nextRunAt", None)]),
+    neg("an operator cannot switch it on", "POST", "/api/v1/schedules/{{schId}}/enable", "op", 403, "FORBIDDEN", {"reason": "operator tries"}),
+    req("The governor switches it on", "POST", "/api/v1/schedules/{{schId}}/enable", "gov", {"reason": "newman on", "rowVersion": "{{schRv}}"},
+        [st(200), J, eq("j.enabled", True), ok("j.nextRunAt && new Date(j.nextRunAt) > new Date()", "next run in the future"), ok("!!j.nextRunLocal", "local time shown"),
+         setv("schRvOld", "pm.collectionVariables.get('schRv')"), setv("schRv", "j.rowVersion")]),
+    neg("already on", "POST", "/api/v1/schedules/{{schId}}/enable", "gov", 409, "NO_CHANGE", {"reason": "newman again"}),
+    req("The governor changes it to hourly at :45", "PUT", "/api/v1/schedules/{{schId}}", "gov",
+        {"frequency": "HOURLY", "atMinute": 45, "reason": "newman hourly", "rowVersion": "{{schRv}}"},
+        [st(200), J, eq("j.when", "Every hour at :45 (America/Chicago)"), ok("j.nextRunAt.substr(14, 2) === '45'", "next run at minute 45")]),
+    neg("stale schedule row version", "PUT", "/api/v1/schedules/{{schId}}", "gov", 409, "STALE_VERSION", {"atMinute": 50, "reason": "newman stale", "rowVersion": "{{schRvOld}}"}),
+    req("The governor switches it off", "POST", "/api/v1/schedules/{{schId}}/disable", "gov", {"reason": "newman off"},
+        [st(200), J, eq("j.enabled", False), eq("j.nextRunAt", None)]),
+    neg("GLOBEX cannot see an ACME schedule", "GET", "/api/v1/schedules/{{schId}}", "gxOp", 404, "SCHEDULE_NOT_FOUND"),
+    req("Platform support reads ACME's schedules", "GET", "/api/v1/schedules", "pSupport", None,
+        [st(200), J, ok("j.some(s => s.name === 'Holds review')", "ACME's schedules")], tenant=ACME),
+    neg("platform support cannot run one", "POST", "/api/v1/schedules/{{schId}}/run-now", "pSupport", 403, "FORBIDDEN", tenant=ACME),
+    req("The governor archives it", "POST", "/api/v1/schedules/{{schId}}/archive", "gov", {"reason": "newman done"}, [st(200), J, eq("j.status", "ARCHIVED")]),
+    neg("an archived schedule does not run", "POST", "/api/v1/schedules/{{schId}}/run-now", "gov", 409, "SCHEDULE_ARCHIVED"),
+    req("Archived schedules are listed only when asked", "GET", "/api/v1/schedules?archived=true", "viewer", None,
+        [st(200), J, ok("j.some(s => s.scheduleId === Number(pm.collectionVariables.get('schId')) && s.status === 'ARCHIVED')", "listed")]),
+]
+
+WANT = ["AgentScheduleCreated", "AgentScheduleFired", "AgentScheduleEnabled", "AgentScheduleChanged", "AgentScheduleDisabled", "AgentScheduleArchived",
+        "AgentRunQueued", "AgentRunStarted", "AgentRunWaiting", "AgentRunResumed", "AgentRunCompleted", "AgentRunFailed", "AgentRunCancelled",
         "AiEmployeePaused", "AiEmployeeResumed", "AiEmployeeVersionDeployed"]
 audit = [
     req("The runtime's events reached audit-service", "GET", "/api/v1/audit-events?sourceService=agent-runtime&size=200", "tAudit", None,
@@ -359,7 +411,7 @@ audit = [
 
 folders = [("0 Tokens", tokens), ("1 The door", door), ("2 Identities", identity), ("3 A task with a tool", tool_run),
            ("4 A proposal and a person", approval), ("5 Colleagues, refusals, cancel", more), ("6 Governance and reads", governance),
-           ("7 Audit evidence", audit)]
+           ("7 Schedules", schedules), ("8 Audit evidence", audit)]
 
 coll = {"info": {"name": "agent-runtime",
                  "description": "Rollingstone SCM agent runtime: people give AI employees tasks; each run thinks with Claude through "

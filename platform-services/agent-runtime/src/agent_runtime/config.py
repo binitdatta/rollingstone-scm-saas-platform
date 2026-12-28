@@ -74,6 +74,7 @@ class Settings:
     tenant_sync_enabled: bool = True
     outbox_relay_enabled: bool = True
     approval_sync_enabled: bool = True
+    scheduler_enabled: bool = True
     dev_seed: bool = True
     llm_gateway_url: str = "http://localhost:7119"
     mcp_gateway_url: str = "http://localhost:7117"
@@ -130,6 +131,7 @@ def load_settings() -> Settings:
         tenant_sync_enabled=_flag("SCM_TENANT_SYNC_ENABLED", True),
         outbox_relay_enabled=_flag("SCM_OUTBOX_RELAY_ENABLED", True),
         approval_sync_enabled=_flag("SCM_APPROVAL_SYNC_ENABLED", True),
+        scheduler_enabled=_flag("SCM_AGENT_SCHEDULER_ENABLED", True),
         dev_seed=_flag("SCM_DEV_SEED", local),
         llm_gateway_url=_env("SCM_LLM_GATEWAY_URL", "http://localhost:7119"),
         mcp_gateway_url=_env("SCM_MCP_GATEWAY_URL", "http://localhost:7117"),

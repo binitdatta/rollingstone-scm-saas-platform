@@ -3790,7 +3790,902 @@
    ]
   },
   {
-   "name": "7 Audit evidence",
+   "name": "7 Schedules",
+   "item": [
+    {
+     "name": "Schedules: the seeded ones, switched off",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{viewer}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/schedules"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "pm.test(\"the three demo schedules\", () => pm.expect(['Morning stock check', 'Backorder review', 'Holds review'].every(n => j.some(s => s.name === n))).to.be.true);",
+         "pm.test(\"each says when, and whose\", () => pm.expect(j.filter(s => ['Morning stock check', 'Backorder review', 'Holds review'].includes(s.name)).every(s => s.when && s.agent.code)).to.be.true);"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Riley's schedules",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{buyer}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/agents/buyer/schedules"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "pm.test(\"only Riley's\", () => pm.expect(j.every(s => s.agent.code === 'buyer')).to.be.true);",
+         "pm.test(\"the seeded one\", () => pm.expect(j.some(s => s.name === 'Morning stock check')).to.be.true);"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "NEG an operator cannot create a schedule",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{op}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/agents/inventory-controller/schedules",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"name\": \"newman check {{runId}}\",\n  \"task\": \"Scheduled check (newman {{runId}}).\\nsimulate:tool get_item_availability {\\\"facility\\\": \\\"DC-CHI\\\", \\\"owner\\\": \\\"ACME-US\\\", \\\"item\\\": \\\"COLA-330-CAN\\\"}\",\n  \"frequency\": \"EVERY_N_MINUTES\",\n  \"intervalMinutes\": 5,\n  \"timeZone\": \"America/Chicago\",\n  \"enabled\": false,\n  \"reason\": \"newman {{runId}}\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 403\", () => pm.response.to.have.status(403));",
+         "pm.test(\"errorCode FORBIDDEN\", () => pm.expect(pm.response.json().errorCode).to.eql(\"FORBIDDEN\"));",
+         "pm.test(\"RFC 9457 problem+json\", () => pm.expect(pm.response.headers.get(\"Content-Type\")).to.include(\"application/problem+json\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "NEG schedule validation",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{gov}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/agents/inventory-controller/schedules",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"name\": \"x\",\n  \"task\": \"do\",\n  \"frequency\": \"MONTHLY\",\n  \"timeZone\": \"Mars/Base\",\n  \"reason\": \"x\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 400\", () => pm.response.to.have.status(400));",
+         "pm.test(\"errorCode VALIDATION_FAILED\", () => pm.expect(pm.response.json().errorCode).to.eql(\"VALIDATION_FAILED\"));",
+         "const j = pm.response.json();",
+         "pm.test(\"every field named\", () => pm.expect(['name', 'task', 'frequency', 'timeZone', 'reason'].every(f => j.violations.some(v => v.field === f))).to.be.true);"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "NEG every 3 minutes is too often",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{gov}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/agents/inventory-controller/schedules",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"name\": \"newman check {{runId}}\",\n  \"task\": \"Scheduled check (newman {{runId}}).\\nsimulate:tool get_item_availability {\\\"facility\\\": \\\"DC-CHI\\\", \\\"owner\\\": \\\"ACME-US\\\", \\\"item\\\": \\\"COLA-330-CAN\\\"}\",\n  \"frequency\": \"EVERY_N_MINUTES\",\n  \"intervalMinutes\": 3,\n  \"timeZone\": \"America/Chicago\",\n  \"enabled\": false,\n  \"reason\": \"newman {{runId}}\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 400\", () => pm.response.to.have.status(400));",
+         "pm.test(\"errorCode VALIDATION_FAILED\", () => pm.expect(pm.response.json().errorCode).to.eql(\"VALIDATION_FAILED\"));",
+         "const j = pm.response.json();",
+         "pm.test(\"j.violations.map(v => v.field) = ['intervalMinutes']\", () => pm.expect(j.violations.map(v => v.field)).to.eql([\"intervalMinutes\"]));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "The governor creates a schedule for Kai (off)",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{gov}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/agents/inventory-controller/schedules",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"name\": \"newman check {{runId}}\",\n  \"task\": \"Scheduled check (newman {{runId}}).\\nsimulate:tool get_item_availability {\\\"facility\\\": \\\"DC-CHI\\\", \\\"owner\\\": \\\"ACME-US\\\", \\\"item\\\": \\\"COLA-330-CAN\\\"}\",\n  \"frequency\": \"EVERY_N_MINUTES\",\n  \"intervalMinutes\": 5,\n  \"timeZone\": \"America/Chicago\",\n  \"enabled\": false,\n  \"reason\": \"newman {{runId}}\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 201\", () => pm.response.to.have.status(201));",
+         "const j = pm.response.json();",
+         "pm.test(\"j.name = newman check {{runId}}\", () => pm.expect(j.name).to.eql(pm.variables.replaceIn(\"newman check {{runId}}\")));",
+         "pm.test(\"j.enabled = False\", () => pm.expect(j.enabled).to.eql(false));",
+         "pm.test(\"j.nextRunAt = None\", () => pm.expect(j.nextRunAt).to.eql(null));",
+         "pm.test(\"j.when = Every 5 minutes (America/Chicago)\", () => pm.expect(j.when).to.eql(\"Every 5 minutes (America/Chicago)\"));",
+         "pm.test(\"Location header\", () => pm.expect(pm.response.headers.get('Location').endsWith('/' + j.scheduleId)).to.be.true);",
+         "pm.collectionVariables.set(\"schId\", j.scheduleId);",
+         "pm.collectionVariables.set(\"schRv\", j.rowVersion);"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "NEG the name is taken",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{gov}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/agents/inventory-controller/schedules",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"name\": \"newman check {{runId}}\",\n  \"task\": \"Scheduled check (newman {{runId}}).\\nsimulate:tool get_item_availability {\\\"facility\\\": \\\"DC-CHI\\\", \\\"owner\\\": \\\"ACME-US\\\", \\\"item\\\": \\\"COLA-330-CAN\\\"}\",\n  \"frequency\": \"EVERY_N_MINUTES\",\n  \"intervalMinutes\": 5,\n  \"timeZone\": \"America/Chicago\",\n  \"enabled\": false,\n  \"reason\": \"newman {{runId}}\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 409\", () => pm.response.to.have.status(409));",
+         "pm.test(\"errorCode SCHEDULE_NAME_TAKEN\", () => pm.expect(pm.response.json().errorCode).to.eql(\"SCHEDULE_NAME_TAKEN\"));",
+         "pm.test(\"RFC 9457 problem+json\", () => pm.expect(pm.response.headers.get(\"Content-Type\")).to.include(\"application/problem+json\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Run now: the switched-off schedule starts Kai's task",
+     "request": {
+      "method": "POST",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{gov}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/schedules/{{schId}}/run-now"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 202\", () => pm.response.to.have.status(202));",
+         "const j = pm.response.json();",
+         "pm.test(\"j.status = QUEUED\", () => pm.expect(j.status).to.eql(\"QUEUED\"));",
+         "pm.test(\"j.agent.code = inventory-controller\", () => pm.expect(j.agent.code).to.eql(\"inventory-controller\"));",
+         "pm.collectionVariables.set(\"sr1\", j.runId);"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Kai finishes the scheduled task",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{viewer}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/runs/{{sr1}}"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "let j = {}; try { j = pm.response.json(); } catch (e) {}",
+         "const polls = Number(pm.collectionVariables.get('polls') || 0);",
+         "if (!(['COMPLETED','FAILED','TIMED_OUT'].includes(j.status)) && polls < 60) { pm.collectionVariables.set('polls', polls + 1); const t = Date.now() + 1000; while (Date.now() < t) {} pm.execution.setNextRequest(pm.info.requestName); return; }",
+         "pm.collectionVariables.set('polls', 0);",
+         "pm.test(\"reached: ['COMPLETED','FAILED','TIMED_OUT'].includes(j.status)\", () => pm.expect(['COMPLETED','FAILED','TIMED_OUT'].includes(j.status)).to.be.true);",
+         "pm.test(\"j.status = COMPLETED\", () => pm.expect(j.status).to.eql(\"COMPLETED\"));",
+         "pm.test(\"j.toolCalls.map(t => t.tool) = ['get_item_availability']\", () => pm.expect(j.toolCalls.map(t => t.tool)).to.eql([\"get_item_availability\"]));",
+         "pm.test(\"j.events[0].title = Task from Schedule: newman check {{runId}}\", () => pm.expect(j.events[0].title).to.eql(pm.variables.replaceIn(\"Task from Schedule: newman check {{runId}}\")));",
+         "pm.test(\"j.events[0].detail.trigger = SCHEDULE\", () => pm.expect(j.events[0].detail.trigger).to.eql(\"SCHEDULE\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "The schedule remembers the run",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{viewer}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/schedules/{{schId}}"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "pm.test(\"j.lastOutcome = STARTED\", () => pm.expect(j.lastOutcome).to.eql(\"STARTED\"));",
+         "pm.test(\"j.lastRunId = {{sr1}}\", () => pm.expect(j.lastRunId).to.eql(pm.variables.replaceIn(\"{{sr1}}\")));",
+         "pm.test(\"j.startedCount = 1\", () => pm.expect(j.startedCount).to.eql(1));",
+         "pm.test(\"j.fires[0].kind = RUN_NOW\", () => pm.expect(j.fires[0].kind).to.eql(\"RUN_NOW\"));",
+         "pm.test(\"j.fires[0].runId = {{sr1}}\", () => pm.expect(j.fires[0].runId).to.eql(pm.variables.replaceIn(\"{{sr1}}\")));",
+         "pm.test(\"j.enabled = False\", () => pm.expect(j.enabled).to.eql(false));",
+         "pm.test(\"j.nextRunAt = None\", () => pm.expect(j.nextRunAt).to.eql(null));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "NEG an operator cannot switch it on",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{op}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/schedules/{{schId}}/enable",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"reason\": \"operator tries\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 403\", () => pm.response.to.have.status(403));",
+         "pm.test(\"errorCode FORBIDDEN\", () => pm.expect(pm.response.json().errorCode).to.eql(\"FORBIDDEN\"));",
+         "pm.test(\"RFC 9457 problem+json\", () => pm.expect(pm.response.headers.get(\"Content-Type\")).to.include(\"application/problem+json\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "The governor switches it on",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{gov}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/schedules/{{schId}}/enable",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"reason\": \"newman on\",\n  \"rowVersion\": \"{{schRv}}\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "pm.test(\"j.enabled = True\", () => pm.expect(j.enabled).to.eql(true));",
+         "pm.test(\"next run in the future\", () => pm.expect(j.nextRunAt && new Date(j.nextRunAt) > new Date()).to.be.true);",
+         "pm.test(\"local time shown\", () => pm.expect(!!j.nextRunLocal).to.be.true);",
+         "pm.collectionVariables.set(\"schRvOld\", pm.collectionVariables.get('schRv'));",
+         "pm.collectionVariables.set(\"schRv\", j.rowVersion);"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "NEG already on",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{gov}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/schedules/{{schId}}/enable",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"reason\": \"newman again\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 409\", () => pm.response.to.have.status(409));",
+         "pm.test(\"errorCode NO_CHANGE\", () => pm.expect(pm.response.json().errorCode).to.eql(\"NO_CHANGE\"));",
+         "pm.test(\"RFC 9457 problem+json\", () => pm.expect(pm.response.headers.get(\"Content-Type\")).to.include(\"application/problem+json\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "The governor changes it to hourly at :45",
+     "request": {
+      "method": "PUT",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{gov}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/schedules/{{schId}}",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"frequency\": \"HOURLY\",\n  \"atMinute\": 45,\n  \"reason\": \"newman hourly\",\n  \"rowVersion\": \"{{schRv}}\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "pm.test(\"j.when = Every hour at :45 (America/Chicago)\", () => pm.expect(j.when).to.eql(\"Every hour at :45 (America/Chicago)\"));",
+         "pm.test(\"next run at minute 45\", () => pm.expect(j.nextRunAt.substr(14, 2) === '45').to.be.true);"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "NEG stale schedule row version",
+     "request": {
+      "method": "PUT",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{gov}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/schedules/{{schId}}",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"atMinute\": 50,\n  \"reason\": \"newman stale\",\n  \"rowVersion\": \"{{schRvOld}}\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 409\", () => pm.response.to.have.status(409));",
+         "pm.test(\"errorCode STALE_VERSION\", () => pm.expect(pm.response.json().errorCode).to.eql(\"STALE_VERSION\"));",
+         "pm.test(\"RFC 9457 problem+json\", () => pm.expect(pm.response.headers.get(\"Content-Type\")).to.include(\"application/problem+json\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "The governor switches it off",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{gov}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/schedules/{{schId}}/disable",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"reason\": \"newman off\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "pm.test(\"j.enabled = False\", () => pm.expect(j.enabled).to.eql(false));",
+         "pm.test(\"j.nextRunAt = None\", () => pm.expect(j.nextRunAt).to.eql(null));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "NEG GLOBEX cannot see an ACME schedule",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{gxOp}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/schedules/{{schId}}"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 404\", () => pm.response.to.have.status(404));",
+         "pm.test(\"errorCode SCHEDULE_NOT_FOUND\", () => pm.expect(pm.response.json().errorCode).to.eql(\"SCHEDULE_NOT_FOUND\"));",
+         "pm.test(\"RFC 9457 problem+json\", () => pm.expect(pm.response.headers.get(\"Content-Type\")).to.include(\"application/problem+json\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Platform support reads ACME's schedules",
+     "request": {
+      "method": "GET",
+      "header": [
+       {
+        "key": "X-Tenant-Id",
+        "value": "7c9e6679-7425-40de-944b-e07fc1f90ae7"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{pSupport}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/schedules"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "pm.test(\"ACME's schedules\", () => pm.expect(j.some(s => s.name === 'Holds review')).to.be.true);"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "NEG platform support cannot run one",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "X-Tenant-Id",
+        "value": "7c9e6679-7425-40de-944b-e07fc1f90ae7"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{pSupport}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/schedules/{{schId}}/run-now"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 403\", () => pm.response.to.have.status(403));",
+         "pm.test(\"errorCode FORBIDDEN\", () => pm.expect(pm.response.json().errorCode).to.eql(\"FORBIDDEN\"));",
+         "pm.test(\"RFC 9457 problem+json\", () => pm.expect(pm.response.headers.get(\"Content-Type\")).to.include(\"application/problem+json\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "The governor archives it",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{gov}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/schedules/{{schId}}/archive",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"reason\": \"newman done\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "pm.test(\"j.status = ARCHIVED\", () => pm.expect(j.status).to.eql(\"ARCHIVED\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "NEG an archived schedule does not run",
+     "request": {
+      "method": "POST",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{gov}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/schedules/{{schId}}/run-now"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 409\", () => pm.response.to.have.status(409));",
+         "pm.test(\"errorCode SCHEDULE_ARCHIVED\", () => pm.expect(pm.response.json().errorCode).to.eql(\"SCHEDULE_ARCHIVED\"));",
+         "pm.test(\"RFC 9457 problem+json\", () => pm.expect(pm.response.headers.get(\"Content-Type\")).to.include(\"application/problem+json\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Archived schedules are listed only when asked",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{viewer}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/schedules?archived=true"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "pm.test(\"listed\", () => pm.expect(j.some(s => s.scheduleId === Number(pm.collectionVariables.get('schId')) && s.status === 'ARCHIVED')).to.be.true);"
+        ]
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "8 Audit evidence",
    "item": [
     {
      "name": "The runtime's events reached audit-service",
@@ -3818,7 +4713,7 @@
          "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
          "const items = pm.response.json().content || [];",
          "const types = items.map(i => i.eventType);",
-         "const wanted = [\"AgentRunQueued\", \"AgentRunStarted\", \"AgentRunWaiting\", \"AgentRunResumed\", \"AgentRunCompleted\", \"AgentRunFailed\", \"AgentRunCancelled\", \"AiEmployeePaused\", \"AiEmployeeResumed\", \"AiEmployeeVersionDeployed\"];",
+         "const wanted = [\"AgentScheduleCreated\", \"AgentScheduleFired\", \"AgentScheduleEnabled\", \"AgentScheduleChanged\", \"AgentScheduleDisabled\", \"AgentScheduleArchived\", \"AgentRunQueued\", \"AgentRunStarted\", \"AgentRunWaiting\", \"AgentRunResumed\", \"AgentRunCompleted\", \"AgentRunFailed\", \"AgentRunCancelled\", \"AiEmployeePaused\", \"AiEmployeeResumed\", \"AiEmployeeVersionDeployed\"];",
          "const missing = wanted.filter(w => !types.includes(w));",
          "const polls = Number(pm.collectionVariables.get('polls') || 0);",
          "if (missing.length && polls < 30) { pm.collectionVariables.set('polls', polls + 1); const until = Date.now() + 1000; while (Date.now() < until) {} pm.execution.setNextRequest(pm.info.requestName); return; }",

@@ -40,6 +40,7 @@ from .outbox import OutboxRelay
 from .queries import Queries
 from .registry import Registry
 from .runs import Runtime
+from .schedules import Scheduler, Schedules
 from .security import JwtVerifier
 from .tools import McpTools
 from .ui import bp as ui_bp
@@ -63,6 +64,8 @@ class Context:
         self.tokens = tokens or TokenSource(settings)
         self.runtime = Runtime(settings, orch_db, self.registry, self.tokens, tools or McpTools(settings), brain or ClaudeBrain(settings))
         self.queries = Queries(orch_db, self.registry)
+        self.schedules = Schedules(registry_db, self.registry, self.runtime, orch_db, settings.issuer)
+        self.scheduler: Scheduler | None = None
         self.consumers: list = []
         self.relays: list[OutboxRelay] = []
         self.sweeper: Sweeper | None = None
@@ -98,6 +101,7 @@ class Context:
             out[name] = {r["publish_status"]: r["n"] for r in rows}
         return {"consumers": {c._name: {"applied": c.applied, "lastError": c.last_error} for c in self.consumers}, "outbox": out,
                 "relayErrors": [r.last_error for r in self.relays if r.last_error], "sweeper": self.sweeper.totals if self.sweeper else {},
+                "scheduler": {"totals": self.scheduler.totals, "lastError": self.scheduler.last_error} if self.scheduler else {},
                 "workers": {"count": len(self.runtime._threads), "processed": self.runtime.processed, "lastError": self.runtime.last_error}}
 
 
@@ -179,6 +183,9 @@ def build_app(settings: Settings | None = None, start_workers: bool = True, tool
                 c.start()
             ctx.sweeper = Sweeper(ctx.runtime)
             ctx.sweeper.start()
+            if settings.scheduler_enabled:
+                ctx.scheduler = Scheduler(ctx.schedules)
+                ctx.scheduler.start()
             ctx.runtime.start_workers()
         state["ready"] = True
         log.info("agent-runtime %s ready on %s (profile %s, %d workers, llm-gateway %s, mcp-gateway %s)", VERSION, settings.public_url,
@@ -188,7 +195,7 @@ def build_app(settings: Settings | None = None, start_workers: bool = True, tool
         finally:
             state["ready"] = False
             await anyio.to_thread.run_sync(ctx.runtime.stop_workers)
-            for worker in [ctx.sweeper, *ctx.consumers, *ctx.relays]:
+            for worker in [ctx.scheduler, ctx.sweeper, *ctx.consumers, *ctx.relays]:
                 if worker:
                     await anyio.to_thread.run_sync(worker.stop)
             reg.close()

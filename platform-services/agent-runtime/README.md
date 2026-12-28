@@ -115,6 +115,31 @@ audit trail and the events carry ids, statuses and counts.
 | platform-admin / platform-support (X-Tenant-Id) | yes | no (employees work for their tenant's people) | admin | platform-admin |
 | AI agents (role ai-agent) | refused: they work inside the runtime | | | |
 
+Schedules: everyone who may read sees them; only ai-governance-admin, tenant-admin and platform-admin create, change,
+switch on and off, archive and **Run now** (a schedule spends the employee's Claude budget with no person watching).
+
+## Schedules
+
+An employee can start a set task by itself at set times (`agent_schedule`, folder `db/registry`, migration V4). Four
+simple choices, each in a time zone: every N minutes (5 to 1440), every hour at minute M, every day at HH:MM, weekdays
+(Mon-Fri) at HH:MM. No cron text. Business-event triggers (`agent_trigger`) wait for Phase 3.
+
+- The scheduler is a thread in the runtime (`SCM_AGENT_SCHEDULER_ENABLED`, default true) that looks every 15 seconds.
+  When a schedule is due it moves the next due time on and commits **before** it starts the run, so each due time fires
+  once, also with several runtimes (`FOR UPDATE SKIP LOCKED`).
+- A due time is not run late: more than 10 minutes late (the runtime was down) it is recorded as MISSED. It is skipped
+  while the employee is paused (SKIPPED_PAUSED) and while the schedule's previous run is still going, also when it waits
+  for an approval (SKIPPED_STILL_RUNNING). Runs never pile up.
+- The run is an ordinary run: trigger `SCHEDULE`, started by "Schedule: <name>", with run scope `SCHEDULE=<id>`; it
+  proposes and waits for people like any other.
+- Every due time, skip and Run now is a row of `agent_schedule_fire` (append-only) and an event
+  (AgentScheduleFired / AgentScheduleSkipped); creating, changing, switching and archiving are in `business_audit` and
+  the audit trail (AgentScheduleCreated / Changed / Enabled / Disabled / Archived), each with the governor's reason.
+- **Run now** starts the task at once, on or off, without moving the next due time: how a governor tries a schedule.
+- The schedule follows the employee's active version. Each ACME employee comes with one demo schedule, switched
+  **off**: Riley "Morning stock check" (weekdays 08:00), Morgan "Backorder review" (daily 09:00), Kai "Holds review"
+  (daily 07:30), America/Chicago.
+
 ## REST API (`/api/v1`, bearer tokens with audience `scm-agent-runtime`)
 
 | Method | Path | |
@@ -130,6 +155,12 @@ audit trail and the events carry ids, statuses and counts.
 | GET | `/runs/{id}` | the run with its timeline, colleague runs, model calls, tool calls, approval waits, history, nodes, checkpoints |
 | GET | `/runs/{id}/events?after=n` | status and the timeline after entry n (what the live view polls) |
 | POST | `/runs/{id}/cancel` | `{"reason"?}` |
+| GET | `/schedules?agent=&archived=true`, `/agents/{code}/schedules` | schedules with when, next run (UTC and local), last outcome and run |
+| POST | `/agents/{code}/schedules` | `{"name", "task", "frequency", "intervalMinutes" \| "atMinute" \| "atTime", "timeZone", "enabled", "reason"}`: 201 |
+| GET | `/schedules/{id}` | the schedule with its last 25 due times and what happened |
+| PUT | `/schedules/{id}` | change any of the fields above: `{..., "reason", "rowVersion"?}` |
+| POST | `/schedules/{id}/enable`, `/disable`, `/archive` | `{"reason", "rowVersion"?}` |
+| POST | `/schedules/{id}/run-now` | starts its task now: 202 with `runId` and `Location` |
 | GET | `/tenants` | platform staff |
 
 Errors are RFC 9457 `application/problem+json` with `errorCode`, `correlationId` and `timestamp`, plus `violations` for
@@ -148,6 +179,9 @@ renders with the page's own template.
 - **Runs**, and the **live view** of one run: Claude's reasoning, each Claude call (linked to its cost in llm-gateway),
   each tool call and result, the proposal with a button to the approval inbox, the decision with a link to what was
   created, the colleague's linked run, and the final answer.
+- **Schedules**: every schedule, when it runs next and what it did last; a page per schedule with its history (each
+  due time: started, skipped or missed, with the run) and, for governors, switch on/off, change, Run now and archive.
+  The employee's page lists its schedules.
 - **Intern guide**: what an AI employee is, the three doors, one run step by step, how to try it in the browser.
 
 A yellow banner says when llm-gateway runs **Simulated Claude**. The employees then answer with stand-in text and call
@@ -160,13 +194,13 @@ Send button as well.
 
 `SCM_AGENT_RUNTIME_PORT` (7120), `SCM_LLM_GATEWAY_URL` (http://localhost:7119), `SCM_MCP_GATEWAY_URL`
 (http://localhost:7117), `SCM_AGENT_EFFORT` (medium), `SCM_AGENT_MAX_TOKENS` (8000), `SCM_AGENT_WORKERS` (4),
-`SCM_AGENT_LEASE_SECONDS` (180), `SCM_AGENT_RUNTIME_WEB_CLIENT_SECRET`.
+`SCM_AGENT_LEASE_SECONDS` (180), `SCM_AGENT_SCHEDULER_ENABLED` (true), `SCM_AGENT_RUNTIME_WEB_CLIENT_SECRET`.
 
 Each employee's client secret is `SCM_AGENT_<TENANT>_<CODE>_SECRET`; mcp-gateway's realm additions created these.
 
 ## Developers
 
-- Tests: `uv run pytest`. 19 tests, in-process, against `scm_ai_agent_registry_pytest_db` and
+- Tests: `uv run pytest`. 25 tests, in-process, against `scm_ai_agent_registry_pytest_db` and
   `scm_ai_orchestration_pytest_db`, with a scripted Claude, scripted MCP tools and a stand-in Keycloak. They cost
   nothing and use no network.
 - API tests: `tools/api-testing/run-agent-runtime.sh` (93 requests, about 320 assertions). These run against the real gateways, the approval

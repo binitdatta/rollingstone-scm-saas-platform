@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% import "macros.html" as m %}
+{% block title %}Schedules{% endblock %}
+{% block band %}{{ m.band('Schedules', 'bi-calendar-week', 'AI employees that start a set task by themselves, at set times. Only AI governance creates, changes and switches them on.') }}{% endblock %}
+{% block content %}
+{{ m.scope_bar(scope, scopes, csrf, actor) }}
+<div class="card mb-3"><div class="tc-table-wrap"><table class="table table-tc align-middle mb-0">
+    <thead><tr><th>Schedule</th><th>AI employee</th><th>When</th><th>On?</th><th>Next run</th><th>Last time</th><th class="text-end">Runs · skipped</th></tr></thead><tbody>
+    {% for s in items %}
+    <tr><td class="scm-task-cell"><a href="/ui/schedules/{{ s.scheduleId }}">{{ s.name }}</a><div class="small text-secondary">{{ s.task|truncate(90) }}</div></td>
+        <td>{{ m.who(s.agent) }}{% if not s.agent.active %}<div>{{ m.status('PAUSED') }}</div>{% endif %}</td>
+        <td class="small">{{ s.when }}</td>
+        <td>{{ m.status('ON' if s.enabled else 'OFF') }}</td>
+        <td class="small">{{ s.nextRunLocal or '-' }}</td>
+        <td class="small">{% if s.lastOutcome %}{{ m.status(s.lastOutcome) }}<div class="text-secondary">{{ s.lastDueLocal }}</div>{% if s.lastRunId %}<a href="/ui/runs/{{ s.lastRunId }}">its last run</a>{% endif %}{% else %}<span class="text-secondary">never</span>{% endif %}</td>
+        <td class="text-end tc-num">{{ s.startedCount }} · {{ s.skippedCount }}</td></tr>
+    {% else %}{{ m.empty(7, 'No schedules yet.') }}{% endfor %}
+</tbody></table></div></div>
+
+{% if can_govern and scope %}
+<div class="card"><div class="card-header fw-semibold"><i class="bi bi-plus-circle me-1"></i>New schedule</div><div class="card-body">
+<form method="post" action="/ui/schedules">
+    <input type="hidden" name="_csrf" value="{{ csrf }}">
+    <div class="row g-2 mb-2">
+        <div class="col-md-4"><label class="form-label small" for="agent">AI employee</label>
+            <select id="agent" name="agent" class="form-select form-select-sm" required>
+            {% for a in agents %}<option value="{{ a.code }}">{{ a.name }} ({{ a.title }})</option>{% endfor %}</select></div>
+        <div class="col-md-8"><label class="form-label small" for="name">Name</label>
+            <input id="name" name="name" class="form-control form-control-sm" required minlength="3" maxlength="100" placeholder="e.g. Afternoon stock check"></div>
+    </div>
+    <label class="form-label small" for="task">The task, as a person would type it in the chat</label>
+    <textarea id="task" name="task" class="form-control form-control-sm mb-2" rows="3" required minlength="5" maxlength="4000"
+              placeholder="e.g. List the active inventory holds at DC-CHI and point out any that look old. Do not propose anything."></textarea>
+    {% include "ui/_schedule_when.html" %}
+    <div class="row g-2 align-items-end">
+        <div class="col-md-8"><label class="form-label small" for="reason">Why</label>
+            <input id="reason" name="reason" class="form-control form-control-sm" required minlength="3" maxlength="500" placeholder="e.g. daily check before the morning meeting"></div>
+        <div class="col-md-2 form-check ms-2 mb-1"><input class="form-check-input" type="checkbox" id="enabled" name="enabled" value="on">
+            <label class="form-check-label small" for="enabled">Switch it on now</label></div>
+        <div class="col-md-auto"><button class="btn btn-sm btn-primary" type="submit"><i class="bi bi-calendar-plus me-1"></i>Create schedule</button></div>
+    </div>
+    <div class="form-text">Left off, it runs only when someone clicks Run now on its page. Each run spends the employee's Claude budget, with no person watching.</div>
+</form>
+</div></div>
+{% elif scope %}
+<p class="small text-secondary">AI governance (ai-governance-admin), tenant admins and platform admins create and change schedules. You can look at everything here.</p>
+{% endif %}
+{% endblock %}

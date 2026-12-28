@@ -7,7 +7,8 @@ everyone out); the browser only holds a random, signed session id. Every form ca
 the Content-Security-Policy forbids them; the live view is static/js/run-live.js, which polls /ui/runs/<id>/live.json.
 
 Pages: overview (the AI employees, what they are doing, what waits for a person), AI employees (each one's job, tools,
-colleagues, instructions and versions; governors pause, resume and change them), the chat with one employee (give it a
+colleagues, instructions and versions; governors pause, resume and change them), schedules (an employee starts a set
+task by itself at set times; governors create, change, switch on and off, and run them now), the chat with one employee (give it a
 task, see your earlier tasks and its answers), runs, and the live view of one run (Claude's reasoning, every tool call,
 the proposal and the person's decision, the colleague it asked, the final answer).
 """
@@ -28,6 +29,7 @@ from flask import Blueprint, abort, current_app, g, jsonify, redirect, render_te
 from . import api as ops
 from .errors import ApiError, NotFound
 from .queries import STATUSES
+from .schedules import COMMON_ZONES
 from .security import READER_ROLES, Actor, AuthError
 
 bp = Blueprint("ui", __name__)
@@ -322,7 +324,7 @@ def agent(code: str):
     d["mayGiveTasks"] = ops.can_assign(g.actor, p)
     runs = scm().queries.runs(t["tenantId"], agent=code, size=10)["content"]
     names = {x.code: x for x in scm().registry.profiles(t["tenantId"])}
-    return render_template("ui/agent.html", **_base(t, a=d, runs=runs, names=names))
+    return render_template("ui/agent.html", **_base(t, a=d, runs=runs, names=names, schedules=scm().schedules.list(t["tenantId"], code)))
 
 
 @bp.post("/ui/agents/<code>/pause")
@@ -371,6 +373,73 @@ def agent_identity(code: str):
     else:
         flash("danger", f"{out['clientId']}: {out['status']}. " + " ".join(out["problems"]))
     return redirect(url_for("ui.agent", code=code))
+
+
+# ---------------------------------------------------------------------- schedules
+def _schedule_form(f) -> dict:
+    return {k: f.get(k, "") for k in ("name", "task", "frequency", "intervalMinutes", "atMinute", "atTime", "timeZone", "reason")} | {
+        "rowVersion": f.get("rowVersion") or None}
+
+
+@bp.get("/ui/schedules")
+@page()
+def schedules():
+    t = scope()
+    items = scm().schedules.list(t["tenantId"]) if t else []
+    agents_ = scm().registry.profiles(t["tenantId"]) if t else []
+    return render_template("ui/schedules.html", **_base(t, items=items, agents=agents_, zones=COMMON_ZONES))
+
+
+@bp.post("/ui/schedules")
+@page()
+def schedule_create():
+    t = scope()
+    ops.require_govern(g.actor)
+    body = _schedule_form(request.form) | {"enabled": request.form.get("enabled") == "on"}
+    out = scm().schedules.create(t["tenantId"], request.form.get("agent", ""), g.actor, str(uuid.uuid4()), body)
+    flash("success", f"Schedule '{out['name']}' for {out['agent']['name']} is created and {'on: next run ' + out['nextRunLocal'] if out['enabled'] else 'off'}.")
+    return redirect(url_for("ui.schedule", schedule_id=out["scheduleId"]))
+
+
+@bp.get("/ui/schedules/<schedule_id>")
+@page()
+def schedule(schedule_id: str):
+    t = scope()
+    if not t:
+        raise NotFound("Choose a tenant first")
+    return render_template("ui/schedule.html", **_base(t, s=scm().schedules.get(t["tenantId"], schedule_id), zones=COMMON_ZONES))
+
+
+@bp.post("/ui/schedules/<schedule_id>/change")
+@page()
+def schedule_change(schedule_id: str):
+    t = scope()
+    ops.require_govern(g.actor)
+    out = scm().schedules.change(t["tenantId"], schedule_id, g.actor, str(uuid.uuid4()), _schedule_form(request.form))
+    flash("success", f"Saved. {out['when']}" + (f"; next run {out['nextRunLocal']}." if out["enabled"] else "; it is switched off."))
+    return redirect(url_for("ui.schedule", schedule_id=schedule_id))
+
+
+@bp.post("/ui/schedules/<schedule_id>/<action>")
+@page()
+def schedule_action(schedule_id: str, action: str):
+    t = scope()
+    ops.require_govern(g.actor)
+    s = scm().schedules
+    f = _schedule_form(request.form)
+    corr = str(uuid.uuid4())
+    if action in ("enable", "disable"):
+        out = s.set_enabled(t["tenantId"], schedule_id, action == "enable", g.actor, corr, f)
+        flash("success", f"Switched on: next run {out['nextRunLocal']}." if out["enabled"] else "Switched off: it does not run until someone switches it on.")
+    elif action == "archive":
+        s.archive(t["tenantId"], schedule_id, g.actor, corr, f)
+        flash("info", "Archived: it no longer runs. Its history stays.")
+    elif action == "run-now":
+        out = s.run_now(t["tenantId"], schedule_id, g.actor, corr)
+        return redirect(url_for("ui.run", run_id=out["runId"]))
+    else:
+        abort(404)
+    return redirect(url_for("ui.schedule", schedule_id=schedule_id))
 
 
 def _opt_int(v) -> int | None:

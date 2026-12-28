@@ -8,6 +8,7 @@ DecisionSync     scm.approval-inbox.events.v1: a person approved, rejected, or t
                  the run waiting for that proposal hears it (agent_runtime.runs.Runtime.on_decision).
 ProposalSync     scm.mcp-gateway.events.v1: a proposal withdrawn or expired at the gateway -> the same.
 Sweeper          every 15 s: runs of dead workers queued again, approval waits past their expiry, runs past their deadline.
+Scheduler        every 15 s (agent_runtime.schedules): due schedules start their employee's set task.
 """
 from __future__ import annotations
 
@@ -17,12 +18,13 @@ import threading
 import uuid
 from typing import Callable
 
-from .catalog import CATALOG, provision_registry, provision_workflow
+from .catalog import CATALOG, SEED_SCHEDULES, provision_registry, provision_workflow
 from .config import PLATFORM_TENANT, Settings
 from .db import Database
 from .identity import AgentIdentity, TokenSource
 from .outbox import now_utc
 from .registry import Registry
+from .schedules import seed as seed_schedules
 
 log = logging.getLogger(__name__)
 CONSUMER = "agent-runtime-tenant-sync"
@@ -39,6 +41,8 @@ def provision(settings: Settings, reg: Database, orch: Database, tenant_id: str,
         n = provision_workflow(cur, tenant_id)
     with reg.tx() as cur:
         n += provision_registry(cur, tenant_id, tenant_code, settings.issuer)
+    with reg.tx() as cur:    # the demo schedules, switched off (also for employees provisioned before schedules existed)
+        n += seed_schedules(cur, tenant_id, tenant_code, SEED_SCHEDULES)
     return n
 
 

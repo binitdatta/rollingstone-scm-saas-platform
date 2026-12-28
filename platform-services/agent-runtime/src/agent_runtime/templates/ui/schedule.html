@@ -1,0 +1,76 @@
+{% extends "base.html" %}
+{% import "macros.html" as m %}
+{% block title %}{{ s.name }}{% endblock %}
+{% block band %}{% call m.band(s.name, 'bi-calendar-week', s.agent.title ~ ' · ' ~ s.when) %}<li class="breadcrumb-item"><a href="/ui/schedules">Schedules</a></li>{% endcall %}{% endblock %}
+{% block content %}
+{{ m.scope_bar(scope, scopes, csrf, actor) }}
+<div class="row g-3 mb-3">
+    <div class="col-lg-5"><div class="card h-100"><div class="card-body">
+        <div class="mb-3">{{ m.who(s.agent) }}</div>
+        <dl class="scm-kv small">
+            <dt>On?</dt><dd>{{ m.status('ON' if s.enabled else 'OFF') }}{% if s.status == 'ARCHIVED' %} {{ m.status('ARCHIVED') }}{% endif %}</dd>
+            <dt>When</dt><dd>{{ s.when }}</dd>
+            <dt>Next run</dt><dd>{{ s.nextRunLocal or ('- (switched off)' if not s.enabled else '-') }}{% if s.nextRunAt %}<div class="text-secondary">{{ m.ts(s.nextRunAt) }} UTC</div>{% endif %}</dd>
+            <dt>Last time</dt><dd>{% if s.lastOutcome %}{{ m.status(s.lastOutcome) }} {{ s.lastDueLocal or '' }}{% else %}never{% endif %}</dd>
+            <dt>Runs started</dt><dd class="tc-num">{{ s.startedCount }}</dd>
+            <dt>Skipped or missed</dt><dd class="tc-num">{{ s.skippedCount }}</dd>
+            <dt>The employee</dt><dd>{{ m.status('ACTIVE' if s.agent.active else 'PAUSED') }} <a href="/ui/agents/{{ s.agent.code }}">its page</a></dd>
+            <dt>Changed</dt><dd>{{ m.ts(s.updatedAt) }} <span class="text-secondary">by {{ s.updatedBy }}</span></dd>
+        </dl>
+        <div class="tc-eyebrow">The task</div>
+        <pre class="scm-json scm-instructions">{{ s.task }}</pre>
+        {% if s.lastRunId %}<a class="btn btn-sm btn-outline-primary" href="/ui/runs/{{ s.lastRunId }}"><i class="bi bi-activity me-1"></i>Open its last run</a>{% endif %}
+    </div></div></div>
+    <div class="col-lg-7"><div class="card h-100"><div class="card-header fw-semibold"><i class="bi bi-sliders me-1"></i>Governance</div><div class="card-body">
+    {% if can_govern and s.status != 'ARCHIVED' %}
+        <div class="row g-3 mb-4">
+            <div class="col-md-6"><form method="post" action="/ui/schedules/{{ s.scheduleId }}/{{ 'disable' if s.enabled else 'enable' }}">
+                <input type="hidden" name="_csrf" value="{{ csrf }}"><input type="hidden" name="rowVersion" value="{{ s.rowVersion }}">
+                <label class="form-label small fw-semibold" for="onReason">Switch it {{ 'off' if s.enabled else 'on' }}: why?</label>
+                <div class="input-group input-group-sm"><input id="onReason" class="form-control" name="reason" required minlength="3" maxlength="500"
+                    placeholder="{{ 'e.g. not needed over the holidays' if s.enabled else 'e.g. start the daily check' }}">
+                    <button class="btn {{ 'btn-outline-danger' if s.enabled else 'btn-outline-success' }}" type="submit">{{ 'Switch off' if s.enabled else 'Switch on' }}</button></div>
+            </form></div>
+            <div class="col-md-6"><form method="post" action="/ui/schedules/{{ s.scheduleId }}/run-now">
+                <input type="hidden" name="_csrf" value="{{ csrf }}">
+                <div class="form-label small fw-semibold">Try it</div>
+                <button class="btn btn-sm btn-primary" type="submit" {{ 'disabled' if not s.agent.active }}><i class="bi bi-play-fill me-1"></i>Run now</button>
+                <div class="form-text">Starts the task at once, whether the schedule is on or off. The next time it is due stays as it is.</div>
+            </form></div>
+        </div>
+        <form method="post" action="/ui/schedules/{{ s.scheduleId }}/change" class="mb-4">
+            <input type="hidden" name="_csrf" value="{{ csrf }}"><input type="hidden" name="rowVersion" value="{{ s.rowVersion }}">
+            <div class="fw-semibold small mb-2">Change it</div>
+            <label class="form-label small" for="name">Name</label>
+            <input id="name" name="name" class="form-control form-control-sm mb-2" required minlength="3" maxlength="100" value="{{ s.name }}">
+            <label class="form-label small" for="task">The task</label>
+            <textarea id="task" name="task" class="form-control form-control-sm mb-2" rows="4" required minlength="5" maxlength="4000">{{ s.task }}</textarea>
+            {% include "ui/_schedule_when.html" %}
+            <label class="form-label small" for="changeReason">Why</label>
+            <input id="changeReason" class="form-control form-control-sm mb-2" name="reason" required minlength="3" maxlength="500" placeholder="e.g. an hour earlier">
+            <button class="btn btn-sm btn-primary" type="submit"><i class="bi bi-save me-1"></i>Save</button>
+        </form>
+        <form method="post" action="/ui/schedules/{{ s.scheduleId }}/archive">
+            <input type="hidden" name="_csrf" value="{{ csrf }}"><input type="hidden" name="rowVersion" value="{{ s.rowVersion }}">
+            <label class="form-label small fw-semibold" for="archiveReason">Archive it (it stops for good; its history stays)</label>
+            <div class="input-group input-group-sm"><input id="archiveReason" class="form-control" name="reason" required minlength="3" maxlength="500" placeholder="e.g. replaced by the hourly check">
+                <button class="btn btn-outline-secondary" type="submit">Archive</button></div>
+        </form>
+    {% elif s.status == 'ARCHIVED' %}
+        <p class="small text-secondary mb-0">This schedule is archived: it no longer runs. Its history stays below.</p>
+    {% else %}
+        <p class="small text-secondary mb-0">AI governance (ai-governance-admin), tenant admins and platform admins switch schedules on and off, change them and run them now.
+            A schedule spends the employee's Claude budget with no person watching.</p>
+    {% endif %}
+    </div></div></div>
+</div>
+
+<div class="card"><div class="card-header fw-semibold"><i class="bi bi-clock-history me-1"></i>What it did</div>
+    <div class="tc-table-wrap"><table class="table table-tc table-sm align-middle mb-0">
+        <thead><tr><th>Due ({{ s.timeZone }})</th><th>How</th><th>What happened</th><th>Run</th><th>Fired (UTC)</th></tr></thead><tbody>
+        {% for f in s.fires %}<tr><td class="small">{{ f.dueLocal }}</td><td class="small">{{ 'Run now' if f.kind == 'RUN_NOW' else 'on schedule' }}</td>
+            <td>{{ m.status(f.outcome) }}<div class="small text-secondary">{{ f.detail or f.outcomeText }}</div></td>
+            <td>{% if f.runId %}<a href="/ui/runs/{{ f.runId }}">open the run</a>{% else %}-{% endif %}</td><td class="small">{{ m.ts(f.firedAt) }}</td></tr>
+        {% else %}{{ m.empty(5, 'Nothing yet: it has not been due, and nobody clicked Run now.') }}{% endfor %}
+    </tbody></table></div></div>
+{% endblock %}

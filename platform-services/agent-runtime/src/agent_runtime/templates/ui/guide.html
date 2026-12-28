@@ -36,6 +36,9 @@
                 <li>The right person opens the inbox, reads the proposal, and approves or rejects it. The run wakes up by itself and Claude learns the outcome.</li>
                 <li><strong>Finish</strong>: Claude writes a short final report. If something was created, the timeline links to it in the SCM service.</li>
             </ol>
+            <p class="small text-secondary mb-0">A run can also start by itself: a <a href="/ui/schedules">schedule</a> gives an employee the same task at set times
+                (for example weekdays at 08:00). It is started by "Schedule: &lt;name&gt;" and works exactly like a task a person typed.
+                Only AI governance switches schedules on.</p>
         </div></div>
         <div class="card mb-3"><div class="card-body">
             <h2 class="h5 fw-bold">Try it (all in the browser)</h2>
@@ -58,6 +61,7 @@
             <div class="tc-eyebrow">Words you will meet</div>
             <dl class="mb-0">
                 <dt>Run</dt><dd>One task, from the request to the final answer.</dd>
+                <dt>Schedule</dt><dd>A set task an employee starts by itself at set times. Off until AI governance switches it on.</dd>
                 <dt>Tool call</dt><dd>The employee asking an SCM service something, through mcp-gateway.</dd>
                 <dt>Proposal</dt><dd>A change the employee wants. It does nothing until a person approves it.</dd>
                 <dt>Checkpoint</dt><dd>The run's state saved after each step (LangGraph, in MySQL), so it can wait for hours and survive a restart.</dd>

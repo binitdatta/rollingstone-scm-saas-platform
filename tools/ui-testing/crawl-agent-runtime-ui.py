@@ -12,7 +12,10 @@ the timeline. Only against a SIMULATED llm-gateway (checked): the task carries a
 the purchase order proposal is approved in the approval inbox with scm-test-hitl-acme-buyer, as a buyer would, and the run
 must then finish with a link to the purchase order (one DRAFT PO per crawl).
 --forms CHANGES DATA and puts it back (as acme.ai.governor): pauses and resumes Morgan (order desk) through the
-employee page and checks Riley's identity, with the flash messages and the REST API after each step.
+employee page and checks Riley's identity, with the flash messages and the REST API after each step; switches the
+seeded "Holds review" schedule on and off again and changes nothing else about it.
+--fire (as acme.ai.governor, simulated Claude only, checked) creates a schedule "every 5 minutes" for Kai through the
+form, switched on, waits (up to 6 minutes) until the runtime's own scheduler starts it, follows the run, then archives it.
 With --user acme.viewer it checks that the pages offer neither the chat form nor governance forms.
 Python standard library only. Exit code 1 when a page or a step fails.
 """
@@ -26,6 +29,8 @@ ap.add_argument("--tenant", help="platform staff: switch the session to this ten
 ap.add_argument("--pages", nargs="*", help="only these paths (default: every page; /ui/tenants is for platform staff)")
 ap.add_argument("--chat", action="store_true", help="give Riley a task through the chat form and follow the live view (simulated Claude only)")
 ap.add_argument("--forms", action="store_true", help="pause and resume an employee and check an identity through the forms")
+ap.add_argument("--fire", action="store_true", help="create a 5-minute schedule, wait for the scheduler to start it, archive it "
+                "(simulated Claude only; takes up to 6 minutes)")
 ap.add_argument("--demos", action="store_true", help="click every scripted demo on the chat pages (simulated Claude only); "
                 "approves the purchase order proposal in the inbox as the buyer would (creates one DRAFT PO)")
 ap.add_argument("--inbox", default="http://localhost:7118")
@@ -137,17 +142,19 @@ runs = api("/api/v1/runs?size=100")["content"]
 ids = {"run": next((r["runId"] for r in runs if r["status"] == "COMPLETED" and not r["parentRunId"]), None),
        "child": next((r["runId"] for r in runs if r["parentRunId"]), None),
        "waited": next((r["runId"] for r in runs if r["status"] == "CANCELLED"), None),
-       "failed": next((r["runId"] for r in runs if r["status"] == "FAILED"), None)}
+       "failed": next((r["runId"] for r in runs if r["status"] == "FAILED"), None),
+       "schedule": next((x["scheduleId"] for x in api("/api/v1/schedules") if x["name"] == "Holds review"), None)}
 if args.tenant and args.tenant != "ACME":
     m = re.search(r'href="/ui/runs/([0-9a-f-]{36})"', main.get(BASE + "/ui/runs")[2])
-    ids = {"run": m.group(1) if m else None, "child": None, "waited": None, "failed": None}
+    m2 = re.search(r'href="/ui/schedules/(\d+)"', main.get(BASE + "/ui/schedules")[2])
+    ids = {"run": m.group(1) if m else None, "child": None, "waited": None, "failed": None, "schedule": m2.group(1) if m2 else None}
 staff = args.user.startswith("platform.")
 acme = not args.tenant or args.tenant == "ACME"
 employees = ["buyer", "order-desk", "inventory-controller"] if acme else ["buyer"]
 pages = args.pages or (["/", "/ui/dashboard", "/ui/agents"] + [f"/ui/agents/{e}" for e in employees] + [f"/ui/chat/{e}" for e in employees]
                        + ["/ui/runs", "/ui/runs?agent=buyer", "/ui/runs?status=COMPLETED", "/ui/runs?status=ACTIVE", "/ui/runs?mine=1", "/ui/runs?page=1",
                           "/ui/runs/{run}", "/ui/runs/{child}", "/ui/runs/{waited}", "/ui/runs/{failed}", "/ui/runs/{run}/live.json?after=0",
-                          "/ui/me", "/ui/guide"] + (["/ui/tenants"] if staff else []))
+                          "/ui/schedules", "/ui/schedules/{schedule}", "/ui/me", "/ui/guide"] + (["/ui/tenants"] if staff else []))
 for p in pages:
     missing = [k for k in re.findall(r"{(\w+)}", p) if ids.get(k) is None]
     if missing:
@@ -176,14 +183,21 @@ for p in pages:
     bad += bool(problem)
 
 if not staff and acme:
-    s, acts = main.posts("/ui/chat/buyer")
+    chat = main.get(BASE + "/ui/chat/buyer")[2]      # the demo cards stay as forms without buttons: count what can be sent
+    sendable = 'id="task"' in chat or "Run this demo" in chat or "Send this task" in chat
     may_task = args.user in ("acme.ai.operator", "acme.ai.governor", "acme.buyer", "acme.admin")
-    check(f"chat form for Riley: {'offered' if '/ui/chat/buyer' in acts else 'none'} (expected {'offered' if may_task else 'none'})",
-          ('/ui/chat/buyer' in acts) == may_task)
+    check(f"chat form for Riley: {'offered' if sendable else 'none'} (expected {'offered' if may_task else 'none'})", sendable == may_task)
     s, acts = main.posts("/ui/agents/order-desk")
     may_govern = args.user in ("acme.ai.governor", "acme.admin")
     offered = any(a.endswith("/pause") or a.endswith("/resume") for a in acts)
     check(f"governance forms: {'offered' if offered else 'none'} (expected {'offered' if may_govern else 'none'})", offered == may_govern)
+    s, acts = main.posts("/ui/schedules")
+    check(f"new schedule form: {'offered' if '/ui/schedules' in acts else 'none'} (expected {'offered' if may_govern else 'none'})",
+          ('/ui/schedules' in acts) == may_govern)
+    if ids["schedule"]:
+        s, acts = main.posts(f"/ui/schedules/{ids['schedule']}")
+        offered = any(a.endswith(("/enable", "/disable", "/run-now", "/change", "/archive")) for a in acts)
+        check(f"schedule forms: {'offered' if offered else 'none'} (expected {'offered' if may_govern else 'none'})", offered == may_govern)
 
 if args.chat:
     try:
@@ -302,11 +316,52 @@ if args.forms:
     step("pause Morgan through the form", main.form("/ui/agents/order-desk", "/pause", {"reason": "UI crawl: pause test"}), "is paused",
          lambda: status() == "PAUSED")
     page = main.get(BASE + "/ui/chat/order-desk")[2]
-    check("the chat says Morgan is paused and offers no form", "takes no new tasks" in page and 'action="/ui/chat/order-desk"' not in page)
+    check("the chat says Morgan is paused and offers nothing to send", "takes no new tasks" in page and 'id="task"' not in page
+          and "Run this demo" not in page and "Send this task" not in page)
     step("resume Morgan", main.form("/ui/agents/order-desk", "/resume", {"reason": "UI crawl: pause test done"}), "active again",
          lambda: status() == "ACTIVE")
     step("refused: a reason too short", main.form("/ui/agents/order-desk", "/pause", {"reason": "x"}), "3 to 500 characters", lambda: status() == "ACTIVE")
     step("check Riley's identity", main.form("/ui/agents/buyer", "/identity-check", {}), "both gateway audiences")
+
+    if ids["schedule"]:
+        sch = f"/ui/schedules/{ids['schedule']}"
+        on = lambda: api(f"/api/v1/schedules/{ids['schedule']}")["enabled"]
+        if on():
+            main.form(sch, "/disable", {"reason": "UI crawl: start clean"})
+        step("refused: switch on without a reason", main.form(sch, "/enable", {"reason": "no"}), "3 to 500 characters", lambda: not on())
+        step("switch the Holds review schedule on", main.form(sch, "/enable", {"reason": "UI crawl: schedule test"}), "Switched on: next run",
+             lambda: on() and api(f"/api/v1/schedules/{ids['schedule']}")["nextRunAt"])
+        step("switch it off again", main.form(sch, "/disable", {"reason": "UI crawl: schedule test done"}), "Switched off", lambda: not on())
+
+if args.fire:
+    simulated_or_exit("--fire")
+    name = "UI crawl " + time.strftime("%H%M%S")
+    url, flash = main.form("/ui/schedules", "/ui/schedules", {
+        "agent": "inventory-controller", "name": name, "frequency": "EVERY_N_MINUTES", "intervalMinutes": "5", "timeZone": "America/Chicago",
+        "task": "Scheduled availability check (UI crawl).\n"
+                'simulate:tool get_item_availability {"facility": "DC-CHI", "owner": "ACME-US", "item": "COLA-330-CAN"}',
+        "reason": "UI crawl: scheduler test", "enabled": "on"})
+    m = re.match(r"/ui/schedules/(\d+)$", url or "")
+    check("the form creates a switched-on schedule", bool(m) and "is created and on" in (flash or ""), f"landed on {url} ({flash})")
+    if m:
+        sid = m.group(1)
+        first = api(f"/api/v1/schedules/{sid}")
+        print("      due at", first["nextRunLocal"], "- waiting for the scheduler")
+        end, g = time.time() + 360, first
+        while time.time() < end and not g["lastOutcome"]:
+            time.sleep(10)
+            g = api(f"/api/v1/schedules/{sid}")
+        check(f"the scheduler started it on time: {g['lastOutcome']}", g["lastOutcome"] == "STARTED" and g["fires"][0]["kind"] == "SCHEDULED"
+              and g["fires"][0]["dueAt"] == first["nextRunAt"], json.dumps(g["fires"][:1])[:300])
+        if g["lastRunId"]:
+            follow(g["lastRunId"])
+            r = api(f"/api/v1/runs/{g['lastRunId']}")
+            check(f"its run: {r['status']}, started by '{r['initiator']}', one tool call", r["status"] == "COMPLETED" and r["initiator"] == "Schedule: " + name
+                  and [t["tool"] for t in r["toolCalls"]] == ["get_item_availability"], json.dumps({k: r.get(k) for k in ("status", "initiator")}))
+            page = main.get(f"{BASE}/ui/schedules/{sid}")[2]
+            check("the schedule page links the run", f'/ui/runs/{g["lastRunId"]}' in page and "on schedule" in page)
+        step("archive it", main.form(f"/ui/schedules/{sid}", "/archive", {"reason": "UI crawl: scheduler test done"}), "Archived",
+             lambda: api(f"/api/v1/schedules/{sid}")["status"] == "ARCHIVED")
 
 print("FAILED:", bad) if bad else print("all pages and steps ok")
 sys.exit(1 if bad else 0)

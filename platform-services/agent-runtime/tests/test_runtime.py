@@ -555,3 +555,175 @@ def test_ui_governance_forms(rt):
     assert c.get("/ui/tenants").status_code == 200 and "INITECH" in c.get("/ui/tenants").text
     assert c.get("/ui/dashboard").status_code == 200
     c.cookies.clear()
+
+
+# ------------------------------------------------------------------------------------------------- schedules
+def reg(rt, sql: str, args=()):
+    return rt["ctx"].registry_db.all(sql, args)
+
+
+def due_now(rt, schedule_id: int, minutes_ago: float = 1) -> None:
+    with rt["ctx"].registry_db.tx() as cur:
+        cur.execute("UPDATE agent_schedule SET next_run_at=%s WHERE id=%s", (now_utc() - timedelta(minutes=minutes_ago), schedule_id))
+
+
+def test_when_a_schedule_is_due_next():
+    from datetime import datetime, time as t, timezone
+    from agent_runtime.schedules import describe, next_after, validate
+
+    utc = timezone.utc
+    every = {"frequency": "EVERY_N_MINUTES", "interval_minutes": 30, "time_zone": "UTC"}
+    assert next_after(every, datetime(2027, 1, 4, 10, 3, 20, tzinfo=utc)) == datetime(2027, 1, 4, 10, 33, tzinfo=utc)
+    anchor = datetime(2027, 1, 4, 8, 0, tzinfo=utc)       # seen late: the next due time keeps the rhythm of the anchor
+    assert next_after(every, datetime(2027, 1, 4, 9, 10, tzinfo=utc), anchor) == datetime(2027, 1, 4, 9, 30, tzinfo=utc)
+    hourly = {"frequency": "HOURLY", "at_minute": 15, "time_zone": "Asia/Kolkata"}  # UTC+05:30: local :15 is UTC :45
+    assert next_after(hourly, datetime(2027, 1, 4, 10, 50, tzinfo=utc)) == datetime(2027, 1, 4, 11, 45, tzinfo=utc)
+    assert next_after(hourly, datetime(2027, 1, 4, 10, 40, tzinfo=utc)) == datetime(2027, 1, 4, 10, 45, tzinfo=utc)
+    daily = {"frequency": "DAILY", "at_time": t(8, 0), "time_zone": "America/Chicago"}
+    assert next_after(daily, datetime(2027, 1, 4, 15, 0, tzinfo=utc)) == datetime(2027, 1, 5, 14, 0, tzinfo=utc)      # CST = UTC-6
+    assert next_after(daily, datetime(2027, 3, 14, 15, 0, tzinfo=utc)) == datetime(2027, 3, 15, 13, 0, tzinfo=utc)    # CDT = UTC-5
+    week = {"frequency": "WEEKDAYS", "at_time": t(8, 0), "time_zone": "America/Chicago"}
+    assert next_after(week, datetime(2027, 1, 8, 15, 0, tzinfo=utc)) == datetime(2027, 1, 11, 14, 0, tzinfo=utc)      # Friday -> Monday
+    assert describe(week) == "Weekdays (Mon-Fri) at 08:00 (America/Chicago)" and describe(every) == "Every 30 minutes (UTC)"
+    _, v = validate({"name": "x", "task": "do", "frequency": "MONTHLY", "timeZone": "Mars/Base"})
+    assert {e["field"] for e in v} == {"name", "task", "frequency", "timeZone"}
+    _, v = validate({"name": "Every few", "task": "Check stock.", "frequency": "EVERY_N_MINUTES", "intervalMinutes": "3"})
+    assert [e["field"] for e in v] == ["intervalMinutes"]
+    _, v = validate({"name": "Late", "task": "Check stock.", "frequency": "DAILY", "atTime": "24:00"})
+    assert [e["field"] for e in v] == ["atTime"]
+
+
+def test_seeded_schedules_are_switched_off_and_follow_the_active_version(rt):
+    items = api(rt, "GET", "/api/v1/schedules", "acme.viewer").json()
+    assert [(s["agent"]["code"], s["name"]) for s in items] == [("buyer", "Morning stock check"), ("order-desk", "Backorder review"),
+                                                               ("inventory-controller", "Holds review")]
+    assert all(not s["enabled"] and s["nextRunAt"] is None and s["lastOutcome"] is None for s in items)
+    assert items[0]["when"] == "Weekdays (Mon-Fri) at 08:00 (America/Chicago)"
+    assert api(rt, "GET", "/api/v1/schedules", "globex.operator").json() == []
+    assert [s["name"] for s in api(rt, "GET", "/api/v1/agents/order-desk/schedules", "acme.buyer").json()] == ["Backorder review"]
+    # Kai got version 2 in an earlier test: its schedule names the active deployment
+    rows = reg(rt, "SELECT s.deployment_id, a.deployment_id AS active FROM agent_schedule s JOIN active_deployment a ON a.tenant_id=s.tenant_id "
+                   "AND a.agent_id=s.agent_id WHERE s.tenant_id=%s", (ACME,))
+    assert rows and all(r["deployment_id"] == r["active"] for r in rows)
+    from agent_runtime.background import provision
+    rt_settings = rt["ctx"].settings
+    assert provision(rt_settings, rt["ctx"].registry_db, rt["ctx"].orch_db, ACME, "ACME") == 0      # seeding again adds nothing
+
+
+def test_only_ai_governance_manages_schedules(rt):
+    body = {"name": "Every five", "task": AVAIL, "frequency": "EVERY_N_MINUTES", "intervalMinutes": 5, "timeZone": "UTC", "reason": "test"}
+    for who in ("acme.operator", "acme.viewer", "acme.buyer", "platform.support"):
+        assert api(rt, "POST", "/api/v1/agents/inventory-controller/schedules", who, body, {"X-Tenant-Id": ACME}).status_code == 403, who
+    r = api(rt, "POST", "/api/v1/agents/inventory-controller/schedules", "acme.governor", {**body, "reason": ""})
+    assert r.status_code == 400 and [v["field"] for v in r.json()["violations"]] == ["reason"]
+    r = api(rt, "POST", "/api/v1/agents/inventory-controller/schedules", "acme.governor", body)
+    assert r.status_code == 201, r.text
+    s = r.json()
+    assert not s["enabled"] and s["nextRunAt"] is None and s["number"] == 2 and r.headers["Location"].endswith(str(s["scheduleId"]))
+    assert api(rt, "POST", "/api/v1/agents/inventory-controller/schedules", "acme.governor", body).json()["errorCode"] == "SCHEDULE_NAME_TAKEN"
+    sid = s["scheduleId"]
+    for path in ("enable", "disable", "archive", "run-now"):
+        assert api(rt, "POST", f"/api/v1/schedules/{sid}/{path}", "acme.operator", {"reason": "try"}).status_code == 403
+    assert api(rt, "POST", f"/api/v1/schedules/{sid}/enable", "acme.governor", {"reason": "switch on", "rowVersion": s["rowVersion"] + 5}).status_code == 409
+    on = api(rt, "POST", f"/api/v1/schedules/{sid}/enable", "acme.governor", {"reason": "switch on", "rowVersion": s["rowVersion"]}).json()
+    assert on["enabled"] and on["nextRunAt"] and on["nextRunLocal"]
+    assert api(rt, "POST", f"/api/v1/schedules/{sid}/enable", "acme.governor", {"reason": "switch on"}).json()["errorCode"] == "NO_CHANGE"
+    ch = api(rt, "PUT", f"/api/v1/schedules/{sid}", "acme.governor", {"frequency": "HOURLY", "atMinute": 30, "reason": "hourly", "rowVersion": on["rowVersion"]})
+    assert ch.status_code == 200 and ch.json()["when"] == "Every hour at :30 (UTC)" and ch.json()["nextRunAt"][14:16] == "30"
+    assert api(rt, "PUT", f"/api/v1/schedules/{sid}", "acme.governor", {"reason": "same again"}).json()["errorCode"] == "NO_CHANGE"
+    assert api(rt, "GET", f"/api/v1/schedules/{sid}", "globex.operator").status_code == 404
+    assert api(rt, "GET", "/api/v1/schedules/abc", "acme.viewer").status_code == 404
+    off = api(rt, "POST", f"/api/v1/schedules/{sid}/disable", "acme.governor", {"reason": "stop"}).json()
+    assert not off["enabled"] and off["nextRunAt"] is None
+    arch = api(rt, "POST", f"/api/v1/schedules/{sid}/archive", "acme.governor", {"reason": "done"}).json()
+    assert arch["status"] == "ARCHIVED"
+    assert api(rt, "PUT", f"/api/v1/schedules/{sid}", "acme.governor", {"name": "Again", "reason": "x y"}).json()["errorCode"] == "SCHEDULE_ARCHIVED"
+    assert sid not in [x["scheduleId"] for x in api(rt, "GET", "/api/v1/schedules", "acme.viewer").json()]
+    assert sid in [x["scheduleId"] for x in api(rt, "GET", "/api/v1/schedules?archived=true", "acme.viewer").json()]
+    audit = reg(rt, "SELECT operation, changed_fields FROM business_audit WHERE entity_type='AgentSchedule' AND entity_id=%s ORDER BY audit_id", (sid,))
+    assert [a["operation"] for a in audit] == ["CREATE", "UPDATE", "UPDATE", "UPDATE", "DEACTIVATE"]
+    events = [r["event_type"] for r in reg(rt, "SELECT event_type FROM outbox_event WHERE aggregate_type='AgentSchedule' AND aggregate_id=%s ORDER BY occurred_at, aggregate_version", (sid,))]
+    assert events == ["AgentScheduleCreated", "AgentScheduleEnabled", "AgentScheduleChanged", "AgentScheduleDisabled", "AgentScheduleArchived"]
+
+
+def test_a_due_schedule_starts_one_run_and_never_piles_up(rt):
+    sched = rt["ctx"].schedules
+    s = api(rt, "POST", "/api/v1/agents/inventory-controller/schedules", "acme.governor",
+            {"name": "Quarter hour check", "task": "Quarter-hour check.\n" + AVAIL, "frequency": "EVERY_N_MINUTES", "intervalMinutes": 15,
+             "timeZone": "America/Chicago", "enabled": True, "reason": "test"}).json()
+    sid = s["scheduleId"]
+    assert sched.tick()["STARTED"] == 0                     # not due yet
+    due_now(rt, sid)
+    assert sched.tick()["STARTED"] == 1
+    assert sched.tick()["STARTED"] == 0                     # the due time moved on: it fires once
+    g = api(rt, "GET", f"/api/v1/schedules/{sid}", "acme.viewer").json()
+    rid = g["lastRunId"]
+    assert g["lastOutcome"] == "STARTED" and g["startedCount"] == 1 and g["fires"][0]["runId"] == rid and g["fires"][0]["kind"] == "SCHEDULED"
+    assert g["nextRunAt"] > now_utc().isoformat()
+    row = orch(rt, "SELECT trigger_type, initiator_subject FROM agent_run WHERE run_uuid=%s", (uuid.UUID(rid).bytes,))[0]
+    assert row == {"trigger_type": "SCHEDULE", "initiator_subject": "Schedule: Quarter hour check"}
+    assert orch(rt, "SELECT scope_ref FROM run_scope WHERE scope_type='SCHEDULE' AND run_id=(SELECT id FROM agent_run WHERE run_uuid=%s)",
+                (uuid.UUID(rid).bytes,)) == [{"scope_ref": str(sid)}]
+    due_now(rt, sid)                                        # due again before the first run ran: skipped, not stacked
+    assert sched.tick()["SKIPPED_STILL_RUNNING"] == 1
+    drain(rt)
+    r = run(rt, rid)
+    assert r["status"] == "COMPLETED" and r["events"][0]["title"] == "Task from Schedule: Quarter hour check"
+    assert "get_item_availability" in [c["tool"] for c in r["toolCalls"]]
+    due_now(rt, sid, minutes_ago=30)                        # the runtime was down: not run late
+    assert sched.tick()["MISSED"] == 1
+    assert api(rt, "POST", "/api/v1/agents/inventory-controller/pause", "acme.governor", {"reason": "schedule test"}).status_code == 200
+    due_now(rt, sid)
+    assert sched.tick()["SKIPPED_PAUSED"] == 1
+    assert api(rt, "POST", f"/api/v1/schedules/{sid}/run-now", "acme.governor").json()["errorCode"] == "AGENT_PAUSED"
+    assert api(rt, "POST", "/api/v1/agents/inventory-controller/resume", "acme.governor", {"reason": "schedule test done"}).status_code == 200
+    g = api(rt, "GET", f"/api/v1/schedules/{sid}", "acme.viewer").json()
+    assert [f["outcome"] for f in g["fires"]] == ["SKIPPED_PAUSED", "MISSED", "SKIPPED_STILL_RUNNING", "STARTED"]
+    assert g["startedCount"] == 1 and g["skippedCount"] == 3
+    with pytest.raises(Exception, match="append-only"):
+        with rt["ctx"].registry_db.tx() as cur:
+            cur.execute("UPDATE agent_schedule_fire SET detail='x' WHERE schedule_id=%s", (sid,))
+    api(rt, "POST", f"/api/v1/schedules/{sid}/disable", "acme.governor", {"reason": "test over"})
+
+
+def test_run_now_starts_a_switched_off_schedule(rt):
+    seeded = next(s for s in api(rt, "GET", "/api/v1/schedules", "acme.viewer").json() if s["name"] == "Backorder review")
+    assert not seeded["enabled"]
+    r = api(rt, "POST", f"/api/v1/schedules/{seeded['scheduleId']}/run-now", "acme.governor")
+    assert r.status_code == 202 and r.headers["Location"] == f"/api/v1/runs/{r.json()['runId']}"
+    assert api(rt, "POST", f"/api/v1/schedules/{seeded['scheduleId']}/run-now", "acme.governor").json()["errorCode"] == "PREVIOUS_RUN_ACTIVE"
+    drain(rt)
+    g = api(rt, "GET", f"/api/v1/schedules/{seeded['scheduleId']}", "acme.viewer").json()
+    assert not g["enabled"] and g["nextRunAt"] is None and g["fires"][0]["kind"] == "RUN_NOW" and "acme.governor" in g["fires"][0]["detail"]
+    assert run(rt, g["lastRunId"])["status"] == "COMPLETED"
+
+
+def test_ui_schedule_pages(rt):
+    csrf = signed_in(rt, "acme.governor")
+    c = rt["client"]
+    page = c.get("/ui/schedules")
+    assert page.status_code == 200 and "Morning stock check" in page.text and "New schedule" in page.text
+    r = c.post("/ui/schedules", data={"_csrf": csrf, "agent": "buyer", "name": "Afternoon check", "task": "Check COLA-330-CAN at DC-CHI.",
+                                      "frequency": "DAILY", "intervalMinutes": "60", "atMinute": "0", "atTime": "15:30", "timeZone": "America/Chicago",
+                                      "reason": "afternoon too", "enabled": "on"}, follow_redirects=True)
+    assert r.status_code == 200 and "is created and on: next run" in r.text and "Every day at 15:30 (America/Chicago)" in r.text, r.text[:1500]
+    sid = int(re.search(r'action="/ui/schedules/(\d+)/disable"', r.text).group(1))
+    rv = re.search(r'name="rowVersion" value="(\d+)"', r.text).group(1)
+    r = c.post(f"/ui/schedules/{sid}/change", data={"_csrf": csrf, "name": "Afternoon check", "task": "Check COLA-330-CAN at DC-CHI.",
+                                                    "frequency": "WEEKDAYS", "intervalMinutes": "60", "atMinute": "0", "atTime": "15:30",
+                                                    "timeZone": "America/Chicago", "reason": "weekdays only", "rowVersion": rv}, follow_redirects=True)
+    assert "Saved. Weekdays (Mon-Fri) at 15:30" in r.text
+    r = c.post(f"/ui/schedules/{sid}/disable", data={"_csrf": csrf, "reason": "no"}, follow_redirects=True)
+    assert "3 to 500 characters" in r.text
+    r = c.post(f"/ui/schedules/{sid}/disable", data={"_csrf": csrf, "reason": "not needed"}, follow_redirects=True)
+    assert "Switched off" in r.text
+    r = c.post(f"/ui/schedules/{sid}/run-now", data={"_csrf": csrf}, follow_redirects=False)
+    assert r.status_code == 302 and "/ui/runs/" in r.headers["location"]
+    drain(rt)
+    assert "Run now" in c.get(f"/ui/schedules/{sid}").text and "open the run" in c.get(f"/ui/schedules/{sid}").text
+    assert "Afternoon check" in c.get("/ui/agents/buyer").text
+    c.cookies.clear()
+    signed_in(rt, "acme.operator")
+    assert "New schedule" not in c.get("/ui/schedules").text and "Switch on" not in c.get(f"/ui/schedules/{sid}").text
+    assert c.post(f"/ui/schedules/{sid}/enable", data={"_csrf": "x", "reason": "nope"}).status_code in (400, 403)
+    c.cookies.clear()

@@ -543,7 +543,8 @@ class Runtime:
 
     # ------------------------------------------------------------------------------------------- start
     def start(self, tenant_id: str, code: str, task: str, actor: dict, by: str, trigger: str = "PERSON",
-              parent: RunContext | None = None, corr: str | None = None) -> dict:
+              parent: RunContext | None = None, corr: str | None = None, scopes: list[tuple[str, str]] | None = None,
+              note: str | None = None) -> dict:
         p = self.registry.require(tenant_id, code)
         if not p.active:
             raise ApiError(409, "AGENT_PAUSED", f"{p.name} ({p.title}) is paused by AI governance and takes no new tasks")
@@ -563,7 +564,7 @@ class Runtime:
                         (tenant_id, wf, run_uuid.bytes, p.version_id, by[:255], p.identity_id, p.code, p.client_id, title,
                          parent.run_id if parent else None, trigger, now, now + timedelta(seconds=p.max_runtime_seconds), corr[:64], by[:255], by[:255]))
             run_id = cur.lastrowid
-            for st, sr in (("TENANT", p.tenant_code), ("AGENT", p.code), ("INITIATOR", by[:100])):
+            for st, sr in (("TENANT", p.tenant_code), ("AGENT", p.code), ("INITIATOR", by[:100]), *(scopes or ())):
                 cur.execute("INSERT INTO run_scope (tenant_id, run_id, scope_type, scope_ref, created_by, updated_by) VALUES (%s,%s,%s,%s,%s,%s)",
                             (tenant_id, run_id, st, sr, by[:255], by[:255]))
             cur.execute("INSERT INTO run_budget (tenant_id, run_id, budget_reservation_uuid, max_steps, steps_used, created_by, updated_by) "
@@ -574,7 +575,8 @@ class Runtime:
                         (tenant_id, run_id, now, by[:255], by[:255]))
             who = parent.profile.display_name if parent else by
             seq = add_run_event(cur, tenant_id, run_id, "TASK", ("Question from " if parent else "Task from ") + who,
-                                {"text": task, "by": by, "trigger": trigger, "parentRunId": parent.run_uuid if parent else None})
+                                {"text": task, "by": by, "trigger": trigger, "parentRunId": parent.run_uuid if parent else None,
+                                 **({"note": note} if note else {})})
             cur.execute("INSERT INTO run_input (tenant_id, run_id, input_hash, input_ref, created_by, updated_by) VALUES (%s,%s,%s,%s,%s,%s)",
                         (tenant_id, run_id, _hash(task), f"run_event:{seq}", SYSTEM, SYSTEM))
             cur.execute("SELECT * FROM agent_run WHERE tenant_id=%s AND id=%s", (tenant_id, run_id))
