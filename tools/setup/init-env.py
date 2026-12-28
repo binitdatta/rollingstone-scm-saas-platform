@@ -7,7 +7,8 @@
 Every setting name comes from infrastructure/.env.example. For each one that is missing or empty in .env:
   SCM_LOCAL_DB_USER, SCM_LOCAL_DB_PASSWORD  asked (the MySQL login every service uses; the password is typed hidden)
   SCM_DEMO_USER_PASSWORD                    asked twice, hidden, and checked against the realm's password policy
-  everything else (*_SECRET, *_PASSWORD)    a new random value (32 random bytes, URL-safe)
+  everything else (*_SECRET, *_PASSWORD,    a new random value (32 random bytes, URL-safe)
+  *_KEY)
 Values that are already set are never changed: Keycloak and MySQL already hold them. No value is ever printed, only
 the names and counts of what was filled. The file is written with mode 600.
 

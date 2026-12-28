@@ -1,0 +1,89 @@
+{% extends "base.html" %}
+{% import "macros.html" as m %}
+{% block title %}{{ r.taskTitle or 'AI run' }}{% endblock %}
+{% block band %}{% call m.band(r.taskTitle or ('Run ' ~ r.runId[:8]), 'bi-diagram-2', (r.agent.code or r.agent.id or 'AI employee') ~ ' · run ' ~ r.runId) %}<li class="breadcrumb-item"><a href="/ui/runs">AI runs</a></li>{% endcall %}{% endblock %}
+{% block content %}
+{{ m.scope_bar(scope, scopes, csrf, actor) }}
+<div class="row g-3 mb-3">
+    <div class="col-lg-5"><div class="card h-100"><div class="card-body">
+        <dl class="scm-kv small mb-3">
+            <dt>Status</dt><dd>{{ m.status(r.status) }}</dd>
+            <dt>AI employee</dt><dd>{{ r.agent.code or '-' }} <span class="text-secondary">({{ r.agent.id or 'unknown client' }})</span></dd>
+            <dt>Started</dt><dd>{{ m.ts(r.startedAt) }} UTC{% if r.startedByPerson %} <span class="text-secondary">by a person (kept as a hash: {{ m.hash(r.initiatorHash, 12) }})</span>{% endif %}</dd>
+            <dt>Ended</dt><dd>{{ m.ts(r.endedAt) }}{% if r.durationMs is not none %} <span class="text-secondary">after {{ m.ms(r.durationMs) }}</span>{% endif %}</dd>
+            <dt>Claude</dt><dd>{{ r.counts.modelCalls }} call(s) · {{ r.tokens.input }} in / {{ r.tokens.output }} out tokens · {{ r.costUsd }} USD</dd>
+            <dt>Tools</dt><dd>{{ r.counts.toolCalls }} call(s){% if r.counts.denials %} · <span class="text-danger">{{ r.counts.denials }} refused</span>{% endif %}</dd>
+            <dt>Changes</dt><dd>{{ r.counts.proposals }} proposed · {{ r.counts.effects }} carried out after approval</dd>
+            <dt>Evidence</dt><dd>{{ r.counts.events }} events from {% for s in r.services %}{{ m.svc(s) }} {% endfor %}</dd>
+        </dl>
+        <a class="btn btn-sm btn-outline-primary" href="{{ r.links.run }}" target="_blank" rel="noopener"><i class="bi bi-robot me-1"></i>The run in agent-runtime</a>
+        <a class="btn btn-sm btn-outline-secondary" href="/ui/events?run={{ r.runId }}"><i class="bi bi-list-ul me-1"></i>Evidence list</a>
+        <p class="small text-secondary mt-3 mb-0">The task's words, Claude's reasoning and the tools' answers stay in agent-runtime. Here are only what the services
+            reported: ids, statuses, counts and hashes.</p>
+    </div></div></div>
+    <div class="col-lg-7"><div class="card h-100"><div class="card-header fw-semibold"><i class="bi bi-bar-chart-steps me-1"></i>Timeline across the services</div><div class="card-body">
+        <ul class="scm-gantt">
+        {% for s in r.spans %}
+            <li><div class="{{ 'child' if s.parentKey }}">{{ m.svc(s.service) }} <span class="fw-semibold">{{ s.operation }}</span> {{ m.status(s.status) }}
+                    <div class="small text-secondary text-truncate" title="{{ s.detail or '' }}">{{ s.detail or '' }}{% if s.durationMs %} · {{ m.ms(s.durationMs) }}{% elif s.open %} · still open{% endif %}</div></div>
+                <div class="lane"><span class="bar bar-{{ s.service }} o-{{ s.barOffset }} w-{{ s.barWidth }} {{ 'is-open' if s.open }}" title="{{ s.startedAt }} - {{ s.endedAt or 'open' }}"></span></div></li>
+        {% else %}<li class="text-secondary">No spans.</li>{% endfor %}
+        </ul>
+        <div class="small text-secondary mt-2">From {{ m.ts(r.startedAt) }} to {{ m.ts(r.endedAt or r.lastEventAt) }} UTC. Striped: not finished yet.</div>
+    </div></div></div>
+</div>
+
+{% if r.policyDecisions %}
+<div class="card mb-3 border-danger"><div class="card-header fw-semibold text-danger"><i class="bi bi-slash-circle me-1"></i>Refused</div>
+    <div class="tc-table-wrap"><table class="table table-tc table-sm align-middle mb-0">
+    <thead><tr><th>When (UTC)</th><th>By</th><th>Policy</th><th>What</th><th>Reason</th><th>Evidence</th></tr></thead><tbody>
+    {% for x in r.policyDecisions %}<tr><td class="small">{{ m.ts(x.occurredAt) }}</td><td>{{ m.svc(x.service) }}</td><td class="small"><code>{{ x.policy }}</code></td>
+        <td class="small">{{ x.subject }}</td><td>{{ m.status(x.outcome) }} <span class="small">{{ x.reasonCode or '' }}</span></td>
+        <td class="small"><a href="/ui/events/{{ x.eventId }}">event</a></td></tr>{% endfor %}
+    </tbody></table></div></div>
+{% endif %}
+
+<div class="row g-3 mb-3">
+    <div class="col-xl-6"><div class="card h-100"><div class="card-header fw-semibold">{{ m.svc('llm-gateway') }} Claude calls</div>
+        <div class="tc-table-wrap"><table class="table table-tc table-sm align-middle mb-0">
+        <thead><tr><th>When (UTC)</th><th>Model</th><th>Outcome</th><th class="text-end">Tokens</th><th class="text-end">USD</th><th>Prompt · answer hash</th></tr></thead><tbody>
+        {% for x in r.modelCalls %}<tr><td class="small"><a href="{{ x.link }}" target="_blank" rel="noopener">{{ m.ts(x.occurredAt) }}</a></td>
+            <td class="small">{{ x.model }}<div class="text-secondary">{{ x.provider }}</div></td><td>{{ m.status(x.outcome) }}<div class="small text-secondary">{{ x.stopReason or '' }}</div></td>
+            <td class="text-end tc-num small">{{ x.inputTokens }} / {{ x.outputTokens }}</td><td class="text-end tc-num small">{{ x.costUsd or '-' }}</td>
+            <td>{{ m.hash(x.promptHash, 10) }}<br>{{ m.hash(x.responseHash, 10) }}</td></tr>
+        {% else %}{{ m.empty(6, 'No Claude calls in the evidence.') }}{% endfor %}
+        </tbody></table></div></div></div>
+    <div class="col-xl-6"><div class="card h-100"><div class="card-header fw-semibold">{{ m.svc('mcp-gateway') }} Tool calls</div>
+        <div class="tc-table-wrap"><table class="table table-tc table-sm align-middle mb-0">
+        <thead><tr><th>When (UTC)</th><th>Tool</th><th>Effect</th><th>Outcome</th><th class="text-end">Took</th></tr></thead><tbody>
+        {% for x in r.toolCalls %}<tr><td class="small"><a href="/ui/events/{{ x.eventId }}">{{ m.ts(x.occurredAt) }}</a></td><td class="small"><code>{{ x.tool }}</code></td>
+            <td class="small">{{ x.effect or '-' }}</td><td>{{ m.status(x.outcome) }}</td><td class="text-end small">{{ m.ms(x.durationMs) }}</td></tr>
+        {% else %}{{ m.empty(5, 'No tool calls in the evidence.') }}{% endfor %}
+        </tbody></table></div></div></div>
+</div>
+
+<div class="row g-3 mb-3">
+    <div class="col-xl-7"><div class="card h-100"><div class="card-header fw-semibold">{{ m.svc('approval-inbox') }} Proposals and decisions</div>
+        <div class="tc-table-wrap"><table class="table table-tc table-sm align-middle mb-0">
+        <thead><tr><th>When (UTC)</th><th>By</th><th>What</th><th>Outcome</th></tr></thead><tbody>
+        {% for x in r.approvals %}<tr><td class="small"><a href="/ui/events/{{ x.eventId }}">{{ m.ts(x.occurredAt) }}</a></td><td>{{ m.svc(x.service) }}</td>
+            <td class="small">{{ x.summary or x.commandType or '-' }}<div class="text-secondary"><code>{{ x.commandType or '' }}</code>
+                {% if x.link %}· <a href="{{ x.link }}" target="_blank" rel="noopener">in the inbox</a>{% endif %}</div></td>
+            <td>{{ m.status(x.outcome) }}</td></tr>
+        {% else %}{{ m.empty(4, 'Nothing proposed in this run.') }}{% endfor %}
+        </tbody></table></div></div></div>
+    <div class="col-xl-5"><div class="card h-100"><div class="card-header fw-semibold"><i class="bi bi-box-seam me-1"></i>What changed in the business</div>
+        <div class="tc-table-wrap"><table class="table table-tc table-sm align-middle mb-0">
+        <thead><tr><th>When (UTC)</th><th>Service</th><th>Result</th></tr></thead><tbody>
+        {% for x in r.effects %}<tr><td class="small"><a href="/ui/events/{{ x.eventId }}">{{ m.ts(x.occurredAt) }}</a></td>
+            <td class="small">{{ x.targetService }}<div class="text-secondary">{{ x.summary or x.commandType or '' }}</div></td>
+            <td>{{ m.status(x.result) }}<div class="small"><a href="{{ x.link }}" target="_blank" rel="noopener">what was created</a></div></td></tr>
+        {% else %}{{ m.empty(3, 'Nothing was carried out for this run.') }}{% endfor %}
+        </tbody></table></div></div></div>
+</div>
+
+<div class="card"><div class="card-header fw-semibold"><i class="bi bi-list-ul me-1"></i>All evidence of this run, in the order it happened</div>
+    <div class="tc-table-wrap"><table class="table table-tc table-sm align-middle mb-0">{{ m.event_head(False) }}<tbody>
+    {% for e in r.events %}{{ m.event_row(e, False) }}{% else %}{{ m.empty(7, 'No events.') }}{% endfor %}
+    </tbody></table></div></div>
+{% endblock %}

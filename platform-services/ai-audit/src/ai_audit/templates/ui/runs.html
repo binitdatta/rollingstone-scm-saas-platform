@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% import "macros.html" as m %}
+{% block title %}AI runs{% endblock %}
+{% block band %}{{ m.band('AI runs', 'bi-diagram-2', 'One row per task an AI employee worked on, put together from the evidence of every service the run touched.') }}{% endblock %}
+{% block content %}
+{{ m.scope_bar(scope, scopes, csrf, actor) }}
+{% if p %}
+<form method="get" action="/ui/runs" class="card mb-3"><div class="card-body d-flex flex-wrap gap-2 align-items-end">
+    <div><label class="form-label small" for="agent">Employee</label>
+        <select id="agent" name="agent" class="form-select form-select-sm"><option value="">all</option>
+        {% for a in agents %}<option {{ 'selected' if f.agent == a }}>{{ a }}</option>{% endfor %}</select></div>
+    <div><label class="form-label small" for="status">Status</label>
+        <select id="status" name="status" class="form-select form-select-sm"><option value="">all</option>
+        <option value="ACTIVE" {{ 'selected' if f.status == 'ACTIVE' }}>still going</option>
+        {% for s in statuses %}<option {{ 'selected' if f.status == s }}>{{ s }}</option>{% endfor %}</select></div>
+    <div class="flex-grow-1"><label class="form-label small" for="q">Task contains</label>
+        <input id="q" name="q" class="form-control form-control-sm" value="{{ f.q or '' }}" placeholder="e.g. COLA-330-CAN"></div>
+    <div class="form-check mb-1"><input class="form-check-input" type="checkbox" id="denied" name="denied" value="true" {{ 'checked' if f.denied }}>
+        <label class="form-check-label small" for="denied">with a refusal</label></div>
+    <button class="btn btn-sm btn-primary" type="submit"><i class="bi bi-funnel me-1"></i>Filter</button>
+    <a class="btn btn-sm btn-outline-secondary" href="/ui/runs">Clear</a>
+</div></form>
+<div class="card"><div class="tc-table-wrap"><table class="table table-tc align-middle mb-0">{{ m.run_head() }}<tbody>
+    {% for r in p.content %}{{ m.run_row(r) }}{% else %}{{ m.empty(8, 'No AI runs match.') }}{% endfor %}
+</tbody></table></div></div>
+{{ m.pager(p, base) }}
+{% endif %}
+{% endblock %}

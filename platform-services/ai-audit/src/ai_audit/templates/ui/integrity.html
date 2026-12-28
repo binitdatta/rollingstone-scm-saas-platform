@@ -1,0 +1,63 @@
+{% extends "base.html" %}
+{% import "macros.html" as m %}
+{% block title %}Integrity{% endblock %}
+{% block band %}{{ m.band('Integrity', 'bi-link-45deg', 'Is every piece of AI evidence still exactly as it was received? Verify the hash chain, and anchor its head.') }}{% endblock %}
+{% block content %}
+{{ m.scope_bar(scope, scopes, csrf, actor) }}
+{% if c %}
+<div class="row g-3 mb-3">
+    <div class="col-lg-7"><div class="card h-100 scm-verdict {{ 'is-FAILED' if c.lastCheck and c.lastCheck.result == 'FAILED' }}"><div class="card-body">
+        <div class="tc-eyebrow mb-2">The chain {{ c.chain }}</div>
+        {% if not c.exists %}
+        <p class="mb-0">No AI evidence has arrived for this tenant yet: there is nothing to verify.</p>
+        {% else %}
+        <dl class="scm-kv small mb-3">
+            <dt>Entries</dt><dd>{{ c.headSequence }}</dd>
+            <dt>Head</dt><dd class="scm-hash">{{ c.headHash }}</dd>
+            <dt>Last verified</dt><dd>{% if c.lastCheck %}{{ m.status(c.lastCheck.result) }} {{ m.ts(c.lastCheck.checkedAt) }} UTC, {{ c.lastCheck.entriesChecked }} entries,
+                <a href="/ui/checks/{{ c.lastCheck.checkId }}">details</a>{% else %}never{% endif %}</dd>
+            <dt>Last anchor</dt><dd>{% if c.lastAnchor %}entry #{{ c.lastAnchor.sequence }}, {{ m.ts(c.lastAnchor.anchoredAt) }} UTC · {{ c.sinceLastAnchor }} new since{% else %}none yet{% endif %}</dd>
+            <dt>Daily anchor</dt><dd>after {{ '%02d'|format(settings.anchor_hour_utc) }}:00 UTC, then a verification{% if anchorer and anchorer.last_run %} · last looked {{ m.ts(anchorer.last_run.isoformat()) }}{% endif %}</dd>
+        </dl>
+        {% if can_check %}
+        <div class="d-flex flex-wrap gap-2">
+            <form method="post" action="/ui/integrity/verify"><input type="hidden" name="_csrf" value="{{ csrf }}">
+                <button class="btn btn-primary" type="submit"><i class="bi bi-patch-check me-1"></i>Verify the whole chain now</button></form>
+            <form method="post" action="/ui/integrity/anchor"><input type="hidden" name="_csrf" value="{{ csrf }}">
+                <button class="btn btn-outline-primary" type="submit" {{ 'disabled' if c.sinceLastAnchor == 0 }}><i class="bi bi-pin-angle me-1"></i>Anchor the head now</button></form>
+        </div>
+        <div class="form-text">Both only add evidence (a check, an anchor) and are recorded in the audit trail. Nobody can change or delete evidence here.</div>
+        {% else %}
+        <p class="small text-secondary mb-0">Auditors, security admins, AI governance and tenant admins verify and anchor. You can look at every check.</p>
+        {% endif %}
+        {% endif %}
+    </div></div></div>
+    <div class="col-lg-5"><div class="card h-100"><div class="card-body small">
+        <div class="tc-eyebrow mb-2">How the chain works</div>
+        <div class="scm-chain mb-2"><span class="link">#1 = H(0…0 · event 1)</span><span class="arrow">→</span><span class="link">#2 = H(#1 · event 2)</span>
+            <span class="arrow">→</span><span class="link">#3 = H(#2 · event 3)</span><span class="arrow">→ …</span></div>
+        <p>Each new piece of evidence gets the next number, and its entry hash covers the entry before it. Change, remove or reorder one event and every
+            later entry stops matching.</p>
+        <p class="mb-0">An <strong>anchor</strong> signs the head (number and hash) and sends it to audit-service. Even someone who could rewrite this whole
+            database, chain included, cannot change that copy: the next verification would show the anchor no longer matches.</p>
+    </div></div></div>
+</div>
+<div class="row g-3">
+    <div class="col-xl-7"><div class="card h-100"><div class="card-header fw-semibold"><i class="bi bi-patch-check me-1"></i>Verifications</div>
+        <div class="tc-table-wrap"><table class="table table-tc table-sm align-middle mb-0">
+        <thead><tr><th>When (UTC)</th><th>Result</th><th>How</th><th class="text-end">Entries</th><th class="text-end">Issues</th><th class="text-end">Took</th><th>By</th></tr></thead><tbody>
+        {% for x in c.checks %}<tr><td class="small"><a href="/ui/checks/{{ x.checkId }}">{{ m.ts(x.checkedAt) }}</a></td><td>{{ m.status(x.result) }}</td><td>{{ m.status(x.kind) }}</td>
+            <td class="text-end tc-num">{{ x.entriesChecked }}</td><td class="text-end tc-num">{{ x.issues }}</td><td class="text-end small">{{ m.ms(x.durationMs) }}</td>
+            <td class="small">{{ x.by }}</td></tr>
+        {% else %}{{ m.empty(7, 'Not verified yet.') }}{% endfor %}
+        </tbody></table></div></div></div>
+    <div class="col-xl-5"><div class="card h-100"><div class="card-header fw-semibold"><i class="bi bi-pin-angle me-1"></i>Anchors</div>
+        <div class="tc-table-wrap"><table class="table table-tc table-sm align-middle mb-0">
+        <thead><tr><th class="text-end">Entry</th><th>When (UTC)</th><th>Hash · signature</th><th>By</th></tr></thead><tbody>
+        {% for a in c.anchors %}<tr><td class="text-end tc-num">#{{ a.sequence }}</td><td class="small">{{ m.ts(a.anchoredAt) }}</td>
+            <td>{{ m.hash(a.anchorHash, 12) }}<br>{{ m.hash(a.signature, 24) }}</td><td class="small">{{ a.by }}</td></tr>
+        {% else %}{{ m.empty(4, 'Not anchored yet.') }}{% endfor %}
+        </tbody></table></div></div></div>
+</div>
+{% endif %}
+{% endblock %}

@@ -7,12 +7,12 @@ do not go on until it passes.
 |---|---|---|
 | 1 | Clone the repository | 1 min |
 | 2 | Install the tools | 15-30 min |
-| 3 | Create infrastructure/.env, then the Keycloak realm and its 20 partial imports | 15 min |
+| 3 | Create infrastructure/.env, then the Keycloak realm and its 21 partial imports | 15 min |
 | 4 | MySQL 8.x: the login the services use (the services create their own databases) | 5 min |
 | 5 | Start Kafka in Docker | 2 min |
 | 6 | Build and start the 17 Spring Boot services | 10-20 min the first time |
 | 7 | Start mcp-gateway, the Python process that hosts the three MCP servers | 2 min |
-| 8 | Start the other three Python services (approval-inbox, llm-gateway, agent-runtime) and their Flask UIs | 3 min |
+| 8 | Start the other four Python services (approval-inbox, llm-gateway, agent-runtime, ai-audit) and their Flask UIs | 3 min |
 
 What runs where:
 
@@ -22,7 +22,7 @@ What runs where:
 | Keycloak 26.2.5 | installed on the machine | <http://localhost:8080> |
 | Kafka 4.1 | Docker container `scm-kafka` | `localhost:9094` |
 | 17 Spring Boot services, each with its own UI (Thymeleaf) | Java 21 processes | ports 7100-7116 |
-| 4 Python services, each with its own UI (Flask) | Python 3.12 processes | ports 7117-7120 |
+| 5 Python services, each with its own UI (Flask) | Python 3.12 processes | ports 7117-7121 |
 
 All commands are typed in a terminal, from the repository folder unless a step says otherwise.
 
@@ -172,9 +172,9 @@ Back in the first terminal, in the repository folder:
 python3 infrastructure/keycloak/render-realm.py
 ```
 
-It writes 21 files to `infrastructure/keycloak/generated/`, with the secrets from `.env` filled in (mode 600,
-git-ignored: never commit them). Check: the last line names `rollingstone-scm-agent-runtime-additions.json`, and
-`ls infrastructure/keycloak/generated | wc -l` shows `21`.
+It writes 22 files to `infrastructure/keycloak/generated/`, with the secrets from `.env` filled in (mode 600,
+git-ignored: never commit them). Check: the last line names `rollingstone-scm-ai-audit-additions.json`, and
+`ls infrastructure/keycloak/generated | wc -l` shows `22`.
 
 ### 3.5 Create the realm
 
@@ -183,7 +183,7 @@ In the Keycloak console (<http://localhost:8080/admin>):
 2. **Browse...** and choose `infrastructure/keycloak/generated/rollingstone-scm-realm.json`.
 3. Click **Create**. The realm `rollingstone-scm` opens.
 
-### 3.6 Import the 20 partial files, one by one, in this order
+### 3.6 Import the 21 partial files, one by one, in this order
 
 For each file in the table: with the realm **rollingstone-scm** selected, go to **Realm settings**, click **Action**
 (top right), **Partial import**, **Browse...** and choose the file from `infrastructure/keycloak/generated/`. Tick
@@ -212,9 +212,10 @@ and click **Import**.
 | 18 | `rollingstone-scm-approval-inbox-additions.json` | 26 added |
 | 19 | `rollingstone-scm-llm-gateway-additions.json` | 28 added |
 | 20 | `rollingstone-scm-agent-runtime-additions.json` | 22 added, 8 skipped (the AI employees from file 17) |
+| 21 | `rollingstone-scm-ai-audit-additions.json` | 18 added |
 
 Files 1-10 are kept so that a realm created from an older base file still gets everything. The order matters for
-files 17-20.
+files 17-21.
 
 Check: **Clients** in realm rollingstone-scm lists `scm-agent-acme-buyer`, and **Users** finds `acme.ai.operator`.
 
@@ -314,13 +315,16 @@ Each Python service serves its own UI from the same process (Flask, under Starle
 | 7118 | approval-inbox | people approving what AI agents propose |
 | 7119 | llm-gateway | Claude calls, models, budgets and cost |
 | 7120 | agent-runtime | the AI employees: chat, live runs, governance |
+| 7121 | ai-audit | tamper-evident evidence of every AI run: timeline, Claude and tool calls, refusals, the hash chain |
 
 ```bash
-tools/scm-services.sh start approval-inbox llm-gateway agent-runtime
+tools/scm-services.sh start approval-inbox llm-gateway agent-runtime ai-audit
 ```
 
 Check: <http://localhost:7120>, signed in as `acme.ai.operator`, shows Riley, Morgan and Kai, each with identity check
 **HEALTHY**.
+And <http://localhost:7121>, signed in as `acme.auditor`, shows **Overview** with the AI evidence chain. On its first start
+ai-audit reads the whole audit topic, so the AI runs that already happened appear within a minute.
 
 llm-gateway starts in **simulated** mode: the AI employees' thinking is a free stand-in, and the chat pages offer
 scripted demos. Live Claude needs a Claude Console sign-in and costs money per call; see `platform-services/llm-gateway/RUNBOOK.md`.

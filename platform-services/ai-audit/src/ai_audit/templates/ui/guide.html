@@ -1,0 +1,60 @@
+{% extends "base.html" %}
+{% import "macros.html" as m %}
+{% block title %}Intern guide{% endblock %}
+{% block band %}{{ m.band('Intern guide', 'bi-mortarboard', 'Why AI work needs its own evidence, and how ai-audit keeps it honest.') }}{% endblock %}
+{% block content %}
+<div class="row g-3">
+    <div class="col-lg-8">
+        <div class="card mb-3"><div class="card-body">
+            <h2 class="h5 fw-bold">Why a separate AI audit?</h2>
+            <p>When a person changes a purchase order, the purchase order service records who did it. When an AI employee does work, one task touches
+                four services: <strong>agent-runtime</strong> thinks, <strong>llm-gateway</strong> calls Claude, <strong>mcp-gateway</strong> calls the
+                SCM tools, and the <strong>approval inbox</strong> lets a person approve the change before it happens. Each service writes its part to
+                the audit topic, labelled with the run id. ai-audit reads those parts and puts each run back together.</p>
+            <p class="mb-0">Questions it answers: what did Riley do for this task? Which Claude calls did it make, and what did they cost? Which tools did it
+                use, and which was it refused? Who approved the purchase order it proposed, and was it created? And: has anyone changed any of this since?</p>
+        </div></div>
+        <div class="card mb-3"><div class="card-body">
+            <h2 class="h5 fw-bold">From an event to evidence</h2>
+            <ol class="scm-flow mb-0">
+                <li>A service publishes an audit event, for example <em>ToolCallSucceeded</em> from mcp-gateway, with the run id in its <code>ai</code> block.</li>
+                <li>ai-audit reads it from Kafka (its own consumer group, next to audit-service), and keeps it only if it comes from an AI service and names a run.</li>
+                <li>It stores the event as received, with any secret-looking field masked, and its SHA-256 <strong>content hash</strong>.</li>
+                <li>It files what the event says: a Claude call, a tool call, a refusal, a proposal or decision, or a change carried out.</li>
+                <li>It gives the event the next number in the tenant's <strong>hash chain</strong>: the entry hash covers the entry before it.</li>
+                <li>The run's timeline and totals move on: you see them on <a href="/ui/runs">AI runs</a>.</li>
+            </ol>
+        </div></div>
+        <div class="card mb-3"><div class="card-body">
+            <h2 class="h5 fw-bold">Try it (all in the browser)</h2>
+            <ol class="scm-flow mb-0">
+                <li>In agent-runtime, sign in as <code>acme.ai.operator</code> and give Riley a task (a scripted demo will do).</li>
+                <li>Here, sign in as <code>acme.ai.governor</code> or <code>acme.auditor</code> and open <a href="/ui/runs">AI runs</a>. The new run is at the top within a few seconds.</li>
+                <li>Open it: the timeline shows the run, its Claude calls, its tool calls and any approval, each coloured by the service that reported it.</li>
+                <li>Click any evidence row: you see the event as received, its hash recomputed, and its place in the chain.</li>
+                <li>Open <a href="/ui/integrity">Integrity</a> and press <strong>Verify the whole chain now</strong>. Every entry is recomputed; the result is kept.</li>
+                <li>Press <strong>Anchor the head now</strong>. In the audit service, the event <em>AiEvidenceChainAnchored</em> now holds the same head hash.</li>
+            </ol>
+        </div></div>
+    </div>
+    <div class="col-lg-4">
+        <div class="card mb-3"><div class="card-body small">
+            <div class="tc-eyebrow">Words you will meet</div>
+            <dl class="mb-0">
+                <dt>AI run</dt><dd>One task an AI employee worked on, from the request to the final answer, in every service it touched.</dd>
+                <dt>Span</dt><dd>One step of a run in one service: the run itself, a Claude call, a tool call, an approval.</dd>
+                <dt>Evidence</dt><dd>An audit event as it was received, never changed.</dd>
+                <dt>Content hash</dt><dd>SHA-256 of the evidence. Change one character and it changes completely.</dd>
+                <dt>Hash chain</dt><dd>Each entry's hash covers the previous entry's hash, so the entries can only be added at the end.</dd>
+                <dt>Anchor</dt><dd>The chain's head, signed and copied to audit-service: a second witness.</dd>
+                <dt>Refusal</dt><dd>A gateway said no: a tool the employee is not granted, or a Claude call over budget.</dd>
+            </dl>
+        </div></div>
+        <div class="card"><div class="card-body small">
+            <div class="tc-eyebrow">What is never here</div>
+            <p class="mb-0">The task's text beyond its title, Claude's prompts, reasoning and answers, and the tools' results. They stay in agent-runtime and
+                llm-gateway; the evidence holds only their hashes, ids, statuses and counts.</p>
+        </div></div>
+    </div>
+</div>
+{% endblock %}

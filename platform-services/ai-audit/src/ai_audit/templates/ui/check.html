@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% import "macros.html" as m %}
+{% block title %}Verification{% endblock %}
+{% block band %}{% call m.band('Verification ' ~ x.checkId[:8], 'bi-patch-check', 'One walk through the whole chain: every content hash, link and anchor recomputed.') %}<li class="breadcrumb-item"><a href="/ui/integrity">Integrity</a></li>{% endcall %}{% endblock %}
+{% block content %}
+{{ m.scope_bar(scope, scopes, csrf, actor) }}
+<div class="card mb-3 scm-verdict {{ 'is-FAILED' if x.result == 'FAILED' }}"><div class="card-body d-flex flex-wrap gap-3 align-items-center">
+    <i class="bi {{ 'bi-shield-exclamation text-danger' if x.result == 'FAILED' else 'bi-shield-check text-success' }} fs-2"></i>
+    <div class="me-auto">
+        <div class="fw-semibold">{{ 'Evidence has been tampered with' if x.result == 'FAILED' else 'All evidence is as it was received' }}</div>
+        <div class="small text-secondary">{{ x.entriesChecked }} entries up to #{{ x.headSequence }} · {{ x.issues }} issue(s) · {{ m.ms(x.durationMs) }} ·
+            {{ x.kind|lower }} by {{ x.by }} at {{ m.ts(x.checkedAt) }} UTC</div>
+    </div>
+    {{ m.status(x.result) }}
+</div></div>
+<div class="card"><div class="card-header fw-semibold"><i class="bi bi-exclamation-triangle me-1"></i>Issues</div>
+    <div class="tc-table-wrap"><table class="table table-tc table-sm align-middle mb-0">
+    <thead><tr><th class="text-end">Entry</th><th>Issue</th><th>What is wrong</th></tr></thead><tbody>
+    {% for i in x.issueList %}<tr><td class="text-end tc-num">{{ '#' ~ i.sequence if i.sequence else '-' }}</td><td>{{ m.status('TAMPERED') }} <code>{{ i.code }}</code></td><td class="small">{{ i.detail }}</td></tr>
+    {% else %}{{ m.empty(3, 'None: every hash, link and anchor matched.') }}{% endfor %}
+    </tbody></table></div></div>
+{% endblock %}

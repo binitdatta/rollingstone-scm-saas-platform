@@ -1,0 +1,66 @@
+{% extends "base.html" %}
+{% import "macros.html" as m %}
+{% block title %}Overview{% endblock %}
+{% block band %}{{ m.band('Overview', 'bi-speedometer2', 'What the AI employees did, from the evidence of the four AI services, and whether that evidence is intact.') }}{% endblock %}
+{% block content %}
+{{ m.scope_bar(scope, scopes, csrf, actor) }}
+{% if d %}
+{% set c = d.chain %}
+<div class="card mb-3 scm-verdict {{ 'is-FAILED' if c.lastCheck and c.lastCheck.result == 'FAILED' }}"><div class="card-body d-flex flex-wrap gap-3 align-items-center">
+    <i class="bi {{ 'bi-shield-exclamation text-danger' if c.lastCheck and c.lastCheck.result == 'FAILED' else 'bi-shield-check text-success' }} fs-3"></i>
+    <div class="me-auto">
+        {% if not c.exists %}<div class="fw-semibold">No AI evidence yet</div><div class="small text-secondary">It arrives as soon as an AI employee works.</div>
+        {% else %}
+        <div class="fw-semibold">Evidence chain: {{ c.headSequence }} entries
+            {% if c.lastCheck %}· last verified {{ m.ts(c.lastCheck.checkedAt) }} UTC {{ m.status(c.lastCheck.result) }}{% else %}· never verified yet{% endif %}</div>
+        <div class="small text-secondary">Head {{ m.hash(c.headHash, 24) }} ·
+            {% if c.lastAnchor %}last anchor at entry #{{ c.lastAnchor.sequence }} ({{ m.ts(c.lastAnchor.anchoredAt) }}), {{ c.sinceLastAnchor }} new since{% else %}not anchored yet{% endif %}</div>
+        {% endif %}
+    </div>
+    <a class="btn btn-sm btn-outline-primary" href="/ui/integrity"><i class="bi bi-link-45deg me-1"></i>Integrity</a>
+</div></div>
+
+<div class="row g-3 mb-3">
+    {% for label, value, link in [('AI runs', d.totals.runs, '/ui/runs'), ('active in 24 h', d.totals.runs24h, '/ui/runs'),
+                                  ('Claude calls', d.totals.modelCalls, '/ui/events?service=llm-gateway'), ('tool calls', d.totals.toolCalls, '/ui/events?service=mcp-gateway'),
+                                  ('refused', d.totals.denials, '/ui/runs?denied=true'), ('proposals', d.totals.proposals, '/ui/events?type=ProposalCreated'),
+                                  ('carried out', d.totals.effects, '/ui/events?type=ApprovalActionExecuted'), ('Claude cost (USD)', d.totals.costUsd, '/ui/runs')] %}
+    <div class="col-6 col-md-3 col-xl"><a class="card h-100 text-decoration-none" href="{{ link }}"><div class="card-body scm-stat"><b>{{ value }}</b><span>{{ label }}</span></div></a></div>
+    {% endfor %}
+</div>
+
+<div class="row g-3">
+    <div class="col-xl-8">
+        <div class="card mb-3"><div class="card-header fw-semibold d-flex"><span><i class="bi bi-clock-history me-1"></i>Latest AI runs</span>
+            <a class="ms-auto small" href="/ui/runs">All runs</a></div>
+            <div class="tc-table-wrap"><table class="table table-tc align-middle mb-0">{{ m.run_head() }}<tbody>
+            {% for r in d.recent %}{{ m.run_row(r) }}{% else %}{{ m.empty(8, 'No AI runs yet.') }}{% endfor %}
+            </tbody></table></div></div>
+        <div class="card"><div class="card-header fw-semibold d-flex"><span><i class="bi bi-slash-circle me-1"></i>Latest refusals</span>
+            <a class="ms-auto small" href="/ui/runs?denied=true">Runs with a refusal</a></div>
+            <div class="tc-table-wrap"><table class="table table-tc table-sm align-middle mb-0">
+            <thead><tr><th>When (UTC)</th><th>Refused by</th><th>Policy</th><th>What</th><th>Reason</th><th>Run</th></tr></thead><tbody>
+            {% for x in d.denials %}<tr><td class="small">{{ m.ts(x.occurredAt) }}</td><td>{{ m.svc(x.service) }}</td><td class="small"><code>{{ x.policy }}</code></td>
+                <td class="small">{{ x.subject }}<div class="text-secondary">{{ x.agent or '' }}</div></td><td class="small">{{ x.reasonCode or '-' }}</td>
+                <td class="small"><a href="/ui/runs/{{ x.runId }}">{{ x.runId[:8] }}</a></td></tr>
+            {% else %}{{ m.empty(6, 'Nothing refused so far.') }}{% endfor %}
+            </tbody></table></div></div>
+    </div>
+    <div class="col-xl-4">
+        <div class="card mb-3"><div class="card-header fw-semibold"><i class="bi bi-diagram-3 me-1"></i>Where the evidence comes from</div>
+            <div class="tc-table-wrap"><table class="table table-tc table-sm align-middle mb-0">
+            <thead><tr><th>Service</th><th class="text-end">Events</th><th class="text-end">24 h</th><th>Latest (UTC)</th></tr></thead><tbody>
+            {% for s in d.sources %}<tr><td><a href="/ui/events?service={{ s.service }}">{{ m.svc(s.service) }}</a></td><td class="text-end tc-num">{{ s.events }}</td>
+                <td class="text-end tc-num">{{ s.last24h }}</td><td class="small">{{ m.ts(s.latest) }}</td></tr>{% endfor %}
+            </tbody></table></div></div>
+        <div class="card"><div class="card-body small">
+            <div class="tc-eyebrow mb-2">The intake</div>
+            <p class="mb-2">Reads <code>{{ settings.audit_topic }}</code> as consumer group <code>{{ settings.evidence_group }}</code>, next to audit-service.
+                Since this start: {% for k, v in intake.intakeOutcomes.items() %}{{ v }} {{ k }}{{ ', ' if not loop.last }}{% else %}nothing yet{% endfor %}.</p>
+            {% if intake.intakeError %}<div class="text-danger">Last error: {{ intake.intakeError }}</div>{% endif %}
+            <p class="text-secondary mb-0">Only the AI services' events that name a run are kept; everything else on the topic is passed over.</p>
+        </div></div>
+    </div>
+</div>
+{% endif %}
+{% endblock %}

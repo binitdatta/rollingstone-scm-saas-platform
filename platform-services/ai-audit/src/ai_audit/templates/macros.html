@@ -1,0 +1,87 @@
+{#- Shared pieces: page band, status pill, service badge, timestamp, hash, pager, tenant scope bar. -#}
+{% macro band(title, icon, subtitle=None) %}
+<header class="tc-page-band">
+    <div class="container-xxl">
+        <nav aria-label="breadcrumb"><ol class="breadcrumb tc-breadcrumb">
+            <li class="breadcrumb-item"><a href="/ui/dashboard">AI audit</a></li>
+            {{ caller() if caller }}
+            <li class="breadcrumb-item active" aria-current="page">{{ title }}</li>
+        </ol></nav>
+        <h1><i class="bi {{ icon }}"></i><span>{{ title }}</span></h1>
+        {% if subtitle %}<div class="tc-hero-small">{{ subtitle }}</div>{% endif %}
+    </div>
+</header>
+{% endmacro %}
+
+{#- A pill; "FAILED DOWNSTREAM_REJECTED" is coloured by its first word. -#}
+{% macro status(value) %}{% set v = value if value is not none else '-' %}<span class="scm-status scm-status-{{ v.split(' ')[0] }}">{{ v }}</span>{% endmacro %}
+
+{% macro svc(name) %}<span class="scm-svc scm-svc-{{ name }}">{{ name }}</span>{% endmacro %}
+
+{% macro ts(value) %}<span class="tc-num text-nowrap">{{ value[:19].replace('T', ' ') if value else '-' }}</span>{% endmacro %}
+
+{% macro hash(value, n=16) %}{% if value %}<span class="scm-hash" title="{{ value }}">{{ value[:n] }}…</span>{% else %}<span class="text-secondary">-</span>{% endif %}{% endmacro %}
+
+{% macro ms(value) %}{% if value is none %}-{% elif value < 1000 %}{{ value }} ms{% elif value < 120000 %}{{ '%.1f'|format(value / 1000) }} s{% else %}{{ (value / 60000)|round(1) }} min{% endif %}{% endmacro %}
+
+{% macro pager(p, base) %}
+{% if p.totalPages > 1 %}
+{% set sep = '&' if '?' in base and not base.endswith('?') else ('' if base.endswith('?') else '?') %}
+<nav aria-label="Pagination" class="mt-3"><ul class="pagination pagination-sm mb-0">
+    <li class="page-item {{ 'disabled' if p.page == 0 }}"><a class="page-link" href="{{ base }}{{ sep }}page={{ p.page - 1 }}">Previous</a></li>
+    <li class="page-item disabled"><span class="page-link">Page {{ p.page + 1 }} of {{ p.totalPages }} · {{ p.totalElements }} rows</span></li>
+    <li class="page-item {{ 'disabled' if p.page + 1 >= p.totalPages }}"><a class="page-link" href="{{ base }}{{ sep }}page={{ p.page + 1 }}">Next</a></li>
+</ul></nav>
+{% endif %}
+{% endmacro %}
+
+{% macro scope_bar(scope, scopes, csrf, actor) %}
+<div class="scm-scope">
+    {% if scope %}
+    <span><i class="bi bi-database me-1"></i>AI evidence of <strong>{{ scope.tenantCode }}</strong></span>
+    {{ status(scope.status) }}
+    {% else %}
+    <span><i class="bi bi-database me-1"></i>No tenant chosen</span>
+    {% endif %}
+    {% if actor.is_staff %}
+    <form action="/ui/scope" method="post" class="ms-auto d-flex gap-2 align-items-center">
+        <input type="hidden" name="_csrf" value="{{ csrf }}">
+        <label for="scopeSelect" class="small text-secondary">Look at</label>
+        <select id="scopeSelect" name="tenantId" class="form-select form-select-sm">
+            {% for t in scopes if not t.platform %}
+            <option value="{{ t.tenantId }}" {{ 'selected' if scope and t.tenantId == scope.tenantId }}>{{ t.tenantCode }} ({{ t.status }})</option>
+            {% endfor %}
+        </select>
+        <button class="btn btn-sm btn-outline-primary" type="submit">Switch</button>
+    </form>
+    {% endif %}
+</div>
+{% endmacro %}
+
+{% macro empty(cols, text) %}<tr><td colspan="{{ cols }}" class="scm-empty">{{ text }}</td></tr>{% endmacro %}
+
+{% macro run_head() %}<thead><tr><th>AI run</th><th>Employee</th><th>Status</th><th class="text-end">Claude · tools</th><th class="text-end">Refused</th>
+    <th class="text-end">Tokens</th><th class="text-end">Cost (USD)</th><th>Last event (UTC)</th></tr></thead>{% endmacro %}
+
+{% macro run_row(r) %}
+<tr><td><a href="/ui/runs/{{ r.runId }}">{{ r.taskTitle or ('Run ' ~ r.runId[:8]) }}</a><div class="scm-hash">{{ r.runId }}</div></td>
+    <td class="small">{{ r.agent.code or '-' }}<div class="text-secondary">{{ r.agent.id or '' }}</div></td>
+    <td>{{ status(r.status) }}</td>
+    <td class="text-end tc-num">{{ r.counts.modelCalls }} · {{ r.counts.toolCalls }}</td>
+    <td class="text-end tc-num">{% if r.counts.denials %}<span class="text-danger fw-semibold">{{ r.counts.denials }}</span>{% else %}0{% endif %}</td>
+    <td class="text-end tc-num small">{{ r.tokens.input }} / {{ r.tokens.output }}</td>
+    <td class="text-end tc-num small">{{ r.costUsd }}</td>
+    <td class="small">{{ ts(r.lastEventAt) }}</td></tr>
+{% endmacro %}
+
+{% macro event_head(with_run=True) %}<thead><tr><th class="text-end">#</th><th>Occurred (UTC)</th><th>Service</th><th>Event</th><th>Outcome</th><th>Actor</th>
+    {% if with_run %}<th>AI run</th>{% endif %}<th>Content hash</th></tr></thead>{% endmacro %}
+
+{% macro event_row(e, with_run=True) %}
+<tr><td class="text-end tc-num small">{{ e.sequence or '-' }}</td><td class="small">{{ ts(e.occurredAt) }}</td><td>{{ svc(e.service) }}</td>
+    <td><a href="/ui/events/{{ e.eventId }}">{{ e.type }}</a><div class="small text-secondary">{{ e.action }}</div></td>
+    <td>{{ status(e.outcome) }}{% if e.reasonCode %}<div class="small text-secondary">{{ e.reasonCode }}</div>{% endif %}</td>
+    <td class="small">{{ e.actorType }}<div class="text-secondary">{{ e.actorClientId or '' }}</div></td>
+    {% if with_run %}<td class="small">{% if e.runId %}<a href="/ui/runs/{{ e.runId }}">{{ e.runId[:8] }}</a>{% else %}-{% endif %}</td>{% endif %}
+    <td>{{ hash(e.contentHash, 12) }}</td></tr>
+{% endmacro %}

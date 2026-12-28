@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% import "macros.html" as m %}
+{% block title %}Evidence{% endblock %}
+{% block band %}{{ m.band('Evidence', 'bi-list-ul', 'Every AI fact received, newest first, with its place in the hash chain (#) and its content hash.') }}{% endblock %}
+{% block content %}
+{{ m.scope_bar(scope, scopes, csrf, actor) }}
+{% if p %}
+<form method="get" action="/ui/events" class="card mb-3"><div class="card-body d-flex flex-wrap gap-2 align-items-end">
+    <div><label class="form-label small" for="service">Service</label>
+        <select id="service" name="service" class="form-select form-select-sm"><option value="">all</option>
+        {% for s in sources %}<option {{ 'selected' if f.service == s }}>{{ s }}</option>{% endfor %}</select></div>
+    <div><label class="form-label small" for="type">Event</label>
+        <select id="type" name="type" class="form-select form-select-sm"><option value="">all</option>
+        {% for t in types %}<option {{ 'selected' if f.type == t }}>{{ t }}</option>{% endfor %}</select></div>
+    <div><label class="form-label small" for="outcome">Outcome</label>
+        <select id="outcome" name="outcome" class="form-select form-select-sm"><option value="">all</option>
+        {% for o in outcomes %}<option {{ 'selected' if f.outcome == o }}>{{ o }}</option>{% endfor %}</select></div>
+    {% if f.run %}<input type="hidden" name="run" value="{{ f.run }}"><span class="small align-self-center">of run <a href="/ui/runs/{{ f.run }}">{{ f.run[:8] }}</a></span>{% endif %}
+    <button class="btn btn-sm btn-primary" type="submit"><i class="bi bi-funnel me-1"></i>Filter</button>
+    <a class="btn btn-sm btn-outline-secondary" href="/ui/events">Clear</a>
+</div></form>
+<div class="card"><div class="tc-table-wrap"><table class="table table-tc table-sm align-middle mb-0">{{ m.event_head() }}<tbody>
+    {% for e in p.content %}{{ m.event_row(e) }}{% else %}{{ m.empty(8, 'No evidence matches.') }}{% endfor %}
+</tbody></table></div></div>
+{{ m.pager(p, base) }}
+{% endif %}
+{% endblock %}

@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% block title %}Welcome{% endblock %}
+{% block content %}
+<section class="tc-hero mb-4">
+    <div class="row g-4 align-items-center">
+        <div class="col-lg-8">
+            <div class="tc-eyebrow tc-eyebrow-light">Rollingstone SCM · Phase 2 · AI workforce</div>
+            <h1>What did the AI do, and can we prove it?</h1>
+            <p class="lead mb-3">Every AI run leaves traces in four services: the runtime that thinks, the gateway that calls Claude, the gateway that
+                calls the tools, and the inbox where people approve. ai-audit puts them together per run, keeps each fact exactly as it was
+                received, and links every fact to the one before it in a hash chain, so that nobody can quietly change or remove one.</p>
+            {% if not actor %}
+            <a class="btn btn-light btn-lg" href="/oauth2/authorization/keycloak"><i class="bi bi-shield-lock me-1"></i>Sign in with Keycloak</a>
+            {% else %}
+            <a class="btn btn-light btn-lg" href="/ui/runs"><i class="bi bi-diagram-2 me-1"></i>See the AI runs</a>
+            {% endif %}
+            <a class="btn btn-outline-light btn-lg ms-2" href="/ui/guide"><i class="bi bi-mortarboard me-1"></i>Intern guide</a>
+        </div>
+        <div class="col-lg-4">
+            <div class="row g-2">
+                <div class="col-6"><div class="tc-hero-stat scm-hero-stat"><b>4 services</b><span>one run, end to end</span></div></div>
+                <div class="col-6"><div class="tc-hero-stat scm-hero-stat"><b>Hashes only</b><span>no prompts, no answers</span></div></div>
+                <div class="col-6"><div class="tc-hero-stat scm-hero-stat"><b>Hash chain</b><span>change one, break all after</span></div></div>
+                <div class="col-6"><div class="tc-hero-stat scm-hero-stat"><b>Anchors</b><span>a signed copy in audit</span></div></div>
+            </div>
+        </div>
+    </div>
+</section>
+<div class="row g-3">
+    <div class="col-md-4"><div class="card h-100"><div class="card-body"><div class="d-flex gap-3"><span class="tc-tile-icon"><i class="bi bi-diagram-2"></i></span>
+        <div><h2 class="h6 fw-bold mb-1">One run, every service</h2>
+        <p class="text-secondary small mb-0">A task given to Riley becomes a run. Each Claude call, each tool call, a refusal, the proposal, the person's
+            decision and the purchase order it created all carry that run's id. Here they form one timeline.</p></div></div></div></div></div>
+    <div class="col-md-4"><div class="card h-100"><div class="card-body"><div class="d-flex gap-3"><span class="tc-tile-icon"><i class="bi bi-fingerprint"></i></span>
+        <div><h2 class="h6 fw-bold mb-1">Kept as received</h2>
+        <p class="text-secondary small mb-0">Each fact is stored once with its SHA-256 hash. The database refuses to change or delete it, and the
+            hash chain shows it if someone does it anyway.</p></div></div></div></div></div>
+    <div class="col-md-4"><div class="card h-100"><div class="card-body"><div class="d-flex gap-3"><span class="tc-tile-icon"><i class="bi bi-patch-check"></i></span>
+        <div><h2 class="h6 fw-bold mb-1">Verify any time</h2>
+        <p class="text-secondary small mb-0">One button walks the whole chain and recomputes every hash. Once a day the chain's head is signed and sent to
+            the audit service, a second witness that cannot be rewritten from here.</p></div></div></div></div></div>
+</div>
+{% endblock %}

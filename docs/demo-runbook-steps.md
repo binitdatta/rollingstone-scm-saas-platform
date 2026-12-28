@@ -127,3 +127,13 @@ Replace `<n>` with any short number, for example `0412`.
 87. **Proposals**.
 88. Approval inbox (http://localhost:7118): switch user to `acme.ai.governor` → **Overview**.
 89. Audit (http://localhost:7102): as `acme.auditor` → **Category** `AI`, **Source service** `agent-runtime` → **Search**.
+
+## D. What the AI did, and the proof (as `acme.auditor`)
+
+90. AI audit (http://localhost:7121): **Sign in with Keycloak** as `acme.auditor`.
+91. **AI runs** → **Task contains** `Propose a purchase order` → **Filter** → open the top run.
+92. Under **All evidence of this run**, click the first event.
+93. **AI runs** → **Task contains** `open sales orders` → **Filter** → open the top run.
+94. **Integrity** → **Verify the whole chain now**.
+95. **Integrity** → **Anchor the head now**.
+96. Audit (http://localhost:7102): as `acme.auditor` → **Source service** `ai-audit` → **Search** → open **AiEvidenceChainAnchored**.

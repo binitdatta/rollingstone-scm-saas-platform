@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% import "macros.html" as m %}
+{% block title %}{{ e.type }}{% endblock %}
+{% block band %}{% call m.band(e.type, 'bi-file-earmark-lock', e.service ~ ' · ' ~ e.action) %}<li class="breadcrumb-item"><a href="/ui/events">Evidence</a></li>{% endcall %}{% endblock %}
+{% block content %}
+{{ m.scope_bar(scope, scopes, csrf, actor) }}
+<div class="row g-3">
+    <div class="col-lg-5">
+        <div class="card mb-3 scm-verdict {{ '' if e.contentIntact else 'is-FAILED' }}"><div class="card-body">
+            {% if e.contentIntact %}
+            <div class="fw-semibold text-success"><i class="bi bi-check-circle-fill me-1"></i>As received</div>
+            <div class="small text-secondary">Its evidence, hashed again just now, gives the hash it was stored with.</div>
+            {% else %}
+            <div class="fw-semibold text-danger"><i class="bi bi-x-octagon-fill me-1"></i>Changed after it was received</div>
+            <div class="small text-secondary">Its evidence no longer gives the hash it was stored with.</div>
+            {% endif %}
+        </div></div>
+        <div class="card mb-3"><div class="card-body">
+            <dl class="scm-kv small">
+                <dt>Service</dt><dd>{{ m.svc(e.service) }}</dd>
+                <dt>Outcome</dt><dd>{{ m.status(e.outcome) }} {{ m.status(e.severity) }}{% if e.reasonCode %} <code>{{ e.reasonCode }}</code>{% endif %}</dd>
+                <dt>Actor</dt><dd>{{ e.actorType }} <span class="text-secondary">{{ e.actorClientId or '' }}</span></dd>
+                <dt>Resource</dt><dd>{{ e.resourceType or '-' }} <span class="scm-hash">{{ e.resourceId or '' }}</span></dd>
+                <dt>AI run</dt><dd>{% if e.runId %}<a href="/ui/runs/{{ e.runId }}">{{ e.runId }}</a>{% else %}-{% endif %}</dd>
+                <dt>Occurred</dt><dd>{{ m.ts(e.occurredAt) }} UTC</dd>
+                <dt>Received</dt><dd>{{ m.ts(e.receivedAt) }} UTC</dd>
+                <dt>Event id</dt><dd class="scm-hash">{{ e.eventId }}</dd>
+            </dl>
+        </div></div>
+        <div class="card"><div class="card-header fw-semibold"><i class="bi bi-link-45deg me-1"></i>Its place in the chain</div><div class="card-body small">
+            <dl class="scm-kv">
+                <dt>Entry</dt><dd>#{{ e.chain.sequence or '-' }}</dd>
+                <dt>Content hash</dt><dd class="scm-hash">{{ e.contentHash }}</dd>
+                <dt>Hashed now</dt><dd class="scm-hash">{{ e.recomputedHash }}</dd>
+                <dt>Previous entry</dt><dd class="scm-hash">{{ e.chain.previousHash or '-' }}</dd>
+                <dt>This entry</dt><dd class="scm-hash">{{ e.chain.entryHash or '-' }}</dd>
+            </dl>
+            <p class="text-secondary mt-2 mb-0">This entry = SHA-256(previous entry · content hash · #{{ e.chain.sequence }} · event id). The next entry starts from it,
+                so changing this event would break every entry after it.</p>
+        </div></div>
+    </div>
+    <div class="col-lg-7"><div class="card h-100"><div class="card-header fw-semibold"><i class="bi bi-braces me-1"></i>The evidence, as received</div><div class="card-body">
+        <pre class="scm-json">{{ evidence }}</pre>
+        <p class="small text-secondary mt-2 mb-0">The audit envelope the service published on <code>scm.audit.events.v1</code>, with any field named like a secret
+            masked. It carries ids, statuses, counts and hashes; prompts and answers never leave the AI services.</p>
+    </div></div></div>
+</div>
+{% endblock %}
