@@ -55,6 +55,24 @@ def _adj_result(p: dict, body: Any) -> tuple[str, str]:
     return (f"adjustment request {n} ({status})" if n else "adjustment requested"), (f"/ui/adjustments/{n}" if n else "/ui/adjustments")
 
 
+def _variance_result(p: dict, body: Any) -> tuple[str, str]:
+    plan = p.get("planNumber")
+    adj = None
+    for task in (body or {}).get("taskList") or [] if isinstance(body, dict) else []:
+        for o in task.get("observations") or []:
+            if o.get("varianceId") == p.get("varianceId"):
+                adj = o.get("adjustmentNumber")
+    if adj:
+        return f"adjustment request {adj} (PENDING_APPROVAL)", f"/ui/adjustments/{adj}"
+    return f"recount of {p.get('location')} in count {plan}", f"/ui/counts/{plan}"
+
+
+def _count_result(p: dict, body: Any) -> tuple[str, str]:
+    n = (body or {}).get("planNumber") if isinstance(body, dict) else None
+    status = (body or {}).get("status") if isinstance(body, dict) else None
+    return (f"count {n} ({status})" if n else "count planned"), (f"/ui/counts/{n}" if n else "/ui/counts")
+
+
 def _hold_result(p: dict, body: Any) -> tuple[str, str]:
     order = p.get("orderNumber")
     return f"{p.get('holdType', 'MANUAL')} hold on sales order {order}", f"/ui/orders/{order}"
@@ -74,6 +92,21 @@ ACTIONS: dict[str, Action] = {
         scopes=lambda p: [("FACILITY", str(p.get("facility"))), ("ITEM", str(p.get("item"))), ("LOCATION", str(p.get("location")))],
         impact=lambda p: ("StockBalance", int(p.get("balanceId") or 0), "ON_HAND_CHANGE", _d(p.get("quantityDelta"))),
         result=_adj_result, executor_roles=frozenset({"warehouse-supervisor", "warehouse-manager", "inventory-controller"})),
+    "inventory.variance.decide": Action(
+        "inventory.variance.decide", "inventory-service", "Count difference", "POST",
+        re.compile(r"^/api/v1/count-variances/[0-9]{1,18}/(accept|reject)$"),
+        magnitude=lambda p: abs(_d(p.get("variance"))) if p.get("decision") == "ACCEPT" else Decimal(0),
+        scopes=lambda p: [("FACILITY", str(p.get("facility"))), ("ITEM", str(p.get("item"))), ("LOCATION", str(p.get("location")))],
+        impact=lambda p: ("CountVariance", int(p.get("varianceId") or 0), "ON_HAND_CHANGE" if p.get("decision") == "ACCEPT" else "RECOUNT",
+                          _d(p.get("variance")) if p.get("decision") == "ACCEPT" else None),
+        result=_variance_result, executor_roles=frozenset({"warehouse-supervisor", "warehouse-manager", "inventory-controller"})),
+    "inventory.count.create": Action(
+        "inventory.count.create", "inventory-service", "Stock count", "POST", re.compile(r"^/api/v1/count-plans$"),
+        magnitude=lambda p: Decimal(0),
+        scopes=lambda p: [("FACILITY", str(p.get("facility")))] + ([("ITEM", str(p["item"]))] if p.get("item") else [])
+        + [("LOCATION", str(x)) for x in (p.get("locations") or [])[:20]],
+        impact=lambda p: ("CountPlan", 0, "COUNT", None),
+        result=_count_result, executor_roles=frozenset({"warehouse-supervisor", "warehouse-manager", "inventory-controller"})),
     "order.hold.place": Action(
         "order.hold.place", "order-management-service", "Order hold", "POST", re.compile(r"^/api/v1/orders/[A-Za-z0-9._%-]{1,64}/holds$"),
         magnitude=lambda p: Decimal(0),
@@ -113,6 +146,13 @@ DEFAULTS: list[PolicySpec] = [
     PolicySpec("ADJ-LARGE", "inventory.adjustment.create", "Large inventory adjustment (500 units or more)", "HIGH", Decimal(500), 3 * DAY,
                (StageSpec("Inventory control", ("inventory-controller", "warehouse-supervisor"), 1),
                 StageSpec("Warehouse manager", ("warehouse-manager",), 1))),
+    PolicySpec("VAR-STANDARD", "inventory.variance.decide", "Count difference", "STANDARD", Decimal(0), 3 * DAY,
+               (StageSpec("Inventory control", ("inventory-controller", "warehouse-manager", "warehouse-supervisor"), 1),)),
+    PolicySpec("VAR-LARGE", "inventory.variance.decide", "Large count difference (500 units or more)", "HIGH", Decimal(500), 3 * DAY,
+               (StageSpec("Inventory control", ("inventory-controller", "warehouse-supervisor"), 1),
+                StageSpec("Warehouse manager", ("warehouse-manager",), 1))),
+    PolicySpec("COUNT-STANDARD", "inventory.count.create", "Stock count", "STANDARD", Decimal(0), 3 * DAY,
+               (StageSpec("Inventory control", ("inventory-controller", "warehouse-manager", "warehouse-supervisor"), 1),)),
     PolicySpec("HOLD-STANDARD", "order.hold.place", "Order hold", "STANDARD", Decimal(0), 3 * DAY,
                (StageSpec("Order desk", ("order-manager", "finance-analyst"), 1),)),
 ]

@@ -8303,7 +8303,260 @@
      ]
     },
     {
-     "name": "P-002: the loose cloths are gone (0)",
+     "name": "P-002: 3 loose cloths counted, the system has none",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Idempotency-Key",
+        "value": "pm-k4a-{{runId}}"
+       },
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tAssoc}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/count-tasks/{{task2}}/observations",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"ownerCode\": \"ACME-US\",\n  \"itemCode\": \"CLOTH-MICROFIBER-3PK\",\n  \"quantity\": 3\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 201\", () => pm.response.to.have.status(201));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "The list of differences hides a blind count's system quantity from the associate",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tAssoc}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/count-variances?facility=DC-NJ&status=OPEN&size=100"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "const mine = j.content.find(v => v.planNumber === pm.collectionVariables.get(\"plan\"));",
+         "pm.test(\"counted yes, system quantity and difference no\", () => pm.expect(!!mine && mine.counted === 3 && !('systemQty' in mine) && !('variance' in mine)).to.be.true);",
+         "pm.collectionVariables.set(\"varId\", mine.varianceId);"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "The supervisor sees the difference and may still send it back",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tSup}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/count-variances/{{varId}}"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "pm.test(\"3 counted, the system has none\", () => pm.expect(j.systemQty === 0 && j.variance === 3 && j.round === 1).to.be.true);",
+         "pm.test(\"j.canAccept = True\", () => pm.expect(j.canAccept).to.eql(true));",
+         "pm.test(\"j.canRecount = True\", () => pm.expect(j.canRecount).to.eql(true));",
+         "pm.test(\"j.correctedSinceCount = False\", () => pm.expect(j.correctedSinceCount).to.eql(false));",
+         "pm.test(\"the facts to judge it\", () => pm.expect(Array.isArray(j.lastMovements) && Array.isArray(j.sameItemInThisCount) && Array.isArray(j.otherRounds)).to.be.true);"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "The associate gets that one without quantities",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tAssoc}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/count-variances/{{varId}}"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "pm.test(\"j.systemQuantitiesHidden = True\", () => pm.expect(j.systemQuantitiesHidden).to.eql(true));",
+         "pm.test(\"no hint of the system quantity\", () => pm.expect(!('stockNow' in j) && !('variance' in j) && !('lastMovements' in j)).to.be.true);"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "NEG a difference that does not exist",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tSup}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/count-variances/999999999"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 404\", () => pm.response.to.have.status(404));",
+         "pm.test(\"errorCode RESOURCE_NOT_FOUND\", () => pm.expect(pm.response.json().errorCode).to.eql(\"RESOURCE_NOT_FOUND\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "The supervisor doubts it and sends the location back",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tSup}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/count-variances/{{varId}}/reject",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"comment\": \"Count it again\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "It is decided now, so nobody can decide it twice",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tSup}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/count-variances/{{varId}}"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "pm.test(\"j.status = REJECTED\", () => pm.expect(j.status).to.eql(\"REJECTED\"));",
+         "pm.test(\"j.canAccept = False\", () => pm.expect(j.canAccept).to.eql(false));",
+         "pm.test(\"j.canRecount = False\", () => pm.expect(j.canRecount).to.eql(false));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "P-002, counted again: no loose cloths (0)",
      "request": {
       "method": "POST",
       "header": [
@@ -8376,6 +8629,72 @@
          "const j = pm.response.json();",
          "pm.test(\"j.status = CLOSED\", () => pm.expect(j.status).to.eql(\"CLOSED\"));",
          "pm.test(\"variances to decide\", () => pm.expect(j.openVariances >= 2).to.be.true);"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "The differences of this count",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tSup}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/count-variances?facility=DC-NJ&status=OPEN&size=100"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "const mine = j.content.filter(v => v.planNumber === pm.collectionVariables.get(\"plan\"));",
+         "pm.test(\"stock nobody reported is missing\", () => pm.expect(mine.length >= 2 && mine.every(v => v.variance < 0 && v.counted === 0)).to.be.true);",
+         "pm.collectionVariables.set(\"varId\", mine[0].varianceId);"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "After the close it can be accepted, but not counted again in this count",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tSup}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/count-variances/{{varId}}"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "pm.test(\"j.planStatus = CLOSED\", () => pm.expect(j.planStatus).to.eql(\"CLOSED\"));",
+         "pm.test(\"j.canAccept = True\", () => pm.expect(j.canAccept).to.eql(true));",
+         "pm.test(\"j.canRecount = False\", () => pm.expect(j.canRecount).to.eql(false));"
         ]
        }
       }

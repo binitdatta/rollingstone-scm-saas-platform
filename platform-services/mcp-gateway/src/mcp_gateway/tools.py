@@ -157,6 +157,106 @@ def build_servers(gw: Gateway, settings: Settings, verifier: McpTokenVerifier) -
 
         return await gw.propose(ctx, "inventory", "propose_inventory_adjustment", args, request_key, ground)
 
+    @tool("inventory", "list_count_variances")
+    async def list_count_variances(ctx: Context, status: Annotated[Literal["OPEN", "ACCEPTED", "REJECTED", "SUPERSEDED"] | None,
+                                                                   Field(description="OPEN: waits for a decision")] = "OPEN",
+                                   facility: Code | None = opt("Facility code"), item: Code | None = opt("Item code"),
+                                   page: Page = 0, size: Size = 25) -> dict[str, Any]:
+        p = {"status": status, "facility": facility, "item": item, "page": page, "size": size}
+        return await gw.read(ctx, "inventory", "list_count_variances", p, "/api/v1/count-variances", p)
+
+    @tool("inventory", "get_count_variance")
+    async def get_count_variance(variance_id: Annotated[int, Field(ge=1, description="Number of the count difference")], ctx: Context) -> dict[str, Any]:
+        return await gw.read(ctx, "inventory", "get_count_variance", {"variance_id": variance_id}, f"/api/v1/count-variances/{variance_id}")
+
+    @tool("inventory", "get_inventory_reconciliation")
+    async def get_inventory_reconciliation(run_number: Annotated[Code, Field(description="Run number of the reconciliation")], ctx: Context) -> dict[str, Any]:
+        return await gw.read(ctx, "inventory", "get_inventory_reconciliation", {"run_number": run_number},
+                             "/api/v1/reconciliations/" + quote(run_number, safe=""))
+
+    @tool("inventory", "propose_variance_decision")
+    async def propose_variance_decision(variance_id: Annotated[int, Field(ge=1, description="Number of the count difference")],
+                                        decision: Annotated[Literal["ACCEPT", "RECOUNT"], Field(description="ACCEPT the count, or RECOUNT the location")],
+                                        rationale: Rationale, ctx: Context, request_key: RequestKey = None) -> dict[str, Any]:
+        args = {"variance_id": variance_id, "decision": decision, "rationale": rationale, "request_key": request_key}
+
+        async def ground(g: Gateway, call: Call) -> Proposal:
+            r = await g.fetch(call, f"/api/v1/count-variances/{variance_id}")
+            if r.status == 404:
+                raise ToolError(f"There is no count difference {variance_id}")
+            if not r.ok:
+                raise ToolError(f"inventory-service answered {r.status} when checking the difference: {r.problem()}")
+            v = r.body or {}
+            if v.get("status") != "OPEN":
+                raise ToolError(f"Count difference {variance_id} is {v.get('status')}: it is decided already")
+            if v.get("variance") is None:
+                raise ToolError(f"The quantities of count difference {variance_id} are hidden from you, so you cannot judge it")
+            diff = float(v["variance"])
+            if decision == "ACCEPT":
+                if v.get("correctedSinceCount"):
+                    raise ToolError("The stock was corrected after this count, so the difference may be fixed already: propose RECOUNT, or "
+                                    "propose_stock_count if the count is closed")
+                if v.get("adjustmentPending"):
+                    raise ToolError(f"Correction {v['adjustmentPending']} of the same stock still waits for approval; it must be decided first")
+                free = float((v.get("stockNow") or {}).get("available") or 0)
+                if diff < 0 and -diff > free:
+                    raise ToolError(f"Accepting would remove {-diff:g}, but only {free:g} is free now (the rest is allocated or held). "
+                                    "Say so, and propose RECOUNT or explain what must be released first")
+            elif not v.get("canRecount"):
+                raise ToolError(f"Count {v.get('planNumber')} is {v.get('planStatus')}: nobody can recount in it any more. Use propose_stock_count "
+                                "for a new count of the location")
+            where = f"{v.get('itemCode')} at {v.get('locationCode')} ({v.get('facilityCode')}, owner {v.get('ownerCode')}" \
+                    + (f", lot {v['lotCode']}" if v.get("lotCode") else "") + ")"
+            facts = f"counted {float(v.get('counted') or 0):g}, system {float(v.get('systemQty') or 0):g}"
+            return Proposal(
+                summary=(f"Accept the count of {where}: {facts}, correct stock by {diff:+g} {v.get('uom')}" if decision == "ACCEPT"
+                         else f"Recount {where}: {facts}, difference {diff:+g} {v.get('uom')}"),
+                payload={"varianceId": variance_id, "decision": decision, "planNumber": v.get("planNumber"), "facility": v.get("facilityCode"),
+                         "item": v.get("itemCode"), "location": v.get("locationCode"), "owner": v.get("ownerCode"), "lot": v.get("lotCode"),
+                         "uom": v.get("uom"), "counted": v.get("counted"), "systemQty": v.get("systemQty"), "variance": v["variance"],
+                         "movedSinceCount": v.get("movedSinceCount"), "round": v.get("round"),
+                         "intendedCall": {"method": "POST",
+                                          "path": f"/api/v1/count-variances/{variance_id}/{'accept' if decision == 'ACCEPT' else 'reject'}",
+                                          "body": {"comment": "Proposed by the AI inventory controller, approved in the approval inbox"}}},
+                rationale=rationale)
+
+        return await gw.propose(ctx, "inventory", "propose_variance_decision", args, request_key, ground)
+
+    @tool("inventory", "propose_stock_count")
+    async def propose_stock_count(facility: Annotated[Code, Field(description="Facility code")],
+                                  locations: Annotated[list[Code], Field(min_length=1, max_length=20, description="Location codes to count, 1-20")],
+                                  rationale: Rationale, ctx: Context,
+                                  item: Code | None = opt("Count only this item; leave out to count everything at the locations"),
+                                  blind: Annotated[bool, Field(description="true: the counters do not see the system quantity (recommended)")] = True,
+                                  request_key: RequestKey = None) -> dict[str, Any]:
+        args = {"facility": facility, "locations": locations, "item": item, "blind": blind, "rationale": rationale, "request_key": request_key}
+
+        async def ground(g: Gateway, call: Call) -> Proposal:
+            if len(set(locations)) != len(locations):
+                raise ToolError("A location is listed twice")
+            unknown = []
+            seen: dict[str, float] = {}
+            for loc in locations:
+                r = await g.fetch(call, "/api/v1/stock-balances", {"facility": facility, "location": loc, "includeEmpty": "true", "size": 50})
+                if not r.ok:
+                    raise ToolError(f"inventory-service answered {r.status} when checking {loc}: {r.problem()}")
+                rows = (r.body or {}).get("content") or []
+                if not rows:
+                    unknown.append(loc)
+                seen[loc] = sum(float(x.get("onHand") or 0) for x in rows if item is None or x.get("itemCode") == item)
+            if unknown:
+                raise ToolError(f"No stock was ever kept at {', '.join(unknown)} in {facility}. Take location codes from list_stock_balances.")
+            body = {"facilityCode": facility, "countType": "BLIND" if blind else "SPOT", "locationCodes": locations, "itemCode": item}
+            n = len(locations)
+            return Proposal(
+                summary=f"Count {item or 'all stock'} at {n} location{'' if n == 1 else 's'} in {facility}: {', '.join(locations[:4])}"
+                        + (f" and {n - 4} more" if n > 4 else ""),
+                payload={"facility": facility, "item": item, "locations": locations, "systemOnHandSeen": seen,
+                         "intendedCall": {"method": "POST", "path": "/api/v1/count-plans", "body": body}},
+                rationale=rationale)
+
+        return await gw.propose(ctx, "inventory", "propose_stock_count", args, request_key, ground)
+
     # ---------------------------------------------------------------- orders
     @tool("orders", "get_sales_order")
     async def get_sales_order(order_number: Annotated[Code, Field(description="Sales order number, e.g. SO-100045")],

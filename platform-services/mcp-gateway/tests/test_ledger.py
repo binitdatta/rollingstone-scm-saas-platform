@@ -410,6 +410,60 @@ async def test_inventory_adjustment_targets_exactly_one_balance(env):
     assert p["payload"]["intendedCall"]["body"] == {"balanceId": 7, "quantityDelta": -3, "reasonCode": "CYCLE-COUNT"}
 
 
+VAR = {"varianceId": 71, "status": "OPEN", "planNumber": "CNT-1", "planStatus": "RELEASED", "facilityCode": "DC-CHI", "locationCode": "A-01-01",
+       "ownerCode": "ACME-US", "itemCode": "SKU-1", "lotCode": "L1", "uom": "EA", "round": 1, "counted": 95, "systemQty": 100, "variance": -5,
+       "canAccept": True, "canRecount": True, "correctedSinceCount": False, "movedSinceCount": 20, "adjustmentPending": None,
+       "stockNow": {"onHand": 120, "available": 110}}
+WHY = "Counted 95 against 100 and nothing else moved"
+
+
+async def test_variance_decision_is_checked_against_the_difference_as_it_is_now(env):
+    agent("scm-agent-acme-inventory-controller")
+
+    async def propose(decision="ACCEPT", **changed):
+        env["down"].routes["/api/v1/count-variances/71"] = [(200, dict(VAR, **changed))]
+        return await call(env, "inventory", "propose_variance_decision", {"variance_id": 71, "decision": decision, "rationale": WHY})
+
+    with pytest.raises(ToolError, match="decided already"):
+        await propose(status="ACCEPTED")
+    with pytest.raises(ToolError, match="corrected after this count"):
+        await propose(correctedSinceCount=True)
+    with pytest.raises(ToolError, match="ADJ-9 of the same stock still waits"):
+        await propose(adjustmentPending="ADJ-9")
+    with pytest.raises(ToolError, match="only 3 is free"):
+        await propose(stockNow={"onHand": 120, "available": 3})
+    with pytest.raises(ToolError, match="propose_stock_count"):
+        await propose("RECOUNT", canRecount=False, planStatus="CLOSED")
+    with pytest.raises(ToolError, match="hidden from you"):
+        await propose(variance=None)
+    p = env["q"].proposal(ACME, (await propose())["proposalId"])
+    assert p["summary"] == "Accept the count of SKU-1 at A-01-01 (DC-CHI, owner ACME-US, lot L1): counted 95, system 100, correct stock by -5 EA"
+    assert p["commandType"] == "inventory.variance.decide" and p["payload"]["intendedCall"]["path"] == "/api/v1/count-variances/71/accept"
+    p = env["q"].proposal(ACME, (await propose("RECOUNT"))["proposalId"])
+    assert p["payload"]["intendedCall"]["path"] == "/api/v1/count-variances/71/reject" and p["summary"].startswith("Recount SKU-1 at A-01-01")
+    env["down"].routes["/api/v1/count-variances/72"] = [(404, {"errorCode": "NOT_FOUND"})]
+    with pytest.raises(ToolError, match="no count difference 72"):
+        await call(env, "inventory", "propose_variance_decision", {"variance_id": 72, "decision": "ACCEPT", "rationale": WHY})
+    agent("scm-agent-acme-buyer")        # the AI buyer reads stock, but has no grant for counts
+    with pytest.raises(ToolError, match="(?i)grant"):
+        await call(env, "inventory", "get_count_variance", {"variance_id": 71})
+
+
+async def test_stock_count_proposal_names_known_locations_once(env):
+    agent("scm-agent-acme-inventory-controller")
+    args = {"facility": "DC-CHI", "locations": ["A-01-01", "A-01-02"], "item": "SKU-1", "rationale": "The ERP holds 30 more than we do"}
+    env["down"].routes["/api/v1/stock-balances"] = [(200, {"content": []})]
+    with pytest.raises(ToolError, match="No stock was ever kept at A-01-01, A-01-02"):
+        await call(env, "inventory", "propose_stock_count", args)
+    with pytest.raises(ToolError, match="listed twice"):
+        await call(env, "inventory", "propose_stock_count", dict(args, locations=["A-01-01", "A-01-01"]))
+    env["down"].routes["/api/v1/stock-balances"] = [(200, {"content": [{"itemCode": "SKU-1", "onHand": 7}, {"itemCode": "SKU-2", "onHand": 9}]})]
+    p = env["q"].proposal(ACME, (await call(env, "inventory", "propose_stock_count", args))["proposalId"])
+    assert p["summary"] == "Count SKU-1 at 2 locations in DC-CHI: A-01-01, A-01-02" and p["payload"]["systemOnHandSeen"] == {"A-01-01": 7, "A-01-02": 7}
+    assert p["payload"]["intendedCall"] == {"method": "POST", "path": "/api/v1/count-plans",
+                                            "body": {"facilityCode": "DC-CHI", "countType": "BLIND", "locationCodes": ["A-01-01", "A-01-02"], "itemCode": "SKU-1"}}
+
+
 async def test_purchase_order_proposal_and_expiry(env):
     agent("scm-agent-acme-buyer")
     args = {"supplier": "SUP-1", "facility": "DC-CHI", "need_by_date": "2099-01-15", "rationale": "Below reorder point for two weeks",

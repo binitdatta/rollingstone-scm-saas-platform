@@ -49,7 +49,7 @@ on create, `If-Match` on change, four eyes on approval, history and events.
 | Hold / release | `POST /holds`, `/holds/{n}/release` | HOLD | HOLD / RELEASE_HOLD; QUALITY and RECALL holds need a second person |
 | Re-grade | `POST /status-changes` | HOLD | STATUS_CHANGE |
 | Adjust | `POST /adjustments`, `/{n}/approve`, `/reject` | SUPERVISE, approved by APPROVE_ADJUSTMENT | ADJUST on approval (not your own) |
-| Count | `POST /count-plans` (+ release, close, cancel), `/count-tasks/{id}/observations`, `/count-variances/{id}/accept` | SUPERVISE / HANDLE_STOCK | an adjustment per accepted variance |
+| Count | `POST /count-plans` (+ release, close, cancel), `/count-tasks/{id}/observations`, `/count-variances/{id}/accept` or `/reject`; read: `GET /count-variances`, `/count-variances/{id}` (movements around the count, same item elsewhere) | SUPERVISE / HANDLE_STOCK | an adjustment per accepted variance |
 | Recall | `POST /recalls`, `/{n}/lift`, `/{n}/close` | RECALL | RECALL holds; SCRAP / RETURN_TO_SUPPLIER write the stock off |
 | Reverse | `POST /transactions/{n}/reverse` | CONTROL | REVERSAL |
 | Snapshot / reconcile | `POST /snapshots`, `/reconciliations` | CONTROL | - |
@@ -76,6 +76,9 @@ Balances (filters by facility, owner, item, location, lot, status, LPN), a balan
 owner (one owner's stock, or everybody's),
 what is at a location, on a unit, where a lot is and every transaction that touched it, a serial number, transactions,
 movements, allocations, holds, adjustments, counts, recalls, snapshots, reconciliations and the dashboard.
+
+Accepting a count corrects exactly the difference that was counted, also when stock moved in the meantime. If the same
+stock was already corrected after the count, it is refused (`CORRECTED_SINCE_COUNT`): count again.
 
 ## Roles
 

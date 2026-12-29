@@ -1,0 +1,2996 @@
+{
+ "info": {
+  "name": "ai-workers",
+  "description": "Rollingstone SCM ai-workers, end to end with real services and the simulated Claude. Run with tools/api-testing/run-ai-workers.sh.",
+  "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+ },
+ "item": [
+  {
+   "name": "0 Tokens",
+   "item": [
+    {
+     "name": "Token: inventory controller",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/x-www-form-urlencoded"
+       }
+      ],
+      "body": {
+       "mode": "urlencoded",
+       "urlencoded": [
+        {
+         "key": "grant_type",
+         "value": "client_credentials"
+        },
+        {
+         "key": "client_id",
+         "value": "scm-test-aiworkers-acme-controller"
+        },
+        {
+         "key": "client_secret",
+         "value": "{{aiwAcmeControllerSecret}}"
+        }
+       ]
+      },
+      "url": {
+       "raw": "{{tokenUrl}}",
+       "host": [
+        "{{tokenUrl}}"
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      },
+      "description": "client_credentials token for `scm-test-aiworkers-acme-controller`. The secret is injected from infrastructure/.env by tools/api-testing/run-ai-workers.sh."
+     },
+     "event": [
+      {
+       "listen": "prerequest",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.collectionVariables.set(\"runId\", Date.now().toString(36).toUpperCase());",
+         "pm.collectionVariables.set(\"startedAt\", new Date(Date.now() - 1000).toISOString());"
+        ]
+       }
+      },
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const t = pm.response.json().access_token;",
+         "pm.collectionVariables.set(\"ctl\", t);",
+         "const claims = JSON.parse(Buffer.from(t.split('.')[1], 'base64').toString());",
+         "pm.test(\"audience includes scm-ai-workers\", () => pm.expect([].concat(claims.aud)).to.include(\"scm-ai-workers\"));",
+         "pm.test(\"roles include inventory-controller\", () => pm.expect(claims.roles).to.include(\"inventory-controller\"));",
+         "pm.test(\"tenant_id claim\", () => pm.expect(claims.tenant_id).to.eql(\"7c9e6679-7425-40de-944b-e07fc1f90ae7\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Token: AI governance admin",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/x-www-form-urlencoded"
+       }
+      ],
+      "body": {
+       "mode": "urlencoded",
+       "urlencoded": [
+        {
+         "key": "grant_type",
+         "value": "client_credentials"
+        },
+        {
+         "key": "client_id",
+         "value": "scm-test-aiworkers-acme-governor"
+        },
+        {
+         "key": "client_secret",
+         "value": "{{aiwAcmeGovernorSecret}}"
+        }
+       ]
+      },
+      "url": {
+       "raw": "{{tokenUrl}}",
+       "host": [
+        "{{tokenUrl}}"
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      },
+      "description": "client_credentials token for `scm-test-aiworkers-acme-governor`. The secret is injected from infrastructure/.env by tools/api-testing/run-ai-workers.sh."
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const t = pm.response.json().access_token;",
+         "pm.collectionVariables.set(\"gov\", t);",
+         "const claims = JSON.parse(Buffer.from(t.split('.')[1], 'base64').toString());",
+         "pm.test(\"audience includes scm-ai-workers\", () => pm.expect([].concat(claims.aud)).to.include(\"scm-ai-workers\"));",
+         "pm.test(\"roles include ai-governance-admin\", () => pm.expect(claims.roles).to.include(\"ai-governance-admin\"));",
+         "pm.test(\"tenant_id claim\", () => pm.expect(claims.tenant_id).to.eql(\"7c9e6679-7425-40de-944b-e07fc1f90ae7\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Token: auditor",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/x-www-form-urlencoded"
+       }
+      ],
+      "body": {
+       "mode": "urlencoded",
+       "urlencoded": [
+        {
+         "key": "grant_type",
+         "value": "client_credentials"
+        },
+        {
+         "key": "client_id",
+         "value": "scm-test-aiworkers-acme-auditor"
+        },
+        {
+         "key": "client_secret",
+         "value": "{{aiwAcmeAuditorSecret}}"
+        }
+       ]
+      },
+      "url": {
+       "raw": "{{tokenUrl}}",
+       "host": [
+        "{{tokenUrl}}"
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      },
+      "description": "client_credentials token for `scm-test-aiworkers-acme-auditor`. The secret is injected from infrastructure/.env by tools/api-testing/run-ai-workers.sh."
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const t = pm.response.json().access_token;",
+         "pm.collectionVariables.set(\"auditor\", t);",
+         "const claims = JSON.parse(Buffer.from(t.split('.')[1], 'base64').toString());",
+         "pm.test(\"audience includes scm-ai-workers\", () => pm.expect([].concat(claims.aud)).to.include(\"scm-ai-workers\"));",
+         "pm.test(\"roles include auditor\", () => pm.expect(claims.roles).to.include(\"auditor\"));",
+         "pm.test(\"tenant_id claim\", () => pm.expect(claims.tenant_id).to.eql(\"7c9e6679-7425-40de-944b-e07fc1f90ae7\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Token: viewer (no ai-workers role)",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/x-www-form-urlencoded"
+       }
+      ],
+      "body": {
+       "mode": "urlencoded",
+       "urlencoded": [
+        {
+         "key": "grant_type",
+         "value": "client_credentials"
+        },
+        {
+         "key": "client_id",
+         "value": "scm-test-aiworkers-acme-viewer"
+        },
+        {
+         "key": "client_secret",
+         "value": "{{aiwAcmeViewerSecret}}"
+        }
+       ]
+      },
+      "url": {
+       "raw": "{{tokenUrl}}",
+       "host": [
+        "{{tokenUrl}}"
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      },
+      "description": "client_credentials token for `scm-test-aiworkers-acme-viewer`. The secret is injected from infrastructure/.env by tools/api-testing/run-ai-workers.sh."
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const t = pm.response.json().access_token;",
+         "pm.collectionVariables.set(\"viewer\", t);",
+         "const claims = JSON.parse(Buffer.from(t.split('.')[1], 'base64').toString());",
+         "pm.test(\"audience includes scm-ai-workers\", () => pm.expect([].concat(claims.aud)).to.include(\"scm-ai-workers\"));",
+         "pm.test(\"roles include tenant-viewer\", () => pm.expect(claims.roles).to.include(\"tenant-viewer\"));",
+         "pm.test(\"tenant_id claim\", () => pm.expect(claims.tenant_id).to.eql(\"7c9e6679-7425-40de-944b-e07fc1f90ae7\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Token: GLOBEX tenant admin",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/x-www-form-urlencoded"
+       }
+      ],
+      "body": {
+       "mode": "urlencoded",
+       "urlencoded": [
+        {
+         "key": "grant_type",
+         "value": "client_credentials"
+        },
+        {
+         "key": "client_id",
+         "value": "scm-test-aiworkers-globex-admin"
+        },
+        {
+         "key": "client_secret",
+         "value": "{{aiwGlobexAdminSecret}}"
+        }
+       ]
+      },
+      "url": {
+       "raw": "{{tokenUrl}}",
+       "host": [
+        "{{tokenUrl}}"
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      },
+      "description": "client_credentials token for `scm-test-aiworkers-globex-admin`. The secret is injected from infrastructure/.env by tools/api-testing/run-ai-workers.sh."
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const t = pm.response.json().access_token;",
+         "pm.collectionVariables.set(\"globex\", t);",
+         "const claims = JSON.parse(Buffer.from(t.split('.')[1], 'base64').toString());",
+         "pm.test(\"audience includes scm-ai-workers\", () => pm.expect([].concat(claims.aud)).to.include(\"scm-ai-workers\"));",
+         "pm.test(\"roles include tenant-admin\", () => pm.expect(claims.roles).to.include(\"tenant-admin\"));",
+         "pm.test(\"tenant_id claim\", () => pm.expect(claims.tenant_id).to.eql(\"3f2b8e1a-5d4c-4b9a-8e7f-1a2b3c4d5e6f\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Token: platform support",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/x-www-form-urlencoded"
+       }
+      ],
+      "body": {
+       "mode": "urlencoded",
+       "urlencoded": [
+        {
+         "key": "grant_type",
+         "value": "client_credentials"
+        },
+        {
+         "key": "client_id",
+         "value": "scm-test-aiworkers-platform-support"
+        },
+        {
+         "key": "client_secret",
+         "value": "{{aiwPlatformSupportSecret}}"
+        }
+       ]
+      },
+      "url": {
+       "raw": "{{tokenUrl}}",
+       "host": [
+        "{{tokenUrl}}"
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      },
+      "description": "client_credentials token for `scm-test-aiworkers-platform-support`. The secret is injected from infrastructure/.env by tools/api-testing/run-ai-workers.sh."
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const t = pm.response.json().access_token;",
+         "pm.collectionVariables.set(\"support\", t);",
+         "const claims = JSON.parse(Buffer.from(t.split('.')[1], 'base64').toString());",
+         "pm.test(\"audience includes scm-ai-workers\", () => pm.expect([].concat(claims.aud)).to.include(\"scm-ai-workers\"));",
+         "pm.test(\"roles include platform-support\", () => pm.expect(claims.roles).to.include(\"platform-support\"));",
+         "pm.test(\"no tenant_id claim\", () => pm.expect(claims.tenant_id).to.be.undefined);"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Token: the service identity of ai-workers in ACME",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/x-www-form-urlencoded"
+       }
+      ],
+      "body": {
+       "mode": "urlencoded",
+       "urlencoded": [
+        {
+         "key": "grant_type",
+         "value": "client_credentials"
+        },
+        {
+         "key": "client_id",
+         "value": "scm-ai-workers-acme"
+        },
+        {
+         "key": "client_secret",
+         "value": "{{aiwServiceAcmeSecret}}"
+        }
+       ]
+      },
+      "url": {
+       "raw": "{{tokenUrl}}",
+       "host": [
+        "{{tokenUrl}}"
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      },
+      "description": "client_credentials token for `scm-ai-workers-acme`. The secret is injected from infrastructure/.env by tools/api-testing/run-ai-workers.sh."
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const t = pm.response.json().access_token;",
+         "pm.collectionVariables.set(\"svc\", t);",
+         "const claims = JSON.parse(Buffer.from(t.split('.')[1], 'base64').toString());",
+         "pm.test(\"audience includes scm-inventory-service\", () => pm.expect([].concat(claims.aud)).to.include(\"scm-inventory-service\"));",
+         "pm.test(\"roles include ai-work-dispatcher\", () => pm.expect(claims.roles).to.include(\"ai-work-dispatcher\"));",
+         "pm.test(\"tenant_id claim\", () => pm.expect(claims.tenant_id).to.eql(\"7c9e6679-7425-40de-944b-e07fc1f90ae7\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Token: inventory: associate",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/x-www-form-urlencoded"
+       }
+      ],
+      "body": {
+       "mode": "urlencoded",
+       "urlencoded": [
+        {
+         "key": "grant_type",
+         "value": "client_credentials"
+        },
+        {
+         "key": "client_id",
+         "value": "scm-test-inventory-acme-associate"
+        },
+        {
+         "key": "client_secret",
+         "value": "{{acmeAssociateSecret}}"
+        }
+       ]
+      },
+      "url": {
+       "raw": "{{tokenUrl}}",
+       "host": [
+        "{{tokenUrl}}"
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      },
+      "description": "client_credentials token for `scm-test-inventory-acme-associate`. The secret is injected from infrastructure/.env by tools/api-testing/run-ai-workers.sh."
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const t = pm.response.json().access_token;",
+         "pm.collectionVariables.set(\"iAssoc\", t);",
+         "const claims = JSON.parse(Buffer.from(t.split('.')[1], 'base64').toString());",
+         "pm.test(\"audience includes scm-inventory-service\", () => pm.expect([].concat(claims.aud)).to.include(\"scm-inventory-service\"));",
+         "pm.test(\"roles include warehouse-associate\", () => pm.expect(claims.roles).to.include(\"warehouse-associate\"));",
+         "pm.test(\"tenant_id claim\", () => pm.expect(claims.tenant_id).to.eql(\"7c9e6679-7425-40de-944b-e07fc1f90ae7\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Token: inventory: supervisor",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/x-www-form-urlencoded"
+       }
+      ],
+      "body": {
+       "mode": "urlencoded",
+       "urlencoded": [
+        {
+         "key": "grant_type",
+         "value": "client_credentials"
+        },
+        {
+         "key": "client_id",
+         "value": "scm-test-inventory-acme-supervisor"
+        },
+        {
+         "key": "client_secret",
+         "value": "{{acmeSupervisorSecret}}"
+        }
+       ]
+      },
+      "url": {
+       "raw": "{{tokenUrl}}",
+       "host": [
+        "{{tokenUrl}}"
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      },
+      "description": "client_credentials token for `scm-test-inventory-acme-supervisor`. The secret is injected from infrastructure/.env by tools/api-testing/run-ai-workers.sh."
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const t = pm.response.json().access_token;",
+         "pm.collectionVariables.set(\"iSup\", t);",
+         "const claims = JSON.parse(Buffer.from(t.split('.')[1], 'base64').toString());",
+         "pm.test(\"audience includes scm-inventory-service\", () => pm.expect([].concat(claims.aud)).to.include(\"scm-inventory-service\"));",
+         "pm.test(\"roles include warehouse-supervisor\", () => pm.expect(claims.roles).to.include(\"warehouse-supervisor\"));",
+         "pm.test(\"tenant_id claim\", () => pm.expect(claims.tenant_id).to.eql(\"7c9e6679-7425-40de-944b-e07fc1f90ae7\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Token: inventory: controller",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/x-www-form-urlencoded"
+       }
+      ],
+      "body": {
+       "mode": "urlencoded",
+       "urlencoded": [
+        {
+         "key": "grant_type",
+         "value": "client_credentials"
+        },
+        {
+         "key": "client_id",
+         "value": "scm-test-inventory-acme-controller"
+        },
+        {
+         "key": "client_secret",
+         "value": "{{acmeControllerSecret}}"
+        }
+       ]
+      },
+      "url": {
+       "raw": "{{tokenUrl}}",
+       "host": [
+        "{{tokenUrl}}"
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      },
+      "description": "client_credentials token for `scm-test-inventory-acme-controller`. The secret is injected from infrastructure/.env by tools/api-testing/run-ai-workers.sh."
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const t = pm.response.json().access_token;",
+         "pm.collectionVariables.set(\"iCtl\", t);",
+         "const claims = JSON.parse(Buffer.from(t.split('.')[1], 'base64').toString());",
+         "pm.test(\"audience includes scm-inventory-service\", () => pm.expect([].concat(claims.aud)).to.include(\"scm-inventory-service\"));",
+         "pm.test(\"roles include inventory-controller\", () => pm.expect(claims.roles).to.include(\"inventory-controller\"));",
+         "pm.test(\"tenant_id claim\", () => pm.expect(claims.tenant_id).to.eql(\"7c9e6679-7425-40de-944b-e07fc1f90ae7\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Token: inventory: manager",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/x-www-form-urlencoded"
+       }
+      ],
+      "body": {
+       "mode": "urlencoded",
+       "urlencoded": [
+        {
+         "key": "grant_type",
+         "value": "client_credentials"
+        },
+        {
+         "key": "client_id",
+         "value": "scm-test-inventory-acme-manager"
+        },
+        {
+         "key": "client_secret",
+         "value": "{{acmeManagerSecret}}"
+        }
+       ]
+      },
+      "url": {
+       "raw": "{{tokenUrl}}",
+       "host": [
+        "{{tokenUrl}}"
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      },
+      "description": "client_credentials token for `scm-test-inventory-acme-manager`. The secret is injected from infrastructure/.env by tools/api-testing/run-ai-workers.sh."
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const t = pm.response.json().access_token;",
+         "pm.collectionVariables.set(\"iMgr\", t);",
+         "const claims = JSON.parse(Buffer.from(t.split('.')[1], 'base64').toString());",
+         "pm.test(\"audience includes scm-inventory-service\", () => pm.expect([].concat(claims.aud)).to.include(\"scm-inventory-service\"));",
+         "pm.test(\"roles include warehouse-manager\", () => pm.expect(claims.roles).to.include(\"warehouse-manager\"));",
+         "pm.test(\"tenant_id claim\", () => pm.expect(claims.tenant_id).to.eql(\"7c9e6679-7425-40de-944b-e07fc1f90ae7\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Token: approval inbox: inventory controller",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/x-www-form-urlencoded"
+       }
+      ],
+      "body": {
+       "mode": "urlencoded",
+       "urlencoded": [
+        {
+         "key": "grant_type",
+         "value": "client_credentials"
+        },
+        {
+         "key": "client_id",
+         "value": "scm-test-hitl-acme-controller"
+        },
+        {
+         "key": "client_secret",
+         "value": "{{hitlAcmeControllerSecret}}"
+        }
+       ]
+      },
+      "url": {
+       "raw": "{{tokenUrl}}",
+       "host": [
+        "{{tokenUrl}}"
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      },
+      "description": "client_credentials token for `scm-test-hitl-acme-controller`. The secret is injected from infrastructure/.env by tools/api-testing/run-ai-workers.sh."
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const t = pm.response.json().access_token;",
+         "pm.collectionVariables.set(\"hCtl\", t);",
+         "const claims = JSON.parse(Buffer.from(t.split('.')[1], 'base64').toString());",
+         "pm.test(\"audience includes scm-approval-inbox\", () => pm.expect([].concat(claims.aud)).to.include(\"scm-approval-inbox\"));",
+         "pm.test(\"roles include inventory-controller\", () => pm.expect(claims.roles).to.include(\"inventory-controller\"));",
+         "pm.test(\"tenant_id claim\", () => pm.expect(claims.tenant_id).to.eql(\"7c9e6679-7425-40de-944b-e07fc1f90ae7\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Token: audit reader",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/x-www-form-urlencoded"
+       }
+      ],
+      "body": {
+       "mode": "urlencoded",
+       "urlencoded": [
+        {
+         "key": "grant_type",
+         "value": "client_credentials"
+        },
+        {
+         "key": "client_id",
+         "value": "scm-test-security-admin"
+        },
+        {
+         "key": "client_secret",
+         "value": "{{auditSecurityAdminSecret}}"
+        }
+       ]
+      },
+      "url": {
+       "raw": "{{tokenUrl}}",
+       "host": [
+        "{{tokenUrl}}"
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      },
+      "description": "client_credentials token for `scm-test-security-admin`. The secret is injected from infrastructure/.env by tools/api-testing/run-ai-workers.sh."
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const t = pm.response.json().access_token;",
+         "pm.collectionVariables.set(\"tAudit\", t);"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Token: ai-audit auditor",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/x-www-form-urlencoded"
+       }
+      ],
+      "body": {
+       "mode": "urlencoded",
+       "urlencoded": [
+        {
+         "key": "grant_type",
+         "value": "client_credentials"
+        },
+        {
+         "key": "client_id",
+         "value": "scm-test-aiaudit-acme-auditor"
+        },
+        {
+         "key": "client_secret",
+         "value": "{{aiauditAcmeAuditorSecret}}"
+        }
+       ]
+      },
+      "url": {
+       "raw": "{{tokenUrl}}",
+       "host": [
+        "{{tokenUrl}}"
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      },
+      "description": "client_credentials token for `scm-test-aiaudit-acme-auditor`. The secret is injected from infrastructure/.env by tools/api-testing/run-ai-workers.sh."
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const t = pm.response.json().access_token;",
+         "pm.collectionVariables.set(\"aAudit\", t);",
+         "const claims = JSON.parse(Buffer.from(t.split('.')[1], 'base64').toString());",
+         "pm.test(\"audience includes scm-ai-audit\", () => pm.expect([].concat(claims.aud)).to.include(\"scm-ai-audit\"));",
+         "pm.test(\"roles include auditor\", () => pm.expect(claims.roles).to.include(\"auditor\"));",
+         "pm.test(\"tenant_id claim\", () => pm.expect(claims.tenant_id).to.eql(\"7c9e6679-7425-40de-944b-e07fc1f90ae7\"));"
+        ]
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "1 Access",
+   "item": [
+    {
+     "name": "NEG no token",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "auth": {
+       "type": "noauth"
+      },
+      "url": "{{baseUrl}}/api/v1/workers/inventory-controller/cases"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 401\", () => pm.response.to.have.status(401));",
+         "pm.test(\"errorCode UNAUTHENTICATED\", () => pm.expect(pm.response.json().errorCode).to.eql(\"UNAUTHENTICATED\"));",
+         "pm.test(\"RFC 9457 problem+json\", () => pm.expect(pm.response.headers.get(\"Content-Type\")).to.include(\"application/problem+json\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "NEG a token of another service",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{iSup}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/workers/inventory-controller/cases"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 401\", () => pm.response.to.have.status(401));",
+         "pm.test(\"RFC 9457 problem+json\", () => pm.expect(pm.response.headers.get(\"Content-Type\")).to.include(\"application/problem+json\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "NEG a viewer has no role here (blind counts would show)",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{viewer}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/workers/inventory-controller/cases"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 403\", () => pm.response.to.have.status(403));",
+         "pm.test(\"errorCode FORBIDDEN\", () => pm.expect(pm.response.json().errorCode).to.eql(\"FORBIDDEN\"));",
+         "pm.test(\"RFC 9457 problem+json\", () => pm.expect(pm.response.headers.get(\"Content-Type\")).to.include(\"application/problem+json\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "NEG platform support must name a tenant",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{support}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/workers/inventory-controller/cases"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 400\", () => pm.response.to.have.status(400));",
+         "pm.test(\"errorCode TENANT_REQUIRED\", () => pm.expect(pm.response.json().errorCode).to.eql(\"TENANT_REQUIRED\"));",
+         "pm.test(\"RFC 9457 problem+json\", () => pm.expect(pm.response.headers.get(\"Content-Type\")).to.include(\"application/problem+json\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "NEG ACME cannot name GLOBEX",
+     "request": {
+      "method": "GET",
+      "header": [
+       {
+        "key": "X-Tenant-Id",
+        "value": "3f2b8e1a-5d4c-4b9a-8e7f-1a2b3c4d5e6f"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{ctl}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/workers/inventory-controller/cases"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 403\", () => pm.response.to.have.status(403));",
+         "pm.test(\"errorCode TENANT_MISMATCH\", () => pm.expect(pm.response.json().errorCode).to.eql(\"TENANT_MISMATCH\"));",
+         "pm.test(\"RFC 9457 problem+json\", () => pm.expect(pm.response.headers.get(\"Content-Type\")).to.include(\"application/problem+json\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "NEG no such worker",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{ctl}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/workers/nobody"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 404\", () => pm.response.to.have.status(404));",
+         "pm.test(\"errorCode WORKER_NOT_FOUND\", () => pm.expect(pm.response.json().errorCode).to.eql(\"WORKER_NOT_FOUND\"));",
+         "pm.test(\"RFC 9457 problem+json\", () => pm.expect(pm.response.headers.get(\"Content-Type\")).to.include(\"application/problem+json\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "NEG a case id that is none",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{ctl}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/workers/inventory-controller/cases/nope"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 404\", () => pm.response.to.have.status(404));",
+         "pm.test(\"errorCode CASE_NOT_FOUND\", () => pm.expect(pm.response.json().errorCode).to.eql(\"CASE_NOT_FOUND\"));",
+         "pm.test(\"RFC 9457 problem+json\", () => pm.expect(pm.response.headers.get(\"Content-Type\")).to.include(\"application/problem+json\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "NEG an auditor reads, but does not look",
+     "request": {
+      "method": "POST",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{auditor}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/workers/inventory-controller/look"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 403\", () => pm.response.to.have.status(403));",
+         "pm.test(\"errorCode FORBIDDEN\", () => pm.expect(pm.response.json().errorCode).to.eql(\"FORBIDDEN\"));",
+         "pm.test(\"RFC 9457 problem+json\", () => pm.expect(pm.response.headers.get(\"Content-Type\")).to.include(\"application/problem+json\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "NEG platform support reads, but does not look",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "X-Tenant-Id",
+        "value": "7c9e6679-7425-40de-944b-e07fc1f90ae7"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{support}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/workers/inventory-controller/look"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 403\", () => pm.response.to.have.status(403));",
+         "pm.test(\"errorCode FORBIDDEN\", () => pm.expect(pm.response.json().errorCode).to.eql(\"FORBIDDEN\"));",
+         "pm.test(\"RFC 9457 problem+json\", () => pm.expect(pm.response.headers.get(\"Content-Type\")).to.include(\"application/problem+json\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "NEG a controller does not change the settings",
+     "request": {
+      "method": "PUT",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{ctl}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/workers/inventory-controller/settings",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"minUnits\": 0\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 403\", () => pm.response.to.have.status(403));",
+         "pm.test(\"errorCode FORBIDDEN\", () => pm.expect(pm.response.json().errorCode).to.eql(\"FORBIDDEN\"));",
+         "pm.test(\"RFC 9457 problem+json\", () => pm.expect(pm.response.headers.get(\"Content-Type\")).to.include(\"application/problem+json\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Platform support sees ACME's overview",
+     "request": {
+      "method": "GET",
+      "header": [
+       {
+        "key": "X-Tenant-Id",
+        "value": "7c9e6679-7425-40de-944b-e07fc1f90ae7"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{support}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/workers/inventory-controller"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "pm.test(\"counts\", () => pm.expect(typeof j.open === 'number').to.be.true);"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "The service identity cannot touch stock",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Idempotency-Key",
+        "value": "aiw-n1-{{runId}}"
+       },
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{svc}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{invUrl}}/api/v1/adjustments",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"balanceId\": 1,\n  \"quantityDelta\": 1,\n  \"reasonCode\": \"FOUND\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 403\", () => pm.response.to.have.status(403));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "The service identity cannot plan a count",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Idempotency-Key",
+        "value": "aiw-n2-{{runId}}"
+       },
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{svc}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{invUrl}}/api/v1/count-plans",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"facilityCode\": \"DC-NJ\",\n  \"countType\": \"BLIND\",\n  \"locationCodes\": [\n    \"WH-NJ-PICK-A-P-002\"\n  ]\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 403\", () => pm.response.to.have.status(403));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "The service identity cannot pause an employee",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{svc}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{rtUrl}}/api/v1/agents/buyer/pause",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"reason\": \"It must not be able to\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 403\", () => pm.response.to.have.status(403));"
+        ]
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "2 What Kai watches",
+   "item": [
+    {
+     "name": "What Kai watches now (kept, put back at the end)",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{gov}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/workers"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "pm.collectionVariables.set(\"before\", JSON.stringify({automatic: j.workers[0].automatic, minUnits: j.workers[0].minUnits, dailyTaskLimit: j.workers[0].dailyTaskLimit, watchFrom: j.workers[0].watchFrom}));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "NEG settings that make no sense",
+     "request": {
+      "method": "PUT",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{gov}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/workers/inventory-controller/settings",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"intervalMinutes\": 1,\n  \"dailyTaskLimit\": 0,\n  \"minUnits\": -1,\n  \"watchFrom\": \"2999-01-01\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 400\", () => pm.response.to.have.status(400));",
+         "pm.test(\"errorCode VALIDATION_FAILED\", () => pm.expect(pm.response.json().errorCode).to.eql(\"VALIDATION_FAILED\"));",
+         "const j = pm.response.json();",
+         "pm.test(\"j.violations.map(v => v.field).sort() = ['dailyTaskLimit', 'intervalMinutes', 'minUnits', 'watchFrom']\", () => pm.expect(j.violations.map(v => v.field).sort()).to.eql([\"dailyTaskLimit\", \"intervalMinutes\", \"minUnits\", \"watchFrom\"]));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Watch from the start of this run, by hand only",
+     "request": {
+      "method": "PUT",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{gov}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/workers/inventory-controller/settings",
+      "body": {
+       "mode": "raw",
+       "raw": "{\"automatic\": false, \"minUnits\": 1, \"dailyTaskLimit\": 100, \"watchFrom\": \"{{startedAt}}\"}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "pm.test(\"j.automatic = False\", () => pm.expect(j.automatic).to.eql(false));",
+         "pm.collectionVariables.set(\"ver\", j.version);"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "NEG an outdated page cannot overwrite it",
+     "request": {
+      "method": "PUT",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{gov}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/workers/inventory-controller/settings",
+      "body": {
+       "mode": "raw",
+       "raw": "{\"minUnits\": 5, \"version\": 999999}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 409\", () => pm.response.to.have.status(409));",
+         "pm.test(\"errorCode VERSION_CONFLICT\", () => pm.expect(pm.response.json().errorCode).to.eql(\"VERSION_CONFLICT\"));"
+        ]
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "3 Count again",
+   "item": [
+    {
+     "name": "A blind count of one location",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Idempotency-Key",
+        "value": "aiw-c1-{{runId}}"
+       },
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{iSup}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{invUrl}}/api/v1/count-plans",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"facilityCode\": \"DC-NJ\",\n  \"countType\": \"BLIND\",\n  \"locationCodes\": [\n    \"WH-NJ-PICK-A-P-002\"\n  ]\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 201\", () => pm.response.to.have.status(201));",
+         "const j = pm.response.json();",
+         "pm.collectionVariables.set(\"plan\", j.planNumber);"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "To the floor",
+     "request": {
+      "method": "POST",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{iSup}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{invUrl}}/api/v1/count-plans/{{plan}}/release"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "pm.collectionVariables.set(\"task\", j.taskList[0].taskId);"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "7 cloths are there, the system has none",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Idempotency-Key",
+        "value": "aiw-c2-{{runId}}"
+       },
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{iAssoc}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{invUrl}}/api/v1/count-tasks/{{task}}/observations",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"ownerCode\": \"ACME-US\",\n  \"itemCode\": \"CLOTH-MICROFIBER-3PK\",\n  \"quantity\": 7\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 201\", () => pm.response.to.have.status(201));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Look: one new case",
+     "request": {
+      "method": "POST",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{ctl}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/workers/inventory-controller/look"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "pm.test(\"j.opened.length = 1\", () => pm.expect(j.opened.length).to.eql(1));",
+         "pm.collectionVariables.set(\"case\", j.opened[0]);"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Look again: no second case",
+     "request": {
+      "method": "POST",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{ctl}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/workers/inventory-controller/look"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "pm.test(\"j.opened.length = 0\", () => pm.expect(j.opened.length).to.eql(0));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "NEG GLOBEX does not see it",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{globex}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/workers/inventory-controller/cases/{{case}}"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 404\", () => pm.response.to.have.status(404));",
+         "pm.test(\"errorCode CASE_NOT_FOUND\", () => pm.expect(pm.response.json().errorCode).to.eql(\"CASE_NOT_FOUND\"));",
+         "pm.test(\"RFC 9457 problem+json\", () => pm.expect(pm.response.headers.get(\"Content-Type\")).to.include(\"application/problem+json\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Kai advises",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{ctl}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/workers/inventory-controller/cases/{{case}}"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "let j = {}; try { j = pm.response.json(); } catch (e) {}",
+         "const polls = Number(pm.collectionVariables.get('polls') || 0);",
+         "if (!(pm.response.code === 200 && j.status === 'WAITING_DECISION') && polls < 50 && ![400, 401, 403, 500, 404].includes(pm.response.code)) { pm.collectionVariables.set('polls', polls + 1); const t = Date.now() + 1000; while (Date.now() < t) {} pm.execution.setNextRequest(pm.info.requestName); return; }",
+         "pm.collectionVariables.set('polls', 0);",
+         "pm.test(\"reached: pm.response.code === 200 && j.status === 'WAITING_DECISION'\", () => pm.expect(pm.response.code === 200 && j.status === 'WAITING_DECISION').to.be.true);",
+         "const a = j.attemptList[0]; const p = a.proposals[0];",
+         "pm.test(\"j.title = CLOTH-MICROFIBER-3PK at WH-NJ-PICK-A-P-002: +7 EA\", () => pm.expect(j.title).to.eql(\"CLOTH-MICROFIBER-3PK at WH-NJ-PICK-A-P-002: +7 EA\"));",
+         "pm.test(\"p.type = RECOUNT\", () => pm.expect(p.type).to.eql(\"RECOUNT\"));",
+         "pm.test(\"with reasons\", () => pm.expect(p.rationale.length > 10).to.be.true);",
+         "pm.test(\"what Kai saw is kept\", () => pm.expect(a.evidence.some(e => e.tool === 'get_count_variance' && !e.isError)).to.be.true);",
+         "pm.collectionVariables.set(\"approval\", p.approvalId);",
+         "pm.collectionVariables.set(\"runRef\", a.runId);",
+         "pm.collectionVariables.set(\"firstCase\", j.caseId);"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "NEG while a decision waits nobody asks again",
+     "request": {
+      "method": "POST",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{ctl}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/workers/inventory-controller/cases/{{case}}/ask-again"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 409\", () => pm.response.to.have.status(409));",
+         "pm.test(\"errorCode CASE_STATE\", () => pm.expect(pm.response.json().errorCode).to.eql(\"CASE_STATE\"));",
+         "pm.test(\"RFC 9457 problem+json\", () => pm.expect(pm.response.headers.get(\"Content-Type\")).to.include(\"application/problem+json\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "The request in the approval inbox (recount)",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{hCtl}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{inboxUrl}}/api/v1/requests/{{approval}}"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "pm.test(\"j.status = PENDING\", () => pm.expect(j.status).to.eql(\"PENDING\"));",
+         "pm.collectionVariables.set(\"hash\", j.actionHash);"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "A person decides: approve (recount)",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{hCtl}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{inboxUrl}}/api/v1/requests/{{approval}}/approve",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"actionHash\": \"{{hash}}\",\n  \"justification\": \"Count it again\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "pm.test(\"j.status = EXECUTED\", () => pm.expect(j.status).to.eql(\"EXECUTED\"));",
+         "pm.test(\"the recount is ordered\", () => pm.expect(j.outcome.resultRef.startsWith('recount of ')).to.be.true);"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "The case is closed: counted again",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{ctl}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/workers/inventory-controller/cases/{{case}}"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "let j = {}; try { j = pm.response.json(); } catch (e) {}",
+         "const polls = Number(pm.collectionVariables.get('polls') || 0);",
+         "if (!(pm.response.code === 200 && j.status === 'CLOSED') && polls < 50 && ![400, 401, 403, 500, 404].includes(pm.response.code)) { pm.collectionVariables.set('polls', polls + 1); const t = Date.now() + 1000; while (Date.now() < t) {} pm.execution.setNextRequest(pm.info.requestName); return; }",
+         "pm.collectionVariables.set('polls', 0);",
+         "pm.test(\"reached: pm.response.code === 200 && j.status === 'CLOSED'\", () => pm.expect(pm.response.code === 200 && j.status === 'CLOSED').to.be.true);",
+         "pm.test(\"j.result.code = RECOUNT_ORDERED\", () => pm.expect(j.result.code).to.eql(\"RECOUNT_ORDERED\"));",
+         "pm.test(\"j.history.map(h => h.to).filter((x, i, l) => x !== l[i-1]).pop() = CLOSED\", () => pm.expect(j.history.map(h => h.to).filter((x, i, l) => x !== l[i-1]).pop()).to.eql(\"CLOSED\"));",
+         "pm.test(\"j.attemptList[0].proposals[0].decidedBy = scm-test-hitl-acme-controller\", () => pm.expect(j.attemptList[0].proposals[0].decidedBy).to.eql(\"scm-test-hitl-acme-controller\"));"
+        ]
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "4 Accept, up to the corrected stock",
+   "item": [
+    {
+     "name": "Second round: again 7",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Idempotency-Key",
+        "value": "aiw-c3-{{runId}}"
+       },
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{iAssoc}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{invUrl}}/api/v1/count-tasks/{{task}}/observations",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"ownerCode\": \"ACME-US\",\n  \"itemCode\": \"CLOTH-MICROFIBER-3PK\",\n  \"quantity\": 7\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 201\", () => pm.response.to.have.status(201));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Look: the second round is a case of its own",
+     "request": {
+      "method": "POST",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{ctl}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/workers/inventory-controller/look"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "pm.test(\"j.opened.length = 1\", () => pm.expect(j.opened.length).to.eql(1));",
+         "pm.collectionVariables.set(\"case\", j.opened[0]);"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Kai advises to accept the confirmed count",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{ctl}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/workers/inventory-controller/cases/{{case}}"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "let j = {}; try { j = pm.response.json(); } catch (e) {}",
+         "const polls = Number(pm.collectionVariables.get('polls') || 0);",
+         "if (!(pm.response.code === 200 && j.status === 'WAITING_DECISION') && polls < 50 && ![400, 401, 403, 500, 404].includes(pm.response.code)) { pm.collectionVariables.set('polls', polls + 1); const t = Date.now() + 1000; while (Date.now() < t) {} pm.execution.setNextRequest(pm.info.requestName); return; }",
+         "pm.collectionVariables.set('polls', 0);",
+         "pm.test(\"reached: pm.response.code === 200 && j.status === 'WAITING_DECISION'\", () => pm.expect(pm.response.code === 200 && j.status === 'WAITING_DECISION').to.be.true);",
+         "const a = j.attemptList[0]; const p = a.proposals[0];",
+         "pm.test(\"p.type = ACCEPT\", () => pm.expect(p.type).to.eql(\"ACCEPT\"));",
+         "pm.collectionVariables.set(\"approval\", p.approvalId);",
+         "pm.collectionVariables.set(\"runRef\", a.runId);"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "The request in the approval inbox (accept)",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{hCtl}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{inboxUrl}}/api/v1/requests/{{approval}}"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "pm.test(\"j.status = PENDING\", () => pm.expect(j.status).to.eql(\"PENDING\"));",
+         "pm.collectionVariables.set(\"hash\", j.actionHash);"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "A person decides: approve (accept)",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{hCtl}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{inboxUrl}}/api/v1/requests/{{approval}}/approve",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"actionHash\": \"{{hash}}\",\n  \"justification\": \"Confirmed twice\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "pm.test(\"j.status = EXECUTED\", () => pm.expect(j.status).to.eql(\"EXECUTED\"));",
+         "pm.collectionVariables.set(\"adj\", j.outcome.resultRef.split(' ')[2]);"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Not done: a second person must approve the correction",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{ctl}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/workers/inventory-controller/cases/{{case}}"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "let j = {}; try { j = pm.response.json(); } catch (e) {}",
+         "const polls = Number(pm.collectionVariables.get('polls') || 0);",
+         "if (!(pm.response.code === 200 && j.status === 'CARRYING_OUT') && polls < 50 && ![400, 401, 403, 500, 404].includes(pm.response.code)) { pm.collectionVariables.set('polls', polls + 1); const t = Date.now() + 1000; while (Date.now() < t) {} pm.execution.setNextRequest(pm.info.requestName); return; }",
+         "pm.collectionVariables.set('polls', 0);",
+         "pm.test(\"reached: pm.response.code === 200 && j.status === 'CARRYING_OUT'\", () => pm.expect(pm.response.code === 200 && j.status === 'CARRYING_OUT').to.be.true);",
+         "pm.test(\"it names the correction\", () => pm.expect(j.waitingFor.includes(pm.collectionVariables.get('adj'))).to.be.true);",
+         "pm.test(\"j.result = None\", () => pm.expect(j.result).to.eql(null));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Stock has not changed yet",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{iSup}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{invUrl}}/api/v1/stock-balances?facility=DC-NJ&item=CLOTH-MICROFIBER-3PK"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "pm.test(\"j.content.reduce((n, b) => n + b.onHand, 0) = 0\", () => pm.expect(j.content.reduce((n, b) => n + b.onHand, 0)).to.eql(0));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "The manager approves the correction",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{iMgr}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{invUrl}}/api/v1/adjustments/{{adj}}/approve",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"comment\": \"Seen it myself\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "pm.test(\"j.status = APPROVED\", () => pm.expect(j.status).to.eql(\"APPROVED\"));",
+         "pm.test(\"j.quantityDelta = 7\", () => pm.expect(j.quantityDelta).to.eql(7));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Closed: stock corrected",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{ctl}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/workers/inventory-controller/cases/{{case}}"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "let j = {}; try { j = pm.response.json(); } catch (e) {}",
+         "const polls = Number(pm.collectionVariables.get('polls') || 0);",
+         "if (!(pm.response.code === 200 && j.status === 'CLOSED') && polls < 50 && ![400, 401, 403, 500, 404].includes(pm.response.code)) { pm.collectionVariables.set('polls', polls + 1); const t = Date.now() + 1000; while (Date.now() < t) {} pm.execution.setNextRequest(pm.info.requestName); return; }",
+         "pm.collectionVariables.set('polls', 0);",
+         "pm.test(\"reached: pm.response.code === 200 && j.status === 'CLOSED'\", () => pm.expect(pm.response.code === 200 && j.status === 'CLOSED').to.be.true);",
+         "pm.test(\"j.result.code = STOCK_CORRECTED\", () => pm.expect(j.result.code).to.eql(\"STOCK_CORRECTED\"));",
+         "pm.test(\"how much\", () => pm.expect(j.result.text.includes('+7 EA')).to.be.true);",
+         "pm.test(\"j.result.reference = {{adj}}\", () => pm.expect(j.result.reference).to.eql(pm.variables.replaceIn(\"{{adj}}\")));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Stock is 7",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{iSup}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{invUrl}}/api/v1/stock-balances?facility=DC-NJ&item=CLOTH-MICROFIBER-3PK"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "pm.test(\"j.content.reduce((n, b) => n + b.onHand, 0) = 7\", () => pm.expect(j.content.reduce((n, b) => n + b.onHand, 0)).to.eql(7));",
+         "pm.collectionVariables.set(\"balance\", j.content.find(b => b.onHand === 7).id || j.content.find(b => b.onHand === 7).balanceId);"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "The count is finished",
+     "request": {
+      "method": "POST",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{iSup}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{invUrl}}/api/v1/count-plans/{{plan}}/close"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "pm.test(\"j.status = CLOSED\", () => pm.expect(j.status).to.eql(\"CLOSED\"));"
+        ]
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "5 Another system disagrees",
+   "item": [
+    {
+     "name": "ERP reports 10 cloths",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Idempotency-Key",
+        "value": "aiw-r1-{{runId}}"
+       },
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{iCtl}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{invUrl}}/api/v1/reconciliations",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"facilityCode\": \"DC-NJ\",\n  \"sourceSystem\": \"ERP\",\n  \"lines\": [\n    {\n      \"ownerCode\": \"ACME-US\",\n      \"itemCode\": \"CLOTH-MICROFIBER-3PK\",\n      \"quantity\": 10\n    }\n  ]\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 201\", () => pm.response.to.have.status(201));",
+         "const j = pm.response.json();",
+         "pm.test(\"j.mismatched = 1\", () => pm.expect(j.mismatched).to.eql(1));",
+         "pm.collectionVariables.set(\"rec\", j.runNumber);"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Look: one case for the mismatch",
+     "request": {
+      "method": "POST",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{ctl}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/workers/inventory-controller/look"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "pm.test(\"j.opened.length = 1\", () => pm.expect(j.opened.length).to.eql(1));",
+         "pm.collectionVariables.set(\"case\", j.opened[0]);"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Kai proposes a count, never a correction",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{ctl}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/workers/inventory-controller/cases/{{case}}"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "let j = {}; try { j = pm.response.json(); } catch (e) {}",
+         "const polls = Number(pm.collectionVariables.get('polls') || 0);",
+         "if (!(pm.response.code === 200 && j.status === 'WAITING_DECISION') && polls < 50 && ![400, 401, 403, 500, 404].includes(pm.response.code)) { pm.collectionVariables.set('polls', polls + 1); const t = Date.now() + 1000; while (Date.now() < t) {} pm.execution.setNextRequest(pm.info.requestName); return; }",
+         "pm.collectionVariables.set('polls', 0);",
+         "pm.test(\"reached: pm.response.code === 200 && j.status === 'WAITING_DECISION'\", () => pm.expect(pm.response.code === 200 && j.status === 'WAITING_DECISION').to.be.true);",
+         "const a = j.attemptList[0]; const p = a.proposals[0];",
+         "pm.test(\"j.type = SYSTEM_MISMATCH\", () => pm.expect(j.type).to.eql(\"SYSTEM_MISMATCH\"));",
+         "pm.test(\"p.type = NEW_COUNT\", () => pm.expect(p.type).to.eql(\"NEW_COUNT\"));",
+         "pm.collectionVariables.set(\"approval\", p.approvalId);"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "ERP reports the same again",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Idempotency-Key",
+        "value": "aiw-r2-{{runId}}"
+       },
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{iCtl}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{invUrl}}/api/v1/reconciliations",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"facilityCode\": \"DC-NJ\",\n  \"sourceSystem\": \"ERP\",\n  \"lines\": [\n    {\n      \"ownerCode\": \"ACME-US\",\n      \"itemCode\": \"CLOTH-MICROFIBER-3PK\",\n      \"quantity\": 10\n    }\n  ]\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 201\", () => pm.response.to.have.status(201));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Look: it stays the same case",
+     "request": {
+      "method": "POST",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{ctl}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/workers/inventory-controller/look"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "pm.test(\"j.opened.length = 0\", () => pm.expect(j.opened.length).to.eql(0));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "The request in the approval inbox (mismatch)",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{hCtl}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{inboxUrl}}/api/v1/requests/{{approval}}"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "pm.test(\"j.status = PENDING\", () => pm.expect(j.status).to.eql(\"PENDING\"));",
+         "pm.collectionVariables.set(\"hash\", j.actionHash);"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "A person decides: reject (mismatch)",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{hCtl}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{inboxUrl}}/api/v1/requests/{{approval}}/reject",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"actionHash\": \"{{hash}}\",\n  \"justification\": \"ERP is wrong, not we\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "pm.test(\"j.status = REJECTED\", () => pm.expect(j.status).to.eql(\"REJECTED\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Closed: the advice was rejected, with the reason",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{ctl}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/workers/inventory-controller/cases/{{case}}"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "let j = {}; try { j = pm.response.json(); } catch (e) {}",
+         "const polls = Number(pm.collectionVariables.get('polls') || 0);",
+         "if (!(pm.response.code === 200 && j.status === 'CLOSED') && polls < 50 && ![400, 401, 403, 500, 404].includes(pm.response.code)) { pm.collectionVariables.set('polls', polls + 1); const t = Date.now() + 1000; while (Date.now() < t) {} pm.execution.setNextRequest(pm.info.requestName); return; }",
+         "pm.collectionVariables.set('polls', 0);",
+         "pm.test(\"reached: pm.response.code === 200 && j.status === 'CLOSED'\", () => pm.expect(pm.response.code === 200 && j.status === 'CLOSED').to.be.true);",
+         "pm.test(\"j.result.code = ADVICE_REJECTED\", () => pm.expect(j.result.code).to.eql(\"ADVICE_REJECTED\"));",
+         "pm.test(\"the reason\", () => pm.expect(j.result.text.includes('ERP is wrong')).to.be.true);",
+         "pm.test(\"j.alsoSeen = 1\", () => pm.expect(j.alsoSeen).to.eql(1));"
+        ]
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "6 Proof and lists",
+   "item": [
+    {
+     "name": "audit-service has every step of the first case",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tAudit}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{auditUrl}}/api/v1/audit-events?sourceService=ai-workers&tenantId=7c9e6679-7425-40de-944b-e07fc1f90ae7&size=100"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "let j = {}; try { j = pm.response.json(); } catch (e) {}",
+         "const polls = Number(pm.collectionVariables.get('polls') || 0);",
+         "if (!(['AiCaseOpened','AiCaseGivenToEmployee','AiCaseClosed'].every(t => (j.content || []).some(e => e.eventType === t && e.resourceId === pm.collectionVariables.get('firstCase')))) && polls < 45 && ![400, 401, 403, 500].includes(pm.response.code)) { pm.collectionVariables.set('polls', polls + 1); const t = Date.now() + 1000; while (Date.now() < t) {} pm.execution.setNextRequest(pm.info.requestName); return; }",
+         "pm.collectionVariables.set('polls', 0);",
+         "pm.test(\"reached: ['AiCaseOpened','AiCaseGivenToEmployee','AiCaseClosed'].every(t => (j.content || []).some(e => e.eventType === t && e.resourceId === pm.collectionVariables.get('firstCase')))\", () => pm.expect(['AiCaseOpened','AiCaseGivenToEmployee','AiCaseClosed'].every(t => (j.content || []).some(e => e.eventType === t && e.resourceId === pm.collectionVariables.get('firstCase')))).to.be.true);"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "ai-audit has Kai's run",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{aAudit}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{aiAuditUrl}}/api/v1/traces/{{runRef}}"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "let j = {}; try { j = pm.response.json(); } catch (e) {}",
+         "const polls = Number(pm.collectionVariables.get('polls') || 0);",
+         "if (!(pm.response.code === 200 && j.status === 'COMPLETED') && polls < 45 && ![400, 401, 403, 500].includes(pm.response.code)) { pm.collectionVariables.set('polls', polls + 1); const t = Date.now() + 1000; while (Date.now() < t) {} pm.execution.setNextRequest(pm.info.requestName); return; }",
+         "pm.collectionVariables.set('polls', 0);",
+         "pm.test(\"reached: pm.response.code === 200 && j.status === 'COMPLETED'\", () => pm.expect(pm.response.code === 200 && j.status === 'COMPLETED').to.be.true);"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Lists: closed cases, by count number",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{auditor}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/workers/inventory-controller/cases?status=CLOSED&q={{plan}}"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "pm.test(\"j.totalElements = 2\", () => pm.expect(j.totalElements).to.eql(2));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "NEG an unknown status",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{ctl}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/workers/inventory-controller/cases?status=WRONG"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 400\", () => pm.response.to.have.status(400));",
+         "pm.test(\"errorCode VALIDATION_FAILED\", () => pm.expect(pm.response.json().errorCode).to.eql(\"VALIDATION_FAILED\"));",
+         "pm.test(\"RFC 9457 problem+json\", () => pm.expect(pm.response.headers.get(\"Content-Type\")).to.include(\"application/problem+json\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "NEG a page that is none",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{ctl}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/workers/inventory-controller/cases?size=0"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 400\", () => pm.response.to.have.status(400));",
+         "pm.test(\"errorCode VALIDATION_FAILED\", () => pm.expect(pm.response.json().errorCode).to.eql(\"VALIDATION_FAILED\"));",
+         "pm.test(\"RFC 9457 problem+json\", () => pm.expect(pm.response.headers.get(\"Content-Type\")).to.include(\"application/problem+json\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "The overview adds up",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{ctl}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/workers/inventory-controller"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "pm.test(\"Object.entries(j.counts).filter(([k]) => k !== 'CLOSED').reduce((n, [, v]) => n + v, 0) = OPEN\", () => pm.expect(Object.entries(j.counts).filter(([k]) => k !== 'CLOSED').reduce((n, [, v]) => n + v, 0)).to.eql(j.open));",
+         "pm.test(\"proposals counted\", () => pm.expect(j.advice.made >= 3).to.be.true);"
+        ]
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "7 Clean up",
+   "item": [
+    {
+     "name": "Take the 7 cloths out again",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Idempotency-Key",
+        "value": "aiw-z1-{{runId}}"
+       },
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{iSup}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{invUrl}}/api/v1/adjustments",
+      "body": {
+       "mode": "raw",
+       "raw": "{\"balanceId\": {{balance}}, \"quantityDelta\": -7, \"reasonCode\": \"LOST\"}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 201\", () => pm.response.to.have.status(201));",
+         "const j = pm.response.json();",
+         "pm.collectionVariables.set(\"adj2\", j.adjustmentNumber);"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Approved by the manager",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{iMgr}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{invUrl}}/api/v1/adjustments/{{adj2}}/approve",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"comment\": \"End of the test\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "DC-NJ is empty again",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{iSup}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{invUrl}}/api/v1/stock-balances?facility=DC-NJ&size=50"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "pm.test(\"j.totalElements = 0\", () => pm.expect(j.totalElements).to.eql(0));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Put the settings back",
+     "request": {
+      "method": "PUT",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{gov}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/workers/inventory-controller/settings",
+      "body": {
+       "mode": "raw",
+       "raw": "{{before}}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "pm.test(\"j.watchFrom = x\", () => pm.expect(j.watchFrom).to.eql(JSON.parse(pm.collectionVariables.get('before')).watchFrom));"
+        ]
+       }
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "variable": [
+  {
+   "key": "runId",
+   "value": ""
+  },
+  {
+   "key": "polls",
+   "value": "0"
+  }
+ ]
+}

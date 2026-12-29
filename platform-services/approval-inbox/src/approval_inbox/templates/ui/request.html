@@ -12,6 +12,8 @@
         {% if r.links.result %}<a href="{{ r.links.result }}" target="_blank" rel="noopener">Open it in {{ r.targetService }}</a>.{% endif %}
         {% if r.commandType == 'purchase-order.create' %}It starts as a DRAFT: the purchase order service's own submit and approval steps still apply.
         {% elif r.commandType == 'inventory.adjustment.create' %}It is an adjustment <em>request</em>: an inventory controller or warehouse manager (not the requester) approves it in the inventory service before stock changes.
+        {% elif r.commandType == 'inventory.variance.decide' %}{% if '/accept' in intended.path %}It is an adjustment <em>request</em>: an inventory controller or warehouse manager other than you approves it in the inventory service before stock changes.{% else %}The location is back on the floor's list to be counted again.{% endif %}
+        {% elif r.commandType == 'inventory.count.create' %}The count is PLANNED: a supervisor releases it to the floor in the inventory service.
         {% else %}The order stays on hold until the order desk releases it in the order management service.{% endif %}</div></div>
 {% elif r.status == 'EXECUTION_FAILED' %}
 <div class="alert alert-danger d-flex gap-2 align-items-start"><i class="bi bi-exclamation-octagon-fill"></i>
@@ -32,12 +34,12 @@
             <div class="card-body">
                 <p class="mb-2"><span class="scm-call">{{ intended.method }} {{ r.targetService }}{{ intended.path }}</span></p>
                 <p class="small text-secondary mb-2">Called as the person whose approval completes the last stage, with Idempotency-Key
-                    <code>{{ r.grant.idempotencyKey if r.grant else 'approval-&lt;grant id&gt;' }}</code> and X-Source-System <code>AI-APPROVAL-INBOX</code>.</p>
+                    <code>{{ r.grant.idempotencyKey if r.grant else 'approval-<grant id>' }}</code> and X-Source-System <code>AI-APPROVAL-INBOX</code>.</p>
                 <pre class="scm-json mb-3">{{ intended_body }}</pre>
                 {% if r.rationale %}<h3 class="h6 fw-bold">The agent's rationale</h3><p class="mb-3">{{ r.rationale }}</p>{% endif %}
                 <dl class="scm-kv small mb-0">
                     <dt>Action hash</dt><dd class="scm-hash">{{ r.actionHash }}</dd>
-                    <dt>Size</dt><dd>{{ r.magnitude }} {% if r.commandType == 'purchase-order.create' %}units ordered{% elif r.commandType == 'inventory.adjustment.create' %}units adjusted{% endif %}</dd>
+                    <dt>Size</dt><dd>{{ r.magnitude }} {% if r.commandType == 'purchase-order.create' %}units ordered{% elif r.commandType in ('inventory.adjustment.create', 'inventory.variance.decide') %}units adjusted{% endif %}</dd>
                     <dt>Requested</dt><dd>{{ m.ts(r.requestedAt) }} UTC</dd>
                     <dt>Expires</dt><dd>{{ m.ts(r.expiresAt) }} UTC</dd>
                     {% if r.decidedAt %}<dt>Decided</dt><dd>{{ m.ts(r.decidedAt) }} UTC</dd>{% endif %}

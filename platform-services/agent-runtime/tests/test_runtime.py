@@ -40,6 +40,7 @@ CALLERS = {
     "acme.viewer": {"roles": ["tenant-viewer"], "tenant_id": ACME},
     "acme.nobody": {"roles": ["offline_access"], "tenant_id": ACME},
     "acme.agent": {"azp": "scm-agent-acme-buyer", "roles": ["ai-agent", "tenant-viewer"], "tenant_id": ACME},
+    "acme.workers": {"azp": "scm-ai-workers-acme", "roles": ["ai-work-dispatcher", "tenant-viewer"], "tenant_id": ACME},
     "globex.operator": {"roles": ["ai-agent-operator"], "tenant_id": GLOBEX},
     "platform.support": {"roles": ["platform-support"]},
     "platform.admin": {"roles": ["platform-admin"]},
@@ -480,6 +481,31 @@ def test_who_may_do_what(rt):
     assert r.status_code == 404 and r.headers["content-type"].startswith("application/problem+json")
 
 
+def test_a_repeated_start_returns_the_first_run(rt):
+    task = {"task": "Case 1: review count difference 71"}
+    h = {"Idempotency-Key": "case-1-attempt-1"}
+    a = api(rt, "POST", "/api/v1/agents/inventory-controller/runs", "acme.workers", task, h)
+    b = api(rt, "POST", "/api/v1/agents/inventory-controller/runs", "acme.workers", task, h)
+    assert a.status_code == b.status_code == 202 and a.json()["runId"] == b.json()["runId"]
+    assert a.headers["Idempotent-Replayed"] == "false" and b.headers["Idempotent-Replayed"] == "true"
+    r = api(rt, "POST", "/api/v1/agents/inventory-controller/runs", "acme.workers", {"task": "Case 2: another one"}, h)
+    assert r.status_code == 409 and r.json()["errorCode"] == "IDEMPOTENCY_KEY_REUSED"
+    other = api(rt, "POST", "/api/v1/agents/inventory-controller/runs", "acme.operator", task, h)      # keys belong to their caller
+    assert other.status_code == 202 and other.json()["runId"] != a.json()["runId"]
+    assert api(rt, "POST", "/api/v1/agents/inventory-controller/runs", "acme.workers", task, {"Idempotency-Key": "a b"}).status_code == 400
+    drain(rt)
+    done = run(rt, a.json()["runId"], "acme.workers")
+    assert done["trigger"] == "WORKER" and done["initiator"] == "scm-ai-workers-acme" and done["status"] == "COMPLETED"
+
+
+def test_the_worker_service_gives_cases_and_nothing_else(rt):
+    me = api(rt, "GET", "/api/v1/me", "acme.workers").json()
+    assert not me["canGovern"] and "inventory-controller" in me["mayGiveTasksTo"]
+    assert api(rt, "POST", "/api/v1/agents/buyer/pause", "acme.workers", {"reason": "no"}).status_code == 403
+    assert api(rt, "PUT", "/api/v1/agents/buyer", "acme.workers", {"reason": "no"}).status_code == 403
+    assert api(rt, "GET", "/api/v1/runs", "acme.workers", headers={"X-Tenant-Id": GLOBEX}).json()["errorCode"] == "TENANT_MISMATCH"
+
+
 def test_evidence_is_append_only(rt):
     import pymysql
     for sql in ("UPDATE run_event SET title='x' LIMIT 1", "DELETE FROM run_history LIMIT 1", "UPDATE business_outcome SET result='x' LIMIT 1"):
@@ -733,3 +759,39 @@ def test_ui_schedule_pages(rt):
     assert "New schedule" not in c.get("/ui/schedules").text and "Switch on" not in c.get(f"/ui/schedules/{sid}").text
     assert c.post(f"/ui/schedules/{sid}/enable", data={"_csrf": "x", "reason": "nope"}).status_code in (400, 403)
     c.cookies.clear()
+
+
+def test_an_existing_employee_gets_the_catalogs_new_tools_as_a_new_version(rt):
+    from agent_runtime.catalog import INVENTORY_CONTROLLER, config_hash, provision_registry
+    db = rt["ctx"].registry_db
+
+    def go_back(instructions=None):
+        """The active version as it was before the count tools existed; `instructions`: a governor rewrote them."""
+        with db.tx() as cur:
+            cur.execute("SELECT v.id, v.configuration FROM agent_version v JOIN agent_deployment d ON d.tenant_id=v.tenant_id AND d.version_id=v.id "
+                        "JOIN active_deployment a ON a.tenant_id=d.tenant_id AND a.deployment_id=d.id JOIN agent_definition x ON x.id=a.agent_id "
+                        "WHERE x.tenant_id=%s AND x.agent_code='inventory-controller'", (ACME,))
+            v = cur.fetchone()
+            cfg = json.loads(v["configuration"])
+            cfg["tools"] = cfg["tools"][:5]
+            cfg["instructions"] = instructions or cfg["instructions"]
+            cur.execute("UPDATE agent_version SET configuration=%s, artifact_hash=%s, created_by=%s WHERE id=%s",
+                        (json.dumps(cfg), config_hash(cfg), "acme.ai.governor" if instructions else "agent-runtime", v["id"]))
+
+    def provision():
+        with db.tx() as cur:
+            return provision_registry(cur, ACME, "ACME", "test")
+
+    def kai():
+        return api(rt, "GET", "/api/v1/agents/inventory-controller", "acme.viewer").json()
+
+    before, limits = kai()["version"], kai()["limits"]
+    assert provision() == 0 and kai()["version"] == before             # nothing new: nothing changes
+    go_back()
+    assert provision() == 1 and provision() == 0
+    k = kai()
+    assert k["version"] == before + 1 and len(k["tools"]) == len(INVENTORY_CONTROLLER.tools) and k["instructions"].strip() == INVENTORY_CONTROLLER.instructions.strip()
+    assert k["limits"] == limits
+    go_back("You are Kai. Our own words, written by the governor, stay in force whatever the catalog says.")
+    assert provision() == 1
+    assert kai()["instructions"].startswith("You are Kai. Our own words") and len(kai()["tools"]) == len(INVENTORY_CONTROLLER.tools)

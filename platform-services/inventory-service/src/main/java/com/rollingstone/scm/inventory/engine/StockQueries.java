@@ -17,8 +17,10 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.rollingstone.scm.inventory.catalog.handlers.InventoryRefs;
 import com.rollingstone.scm.inventory.common.error.ApiException;
+import com.rollingstone.scm.inventory.common.security.Actor;
 import com.rollingstone.scm.inventory.common.security.CurrentActor;
 import com.rollingstone.scm.inventory.common.security.Permission;
+import com.rollingstone.scm.inventory.common.security.Roles;
 import com.rollingstone.scm.inventory.common.web.PageResponse;
 import com.rollingstone.scm.inventory.model.HandlingUnit;
 import com.rollingstone.scm.inventory.model.InventoryLot;
@@ -599,9 +601,126 @@ public class StockQueries {
         return countPlanForTask(tenant, o.getCountTaskId());
     }
 
-    /** BLIND counts hide the system quantity from people who count but do not supervise. */
+    /**
+     * BLIND counts hide the system quantity from people who count but do not supervise. The AI employee that reviews
+     * differences, and the service that keeps its cases, see it: they never count.
+     */
+    private boolean hidden(CountPlan p) {
+        Actor a = currentActor.get();
+        return p.blind() && p.getStatus() != CountPlan.Status.CLOSED && !Permission.SUPERVISE.allows(a)
+                && !a.hasRole(Roles.AI_AGENT) && !a.hasRole(Roles.AI_WORK_DISPATCHER);
+    }
+
+    public PageResponse<Map<String, Object>> countVariances(String tenant, String status, String facility, String item, Instant since, int page, int size) {
+        String t = tenant(tenant);
+        InventoryRefs.Names n = views.names();
+        return PageResponse.of(variances.search(t, parse(CountVariance.Status.class, status, "status"), InventoryRefs.norm(facility),
+                InventoryRefs.norm(item), since, page(page, size)), v -> variance(v, n));
+    }
+
+    /**
+     * One difference with what a person needs to judge it: the stock now, what moved since the count, earlier rounds, the
+     * other differences of the same item in the same count (goods put away in the wrong place show as + here and - there),
+     * and the balance's latest movements.
+     */
+    public Map<String, Object> countVariance(String tenant, long id) {
+        String t = tenant(tenant);
+        CountVariance v = variances.findByTenantIdAndId(t, id).orElseThrow(() -> new ApiException.NotFound("Count variance", id));
+        InventoryRefs.Names n = views.names();
+        Map<String, Object> m = variance(v, n);
+        CountObservation o = observations.findById(v.getObservationId()).orElseThrow();
+        CountTask task = tasks.findById(o.getCountTaskId()).orElseThrow();
+        CountPlan p = plans.findById(task.getPlanId()).orElseThrow();
+        StockBalance b = balances.findById(o.getBalanceId()).orElseThrow();
+        boolean hide = hidden(p);
+        boolean corrected = ledger.countAdjustedSince(t, b.getId(), o.getCountedAt()) > 0;
+        boolean open = v.getStatus() == CountVariance.Status.OPEN;
+        m.put("canAccept", open && !corrected);
+        m.put("canRecount", open && p.getStatus() == CountPlan.Status.RELEASED);
+        m.put("correctedSinceCount", corrected);
+        if (hide) {
+            m.put("systemQuantitiesHidden", true);
+            return m;
+        }
+        m.put("stockNow", views.balance(b, n));
+        m.put("movedSinceCount", StockViews.q(b.getOnHand().subtract(v.getSystemQty())));
+        m.put("adjustmentPending", adjustments.findByTenantIdAndBalanceIdAndStatus(t, b.getId(), AdjustmentRequest.Status.PENDING_APPROVAL).stream()
+                .map(AdjustmentRequest::getAdjustmentNumber).findFirst().orElse(null));
+        List<Map<String, Object>> rounds = new ArrayList<>();
+        List<Map<String, Object>> sameItem = new ArrayList<>();
+        for (CountTask k : tasks.findByTenantIdAndPlanIdOrderById(t, p.getId())) {
+            for (CountObservation x : observations.findByTenantIdAndCountTaskIdOrderById(t, k.getId())) {
+                if (x.getId().equals(o.getId()) || !x.getItemRef().equals(o.getItemRef())) {
+                    continue;
+                }
+                CountVariance vx = variances.findByTenantIdAndObservationId(t, x.getId()).orElse(null);
+                if (vx == null) {
+                    continue;
+                }
+                Map<String, Object> r = new LinkedHashMap<>();
+                StockBalance bx = balances.findById(x.getBalanceId()).orElseThrow();
+                r.put("locationCode", k.getLocationRef());
+                r.put("lotCode", n.lotCode(bx.getLotId()));
+                r.put("round", x.getCountRound());
+                r.put("systemQty", StockViews.q(vx.getSystemQty()));
+                r.put("counted", StockViews.q(vx.getObservedQty()));
+                r.put("variance", StockViews.q(vx.getVarianceQty()));
+                r.put("status", vx.getStatus().name());
+                (x.getBalanceId().equals(o.getBalanceId()) ? rounds : sameItem).add(r);
+            }
+        }
+        m.put("otherRounds", rounds);
+        m.put("sameItemInThisCount", sameItem);
+        m.put("lastMovements", ledger.findByTenantIdAndBalanceIdOrderByIdDesc(t, b.getId(), PageRequest.of(0, 12)).stream().map(l -> {
+            InventoryTransaction x = transactions.findById(l.getTransactionId()).orElseThrow();
+            Map<String, Object> r = new LinkedHashMap<>();
+            r.put("transactionNumber", x.getTransactionNumber());
+            r.put("type", x.getTransactionType());
+            r.put("reasonCode", x.getReasonCode());
+            r.put("occurredAt", x.getOccurredAt());
+            r.put("afterTheCount", x.getOccurredAt().isAfter(o.getCountedAt()));
+            r.put("changeOnHand", StockViews.q(l.getDeltaOnHand()));
+            r.put("onHandAfter", StockViews.q(l.getAfterOnHand()));
+            return r;
+        }).toList());
+        return m;
+    }
+
+    private Map<String, Object> variance(CountVariance v, InventoryRefs.Names n) {
+        CountObservation o = observations.findById(v.getObservationId()).orElseThrow();
+        CountTask task = tasks.findById(o.getCountTaskId()).orElseThrow();
+        CountPlan p = plans.findById(task.getPlanId()).orElseThrow();
+        StockBalance b = balances.findById(o.getBalanceId()).orElseThrow();
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("varianceId", v.getId());
+        m.put("status", v.getStatus().name());
+        m.put("planNumber", p.getPlanNumber());
+        m.put("planStatus", p.getStatus().name());
+        m.put("countType", p.getCountType());
+        m.put("facilityCode", p.getFacilityRef());
+        m.put("locationCode", task.getLocationRef());
+        m.put("ownerCode", n.owner(o.getOwnerId()));
+        m.put("itemCode", o.getItemRef());
+        m.put("lotCode", n.lotCode(b.getLotId()));
+        m.put("lpn", n.lpn(b.getHuId()));
+        m.put("statusCode", n.status(b.getStatusId()));
+        m.put("uom", b.getBaseUom());
+        m.put("round", o.getCountRound());
+        m.put("counted", StockViews.q(o.getObservedQty()));
+        if (!hidden(p)) {
+            m.put("systemQty", StockViews.q(v.getSystemQty()));
+            m.put("variance", StockViews.q(v.getVarianceQty()));
+        }
+        m.put("countedBy", o.getCountedBy());
+        m.put("countedAt", o.getCountedAt());
+        AdjustmentRequest a = v.getAdjustmentId() == null ? null : adjustments.findById(v.getAdjustmentId()).orElse(null);
+        m.put("adjustmentNumber", a == null ? null : a.getAdjustmentNumber());
+        m.put("adjustmentStatus", a == null ? null : a.getStatus().name());
+        return m;
+    }
+
     private Map<String, Object> countPlan(CountPlan p, boolean withTasks) {
-        boolean hide = p.blind() && !Permission.SUPERVISE.allows(currentActor.get()) && p.getStatus() != CountPlan.Status.CLOSED;
+        boolean hide = hidden(p);
         InventoryRefs.Names n = views.names();
         Map<String, Object> v = new LinkedHashMap<>();
         v.put("id", p.getId());
@@ -780,7 +899,7 @@ public class StockQueries {
         v.put("mismatched", ls.stream().filter(l -> InventoryReconciliationLine.MISMATCHED.equals(l.getStatus())).count());
         if (withLines) {
             InventoryRefs.Names n = views.names();
-            v.put("lines", ls.stream().map(l -> Map.of("ownerCode", n.owner(l.getOwnerId()), "itemCode", l.getItemRef(),
+            v.put("lines", ls.stream().map(l -> Map.of("lineId", l.getId(), "ownerCode", n.owner(l.getOwnerId()), "itemCode", l.getItemRef(),
                     "local", StockViews.q(l.getLocalQty()), "external", StockViews.q(l.getExternalQty()),
                     "difference", StockViews.q(l.getExternalQty().subtract(l.getLocalQty())), "status", l.getStatus())).toList());
         }

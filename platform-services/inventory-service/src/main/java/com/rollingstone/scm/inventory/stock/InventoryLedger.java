@@ -1,6 +1,7 @@
 package com.rollingstone.scm.inventory.stock;
 
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.util.List;
 
 import jakarta.persistence.Column;
@@ -9,6 +10,8 @@ import jakarta.persistence.Table;
 
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 import com.rollingstone.scm.inventory.model.GovernedEntity;
 import com.rollingstone.scm.inventory.model.GovernedRepository;
@@ -97,5 +100,12 @@ public class InventoryLedger extends GovernedEntity {
         Page<InventoryLedger> findByTenantIdAndBalanceIdOrderByIdDesc(String tenantId, Long balanceId, Pageable pageable);
 
         List<InventoryLedger> findByTenantIdAndBalanceIdOrderById(String tenantId, Long balanceId);
+
+        /** Corrections of the balance's on hand posted after a moment (a count is out of date once the balance was corrected). */
+        @Query("""
+                select count(l) from InventoryLedger l, InventoryTransaction t
+                where l.tenantId = :tenantId and l.balanceId = :balanceId and l.deltaOnHand <> 0
+                  and t.id = l.transactionId and t.transactionType = 'ADJUST' and t.occurredAt > :since""")
+        long countAdjustedSince(@Param("tenantId") String tenantId, @Param("balanceId") Long balanceId, @Param("since") Instant since);
     }
 }

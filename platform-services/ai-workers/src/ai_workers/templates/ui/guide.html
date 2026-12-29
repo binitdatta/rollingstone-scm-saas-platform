@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% import "macros.html" as m %}
+{% block title %}Intern guide{% endblock %}
+{% block band %}{{ m.band('Intern guide', 'bi-mortarboard', 'How a count difference becomes corrected stock.') }}{% endblock %}
+{% block content %}
+<div class="row g-3"><div class="col-lg-7"><div class="card"><div class="card-body"><h2 class="h5 fw-bold">The life of a case</h2>
+    <ol class="scm-flow">
+        <li><strong>Found.</strong> A count found another quantity than the system holds, or another system reports another quantity. A plain rule opens one case. The same difference never opens a second one.</li>
+        <li><strong>Judged.</strong> Kai reads the count, the movements around it and the same item elsewhere, and names the likely cause.</li>
+        <li><strong>Advised.</strong> Kai makes one proposal: accept the count, count again, or plan a new count.</li>
+        <li><strong>Decided.</strong> A person approves or rejects it in the approval inbox. From 500 units on, a warehouse manager must approve too.</li>
+        <li><strong>Carried out.</strong> An accepted count asks for a stock correction. A second person approves it in inventory. Only then does stock change.</li>
+        <li><strong>Closed.</strong> The case shows the result and who decided what.</li>
+    </ol></div></div></div>
+<div class="col-lg-5"><div class="card mb-3"><div class="card-body small"><h2 class="h6 fw-bold">Who does what</h2>
+    <dl class="scm-kv mb-0"><dt>inventory</dt><dd>owns the stock, the counts and the corrections</dd><dt>AI workers (here)</dt><dd>finds the cases and follows them; changes no stock</dd>
+        <dt>AI employees</dt><dd>runs Kai</dd><dt>LLM gateway</dt><dd>calls Claude and keeps the budget</dd><dt>Approval inbox</dt><dd>where people decide</dd><dt>AI audit</dt><dd>keeps the evidence and the cost</dd></dl></div></div>
+<div class="card"><div class="card-body small"><h2 class="h6 fw-bold">When something is missing</h2>
+    <dl class="scm-kv mb-0"><dt>A service stops</dt><dd>the case waits and goes on by itself</dd><dt>Kai is paused</dt><dd>new cases wait until Kai works again</dd><dt>The budget is used up</dt><dd>the case is tried again every hour, or when you press Look now</dd>
+        <dt>A run fails</dt><dd>two more tries, then a person is asked</dd><dt>No proposal</dt><dd>the case needs attention: ask again or close it with a note</dd></dl></div></div></div></div>
+{% endblock %}

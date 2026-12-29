@@ -17,7 +17,7 @@ from flask import Blueprint, current_app, g, jsonify, request
 
 from .errors import ApiError, NotFound
 from .identity import AgentIdentity
-from .security import ASSIGNER_ROLES, GOVERNOR_ROLES, READER_ROLES, AuthError
+from .security import ASSIGNER_ROLES, DISPATCHER_ROLE, GOVERNOR_ROLES, READER_ROLES, AuthError
 
 bp = Blueprint("api", __name__, url_prefix="/api/v1")
 TYPE_BASE = "https://errors.rollingstone-scm.example/agent-runtime/"
@@ -118,14 +118,18 @@ def require_govern(actor) -> None:
         raise ApiError(403, "FORBIDDEN", "Changing an AI employee or its schedules needs ai-governance-admin, tenant-admin or platform-admin")
 
 
-def give_task(actor, tenant_id: str, code: str, task, corr: str) -> dict:
+def give_task(actor, tenant_id: str, code: str, task, corr: str, key: str | None = None) -> dict:
     p = ctx().registry.require(tenant_id, code)
     if not can_assign(actor, p):
         raise ApiError(403, "FORBIDDEN", f"You may not give {p.name} ({p.title}) tasks: that needs an AI operator, AI governance or tenant "
                                          f"admin role, or one of the roles it works for ({', '.join(sorted(p.works_for)) or 'none'})")
     if not isinstance(task, str):
         raise ApiError(400, "VALIDATION_FAILED", "task: text is required", [{"field": "task", "message": "required"}])
-    return ctx().runtime.start(tenant_id, code, task, actor.info(), actor.display, "PERSON", corr=corr)
+    if key is not None and not (8 <= len(key) <= 128 and all(c.isascii() and (c.isalnum() or c in "._:-") for c in key)):
+        raise ApiError(400, "VALIDATION_FAILED", "Idempotency-Key: 8 to 128 letters, digits or . _ : -",
+                       [{"field": "Idempotency-Key", "message": "8 to 128 characters"}])
+    return ctx().runtime.start(tenant_id, code, task, actor.info(), actor.display, "WORKER" if DISPATCHER_ROLE in actor.roles else "PERSON",
+                               corr=corr, key=key)
 
 
 def cancel_run(actor, tenant_id: str, run_id: str, reason: str, corr: str) -> dict:
@@ -204,9 +208,10 @@ def agent(code: str):
 @bp.post("/agents/<code>/runs")
 def start_run(code: str):
     t = _tenant()
-    out = give_task(g.actor, t["tenantId"], code, _body().get("task"), g.corr)
+    out = give_task(g.actor, t["tenantId"], code, _body().get("task"), g.corr, request.headers.get("Idempotency-Key"))
     r = jsonify(out)
     r.status_code = 202
+    r.headers["Idempotent-Replayed"] = "true" if out.pop("replayed", False) else "false"
     r.headers["Location"] = f"/api/v1/runs/{out['runId']}"
     return r
 

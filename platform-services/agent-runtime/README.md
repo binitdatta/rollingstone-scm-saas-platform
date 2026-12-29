@@ -148,7 +148,7 @@ simple choices, each in a time zone: every N minutes (5 to 1440), every hour at 
 | GET | `/me` | roles, `mayGiveTasksTo`, `canGovern` |
 | GET | `/overview` | employees with 24 h counts, what waits for a person, recent and active runs |
 | GET | `/agents`, `/agents/{code}` | employees; detail with versions, reviews, deployments, health checks, scopes, metrics |
-| POST | `/agents/{code}/runs` | `{"task": "..."}` gives the employee a task: 202 with `runId` and `Location` |
+| POST | `/agents/{code}/runs` | `{"task": "..."}` gives the employee a task: 202 with `runId` and `Location`. With an `Idempotency-Key`, a repeated request returns the first run (`Idempotent-Replayed: true`) and never starts a second. Services with the role `ai-work-dispatcher` (ai-workers) may give tasks, and nothing else |
 | POST | `/agents/{code}/pause`, `/resume` | `{"reason", "rowVersion"?}` |
 | PUT | `/agents/{code}` | new version: `{"instructions", "effort", "maxSteps", "maxRuntimeSeconds", "maxParallelRuns", "reason", "rowVersion"}` |
 | POST | `/agents/{code}/identity-check` | gets the employee's token from Keycloak and checks audiences, role, tenant |

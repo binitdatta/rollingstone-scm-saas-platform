@@ -28,6 +28,9 @@ public final class Roles {
     public static final String WAREHOUSE_ASSOCIATE = "WAREHOUSE_ASSOCIATE";
     public static final String QUALITY_INSPECTOR = "QUALITY_INSPECTOR";
     public static final String ORDER_MANAGER = "ORDER_MANAGER";
+    /** An AI employee (reads and proposes through mcp-gateway), and ai-workers, which finds and keeps its cases. Neither writes here. */
+    public static final String AI_AGENT = "AI_AGENT";
+    public static final String AI_WORK_DISPATCHER = "AI_WORK_DISPATCHER";
 
     /** Roles that may send a write request at all (the URL layer); Permission and TenantContext decide the rest. */
     public static final String[] WRITERS = {PLATFORM_ADMIN, TENANT_ADMIN, MDM_DATA_STEWARD, MDM_APPROVER, INVENTORY_CONTROLLER,

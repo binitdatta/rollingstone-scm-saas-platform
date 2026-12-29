@@ -22,11 +22,12 @@ from .config import Settings
 
 PLATFORM_STAFF = {"platform-admin", "platform-support"}
 AGENT_ROLE = "ai-agent"
+DISPATCHER_ROLE = "ai-work-dispatcher"      # ai-workers: gives an AI employee the cases it found, and follows them. Nothing else.
 BUSINESS_ROLES = {"procurement-buyer", "procurement-manager", "order-manager", "customer-service-agent", "inventory-controller",
                   "warehouse-supervisor", "warehouse-manager", "finance-analyst"}
 READER_ROLES = {"platform-admin", "platform-support", "tenant-admin", "tenant-viewer", "auditor", "ai-governance-admin",
-                "ai-agent-operator"} | BUSINESS_ROLES
-ASSIGNER_ROLES = {"ai-agent-operator", "ai-governance-admin", "tenant-admin"}     # any agent; business roles: their agents
+                "ai-agent-operator", DISPATCHER_ROLE} | BUSINESS_ROLES
+ASSIGNER_ROLES = {"ai-agent-operator", "ai-governance-admin", "tenant-admin", DISPATCHER_ROLE}     # any agent; business roles: their agents
 GOVERNOR_ROLES = {"platform-admin", "tenant-admin", "ai-governance-admin"}
 
 

@@ -69,6 +69,12 @@ Record observable actions, model/tool metadata, policy decisions, approvals, and
 
 Domain tables: `audit_source`, `execution_trace`, `trace_span`, `audit_event`, `model_event`, `tool_event`, `policy_event`, `approval_event`, `business_effect`, `retrieval_event`, `redaction_record`, `content_access`, `audit_chain`, `chain_entry`, `chain_anchor`, `integrity_check`, `integrity_issue`, `retention_policy`, `event_retention`, `evidence_hold`, `audit_export`, `export_event`, `audit_disposal`, `audit_incident`, `audit_metric`.
 
+## Phase 3: scm_ai_inventory_db
+
+The work list of the AI inventory controller (ai-workers, port 7122): one case per stock difference, what the AI was asked, saw and advised, what people decided and what came of it.
+
+`scm_ai_inventory_db.sql` in this folder is the design. ai-workers creates the database itself on its first start. Stock stays in `scm_inventory_db`; this database never holds a quantity that anyone books against.
+
 ## 71. scm_ai_cost_db
 
 AI usage normalization, pricing, budgets and financial reconciliation.

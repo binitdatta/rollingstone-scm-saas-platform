@@ -48,7 +48,8 @@ SERVERS: dict[str, ServerSpec] = {
     "inventory": ServerSpec(
         "inventory", "Inventory", "Stock, availability, holds and inventory transactions from inventory-service.", "inventory",
         "Read-only access to the tenant's inventory: availability by facility/owner/item, stock balances by location and lot, "
-        "holds and transactions. To change stock, call propose_inventory_adjustment: it records a proposal that a person "
+        "holds, transactions, the differences stock counts found and reconciliations with other systems. To change something, call "
+        "propose_inventory_adjustment, propose_variance_decision or propose_stock_count: each records a proposal that a person "
         "approves or rejects; nothing changes until then."),
     "orders": ServerSpec(
         "orders", "Orders", "Sales orders, fulfillment orders and backorders from order-management-service.", "order-management",
@@ -81,6 +82,29 @@ TOOLS: list[ToolSpec] = [
              "adjustment request in inventory-service, which a second person approves there before stock changes. A negative "
              "adjustment must not exceed the balance's available quantity (on hand minus allocated and held).", PROPOSAL,
              (("adjustment", "create", "tenant"),), command_type="inventory.adjustment.create", target_service="inventory-service"),
+    ToolSpec("inventory", "list_count_variances", "Count differences",
+             "Differences between what was counted and what the system held, newest first, filtered by status (OPEN waits for a "
+             "decision), facility or item. Paged.", READ, (("count-variance", "read", "tenant"),)),
+    ToolSpec("inventory", "get_count_variance", "Count difference",
+             "One count difference with everything needed to judge it: counted and system quantity, the stock now, what moved since the "
+             "count, other counting rounds, the same item's differences elsewhere in the same count (a plus here and a minus there means "
+             "goods in the wrong place), the balance's latest movements, and whether it can be accepted or recounted.", READ,
+             (("count-variance", "read", "tenant"),)),
+    ToolSpec("inventory", "get_inventory_reconciliation", "Inventory reconciliation",
+             "One comparison of our stock with another system's, by its run number: per owner and item our quantity (local), theirs "
+             "(external) and the difference (external minus local).", READ, (("reconciliation", "read", "tenant"),)),
+    ToolSpec("inventory", "propose_variance_decision", "Propose what to do with a count difference",
+             "Proposes a decision about one OPEN count difference, with your rationale. ACCEPT: the count is right, so ask for the stock "
+             "correction of the counted difference. RECOUNT: the count is doubtful, so send the location back to be counted again (only while "
+             "the count is still released). An inventory controller or warehouse supervisor decides in the approval inbox. After ACCEPT a "
+             "second person still approves the correction in inventory-service before stock changes.", PROPOSAL,
+             (("count-variance", "decide", "tenant"),), command_type="inventory.variance.decide", target_service="inventory-service"),
+    ToolSpec("inventory", "propose_stock_count", "Propose a stock count",
+             "Proposes a count of 1-20 locations in one facility, of one item or of everything there, with your rationale. Use it when "
+             "another system disagrees with our stock, or when a difference is doubtful and its count is already closed. An inventory "
+             "controller or warehouse supervisor decides in the approval inbox; approval creates a PLANNED count, which a supervisor "
+             "releases to the floor.", PROPOSAL,
+             (("count-plan", "create", "tenant"),), command_type="inventory.count.create", target_service="inventory-service"),
     # ---- orders
     ToolSpec("orders", "get_sales_order", "Sales order",
              "One sales order by its number: status, customer, ship-to, lines with ordered/allocated/shipped quantities, "

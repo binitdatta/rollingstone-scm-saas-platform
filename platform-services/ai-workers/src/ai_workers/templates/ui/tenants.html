@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% import "macros.html" as m %}
+{% block title %}Tenants{% endblock %}
+{% block band %}{{ m.band('Tenants', 'bi-buildings', 'The tenants the AI workers work for, and the background work of this service.') }}{% endblock %}
+{% block content %}
+<div class="row g-3">
+    <div class="col-lg-7"><div class="card"><div class="tc-table-wrap"><table class="table table-tc align-middle mb-0">
+        <thead><tr><th>Tenant</th><th>Status</th><th class="text-end">Version</th><th>Synchronized (UTC)</th></tr></thead><tbody>
+        {% for t in tenants %}<tr><td class="fw-semibold">{{ t.tenantCode }}<div class="scm-hash">{{ t.tenantId }}</div></td><td>{{ m.status(t.status) }}</td>
+            <td class="text-end tc-num">{{ t.sourceVersion }}</td><td class="small">{{ m.ts(t.synchronizedAt) }}</td></tr>{% endfor %}
+        </tbody></table></div></div></div>
+    <div class="col-lg-5"><div class="card"><div class="card-body small">
+        <dl class="scm-kv">
+            {% for w in status %}
+            <dt>Worker</dt><dd>{{ w.worker }}</dd>
+            <dt>Case engine</dt><dd>{{ m.status('RUNNING' if w.engine == 'running' else 'OFF') }} last pass {{ m.ts(w.engineLastPass) }}</dd>
+            {% if w.engineError %}<dt>Engine error</dt><dd class="text-danger">{{ w.engineError }}</dd>{% endif %}
+            <dt>Tenant sync</dt><dd>{{ m.status('RUNNING' if w.tenantSync == 'running' else 'OFF') }}{% if w.tenantSyncError %} <span class="text-danger">{{ w.tenantSyncError }}</span>{% endif %}</dd>
+            <dt>Outbox</dt><dd>{% for k, v in w.outbox.items() %}{{ v }} {{ k|lower }}{{ ', ' if not loop.last }}{% else %}empty{% endfor %}</dd>
+            {% endfor %}
+        </dl>
+    </div></div></div>
+</div>
+{% endblock %}

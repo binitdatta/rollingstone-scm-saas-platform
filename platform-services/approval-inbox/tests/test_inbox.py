@@ -130,7 +130,14 @@ def adj_payload(delta: int = -5) -> dict:
 
 
 TARGET = {"purchase-order.create": "purchase-order-service", "order.hold.place": "order-management-service",
-          "inventory.adjustment.create": "inventory-service"}
+          "inventory.adjustment.create": "inventory-service", "inventory.variance.decide": "inventory-service",
+          "inventory.count.create": "inventory-service"}
+
+
+def var_payload(decision: str = "ACCEPT", variance: int = -5, path: str | None = None) -> dict:
+    return {"varianceId": 71, "decision": decision, "planNumber": "CNT-1", "facility": "DC1", "item": "ITEM-1", "location": "A-01", "variance": variance,
+            "intendedCall": {"method": "POST", "path": path or f"/api/v1/count-variances/71/{'accept' if decision == 'ACCEPT' else 'reject'}",
+                             "body": {"comment": "ok"}}}
 
 
 def created(command: str, payload: dict, tenant: str = ACME, hash_hex: str | None = None, target: str | None = None, ttl_hours: int = 72,
@@ -192,12 +199,13 @@ def test_action_hash_matches_mcp_gateway():
 
 def test_defaults_are_provisioned_once(env):
     pols = env["q"].policies(ACME)
-    assert [p["code"] for p in pols] == ["ADJ-STANDARD", "ADJ-LARGE", "HOLD-STANDARD", "PO-STANDARD", "PO-LARGE"]
+    assert [p["code"] for p in pols] == ["ADJ-STANDARD", "ADJ-LARGE", "COUNT-STANDARD", "VAR-STANDARD", "VAR-LARGE", "HOLD-STANDARD",
+                                         "PO-STANDARD", "PO-LARGE"]
     large = next(p for p in pols if p["code"] == "PO-LARGE")
     assert [(s["name"], s["roles"], s["quorum"]) for s in large["stages"]] == [
         ("Buyer", ["procurement-buyer", "procurement-manager"], 1), ("Procurement manager", ["procurement-manager"], 1)]
     provision_all(env["db"])
-    assert len(env["q"].policies(ACME)) == 5 and len(env["q"].policies(GLOBEX)) == 5
+    assert len(env["q"].policies(ACME)) == 8 and len(env["q"].policies(GLOBEX)) == 8
 
 
 def test_intake_is_idempotent_and_picks_the_policy_by_size(env):
@@ -349,6 +357,27 @@ def test_a_refused_execution_can_be_retried_with_the_same_key(env):
     assert events(env, r["approvalId"])[-3:] == ["ApprovalRequestApproved", "ApprovalActionFailed", "ApprovalActionExecuted"]
 
 
+def test_count_differences_and_counts(env):
+    r = submit(env, "inventory.variance.decide", var_payload())
+    assert r["policy"]["code"] == "VAR-STANDARD" and float(r["magnitude"]) == 5
+    env["domain"].routes[("POST", "/api/v1/count-variances/71/accept")] = [
+        (200, {"planNumber": "CNT-1", "taskList": [{"observations": [{"varianceId": 70}, {"varianceId": 71, "adjustmentNumber": "ADJ-5"}]}]})]
+    assert decide(env, r, CONTROLLER)["resultRef"] == "adjustment request ADJ-5 (PENDING_APPROVAL)"
+    env["domain"].routes[("POST", "/api/v1/count-variances/71/reject")] = [(200, {"planNumber": "CNT-1", "taskList": []})]
+    r = submit(env, "inventory.variance.decide", var_payload("RECOUNT", -900))     # a recount changes no stock: never a large one
+    assert r["policy"]["code"] == "VAR-STANDARD"
+    assert decide(env, r, CONTROLLER)["resultRef"] == "recount of A-01 in count CNT-1"
+    large = submit(env, "inventory.variance.decide", var_payload("ACCEPT", -900))
+    assert large["policy"]["code"] == "VAR-LARGE" and large["currentStage"]["of"] == 2
+    bad = submit(env, "inventory.variance.decide", var_payload(path="/api/v1/adjustments/ADJ-1/approve"))
+    assert bad["status"] == "INVALID"            # no proposal can reach the second person's approval
+    body = {"facilityCode": "DC1", "countType": "BLIND", "locationCodes": ["A-01"], "itemCode": None}
+    r = submit(env, "inventory.count.create", {"facility": "DC1", "item": None, "locations": ["A-01"],
+                                               "intendedCall": {"method": "POST", "path": "/api/v1/count-plans", "body": body}})
+    env["domain"].routes[("POST", "/api/v1/count-plans")] = [(201, {"planNumber": "CNT-2", "status": "PLANNED"})]
+    assert decide(env, r, CONTROLLER)["resultRef"] == "count CNT-2 (PLANNED)"
+
+
 def test_exchange_failure_and_missing_token_do_not_call_the_service(env):
     r = submit(env, "order.hold.place", hold_payload("SO-X"))
     env["exchanger"].fail = ExchangeError(403, "access_denied", "Client not allowed to exchange")
@@ -449,12 +478,12 @@ def test_a_new_tenant_gets_the_default_policies(env):
           "payload": {"tenantId": tid, "tenantCode": "INITECH", "status": "ACTIVE"}}
     assert apply_platform_event(env["db"], json.dumps(ev)) == "INITECH: None -> ACTIVE"
     assert apply_platform_event(env["db"], json.dumps(ev)) == "duplicate"
-    assert len(env["q"].policies(tid)) == 5
+    assert len(env["q"].policies(tid)) == 8
 
 
 def test_dashboard_and_metrics_add_up(env):
     d = env["q"].dashboard(ACME, ORDERS.subject, set(ORDERS.roles))
-    assert d["total"] == sum(d["counts"].values()) and d["counts"]["EXECUTED"] >= 4 and d["counts"]["INVALID"] == 2
+    assert d["total"] == sum(d["counts"].values()) and d["counts"]["EXECUTED"] >= 4 and d["counts"]["INVALID"] == 3
     m = {x["policy"]: x for x in env["q"].metrics(ACME, 24)}
     assert m["PO-STANDARD"]["executed"] >= 1 and m["ADJ-STANDARD"]["failed"] == 1 and m["ADJ-STANDARD"]["executed"] == 1
     for x in m.values():

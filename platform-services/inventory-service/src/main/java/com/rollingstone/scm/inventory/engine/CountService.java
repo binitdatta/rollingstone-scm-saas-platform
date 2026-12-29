@@ -31,6 +31,7 @@ import com.rollingstone.scm.inventory.stock.CountObservation;
 import com.rollingstone.scm.inventory.stock.CountPlan;
 import com.rollingstone.scm.inventory.stock.CountTask;
 import com.rollingstone.scm.inventory.stock.CountVariance;
+import com.rollingstone.scm.inventory.stock.InventoryLedger;
 import com.rollingstone.scm.inventory.stock.StockBalance;
 
 /**
@@ -58,12 +59,13 @@ public class CountService {
     private final StockBalance.Repository balances;
     private final InventoryLot.Repository lots;
     private final AdjustmentRequest.Repository adjustmentRequests;
+    private final InventoryLedger.Repository ledgerLines;
     private final ChangeRecorder recorder;
 
     public CountService(CommandRunner runner, StockLedger ledger, StockViews views, InventoryRefs refs, RemoteServices remote, Numbers numbers,
                         AdjustmentService adjustments, CountPlan.Repository plans, CountTask.Repository tasks,
                         CountObservation.Repository observations, CountVariance.Repository variances, StockBalance.Repository balances,
-                        InventoryLot.Repository lots, AdjustmentRequest.Repository adjustmentRequests, ChangeRecorder recorder) {
+                        InventoryLot.Repository lots, AdjustmentRequest.Repository adjustmentRequests, InventoryLedger.Repository ledgerLines, ChangeRecorder recorder) {
         this.runner = runner;
         this.ledger = ledger;
         this.views = views;
@@ -78,6 +80,7 @@ public class CountService {
         this.balances = balances;
         this.lots = lots;
         this.adjustmentRequests = adjustmentRequests;
+        this.ledgerLines = ledgerLines;
         this.recorder = recorder;
     }
 
@@ -262,29 +265,30 @@ public class CountService {
         return o;
     }
 
-    /** Accepting a variance asks for the adjustment that makes the system match the count. Returns the variance id. */
+    /**
+     * Accepting a variance asks for the adjustment that corrects the counted difference, no more: goods received or
+     * shipped after the count are real and stay on the books. When the balance itself was corrected after the count, the
+     * difference may be corrected already, so the count is out of date and only a recount can tell. Returns the variance id.
+     */
     public long accept(String tenant, long varianceId, String comment) {
         return runner.decide(tenant, Permission.SUPERVISE, "VAR " + varianceId, comment, ctx -> {
             CountVariance v = openVariance(ctx.tenantId(), varianceId);
             CountObservation o = observations.findById(v.getObservationId()).orElseThrow();
             StockBalance b = balances.findById(o.getBalanceId()).orElseThrow();
-            BigDecimal delta = o.getObservedQty().subtract(b.getOnHand());
-            Long adjustmentId = null;
-            String note = null;
-            if (delta.signum() != 0) {
-                AdjustmentRequest a = adjustments.create(ctx, b, delta, "COUNT_VARIANCE",
-                        "count variance #" + v.getId() + (delta.compareTo(v.getVarianceQty()) == 0 ? ""
-                                : " (stock changed since the count: adjusting by " + StockLedger.plain(delta) + ")"));
-                adjustmentId = a.getId();
-                note = a.getAdjustmentNumber();
+            if (ledgerLines.countAdjustedSince(ctx.tenantId(), b.getId(), o.getCountedAt()) > 0) {
+                throw new ApiException.Conflict("CORRECTED_SINCE_COUNT", "The stock was corrected after this count, so the counted difference "
+                        + "may be fixed already. Ask for a recount instead");
             }
+            BigDecimal moved = b.getOnHand().subtract(v.getSystemQty());
+            AdjustmentRequest a = adjustments.create(ctx, b, v.getVarianceQty(), "COUNT_VARIANCE", "count variance #" + v.getId()
+                    + (moved.signum() == 0 ? "" : " (stock moved by " + StockLedger.plain(moved) + " since the count; only the counted difference is corrected)"));
             v.setStatus(CountVariance.Status.ACCEPTED);
-            v.setAdjustmentId(adjustmentId);
+            v.setAdjustmentId(a.getId());
             v.touch(ctx.who(), ctx.now());
             variances.saveAndFlush(v);
             Map<String, Object> h = new LinkedHashMap<>();
             h.put("status", "ACCEPTED");
-            h.put("adjustment", note == null ? "none needed - the balance already matches the count" : note);
+            h.put("adjustment", a.getAdjustmentNumber());
             CountTask task = tasks.findById(o.getCountTaskId()).orElseThrow();
             recorder.recordStock(ctx.tenantId(), "COUNT_VARIANCE", v.getId(), String.valueOf(v.getId()), "CountVariance", v.version(),
                     "CountVarianceAccepted", BusinessAudit.Operation.APPROVE, "counts.variance-accepted", "ACCEPTED", h, comment,

@@ -1160,7 +1160,7 @@
      ]
     },
     {
-     "name": "tools/list: inventory (5 tools)",
+     "name": "tools/list: inventory (10 tools)",
      "request": {
       "method": "POST",
       "header": [
@@ -1211,7 +1211,7 @@
          "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
          "const j = pm.response.json();",
          "const names = j.result.tools.map(t => t.name).sort();",
-         "pm.test(\"names = ['get_item_availability', 'list_inventory_holds', 'list_inventory_transactions', 'list_stock_balances', 'propose_inventory_adjustment']\", () => pm.expect(names).to.eql([\"get_item_availability\", \"list_inventory_holds\", \"list_inventory_transactions\", \"list_stock_balances\", \"propose_inventory_adjustment\"]));",
+         "pm.test(\"names = ['get_count_variance', 'get_inventory_reconciliation', 'get_item_availability', 'list_count_variances', 'list_inventory_holds', 'list_inventory_transactions', 'list_stock_balances', 'propose_inventory_adjustment', 'propose_stock_count', 'propose_variance_decision']\", () => pm.expect(names).to.eql([\"get_count_variance\", \"get_inventory_reconciliation\", \"get_item_availability\", \"list_count_variances\", \"list_inventory_holds\", \"list_inventory_transactions\", \"list_stock_balances\", \"propose_inventory_adjustment\", \"propose_stock_count\", \"propose_variance_decision\"]));",
          "const adj = j.result.tools.find(t => t.name === 'propose_inventory_adjustment');",
          "pm.test(\"propose_* is not read-only\", () => pm.expect(adj.annotations.readOnlyHint === false).to.be.true);",
          "pm.test(\"a proposal needs a rationale\", () => pm.expect(adj.inputSchema.required.includes('rationale')).to.be.true);",
@@ -3989,7 +3989,7 @@
          "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
          "const j = pm.response.json();",
          "pm.test(\"j.map(s => s.serverCode) = ['inventory', 'orders', 'procurement']\", () => pm.expect(j.map(s => s.serverCode)).to.eql([\"inventory\", \"orders\", \"procurement\"]));",
-         "pm.test(\"5/5/4 tools on, endpoint per server\", () => pm.expect(j.every(s => s.toolsActive === (s.serverCode === 'procurement' ? 4 : 5) && s.endpoint.uri.endsWith('/mcp/' + s.serverCode))).to.be.true);",
+         "pm.test(\"10/5/4 tools on, endpoint per server\", () => pm.expect(j.every(s => s.toolsActive === (s.serverCode === 'procurement' ? 4 : s.serverCode === 'inventory' ? 10 : 5) && s.endpoint.uri.endsWith('/mcp/' + s.serverCode))).to.be.true);",
          "pm.test(\"agents call every endpoint with audience scm-mcp-gateway\", () => pm.expect(j.every(s => s.endpoint.audience === 'scm-mcp-gateway')).to.be.true);",
          "pm.test(\"j.find(s => s.serverCode === 'orders').endpoint.credentialRef = keycloak-token-exchange:scm-order-management-service\", () => pm.expect(j.find(s => s.serverCode === 'orders').endpoint.credentialRef).to.eql(\"keycloak-token-exchange:scm-order-management-service\"));",
          "pm.test(\"Streamable HTTP\", () => pm.expect(j.every(s => s.endpoint.transport === 'STREAMABLE_HTTP')).to.be.true);"
@@ -4023,7 +4023,7 @@
         "exec": [
          "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
          "const j = pm.response.json();",
-         "pm.test(\"j.toolList.length = 5\", () => pm.expect(j.toolList.length).to.eql(5));",
+         "pm.test(\"j.toolList.length = 10\", () => pm.expect(j.toolList.length).to.eql(10));",
          "pm.test(\"versioned manifest\", () => pm.expect(j.versions.length >= 1 && /^[0-9a-f]{64}$/.test(j.versions[0].manifestHash)).to.be.true);"
         ]
        }

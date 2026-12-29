@@ -137,3 +137,28 @@ Replace `<n>` with any short number, for example `0412`.
 94. **Integrity** → **Verify the whole chain now**.
 95. **Integrity** → **Anchor the head now**.
 96. Audit (http://localhost:7102): as `acme.auditor` → **Source service** `ai-audit` → **Search** → open **AiEvidenceChainAnchored**.
+
+## E. Kai finds a stock difference and works on it
+
+If another person's name shows at the top right, switch user. If Keycloak asks "Do you want to log out?", click **Logout**.
+
+97. AI workers (http://localhost:7122): sign in as `acme.ai.governor`.
+98. **What Kai watches** → **Most tasks in 24 hours** `40` → **Save**.
+99. Inventory (http://localhost:7111): switch user to `acme.supervisor`.
+100. **Operations** → **Counts** → under **Plan a count**: facility `DC-NJ`, type `BLIND`, location barcodes `WH-NJ-PICK-A-P-001` → **Plan**.
+101. Click **Release**. Keep the count number.
+102. Switch user to `acme.associate`.
+103. **Operations** → **Counts** → open the count → under **Record a count**: the task, owner `ACME-US`, item `CLOTH-MICROFIBER-3PK`, counted `12` → **Record**.
+104. AI workers: switch user to `acme.controller`.
+105. **Overview** → **Look now**.
+106. Open the case with your count number.
+107. Wait until **Decide in the approval inbox** shows. Read **What Kai saw** and **Recommendation**.
+108. Click **Decide in the approval inbox** → **Approve**.
+109. Only if Kai advised to count again: repeat steps 102 to 108. Open the case that says **round 2**.
+110. AI workers: open the case again. It names a correction, `ADJ-...`.
+111. Inventory: switch user to `acme.manager`.
+112. **Operations** → **Adjustments (approvals)** → open that correction → **Approve and post**.
+113. AI workers: switch user to `acme.controller` → **Cases** → open the case. It says **Stock corrected**.
+114. Click **Evidence and cost in AI audit**. Sign in as `acme.auditor` if asked.
+115. Audit (http://localhost:7102): as `acme.auditor` → **Source service** `ai-workers` → **Search**.
+116. AI workers: click the name at the top right → **Sign out (ends Keycloak session)**.

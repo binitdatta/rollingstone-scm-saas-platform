@@ -214,7 +214,7 @@ access = [
     req("me: platform support", "GET", "/api/v1/me", "hPSupport", None, [st(200), J, eq("j.platformStaff", True), eq("j.tenantId", None)]),
     req("Policies of ACME (viewer)", "GET", "/api/v1/policies", "hViewer", None,
         [st(200), J, "const codes = j.map(p => p.code);",
-         ok("['PO-STANDARD','PO-LARGE','ADJ-STANDARD','ADJ-LARGE','HOLD-STANDARD'].every(c => codes.includes(c))", "the five default policies"),
+         ok("['PO-STANDARD','PO-LARGE','ADJ-STANDARD','ADJ-LARGE','VAR-STANDARD','VAR-LARGE','COUNT-STANDARD','HOLD-STANDARD'].every(c => codes.includes(c))", "the eight default policies"),
          "const large = j.find(p => p.code === 'PO-LARGE');",
          eq("large.stages.length", 2), eq("large.stages[1].roles", ["procurement-manager"]), eq("large.minMagnitude", 1000)]),
 ]

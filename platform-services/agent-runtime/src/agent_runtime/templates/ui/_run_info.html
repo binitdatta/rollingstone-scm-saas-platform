@@ -2,7 +2,7 @@
 {% import "macros.html" as m %}<dl class="scm-kv">
     <dt>Run id</dt><dd class="scm-hash">{{ r.runId }}</dd>
     <dt>Status</dt><dd id="runStatus2">{{ m.status(r.status) }}</dd>
-    <dt>Given by</dt><dd>{{ r.initiator }} ({{ 'a colleague' if r.trigger == 'COLLEAGUE' else 'a person' }})</dd>
+    <dt>Given by</dt><dd>{{ r.initiator }} ({{ {'COLLEAGUE': 'a colleague', 'SCHEDULE': 'a schedule', 'WORKER': 'the AI worker service'}.get(r.trigger, 'a person') }})</dd>
     <dt>Employee version</dt><dd>v{{ r.agentVersion }}</dd>
     <dt>Steps</dt><dd><span id="runSteps">{{ r.steps or 0 }}</span> of {{ r.maxSteps }}</dd>
     <dt>Tokens</dt><dd><span id="runTokens">{{ '{:,}'.format((r.inputTokens or 0) + (r.outputTokens or 0)) }}</span></dd>

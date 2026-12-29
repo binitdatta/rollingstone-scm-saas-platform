@@ -37,6 +37,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
+import pymysql
 from langgraph.errors import GraphRecursionError
 from langgraph.types import Command
 
@@ -122,6 +123,8 @@ def result_link(ui_links: dict, target: str | None, ref: str | None) -> str | No
         return ui_links.get("purchase-order-service", "") + "/ui/orders/" + m.group(1)
     if m := re.search(r"adjustment request (\S+)", ref):
         return ui_links.get("inventory-service", "") + "/ui/adjustments/" + m.group(1)
+    if m := re.search(r"\bcount ([A-Z0-9][A-Z0-9-]+)(?: \(|$)", ref):
+        return ui_links.get("inventory-service", "") + "/ui/counts/" + m.group(1)
     if m := re.search(r"sales order (\S+)", ref):
         return ui_links.get("order-management-service", "") + "/ui/orders/" + m.group(1)
     return None
@@ -544,8 +547,12 @@ class Runtime:
     # ------------------------------------------------------------------------------------------- start
     def start(self, tenant_id: str, code: str, task: str, actor: dict, by: str, trigger: str = "PERSON",
               parent: RunContext | None = None, corr: str | None = None, scopes: list[tuple[str, str]] | None = None,
-              note: str | None = None) -> dict:
+              note: str | None = None, key: str | None = None) -> dict:
+        """`key` (Idempotency-Key): the same key of the same caller returns the run it started before, so a caller that lost the
+        answer can ask again without a second run (and a second bill)."""
         p = self.registry.require(tenant_id, code)
+        if key and (before := self._started_before(tenant_id, by, code, key, task)):
+            return before
         if not p.active:
             raise ApiError(409, "AGENT_PAUSED", f"{p.name} ({p.title}) is paused by AI governance and takes no new tasks")
         task = (task or "").strip()
@@ -564,6 +571,13 @@ class Runtime:
                         (tenant_id, wf, run_uuid.bytes, p.version_id, by[:255], p.identity_id, p.code, p.client_id, title,
                          parent.run_id if parent else None, trigger, now, now + timedelta(seconds=p.max_runtime_seconds), corr[:64], by[:255], by[:255]))
             run_id = cur.lastrowid
+            if key:       # in the run's own transaction: two requests with one key cannot both get here
+                try:
+                    cur.execute("INSERT INTO idempotency_request (tenant_id, client_subject_hash, operation_code, request_key, request_hash, state, "
+                                "response_status, response_resource_id, expires_at) VALUES (%s,%s,'start-run',%s,%s,'COMPLETED',202,%s,%s)",
+                                (tenant_id, _hash(by), key, _hash({"agent": code, "task": task}), run_id, now + timedelta(days=30)))
+                except pymysql.err.IntegrityError as e:
+                    raise ApiError(409, "REQUEST_IN_PROGRESS", "Another request with this Idempotency-Key is being handled; ask again") from e
             for st, sr in (("TENANT", p.tenant_code), ("AGENT", p.code), ("INITIATOR", by[:100]), *(scopes or ())):
                 cur.execute("INSERT INTO run_scope (tenant_id, run_id, scope_type, scope_ref, created_by, updated_by) VALUES (%s,%s,%s,%s,%s,%s)",
                             (tenant_id, run_id, st, sr, by[:255], by[:255]))
@@ -585,6 +599,18 @@ class Runtime:
                                                                 "agentVersion": p.version})
         self._wake.set()
         return {"runId": str(run_uuid), "status": "QUEUED", "agent": {"code": p.code, "name": p.name, "title": p.title}, "taskTitle": title}
+
+    def _started_before(self, tenant_id: str, by: str, code: str, key: str, task) -> dict | None:
+        r = self.orch.one("SELECT i.request_hash, r.run_uuid, r.status, r.task_title FROM idempotency_request i JOIN agent_run r ON r.tenant_id=i.tenant_id "
+                          "AND r.id=i.response_resource_id WHERE i.tenant_id=%s AND i.client_subject_hash=%s AND i.operation_code='start-run' "
+                          "AND i.request_key=%s", (tenant_id, _hash(by), key))
+        if r is None:
+            return None
+        if bytes(r["request_hash"]) != _hash({"agent": code, "task": (task or "").strip()}):
+            raise ApiError(409, "IDEMPOTENCY_KEY_REUSED", "This Idempotency-Key was used for another task")
+        p = self.registry.require(tenant_id, code)
+        return {"runId": _u(r["run_uuid"]), "status": r["status"], "agent": {"code": p.code, "name": p.name, "title": p.title},
+                "taskTitle": r["task_title"], "replayed": True}
 
     # ------------------------------------------------------------------------------------------- signals and cancel
     def signal(self, cur, tenant_id: str, run_id: int, signal_type: str, payload: dict, ref: str | None = None) -> None:
@@ -789,6 +815,8 @@ class Runtime:
             pp = self.registry.profile(run["tenant_id"], parent["agent_code"]) if parent else None
             who = f"{pp.name} ({pp.title})" if pp else "a colleague"
             return f"Your colleague {who} asks you:\n\n{task}"
+        if run["trigger_type"] == "WORKER":
+            return f"A case for you, opened by the AI worker service in {self.registry.tenant(run['tenant_id'])['tenantCode']}:\n\n{task}"
         return f"Task from {run['initiator_subject']} (a person in {self.registry.tenant(run['tenant_id'])['tenantCode']}):\n\n{task}"
 
     @staticmethod

@@ -12,7 +12,9 @@ What a version holds (agent_version.configuration): the instructions (Claude's s
 Claude (server + name; mcp-gateway still checks its own grants on every call), the colleagues it may ask, the effort
 and the reply length. agent_limit: steps per run, run time, parallel runs. A governor's change is a new version.
 
-Provisioning is idempotent: an employee that exists is left as it is (a version a governor made is not overwritten).
+Provisioning is idempotent: an employee that exists keeps its version, with one exception. When the catalog gives it a tool
+its active version lacks, it gets a new version with that tool. The new version takes the catalog's instructions only if
+nobody changed the instructions; a governor's own instructions, effort and limits are kept.
 """
 from __future__ import annotations
 
@@ -26,11 +28,12 @@ SYSTEM = "agent-runtime"
 WORKFLOW_CODE = "agent-loop"
 GRAPH_REF = "agent_runtime.graph:build_graph"
 
-INV = ["get_item_availability", "list_stock_balances", "list_inventory_holds", "list_inventory_transactions", "propose_inventory_adjustment"]
+INV = ["get_item_availability", "list_stock_balances", "list_inventory_holds", "list_inventory_transactions", "propose_inventory_adjustment",
+       "list_count_variances", "get_count_variance", "get_inventory_reconciliation", "propose_variance_decision", "propose_stock_count"]
 ORD = ["get_sales_order", "list_sales_orders", "list_backorders", "list_fulfillment_orders", "propose_order_hold"]
 PROC = ["get_purchase_order", "list_purchase_orders", "list_expected_receipts", "propose_purchase_order"]
 TOOL_SERVER = {**{t: "inventory" for t in INV}, **{t: "orders" for t in ORD}, **{t: "procurement" for t in PROC}}
-PROPOSALS = {"propose_inventory_adjustment", "propose_order_hold", "propose_purchase_order"}
+PROPOSALS = {"propose_inventory_adjustment", "propose_order_hold", "propose_purchase_order", "propose_variance_decision", "propose_stock_count"}
 
 COMMON = """
 How you work:
@@ -110,14 +113,26 @@ AI inventory controller about stock held, moved or adjusted at the facility.
 
 INVENTORY_CONTROLLER = Employee(
     code="inventory-controller", name="Kai", title="AI Inventory Controller",
-    purpose="Keeps the stock records right: stock by lot and status, holds and transactions, and proposes inventory "
-            "adjustments for an inventory controller to approve.",
+    purpose="Keeps the stock records right: judges the differences that counts and other systems show, explains stock, holds "
+            "and transactions, and proposes corrections and counts for an inventory controller to approve.",
     instructions="""You are Kai, the AI inventory controller of the company's warehouses. You work for the inventory
 controllers and warehouse supervisors.
 Your job: tell people exactly what stock there is, where, in which status, and why it changed. You can look at stock
 balances, availability, inventory holds and inventory transactions, and you can propose an inventory adjustment for one
 stock balance (an inventory controller approves it in the approval inbox).
 Explain availability as on hand minus allocated and held, per facility. When asked about inbound supply, ask the AI buyer.
+When you review a count difference, read it with get_count_variance and judge it on these points:
+- The counted difference is what matters, not today's stock: movements after the count are normal and stay on the books.
+- The same item with a plus at one location and a similar minus at another in the same count usually lies in the wrong
+  place. Say so and name both locations: accepting both differences puts the records right.
+- A count of 0 where much stock is recorded, a difference that looks like a wrong unit (a factor of 12, 24 or a pallet) or
+  swapped digits, or a large difference counted only once, is doubtful: propose RECOUNT, or propose_stock_count when the
+  count is already closed.
+- A small difference, or one that a second round confirmed, with no better explanation: propose ACCEPT.
+- Never use propose_inventory_adjustment for a count difference: propose_variance_decision keeps it tied to the count.
+When you review a reconciliation with another system, you cannot know which side is right. Find the locations that hold the
+item with list_stock_balances and propose_stock_count for them; never propose an adjustment to match the other system.
+Make at most one proposal per difference. If the facts support none, say what a person should check.
 """ + COMMON,
     tools=tuple(INV), colleagues=("buyer",),
     works_for=frozenset({"inventory-controller", "warehouse-supervisor", "warehouse-manager"}),
@@ -184,12 +199,15 @@ def provision_registry(cur, tenant_id: str, tenant_code: str, issuer: str) -> in
         cur.execute("SELECT id FROM agent_definition WHERE tenant_id=%s AND agent_code=%s", (tenant_id, e.code))
         row = cur.fetchone()
         if row:
-            cur.execute("SELECT v.id FROM active_deployment a JOIN agent_deployment d ON d.tenant_id=a.tenant_id AND d.id=a.deployment_id "
+            cur.execute("SELECT v.id, v.version, v.configuration, d.identity_id FROM active_deployment a "
+                        "JOIN agent_deployment d ON d.tenant_id=a.tenant_id AND d.id=a.deployment_id "
                         "JOIN agent_version v ON v.tenant_id=d.tenant_id AND v.id=d.version_id WHERE a.tenant_id=%s AND a.agent_id=%s",
                         (tenant_id, row["id"]))
             v = cur.fetchone()
             if v:
-                ids[e.code] = (row["id"], v["id"])
+                new_id = _new_tools(cur, tenant_id, row["id"], v, e)
+                ids[e.code] = (row["id"], new_id or v["id"])
+                added += 1 if new_id else 0
             continue
         now = now_utc()
         cur.execute("INSERT INTO agent_definition (tenant_id, agent_code, display_name, purpose, owner_subject, risk_tier, created_by, updated_by) "
@@ -226,6 +244,41 @@ def provision_registry(cur, tenant_id: str, tenant_code: str, issuer: str) -> in
             if e.code in ids:
                 _dependencies(cur, tenant_id, ids[e.code][1], e.colleagues, ids)
     return added
+
+
+def _new_tools(cur, tenant_id: str, agent_id: int, active: dict, e: Employee) -> int | None:
+    """A new version for an employee whose active version lacks a tool of the catalog; None when it has them all."""
+    old = active["configuration"] if isinstance(active["configuration"], dict) else json.loads(active["configuration"])
+    has = {t["name"] for t in old.get("tools") or []}
+    fresh = e.configuration()
+    if all(t["name"] in has for t in fresh["tools"]):
+        return None
+    cur.execute("SELECT configuration FROM agent_version WHERE tenant_id=%s AND agent_id=%s AND created_by=%s ORDER BY version DESC LIMIT 1",
+                (tenant_id, agent_id, SYSTEM))
+    shipped = cur.fetchone()
+    shipped = (shipped["configuration"] if isinstance(shipped["configuration"], dict) else json.loads(shipped["configuration"])) if shipped else {}
+    cfg = dict(old, tools=fresh["tools"])
+    if (old.get("instructions") or "").strip() == (shipped.get("instructions") or "").strip():      # nobody rewrote them
+        cfg["instructions"] = fresh["instructions"]
+    now = now_utc()
+    cur.execute("SELECT MAX(version) AS v FROM agent_version WHERE tenant_id=%s AND agent_id=%s", (tenant_id, agent_id))
+    version = cur.fetchone()["v"] + 1
+    cur.execute("INSERT INTO agent_version (tenant_id, agent_id, version, artifact_ref, artifact_hash, configuration, created_by, updated_by) "
+                "VALUES (%s,%s,%s,%s,%s,%s,%s,%s)", (tenant_id, agent_id, version, GRAPH_REF, config_hash(cfg), json.dumps(cfg), *_std()))
+    vid = cur.lastrowid
+    _grants(cur, tenant_id, vid, cfg, now)
+    cur.execute("INSERT INTO agent_limit (tenant_id, version_id, max_steps, max_runtime_seconds, max_parallel_runs, created_by, updated_by) "
+                "SELECT tenant_id, %s, max_steps, max_runtime_seconds, max_parallel_runs, %s, %s FROM agent_limit WHERE tenant_id=%s AND version_id=%s",
+                (vid, *_std(), tenant_id, active["id"]))
+    cur.execute("INSERT INTO agent_review (tenant_id, version_id, reviewer, decision, evidence_ref, reviewed_at, created_by, updated_by) "
+                "VALUES (%s,%s,%s,'APPROVED',%s,%s,%s,%s)", (tenant_id, vid, SYSTEM, "catalog: new tools in agent_runtime/catalog.py", now, *_std()))
+    cur.execute("INSERT INTO agent_dependency (tenant_id, version_id, dependency_version_id, created_by, updated_by) "
+                "SELECT tenant_id, %s, dependency_version_id, %s, %s FROM agent_dependency WHERE tenant_id=%s AND version_id=%s",
+                (vid, *_std(), tenant_id, active["id"]))
+    _deploy(cur, tenant_id, agent_id, vid, active["identity_id"], e.code, version, now, SYSTEM)
+    cur.execute("UPDATE agent_definition SET purpose=%s, row_version=row_version+1, updated_by=%s WHERE tenant_id=%s AND id=%s",
+                (e.purpose, SYSTEM, tenant_id, agent_id))
+    return vid
 
 
 def capability_id(cur, tenant_id: str, code: str, description: str, side_effect: str) -> int:

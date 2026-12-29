@@ -199,7 +199,7 @@ shape `{content, page, size, totalElements, totalPages}`, like the Java services
 | File | Role |
 |---|---|
 | `main.py` | process: ASGI root dispatcher, start-up (migrations, catalog, threads), uvicorn |
-| `tools.py` | the 14 tools (signatures = input schemas) and their grounding checks |
+| `tools.py` | the 19 tools (signatures = input schemas) and their grounding checks |
 | `gateway.py` | authorization, token exchange, attempts, results, proposals, decisions |
 | `catalog.py` | servers, tools, effects, permissions, dev grants |
 | `registry.py` | registry rows per tenant, versions, grants lookup |

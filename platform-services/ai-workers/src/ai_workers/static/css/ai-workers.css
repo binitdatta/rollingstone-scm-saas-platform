@@ -1,0 +1,39 @@
+/* ai-workers additions to scm-platform.css: case statuses, Kai, the steps of a case. No inline styles: the Content-Security-Policy forbids them. */
+.scm-status-CLOSED, .scm-status-EXECUTED, .scm-status-COMPLETED, .scm-status-ON, .scm-status-LIVE, .scm-status-UP { background: #e3f3ea; color: #11713f; border-color: #bfe3cd; }
+.scm-status-OPEN, .scm-status-AI_WORKING, .scm-status-CARRYING_OUT, .scm-status-QUEUED, .scm-status-RUNNING, .scm-status-STARTING, .scm-status-APPROVED {
+    background: var(--tc-blue-soft); color: var(--tc-blue-dark); border-color: #c9d4ff; }
+.scm-status-WAITING_DECISION, .scm-status-WAITING_APPROVAL, .scm-status-PENDING, .scm-status-SIMULATED { background: #fff4dd; color: #8a5a00; border-color: #f3dca8; }
+.scm-status-NEEDS_ATTENTION, .scm-status-REJECTED, .scm-status-FAILED, .scm-status-TIMED_OUT, .scm-status-REFUSED, .scm-status-EXECUTION_FAILED, .scm-status-DOWN {
+    background: #fde2e1; color: #b42318; border-color: #f7c5c2; }
+.scm-status-OFF, .scm-status-CANCELLED, .scm-status-EXPIRED, .scm-status-WITHDRAWN { background: #eceff6; color: #46506b; border-color: #d5dae8; }
+.scm-avatar { flex: none; width: 3rem; height: 3rem; border-radius: 50%; display: inline-grid; place-items: center; font-size: 1.35rem; color: #fff;
+              background: linear-gradient(135deg, #2b8a3e, #087f5b); box-shadow: 0 2px 6px rgba(30, 40, 90, .18); }
+.scm-avatar .bi { color: inherit; }
+.scm-hash { font-family: var(--bs-font-monospace); font-size: .74rem; color: var(--tc-muted); overflow-wrap: anywhere; }
+.scm-json { font-size: .78rem; max-height: 26rem; overflow: auto; background: #f6f8fd; color: #1b2a41; border: 1px solid #dde2ee; border-radius: .5rem; padding: .75rem; margin: 0;
+            white-space: pre-wrap; overflow-wrap: anywhere; }
+.scm-instructions { max-height: 16rem; }
+.scm-pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+.scm-model { display: inline-block; font-family: var(--bs-font-monospace); font-size: .74rem; font-weight: 600; background: var(--tc-blue-soft);
+             color: var(--tc-blue-dark); border: 1px solid #c9d4ff; border-radius: .35rem; padding: 0 .4rem; white-space: nowrap; }
+.scm-flow { list-style: none; counter-reset: step; padding: 0; margin: 0; display: grid; gap: .5rem; }
+.scm-flow li { counter-increment: step; position: relative; padding-left: 2.1rem; }
+.scm-flow li::before { content: counter(step); position: absolute; left: 0; top: .05rem; width: 1.5rem; height: 1.5rem; border-radius: 50%;
+                       background: var(--tc-blue-soft); color: var(--tc-blue-dark); font-weight: 700; font-size: .78rem; display: grid; place-items: center; }
+.scm-steps { list-style: none; padding: 0; margin: 0; display: grid; gap: 1rem; }
+.scm-step { border-left: 4px solid #c9d4ff; }
+.scm-step.is-now { border-left-color: #f0b429; }
+.scm-step.is-done { border-left-color: #2b8a3e; }
+.scm-step.is-later { opacity: .65; }
+.scm-step-no { flex: none; width: 1.8rem; height: 1.8rem; border-radius: 50%; display: inline-grid; place-items: center; font-weight: 700; font-size: .85rem;
+               background: var(--tc-blue-soft); color: var(--tc-blue-dark); }
+.scm-advice { background: #f6f8fd; border: 1px solid #dde2ee; border-radius: .6rem; padding: .85rem 1rem; }
+.scm-stat { display: flex; flex-direction: column; gap: .1rem; }
+.scm-stat b { font-size: 1.6rem; line-height: 1.1; }
+.scm-stat span { font-size: .85rem; color: var(--tc-muted); }
+/* Phones and narrow windows: a table scrolls inside its frame, the page does not. (On wide screens no overflow: it would break the sticky table head.) */
+@media (max-width: 991.98px) {
+    .tc-table-wrap { overflow-x: auto; }
+    .scm-scope form { flex-wrap: wrap; margin-left: 0 !important; }
+    .scm-scope .form-select { min-width: 0; max-width: 100%; }
+}

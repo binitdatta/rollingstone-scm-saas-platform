@@ -437,6 +437,21 @@ public class StockController {
         return ResponseEntity.status(201).header("Idempotent-Replayed", String.valueOf(r.replayed())).body(queries.countPlanForTask(tenant, id));
     }
 
+    @GetMapping("/count-variances")
+    @Operation(summary = "Differences found by counts, newest first. status: OPEN, ACCEPTED, REJECTED, SUPERSEDED; since: counted at or after")
+    public PageResponse<Map<String, Object>> countVariances(@RequestParam(required = false) String status, @RequestParam(required = false) String facility,
+                                                            @RequestParam(required = false) String item, @RequestParam(required = false) Instant since,
+                                                            @RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "25") int size,
+                                                            @RequestHeader(value = TENANT, required = false) String tenant) {
+        return queries.countVariances(tenant, status, facility, item, since, page, size);
+    }
+
+    @GetMapping("/count-variances/{id}")
+    @Operation(summary = "One difference with the stock now, what moved since the count, other rounds and locations, and the latest movements")
+    public Map<String, Object> countVariance(@PathVariable long id, @RequestHeader(value = TENANT, required = false) String tenant) {
+        return queries.countVariance(tenant, id);
+    }
+
     @PostMapping("/count-variances/{id}/{action:accept|reject}")
     @Operation(summary = "accept (asks for the adjustment; approved by someone else) or reject (recount)")
     public Map<String, Object> variance(@PathVariable long id, @PathVariable String action, @Valid @RequestBody(required = false) DecisionRequest body,

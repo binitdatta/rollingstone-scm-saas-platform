@@ -1,6 +1,7 @@
 package com.rollingstone.scm.inventory.stock;
 
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 
@@ -12,6 +13,10 @@ import jakarta.persistence.Table;
 
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
+import org.springframework.data.repository.query.Param;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Page;
 
 import com.rollingstone.scm.inventory.model.GovernedEntity;
 import com.rollingstone.scm.inventory.model.GovernedRepository;
@@ -72,5 +77,16 @@ public class CountVariance extends GovernedEntity {
         Optional<CountVariance> findByTenantIdAndObservationId(String tenantId, Long observationId);
 
         List<CountVariance> findByTenantIdAndObservationIdIn(String tenantId, List<Long> observationIds);
+
+        /** Differences found by counts, newest first; a matched count is no difference. */
+        @Query("""
+                select v from CountVariance v, CountObservation o, CountTask k, CountPlan p
+                where v.tenantId = :tenantId and o.id = v.observationId and k.id = o.countTaskId and p.id = k.planId
+                  and v.status <> 'MATCHED' and (:status is null or v.status = :status)
+                  and (:facility is null or p.facilityRef = :facility) and (:item is null or o.itemRef = :item)
+                  and (:since is null or o.countedAt >= :since)
+                order by v.id desc""")
+        Page<CountVariance> search(@Param("tenantId") String tenantId, @Param("status") Status status, @Param("facility") String facility,
+                                   @Param("item") String item, @Param("since") Instant since, Pageable pageable);
     }
 }

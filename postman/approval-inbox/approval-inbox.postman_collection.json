@@ -1531,7 +1531,7 @@
          "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
          "const j = pm.response.json();",
          "const codes = j.map(p => p.code);",
-         "pm.test(\"the five default policies\", () => pm.expect(['PO-STANDARD','PO-LARGE','ADJ-STANDARD','ADJ-LARGE','HOLD-STANDARD'].every(c => codes.includes(c))).to.be.true);",
+         "pm.test(\"the eight default policies\", () => pm.expect(['PO-STANDARD','PO-LARGE','ADJ-STANDARD','ADJ-LARGE','VAR-STANDARD','VAR-LARGE','COUNT-STANDARD','HOLD-STANDARD'].every(c => codes.includes(c))).to.be.true);",
          "const large = j.find(p => p.code === 'PO-LARGE');",
          "pm.test(\"large.stages.length = 2\", () => pm.expect(large.stages.length).to.eql(2));",
          "pm.test(\"large.stages[1].roles = ['procurement-manager']\", () => pm.expect(large.stages[1].roles).to.eql([\"procurement-manager\"]));",
