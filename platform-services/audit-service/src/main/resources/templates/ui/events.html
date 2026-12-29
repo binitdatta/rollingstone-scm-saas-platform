@@ -63,7 +63,7 @@
                         <div class="text-secondary text-truncate scm-w-14" th:text="${e.resourceId()}">id</div></td>
                     <td class="small"><code th:text="${e.tenantId() != null ? #strings.substring(e.tenantId(), 0, 8) : 'platform'}">tenant</code></td>
                     <td><span th:replace="~{fragments/components :: status(${e.outcome()})}"></span>
-                        <span th:if="${e.classification().name() == 'RESTRICTED'}" th:replace="~{fragments/components :: status('RESTRICTED')}"></span></td>
+                        <th:block th:if="${e.classification().name() == 'RESTRICTED'}"><span th:replace="~{fragments/components :: status('RESTRICTED')}"></span></th:block></td>
                     <td class="small" th:text="${e.sourceService()}">svc</td>
                 </tr>
                 <tr th:if="${#lists.isEmpty(page.content())}"><td colspan="8" class="scm-empty">No events in this window.</td></tr>

@@ -46,6 +46,10 @@ def opt(desc: str):
     return Field(default=None, description=desc)
 
 
+# What an agent needs to pick an order from a list; get_purchase_order has the rest.
+PO_LIST_FIELDS = ("poNumber", "status", "supplierCode", "supplierSiteCode", "buyer", "orderDate", "grandTotal", "currencyCode", "itemDeliveries")
+
+
 def build_servers(gw: Gateway, settings: Settings, verifier: McpTokenVerifier) -> dict[str, MCPServer]:
     servers: dict[str, MCPServer] = {}
     for code, spec in SERVERS.items():
@@ -64,8 +68,8 @@ def build_servers(gw: Gateway, settings: Settings, verifier: McpTokenVerifier) -
     # ---------------------------------------------------------------- inventory
     @tool("inventory", "get_item_availability")
     async def get_item_availability(facility: Annotated[Code, Field(description="Facility code, e.g. DC-CHI")],
-                                    owner: Annotated[Code, Field(description="Owner (enterprise) code of the stock")],
-                                    item: Annotated[Code, Field(description="Item code")], ctx: Context) -> dict[str, Any]:
+                                    item: Annotated[Code, Field(description="Item code")], ctx: Context,
+                                    owner: Code | None = opt("Owner code of the stock, e.g. ACME-US. Default: the stock of every owner")) -> dict[str, Any]:
         return await gw.read(ctx, "inventory", "get_item_availability", {"facility": facility, "owner": owner, "item": item},
                              "/api/v1/availability", {"facility": facility, "owner": owner, "item": item})
 
@@ -225,7 +229,8 @@ def build_servers(gw: Gateway, settings: Settings, verifier: McpTokenVerifier) -
                                                                                               "item code or supplier SKU")] = None,
                                    page: Page = 0, size: Size = 25) -> dict[str, Any]:
         p = {"status": status, "supplier": supplier, "buyer": buyer, "item": item, "q": q, "page": page, "size": size}
-        return await gw.read(ctx, "procurement", "list_purchase_orders", p, "/api/v1/purchase-orders", p)
+        body = await gw.read(ctx, "procurement", "list_purchase_orders", p, "/api/v1/purchase-orders", p)
+        return dict(body, content=[{k: r[k] for k in PO_LIST_FIELDS if k in r} for r in body.get("content") or []])
 
     @tool("procurement", "list_expected_receipts")
     async def list_expected_receipts(ctx: Context, facility: Code | None = opt("Ship-to facility code"),

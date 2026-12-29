@@ -79,12 +79,12 @@
         <div th:replace="~{:: counts('By source service', ${stats.bySource()}, 'sourceService')}"></div>
     </div>
     <th:block th:if="false">
-        <div th:fragment="counts(title, rows, param)" class="col-lg-4">
+        <div th:fragment="counts(title, rows, filter)" class="col-lg-4">
             <div class="card h-100">
                 <div class="card-header" th:text="${title}">By</div>
                 <ul class="list-group list-group-flush">
                     <li class="list-group-item d-flex justify-content-between" th:each="r : ${rows}">
-                        <a th:href="${'/ui/events?' + param + '=' + r.key()}" th:text="${r.key()}">KEY</a>
+                        <a th:href="${'/ui/events?' + filter + '=' + r.key()}" th:text="${r.key()}">KEY</a>
                         <span class="tc-num fw-semibold" th:text="${r.count()}">0</span>
                     </li>
                     <li class="list-group-item scm-empty" th:if="${#lists.isEmpty(rows)}">No events in the last 24 hours.</li>

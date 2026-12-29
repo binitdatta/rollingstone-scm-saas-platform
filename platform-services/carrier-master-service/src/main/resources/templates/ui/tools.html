@@ -31,7 +31,7 @@
                                 <tbody>
                                 <tr th:each="o : ${result['options']}" th:classappend="${o['eligible']} ? '' : 'text-secondary'">
                                     <td><a th:href="@{/ui/carriers/{c}(c=${o['carrierCode']})}" th:text="${o['carrierCode']}">GLF</a>
-                                        <span th:unless="${o['eligible']}" th:replace="~{fragments/components :: status('BLOCKED')}"></span></td>
+                                        <th:block th:unless="${o['eligible']}"><span th:replace="~{fragments/components :: status('BLOCKED')}"></span></th:block></td>
                                     <td class="small" th:text="|${o['serviceCode']} (${o['mode']})|">LTL-STD</td>
                                     <td class="tc-num" th:text="${o['transitDays']}">2</td>
                                     <td class="small" th:text="${o['deliveryDate']}">date</td>
@@ -167,7 +167,7 @@
                             <td class="small"><a th:href="@{/ui/ref/{p}/{id}(p=${e['path']},id=${e['id']})}" th:text="|${e['kind']} ${e['type']} ${e['number']}|">CARGO</a>
                                 <span th:if="${e['affectsQualification']}" class="badge text-bg-light border">qualifying</span></td>
                             <td class="small" th:text="${e['expiresOn']}">date</td>
-                            <td class="tc-num"><span th:if="${e['expired']}" th:replace="~{fragments/components :: status('EXPIRED')}"></span>
+                            <td class="tc-num"><th:block th:if="${e['expired']}"><span th:replace="~{fragments/components :: status('EXPIRED')}"></span></th:block>
                                 <span th:unless="${e['expired']}" th:text="${e['daysLeft']}">24</span></td>
                         </tr>
                         <tr th:if="${#lists.isEmpty(expiring)}"><td colspan="4" class="scm-empty">Nothing ends within 60 days.</td></tr>

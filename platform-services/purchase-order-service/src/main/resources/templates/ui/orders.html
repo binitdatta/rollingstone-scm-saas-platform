@@ -9,16 +9,20 @@
     <div class="card mb-3">
         <div class="card-body">
             <form class="row g-2 align-items-end scm-filter" method="get" th:action="@{/ui/orders}">
-                <div class="col-md-3">
+                <div class="col-md-2">
                     <label class="form-label" for="status">Status</label>
                     <select class="form-select form-select-sm" id="status" name="status">
                         <option value="" th:selected="${status == null or status == ''}">Any</option>
                         <option th:each="s : ${statuses}" th:value="${s}" th:text="${s}" th:selected="${s.name() == status}">DRAFT</option>
                     </select>
                 </div>
-                <div class="col-md-3">
+                <div class="col-md-2">
                     <label class="form-label" for="supplier">Supplier code</label>
                     <input class="form-control form-control-sm" id="supplier" name="supplier" th:value="${supplier}" placeholder="SUP-CANCO">
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label" for="item">Item code</label>
+                    <input class="form-control form-control-sm" id="item" name="item" th:value="${item}" placeholder="COLA-330-CAN">
                 </div>
                 <div class="col-md-3">
                     <label class="form-label" for="q">Order, supplier or item contains</label>
@@ -31,10 +35,28 @@
             </form>
         </div>
     </div>
-    <div class="card">
+    <div class="card mb-3" th:if="${!#lists.isEmpty(page.itemTotals())}">
+        <div class="card-header fw-semibold"><i class="bi bi-calculator me-1"></i><span th:text="|${page.itemTotals()[0].itemCode()} on these orders, all pages|">Item</span></div>
+        <div class="tc-table-wrap">
+            <table class="table table-tc table-sm align-middle mb-0">
+                <thead><tr><th>Status</th><th>Facility</th><th class="text-end">Deliveries</th><th class="text-end">Ordered</th><th class="text-end">Still to arrive</th><th class="text-end">Base units to arrive</th></tr></thead>
+                <tbody>
+                <tr th:each="t : ${page.itemTotals()}">
+                    <td><span th:replace="~{fragments/components :: status(${t.status()})}"></span></td>
+                    <td class="small" th:text="${t.facilityCode()}">DC-CHI</td>
+                    <td class="text-end tc-num" th:text="${t.deliveries()}">0</td>
+                    <td class="text-end tc-num"><div th:each="u : ${t.orderedQtyByUom()}" th:text="|${u.value} ${u.key}|">0 CS24</div></td>
+                    <td class="text-end tc-num"><div th:each="u : ${t.openQtyByUom()}" th:text="|${u.value} ${u.key}|">0 CS24</div></td>
+                    <td class="text-end tc-num fw-semibold" th:text="${t.openBaseQty()}">0</td>
+                </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+    <div class="card" th:with="byItem=${!#lists.isEmpty(page.itemTotals())}">
         <div class="tc-table-wrap">
             <table class="table table-tc align-middle">
-                <thead><tr><th>Order</th><th>Status</th><th>Type</th><th>Supplier</th><th>Buyer</th><th>Date</th><th class="text-end">Total</th><th>Rev</th></tr></thead>
+                <thead><tr><th>Order</th><th>Status</th><th>Type</th><th>Supplier</th><th>Buyer</th><th>Date</th><th class="text-end" th:if="${byItem}">Item ordered / to arrive</th><th class="text-end">Total</th><th>Rev</th></tr></thead>
                 <tbody>
                 <tr th:each="o : ${page.content()}">
                     <td><a class="fw-semibold" th:href="@{/ui/orders/{n}(n=${o['poNumber']})}" th:text="${o['poNumber']}">PO-1</a></td>
@@ -43,15 +65,16 @@
                     <td class="small"><span th:text="${o['supplierCode']}">SUP</span> <span class="text-secondary" th:text="${o['supplierSiteCode']}">site</span></td>
                     <td class="small" th:text="${o['buyer']}">who</td>
                     <td class="small tc-num" th:text="${o['orderDate']}">2026-12-18</td>
+                    <td class="text-end tc-num small" th:if="${byItem}"><div th:each="d : ${o['itemDeliveries']}" th:text="|${d['orderedQty']} / ${d['openQty']} ${d['uomCode']}, ${d['facilityCode']}, due ${d['dueDate']}|">0</div></td>
                     <td class="text-end tc-num" th:text="|${o['grandTotal']} ${o['currencyCode']}|">0</td>
                     <td class="tc-num small" th:text="${o['revision']}">1</td>
                 </tr>
-                <tr th:if="${#lists.isEmpty(page.content())}"><td colspan="8" class="scm-empty">No orders match.</td></tr>
+                <tr th:if="${#lists.isEmpty(page.content())}"><td th:colspan="${byItem} ? 9 : 8" class="scm-empty">No orders match.</td></tr>
                 </tbody>
             </table>
         </div>
     </div>
-    <div th:replace="~{fragments/components :: apager(${page}, ${'/ui/orders?status=' + (status ?: '') + '&supplier=' + (supplier ?: '') + '&q=' + (q ?: '')})}"></div>
+    <div th:replace="~{fragments/components :: apager(${page}, ${'/ui/orders?status=' + (status ?: '') + '&supplier=' + (supplier ?: '') + '&item=' + (item ?: '') + '&q=' + (q ?: '')})}"></div>
 </div>
 </body>
 </html>

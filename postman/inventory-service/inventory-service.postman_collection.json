@@ -1820,6 +1820,70 @@
      ]
     },
     {
+     "name": "Availability without an owner: every owner's stock, by owner",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tOrders}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/availability?facility=DC-CHI&item=COLA-330-CAN"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "pm.test(\"j.ownerCode = None\", () => pm.expect(j.ownerCode).to.eql(null));",
+         "pm.test(\"ACME-US is one of them\", () => pm.expect(j.byOwner.some(o => o.ownerCode === 'ACME-US')).to.be.true);",
+         "pm.test(\"the owners add up to the total\", () => pm.expect(Math.abs(j.byOwner.reduce((a, o) => a + Number(o.allocatable), 0) - Number(j.allocatable)) < 0.001).to.be.true);",
+         "pm.test(\"the statuses add up to the total\", () => pm.expect(Math.abs(j.byStatus.reduce((a, x) => a + Number(x.onHand), 0) - Number(j.onHand)) < 0.001).to.be.true);"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "NEG availability of an unknown owner is still an error",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tOrders}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/availability?facility=DC-CHI&owner=NO-SUCH&item=COLA-330-CAN"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 422\", () => pm.response.to.have.status(422));",
+         "pm.test(\"errorCode UNKNOWN_OWNER\", () => pm.expect(pm.response.json().errorCode).to.eql(\"UNKNOWN_OWNER\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
      "name": "Lot L-COLA-2611 (setup record)",
      "request": {
       "method": "GET",

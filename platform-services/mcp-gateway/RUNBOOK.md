@@ -70,8 +70,9 @@ On start the gateway:
 2. runs the migrations (table `schema_migration_history`);
 3. registers the three MCP servers and 14 tools for every ACTIVE tenant (and, locally, the demo agents' grants);
 4. starts the outbox relay, the tenant-sync consumer (group `mcp-gateway-tenant-sync`), the approval sync (group
-   `mcp-gateway-approval-sync`, topic `scm.approval-inbox.events.v1`: proposals follow approval-inbox's decisions) and
-   the monitors.
+   `mcp-gateway-approval-sync`, topic `scm.approval-inbox.events.v1`: proposals follow approval-inbox's decisions),
+   the run sync (group `mcp-gateway-run-sync`, topic `scm.agent-runtime.events.v1`: a cancelled run's waiting proposals
+   are withdrawn) and the monitors.
 
 `GET /actuator/health` is UP once all of that is done.
 
@@ -87,7 +88,7 @@ Settings are environment variables. All are optional locally:
 | `SCM_PURCHASE_ORDER_URL` | |
 | `SCM_KAFKA_BOOTSTRAP` | |
 | `SCM_PROPOSAL_TTL_HOURS` | 72 |
-| `SCM_TENANT_SYNC_ENABLED`, `SCM_OUTBOX_RELAY_ENABLED`, `SCM_MONITORS_ENABLED`, `SCM_APPROVAL_SYNC_ENABLED` | on |
+| `SCM_TENANT_SYNC_ENABLED`, `SCM_OUTBOX_RELAY_ENABLED`, `SCM_MONITORS_ENABLED`, `SCM_APPROVAL_SYNC_ENABLED`, `SCM_RUN_SYNC_ENABLED` | on |
 | `SCM_APPROVAL_INBOX_UI_URL` | `http://localhost:7118` (link from a proposal to its approval request) |
 | `SCM_DEV_SEED` | on for the local profile |
 

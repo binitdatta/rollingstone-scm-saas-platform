@@ -72,7 +72,8 @@ on create, `If-Match` on change, four eyes on approval, history and events.
 
 ### Read models (`engine/StockQueries`)
 
-Balances (filters by facility, owner, item, location, lot, status, LPN), a balance's ledger, availability (ATP) by status,
+Balances (filters by facility, owner, item, location, lot, status, LPN), a balance's ledger, availability (ATP) by status and
+owner (one owner's stock, or everybody's),
 what is at a location, on a unit, where a lot is and every transaction that touched it, a serial number, transactions,
 movements, allocations, holds, adjustments, counts, recalls, snapshots, reconciliations and the dashboard.
 

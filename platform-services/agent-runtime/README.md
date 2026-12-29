@@ -89,7 +89,8 @@ Running runs (`runs.Runtime`):
   past a wait: the proposal's expiry, or the colleague's deadline.
 - **Limits from the version.** `max_steps` (Claude calls), `max_runtime_seconds` and `max_parallel_runs`.
 - **Cancel.** Stops a queued or waiting run at once, and a running one after its current step. Its open waits are
-  closed and its child runs are cancelled.
+  closed and its child runs are cancelled. A proposal it still had in the approval inbox is withdrawn (mcp-gateway follows
+  the `AgentRunCancelled` event).
   - The proposal itself stays in the inbox, where the approver can reject it.
 
 Recorded as it happens:

@@ -133,8 +133,8 @@ public class StockController {
     }
 
     @GetMapping("/availability")
-    @Operation(summary = "On hand, allocated, held, available, allocatable and sellable (ATP) of an owner's item in a facility")
-    public Map<String, Object> availability(@RequestParam String facility, @RequestParam String owner, @RequestParam String item,
+    @Operation(summary = "On hand, allocated, held, available, allocatable and sellable (ATP) of an item in a facility, by status and owner. owner: only that owner's stock")
+    public Map<String, Object> availability(@RequestParam String facility, @RequestParam(required = false) String owner, @RequestParam String item,
                                             @RequestHeader(value = TENANT, required = false) String tenant) {
         return queries.availability(tenant, facility, owner, item);
     }

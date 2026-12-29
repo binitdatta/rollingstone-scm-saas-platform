@@ -1819,7 +1819,10 @@
          "const r = pm.response.json().result;",
          "pm.test(\"tool answered (isError false)\", () => pm.expect(r.isError, (r.content||[]).map(c => c.text).join(\" \")).to.eql(false));",
          "const s = r.structuredContent || {};",
-         "pm.test(\"found by item code\", () => pm.expect(s.totalElements > 0).to.be.true);"
+         "pm.test(\"found by item code\", () => pm.expect(s.totalElements > 0).to.be.true);",
+         "pm.test(\"with the item's totals\", () => pm.expect(s.itemTotals.length > 0).to.be.true);",
+         "pm.test(\"and its deliveries on each order\", () => pm.expect(s.content.every(o => o.itemDeliveries.length > 0)).to.be.true);",
+         "pm.test(\"a short row\", () => pm.expect(!('createdBy' in s.content[0])).to.be.true);"
         ]
        }
       }
@@ -1944,6 +1947,65 @@
      ]
     },
     {
+     "name": "buyer: availability without knowing the owner",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Accept",
+        "value": "application/json, text/event-stream"
+       },
+       {
+        "key": "X-Agent-Run-Id",
+        "value": "{{runUuid}}"
+       },
+       {
+        "key": "X-Correlation-Id",
+        "value": "nm-{{runId}}"
+       },
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{aBuyer}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/mcp/inventory",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 17,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"get_item_availability\",\n    \"arguments\": {\n      \"facility\": \"DC-CHI\",\n      \"item\": \"COLA-330-CAN\"\n    }\n  }\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const r = pm.response.json().result;",
+         "pm.test(\"tool answered (isError false)\", () => pm.expect(r.isError, (r.content||[]).map(c => c.text).join(\" \")).to.eql(false));",
+         "const s = r.structuredContent || {};",
+         "pm.test(\"by owner\", () => pm.expect(s.byOwner.length > 0).to.be.true);"
+        ]
+       }
+      }
+     ]
+    },
+    {
      "name": "order desk: a RELEASED order",
      "request": {
       "method": "POST",
@@ -1978,7 +2040,7 @@
       "url": "{{baseUrl}}/mcp/orders",
       "body": {
        "mode": "raw",
-       "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 17,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"list_sales_orders\",\n    \"arguments\": {\n      \"status\": \"RELEASED\",\n      \"size\": 5\n    }\n  }\n}",
+       "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 18,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"list_sales_orders\",\n    \"arguments\": {\n      \"status\": \"RELEASED\",\n      \"size\": 5\n    }\n  }\n}",
        "options": {
         "raw": {
          "language": "json"
@@ -2038,7 +2100,7 @@
       "url": "{{baseUrl}}/mcp/orders",
       "body": {
        "mode": "raw",
-       "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 18,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"list_sales_orders\",\n    \"arguments\": {\n      \"status\": \"CLOSED\",\n      \"size\": 1\n    }\n  }\n}",
+       "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 19,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"list_sales_orders\",\n    \"arguments\": {\n      \"status\": \"CLOSED\",\n      \"size\": 1\n    }\n  }\n}",
        "options": {
         "raw": {
          "language": "json"
@@ -2098,7 +2160,7 @@
       "url": "{{baseUrl}}/mcp/orders",
       "body": {
        "mode": "raw",
-       "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 19,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"get_sales_order\",\n    \"arguments\": {\n      \"order_number\": \"{{soOpen}}\"\n    }\n  }\n}",
+       "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 20,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"get_sales_order\",\n    \"arguments\": {\n      \"order_number\": \"{{soOpen}}\"\n    }\n  }\n}",
        "options": {
         "raw": {
          "language": "json"
@@ -2158,7 +2220,7 @@
       "url": "{{baseUrl}}/mcp/orders",
       "body": {
        "mode": "raw",
-       "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 20,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"list_backorders\",\n    \"arguments\": {\n      \"size\": 5\n    }\n  }\n}",
+       "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 21,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"list_backorders\",\n    \"arguments\": {\n      \"size\": 5\n    }\n  }\n}",
        "options": {
         "raw": {
          "language": "json"
@@ -2217,7 +2279,7 @@
       "url": "{{baseUrl}}/mcp/orders",
       "body": {
        "mode": "raw",
-       "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 21,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"list_fulfillment_orders\",\n    \"arguments\": {\n      \"size\": 5\n    }\n  }\n}",
+       "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 22,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"list_fulfillment_orders\",\n    \"arguments\": {\n      \"size\": 5\n    }\n  }\n}",
        "options": {
         "raw": {
          "language": "json"
@@ -2276,7 +2338,7 @@
       "url": "{{baseUrl}}/mcp/orders",
       "body": {
        "mode": "raw",
-       "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 22,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"get_sales_order\",\n    \"arguments\": {\n      \"order_number\": \"SO-NOPE-{{runId}}\"\n    }\n  }\n}",
+       "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 23,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"get_sales_order\",\n    \"arguments\": {\n      \"order_number\": \"SO-NOPE-{{runId}}\"\n    }\n  }\n}",
        "options": {
         "raw": {
          "language": "json"
@@ -2335,7 +2397,7 @@
       "url": "{{baseUrl}}/mcp/procurement",
       "body": {
        "mode": "raw",
-       "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 23,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"list_purchase_orders\",\n    \"arguments\": {\n      \"size\": 500\n    }\n  }\n}",
+       "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 24,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"list_purchase_orders\",\n    \"arguments\": {\n      \"size\": 500\n    }\n  }\n}",
        "options": {
         "raw": {
          "language": "json"
@@ -2473,7 +2535,7 @@
       "url": "{{baseUrl}}/mcp/inventory",
       "body": {
        "mode": "raw",
-       "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 24,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"list_stock_balances\",\n    \"arguments\": {\n      \"size\": 1\n    }\n  }\n}",
+       "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 25,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"list_stock_balances\",\n    \"arguments\": {\n      \"size\": 1\n    }\n  }\n}",
        "options": {
         "raw": {
          "language": "json"
@@ -2532,7 +2594,7 @@
       "url": "{{baseUrl}}/mcp/orders",
       "body": {
        "mode": "raw",
-       "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 25,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"list_sales_orders\",\n    \"arguments\": {\n      \"size\": 1\n    }\n  }\n}",
+       "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 26,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"list_sales_orders\",\n    \"arguments\": {\n      \"size\": 1\n    }\n  }\n}",
        "options": {
         "raw": {
          "language": "json"
@@ -2591,7 +2653,7 @@
       "url": "{{baseUrl}}/mcp/inventory",
       "body": {
        "mode": "raw",
-       "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 26,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"list_stock_balances\",\n    \"arguments\": {\n      \"size\": 1\n    }\n  }\n}",
+       "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 27,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"list_stock_balances\",\n    \"arguments\": {\n      \"size\": 1\n    }\n  }\n}",
        "options": {
         "raw": {
          "language": "json"
@@ -2650,7 +2712,7 @@
       "url": "{{baseUrl}}/mcp/procurement",
       "body": {
        "mode": "raw",
-       "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 27,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"list_purchase_orders\",\n    \"arguments\": {\n      \"size\": 5\n    }\n  }\n}",
+       "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 28,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"list_purchase_orders\",\n    \"arguments\": {\n      \"size\": 5\n    }\n  }\n}",
        "options": {
         "raw": {
          "language": "json"
@@ -2708,7 +2770,7 @@
       "url": "{{baseUrl}}/mcp/procurement",
       "body": {
        "mode": "raw",
-       "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 28,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"delete_everything\",\n    \"arguments\": {}\n  }\n}",
+       "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 29,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"delete_everything\",\n    \"arguments\": {}\n  }\n}",
        "options": {
         "raw": {
          "language": "json"
@@ -2839,7 +2901,7 @@
       "url": "{{baseUrl}}/mcp/orders",
       "body": {
        "mode": "raw",
-       "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 29,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"propose_order_hold\",\n    \"arguments\": {\n      \"order_number\": \"{{soClosed}}\",\n      \"reason\": \"address check {{runId}}\",\n      \"rationale\": \"Ship-to differs from the customer's last 12 orders\",\n      \"request_key\": \"hold-closed-{{runId}}\"\n    }\n  }\n}",
+       "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 30,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"propose_order_hold\",\n    \"arguments\": {\n      \"order_number\": \"{{soClosed}}\",\n      \"reason\": \"address check {{runId}}\",\n      \"rationale\": \"Ship-to differs from the customer's last 12 orders\",\n      \"request_key\": \"hold-closed-{{runId}}\"\n    }\n  }\n}",
        "options": {
         "raw": {
          "language": "json"
@@ -2898,7 +2960,7 @@
       "url": "{{baseUrl}}/mcp/orders",
       "body": {
        "mode": "raw",
-       "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 30,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"propose_order_hold\",\n    \"arguments\": {\n      \"order_number\": \"{{soOpen}}\",\n      \"reason\": \"address check {{runId}}\",\n      \"rationale\": \"Ship-to differs from the customer's last 12 orders\",\n      \"request_key\": \"hold-{{runId}}\"\n    }\n  }\n}",
+       "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 31,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"propose_order_hold\",\n    \"arguments\": {\n      \"order_number\": \"{{soOpen}}\",\n      \"reason\": \"address check {{runId}}\",\n      \"rationale\": \"Ship-to differs from the customer's last 12 orders\",\n      \"request_key\": \"hold-{{runId}}\"\n    }\n  }\n}",
        "options": {
         "raw": {
          "language": "json"
@@ -2963,7 +3025,7 @@
       "url": "{{baseUrl}}/mcp/orders",
       "body": {
        "mode": "raw",
-       "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 31,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"propose_order_hold\",\n    \"arguments\": {\n      \"order_number\": \"{{soOpen}}\",\n      \"reason\": \"address check {{runId}}\",\n      \"rationale\": \"Ship-to differs from the customer's last 12 orders\",\n      \"request_key\": \"hold-{{runId}}\"\n    }\n  }\n}",
+       "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 32,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"propose_order_hold\",\n    \"arguments\": {\n      \"order_number\": \"{{soOpen}}\",\n      \"reason\": \"address check {{runId}}\",\n      \"rationale\": \"Ship-to differs from the customer's last 12 orders\",\n      \"request_key\": \"hold-{{runId}}\"\n    }\n  }\n}",
        "options": {
         "raw": {
          "language": "json"
@@ -3023,7 +3085,7 @@
       "url": "{{baseUrl}}/mcp/orders",
       "body": {
        "mode": "raw",
-       "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 32,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"propose_order_hold\",\n    \"arguments\": {\n      \"order_number\": \"{{soOpen}}\",\n      \"reason\": \"something else\",\n      \"rationale\": \"Ship-to differs from the customer's last 12 orders\",\n      \"request_key\": \"hold-{{runId}}\"\n    }\n  }\n}",
+       "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 33,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"propose_order_hold\",\n    \"arguments\": {\n      \"order_number\": \"{{soOpen}}\",\n      \"reason\": \"something else\",\n      \"rationale\": \"Ship-to differs from the customer's last 12 orders\",\n      \"request_key\": \"hold-{{runId}}\"\n    }\n  }\n}",
        "options": {
         "raw": {
          "language": "json"
@@ -3082,7 +3144,7 @@
       "url": "{{baseUrl}}/mcp/inventory",
       "body": {
        "mode": "raw",
-       "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 33,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"propose_inventory_adjustment\",\n    \"arguments\": {\n      \"facility\": \"DC-CHI\",\n      \"owner\": \"{{stOwner}}\",\n      \"item\": \"COLA-330-CAN\",\n      \"location\": \"{{stLocation}}\",\n      \"uom\": \"{{stUom}}\",\n      \"status\": \"{{stStatus}}\",\n      \"reason_code\": \"CYCLE-COUNT\",\n      \"rationale\": \"Cycle count found one unit fewer than the system shows\",\n      \"quantity_delta\": {{stTooMuch}}\n    }\n  }\n}",
+       "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 34,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"propose_inventory_adjustment\",\n    \"arguments\": {\n      \"facility\": \"DC-CHI\",\n      \"owner\": \"{{stOwner}}\",\n      \"item\": \"COLA-330-CAN\",\n      \"location\": \"{{stLocation}}\",\n      \"uom\": \"{{stUom}}\",\n      \"status\": \"{{stStatus}}\",\n      \"reason_code\": \"CYCLE-COUNT\",\n      \"rationale\": \"Cycle count found one unit fewer than the system shows\",\n      \"quantity_delta\": {{stTooMuch}}\n    }\n  }\n}",
        "options": {
         "raw": {
          "language": "json"
@@ -3153,7 +3215,7 @@
       "url": "{{baseUrl}}/mcp/inventory",
       "body": {
        "mode": "raw",
-       "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 34,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"propose_inventory_adjustment\",\n    \"arguments\": {\n      \"facility\": \"DC-CHI\",\n      \"owner\": \"{{stOwner}}\",\n      \"item\": \"COLA-330-CAN\",\n      \"location\": \"{{stLocation}}\",\n      \"uom\": \"{{stUom}}\",\n      \"status\": \"{{stStatus}}\",\n      \"reason_code\": \"CYCLE-COUNT\",\n      \"rationale\": \"Cycle count found one unit fewer than the system shows\",\n      \"quantity_delta\": -1\n    }\n  }\n}",
+       "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 35,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"propose_inventory_adjustment\",\n    \"arguments\": {\n      \"facility\": \"DC-CHI\",\n      \"owner\": \"{{stOwner}}\",\n      \"item\": \"COLA-330-CAN\",\n      \"location\": \"{{stLocation}}\",\n      \"uom\": \"{{stUom}}\",\n      \"status\": \"{{stStatus}}\",\n      \"reason_code\": \"CYCLE-COUNT\",\n      \"rationale\": \"Cycle count found one unit fewer than the system shows\",\n      \"quantity_delta\": -1\n    }\n  }\n}",
        "options": {
         "raw": {
          "language": "json"
@@ -3259,7 +3321,7 @@
       "url": "{{baseUrl}}/mcp/procurement",
       "body": {
        "mode": "raw",
-       "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 35,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"propose_purchase_order\",\n    \"arguments\": {\n      \"supplier\": \"SUP-CANCO\",\n      \"facility\": \"DC-CHI\",\n      \"need_by_date\": \"2001-01-01\",\n      \"lines\": [\n        {\n          \"item\": \"COLA-330-CAN\",\n          \"quantity\": 10,\n          \"uom\": \"CS24\"\n        }\n      ],\n      \"rationale\": \"Projected stock at DC-CHI falls below the reorder point within two weeks\",\n      \"request_key\": \"po-past-{{runId}}\"\n    }\n  }\n}",
+       "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 36,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"propose_purchase_order\",\n    \"arguments\": {\n      \"supplier\": \"SUP-CANCO\",\n      \"facility\": \"DC-CHI\",\n      \"need_by_date\": \"2001-01-01\",\n      \"lines\": [\n        {\n          \"item\": \"COLA-330-CAN\",\n          \"quantity\": 10,\n          \"uom\": \"CS24\"\n        }\n      ],\n      \"rationale\": \"Projected stock at DC-CHI falls below the reorder point within two weeks\",\n      \"request_key\": \"po-past-{{runId}}\"\n    }\n  }\n}",
        "options": {
         "raw": {
          "language": "json"
@@ -3318,7 +3380,7 @@
       "url": "{{baseUrl}}/mcp/procurement",
       "body": {
        "mode": "raw",
-       "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 36,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"propose_purchase_order\",\n    \"arguments\": {\n      \"supplier\": \"SUP-CANCO\",\n      \"facility\": \"DC-CHI\",\n      \"need_by_date\": \"2099-01-15\",\n      \"lines\": [\n        {\n          \"item\": \"COLA-330-CAN\",\n          \"quantity\": 10,\n          \"uom\": \"CS24\"\n        }\n      ],\n      \"rationale\": \"Projected stock at DC-CHI falls below the reorder point within two weeks\",\n      \"request_key\": \"po-{{runId}}\"\n    }\n  }\n}",
+       "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 37,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"propose_purchase_order\",\n    \"arguments\": {\n      \"supplier\": \"SUP-CANCO\",\n      \"facility\": \"DC-CHI\",\n      \"need_by_date\": \"2099-01-15\",\n      \"lines\": [\n        {\n          \"item\": \"COLA-330-CAN\",\n          \"quantity\": 10,\n          \"uom\": \"CS24\"\n        }\n      ],\n      \"rationale\": \"Projected stock at DC-CHI falls below the reorder point within two weeks\",\n      \"request_key\": \"po-{{runId}}\"\n    }\n  }\n}",
        "options": {
         "raw": {
          "language": "json"
@@ -3379,7 +3441,7 @@
       "url": "{{baseUrl}}/mcp/inventory",
       "body": {
        "mode": "raw",
-       "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 37,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"list_stock_balances\",\n    \"arguments\": {\n      \"facility\": \"DC-CHI\",\n      \"item\": \"COLA-330-CAN\",\n      \"location\": \"{{stLocation}}\",\n      \"owner\": \"{{stOwner}}\",\n      \"size\": 50\n    }\n  }\n}",
+       "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 38,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"list_stock_balances\",\n    \"arguments\": {\n      \"facility\": \"DC-CHI\",\n      \"item\": \"COLA-330-CAN\",\n      \"location\": \"{{stLocation}}\",\n      \"owner\": \"{{stOwner}}\",\n      \"size\": 50\n    }\n  }\n}",
        "options": {
         "raw": {
          "language": "json"
@@ -3649,6 +3711,96 @@
          "pm.test(\"HTTP 409\", () => pm.response.to.have.status(409));",
          "pm.test(\"errorCode PROPOSAL_ALREADY_DECIDED\", () => pm.expect(pm.response.json().errorCode).to.eql(\"PROPOSAL_ALREADY_DECIDED\"));",
          "pm.test(\"RFC 9457 problem+json\", () => pm.expect(pm.response.headers.get(\"Content-Type\")).to.include(\"application/problem+json\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "clean up: withdraw the adjustment proposal",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tOp}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/proposals/{{adjId}}/withdraw",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"reason\": \"mcp-gateway API test clean-up {{runId}}\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "pm.test(\"j.status = WITHDRAWN\", () => pm.expect(j.status).to.eql(\"WITHDRAWN\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "clean up: withdraw the purchase order proposal",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tOp}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/proposals/{{poId}}/withdraw",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"reason\": \"mcp-gateway API test clean-up {{runId}}\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "pm.test(\"j.status = WITHDRAWN\", () => pm.expect(j.status).to.eql(\"WITHDRAWN\"));"
         ]
        }
       }
@@ -4193,7 +4345,7 @@
       "url": "{{baseUrl}}/mcp/inventory",
       "body": {
        "mode": "raw",
-       "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 38,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"list_inventory_transactions\",\n    \"arguments\": {\n      \"size\": 25\n    }\n  }\n}",
+       "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 39,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"list_inventory_transactions\",\n    \"arguments\": {\n      \"size\": 25\n    }\n  }\n}",
        "options": {
         "raw": {
          "language": "json"
@@ -4388,7 +4540,7 @@
       "url": "{{baseUrl}}/mcp/orders",
       "body": {
        "mode": "raw",
-       "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 39,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"list_backorders\",\n    \"arguments\": {\n      \"size\": 1\n    }\n  }\n}",
+       "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 40,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"list_backorders\",\n    \"arguments\": {\n      \"size\": 1\n    }\n  }\n}",
        "options": {
         "raw": {
          "language": "json"
@@ -4537,7 +4689,7 @@
       "url": "{{baseUrl}}/mcp/orders",
       "body": {
        "mode": "raw",
-       "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 40,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"list_backorders\",\n    \"arguments\": {\n      \"size\": 1\n    }\n  }\n}",
+       "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 41,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"list_backorders\",\n    \"arguments\": {\n      \"size\": 1\n    }\n  }\n}",
        "options": {
         "raw": {
          "language": "json"
@@ -4823,7 +4975,7 @@
       "url": "{{baseUrl}}/mcp/inventory",
       "body": {
        "mode": "raw",
-       "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 41,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"list_stock_balances\",\n    \"arguments\": {\n      \"size\": 1\n    }\n  }\n}",
+       "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 42,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"list_stock_balances\",\n    \"arguments\": {\n      \"size\": 1\n    }\n  }\n}",
        "options": {
         "raw": {
          "language": "json"
@@ -5003,7 +5155,7 @@
       "url": "{{baseUrl}}/mcp/inventory",
       "body": {
        "mode": "raw",
-       "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 42,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"list_stock_balances\",\n    \"arguments\": {\n      \"size\": 1\n    }\n  }\n}",
+       "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 43,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"list_stock_balances\",\n    \"arguments\": {\n      \"size\": 1\n    }\n  }\n}",
        "options": {
         "raw": {
          "language": "json"

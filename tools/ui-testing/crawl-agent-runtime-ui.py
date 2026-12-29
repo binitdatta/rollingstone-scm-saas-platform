@@ -32,8 +32,9 @@ ap.add_argument("--forms", action="store_true", help="pause and resume an employ
 ap.add_argument("--fire", action="store_true", help="create a 5-minute schedule, wait for the scheduler to start it, archive it "
                 "(simulated Claude only; takes up to 6 minutes)")
 ap.add_argument("--demos", action="store_true", help="click every scripted demo on the chat pages (simulated Claude only); "
-                "approves the purchase order proposal in the inbox as the buyer would (creates one DRAFT PO)")
+                "approves the purchase order proposal in the inbox as the buyer would (creates one DRAFT PO and cancels it)")
 ap.add_argument("--inbox", default="http://localhost:7118")
+ap.add_argument("--po", default="http://localhost:7112", help="purchase-order-service, to cancel the PO --demos creates")
 ap.add_argument("--llm", default="http://localhost:7119")
 ap.add_argument("--token-url", default="http://localhost:8080/realms/rollingstone-scm/protocol/openid-connect/token")
 args = ap.parse_args()
@@ -285,6 +286,14 @@ if args.demos:
                 w = api(f"/api/v1/runs/{rid}")["approvalWaits"][0]
                 check(f"{emp} / {label}: the run finished after the decision ({status}), with a link to the PO",
                       status == "COMPLETED" and w["decision"] == "EXECUTED" and bool(w.get("resultRef")) and "/ui/orders/" in timeline, json.dumps(w)[:300])
+                po = (decided.get("result") or {}).get("poNumber")
+                if po:
+                    req = urllib.request.Request(f"{args.po}/api/v1/purchase-orders/{po}/cancel", method="POST",
+                                                 data=json.dumps({"comment": "agent-runtime UI crawl cleanup"}).encode(),
+                                                 headers={"Authorization": "Bearer " + client_token("scm-test-po-acme-manager", "SCM_TEST_PO_ACME_MANAGER_SECRET"),
+                                                          "Content-Type": "application/json"})
+                    with urllib.request.urlopen(req, timeout=30) as r:
+                        check(f"{emp} / {label}: cleanup, the DRAFT {po} is cancelled", json.loads(r.read())["status"] == "CANCELLED")
             elif "colleague" in label.lower():
                 r = api(f"/api/v1/runs/{rid}")
                 kids = [x for x in r.get("children", [])]

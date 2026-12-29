@@ -130,6 +130,9 @@ the agent that made it, sees what became of it:
 - An outcome that no longer fits is recorded in `business_audit` and otherwise ignored. That happens when the proposal
   was withdrawn or expired here before the decision arrived.
 - The proposal page links to its request in the inbox. Switch the sync off with `SCM_APPROVAL_SYNC_ENABLED=false`.
+- When an agent run is cancelled, its proposals that still wait are withdrawn (topic `scm.agent-runtime.events.v1`, group
+  `mcp-gateway-run-sync`, off with `SCM_RUN_SYNC_ENABLED=false`), and the inbox cancels the requests. Proposals a person
+  already decided stay as decided.
 
 ### Governance (`governance.py`, REST + UI)
 

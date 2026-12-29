@@ -265,7 +265,7 @@
                 <tbody>
                 <tr th:each="h : ${o['history']}">
                     <td class="small"><span th:replace="~{fragments/components :: ts(${h['at']})}"></span></td>
-                    <td><span th:if="${h['from'] != null}" th:replace="~{fragments/components :: status(${h['from']})}"></span></td>
+                    <td><th:block th:if="${h['from'] != null}"><span th:replace="~{fragments/components :: status(${h['from']})}"></span></th:block></td>
                     <td><span th:replace="~{fragments/components :: status(${h['to']})}"></span></td>
                     <td class="small" th:text="${h['reasonCode']}">R</td>
                     <td class="small" th:text="${h['by']}">who</td>

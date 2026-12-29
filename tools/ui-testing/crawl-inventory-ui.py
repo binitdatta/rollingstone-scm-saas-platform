@@ -97,7 +97,7 @@ pages = ["/", "/ui/dashboard", "/ui/guide", "/ui/me", "/ui/approvals", "/ui/ref/
          "/ui/ref/stock-statuses", "/ui/ref/stock-statuses/AVAILABLE", "/ui/ref/lots", "/ui/ref/lots/{lot}",
          "/ui/ref/handling-units", "/ui/ref/handling-units/{hu}",
          "/ui/stock", "/ui/stock?facility=DC-CHI&item=COLA-330-CAN", "/ui/stock/{bal}",
-         "/ui/availability", "/ui/availability?facility=DC-CHI&owner=ACME-US&item=COLA-330-CAN",
+         "/ui/availability", "/ui/availability?facility=DC-CHI&item=COLA-330-CAN", "/ui/availability?facility=DC-CHI&owner=ACME-US&item=COLA-330-CAN",
          "/ui/locations", "/ui/locations?facility=DC-CHI&barcode=WH-CHI-PICK-A-A02-01-A", "/ui/locations?serial=PB-1001",
          "/ui/lots/{lot}/trace", "/ui/handling-units/{hu}/contents",
          "/ui/transactions", "/ui/transactions/{tx}", "/ui/movements", "/ui/movements/{mov}",

@@ -76,13 +76,36 @@ public class OrderQueries {
         this.holds = holds;
     }
 
-    public PageResponse<Map<String, Object>> list(String tenant, String status, String supplier, String buyer, String item, String q,
-                                                  int page, int size) {
+    /** With {@code item}, each order also carries that item's deliveries, and the answer its totals per status and facility. */
+    public OrderSearch list(String tenant, String status, String supplier, String buyer, String item, String q, int page, int size) {
         String t = tenants.read(tenant).tenantId();
         Status s = status == null || status.isBlank() ? null : OrderRules.parse(Status.class, status, "status");
-        Page<PurchaseOrder> p = orders.search(t, s, blankToNull(supplier, true), like(buyer), blankToNull(item, true), like(q),
-                Paging.of(page, size, Sort.unsorted()));
-        return PageResponse.of(p, views::summary);
+        String sup = blankToNull(supplier, true);
+        String i = blankToNull(item, true);
+        Page<PurchaseOrder> p = orders.search(t, s, sup, like(buyer), i, like(q), Paging.of(page, size, Sort.unsorted()));
+        if (i == null || p.isEmpty()) {
+            return OrderSearch.of(PageResponse.of(p, views::summary), i, List.of());
+        }
+        EnumSet<DeliverySchedule.Status> open = EnumSet.of(DeliverySchedule.Status.OPEN, DeliverySchedule.Status.PARTIAL);
+        Map<Long, List<Map<String, Object>>> deliveries = new HashMap<>();
+        for (DeliverySchedule.ItemDelivery d : schedules.itemDeliveries(t, p.map(PurchaseOrder::getId).getContent(), i, OrderRules.UNDELIVERED, open)) {
+            Map<String, Object> v = new LinkedHashMap<>();
+            v.put("lineNumber", d.lineNumber());
+            v.put("itemCode", i);
+            v.put("facilityCode", d.facilityCode());
+            v.put("dueDate", d.dueDate());
+            v.put("orderedQty", OrderRules.plain(d.orderedQty()));
+            v.put("openQty", OrderRules.plain(d.openQty()));
+            v.put("uomCode", d.uomCode());
+            v.put("openBaseQty", OrderRules.plain(d.openQty().multiply(d.baseUnitsPerUom())));
+            deliveries.computeIfAbsent(d.poId(), k -> new ArrayList<>()).add(v);
+        }
+        PageResponse<Map<String, Object>> rows = PageResponse.of(p, po -> {
+            Map<String, Object> v = views.summary(po);
+            v.put("itemDeliveries", deliveries.getOrDefault(po.getId(), List.of()));
+            return v;
+        });
+        return OrderSearch.of(rows, i, schedules.itemSums(t, i, s, sup, like(buyer), like(q), OrderRules.UNDELIVERED, open));
     }
 
     public Map<String, Object> get(String tenant, String number) {

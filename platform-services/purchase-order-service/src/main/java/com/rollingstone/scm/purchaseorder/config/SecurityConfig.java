@@ -14,7 +14,6 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
-import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
@@ -110,11 +109,13 @@ public class SecurityConfig {
                         .loginPage("/oauth2/authorization/keycloak")
                         .defaultSuccessUrl("/ui/dashboard", false)
                         .userInfoEndpoint(ui -> ui.userAuthoritiesMapper(oidcRolesMapper())))
-                .logout(l -> l.logoutSuccessHandler(logout).invalidateHttpSession(true).deleteCookies("SCM_PURCHASE_ORDER_SESSION"))
-                .csrf(Customizer.withDefaults())
+                .logout(l -> l.logoutSuccessHandler(SessionEnded.logout(clients, logout)).invalidateHttpSession(true).deleteCookies("SCM_PURCHASE_ORDER_SESSION"))
+                // The session cookie is SameSite=Lax, so another site cannot sign a person out; a page of an ended session can.
+                .csrf(csrf -> csrf.ignoringRequestMatchers("/logout"))
+                .exceptionHandling(e -> e.accessDeniedHandler(SessionEnded.accessDenied()))
                 .sessionManagement(s -> s.sessionFixation(f -> f.changeSessionId()))
                 .headers(h -> h
-                        .contentSecurityPolicy(csp -> csp.policyDirectives(CSP))
+                        .contentSecurityPolicy(csp -> csp.policyDirectives(SessionEnded.allowSignOut(CSP, clients)))
                         .referrerPolicy(r -> r.policy(ReferrerPolicyHeaderWriter.ReferrerPolicy.STRICT_ORIGIN_WHEN_CROSS_ORIGIN))
                         .xssProtection(x -> x.headerValue(XXssProtectionHeaderWriter.HeaderValue.DISABLED))
                         .frameOptions(f -> f.deny()));

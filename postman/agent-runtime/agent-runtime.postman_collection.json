@@ -690,6 +690,62 @@
      ]
     },
     {
+     "name": "Token: purchase-order cleanup (procurement manager)",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/x-www-form-urlencoded"
+       }
+      ],
+      "body": {
+       "mode": "urlencoded",
+       "urlencoded": [
+        {
+         "key": "grant_type",
+         "value": "client_credentials"
+        },
+        {
+         "key": "client_id",
+         "value": "scm-test-po-acme-manager"
+        },
+        {
+         "key": "client_secret",
+         "value": "{{poManagerSecret}}"
+        }
+       ]
+      },
+      "url": {
+       "raw": "{{tokenUrl}}",
+       "host": [
+        "{{tokenUrl}}"
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      },
+      "description": "client_credentials token for `scm-test-po-acme-manager`. The secret is injected from infrastructure/.env by tools/api-testing/run-agent-runtime.sh."
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const t = pm.response.json().access_token;",
+         "pm.collectionVariables.set(\"cPo\", t);",
+         "const claims = JSON.parse(Buffer.from(t.split('.')[1], 'base64').toString());",
+         "pm.test(\"audience includes scm-purchase-order-service\", () => pm.expect([].concat(claims.aud)).to.include(\"scm-purchase-order-service\"));",
+         "pm.test(\"roles include procurement-manager\", () => pm.expect(claims.roles).to.include(\"procurement-manager\"));",
+         "pm.test(\"tenant_id claim\", () => pm.expect(claims.tenant_id).to.eql(\"7c9e6679-7425-40de-944b-e07fc1f90ae7\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
      "name": "Token: audit reader (security-admin)",
      "request": {
       "method": "POST",
@@ -2013,6 +2069,51 @@
      ]
     },
     {
+     "name": "Clean up: cancel the DRAFT purchase order",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{cPo}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{poUrl}}/api/v1/purchase-orders/{{r2Po}}/cancel",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"comment\": \"agent-runtime API test cleanup {{runId}}\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "pm.test(\"j.status = CANCELLED\", () => pm.expect(j.status).to.eql(\"CANCELLED\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
      "name": "Another proposal",
      "request": {
       "method": "POST",
@@ -2784,7 +2885,7 @@
      ]
     },
     {
-     "name": "Clean up: the cancelled run's proposal is in the inbox",
+     "name": "The cancelled run's proposal is withdrawn: the inbox cancels the request",
      "request": {
       "method": "GET",
       "header": [],
@@ -2808,56 +2909,9 @@
         "exec": [
          "let j = {}; try { j = pm.response.json(); } catch (e) {}",
          "const polls = Number(pm.collectionVariables.get('polls') || 0);",
-         "if (!(pm.response.code === 200 && j.status === 'PENDING') && polls < 60) { pm.collectionVariables.set('polls', polls + 1); const t = Date.now() + 1000; while (Date.now() < t) {} pm.execution.setNextRequest(pm.info.requestName); return; }",
+         "if (!(pm.response.code === 200 && j.status === 'CANCELLED') && polls < 60) { pm.collectionVariables.set('polls', polls + 1); const t = Date.now() + 1000; while (Date.now() < t) {} pm.execution.setNextRequest(pm.info.requestName); return; }",
          "pm.collectionVariables.set('polls', 0);",
-         "pm.test(\"reached: pm.response.code === 200 && j.status === 'PENDING'\", () => pm.expect(pm.response.code === 200 && j.status === 'PENDING').to.be.true);",
-         "pm.collectionVariables.set(\"r7A\", j.approvalId);",
-         "pm.collectionVariables.set(\"r7Hash\", j.actionHash);"
-        ]
-       }
-      }
-     ]
-    },
-    {
-     "name": "Clean up: the buyer rejects it",
-     "request": {
-      "method": "POST",
-      "header": [
-       {
-        "key": "Content-Type",
-        "value": "application/json"
-       }
-      ],
-      "auth": {
-       "type": "bearer",
-       "bearer": [
-        {
-         "key": "token",
-         "value": "{{hBuyer}}",
-         "type": "string"
-        }
-       ]
-      },
-      "url": "{{inboxUrl}}/api/v1/requests/{{r7A}}/reject",
-      "body": {
-       "mode": "raw",
-       "raw": "{\n  \"actionHash\": \"{{r7Hash}}\",\n  \"justification\": \"The run was cancelled\"\n}",
-       "options": {
-        "raw": {
-         "language": "json"
-        }
-       }
-      }
-     },
-     "event": [
-      {
-       "listen": "test",
-       "script": {
-        "type": "text/javascript",
-        "exec": [
-         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
-         "const j = pm.response.json();",
-         "pm.test(\"j.status = REJECTED\", () => pm.expect(j.status).to.eql(\"REJECTED\"));"
+         "pm.test(\"reached: pm.response.code === 200 && j.status === 'CANCELLED'\", () => pm.expect(pm.response.code === 200 && j.status === 'CANCELLED').to.be.true);"
         ]
        }
       }

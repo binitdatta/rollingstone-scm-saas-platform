@@ -80,9 +80,10 @@ public class OrderUiController {
 
     @GetMapping("/ui/orders")
     public String list(@RequestParam(required = false) String status, @RequestParam(required = false) String supplier,
-                       @RequestParam(required = false) String q, @RequestParam(defaultValue = "0") int page, HttpSession session, Model model) {
+                       @RequestParam(required = false) String item, @RequestParam(required = false) String q, @RequestParam(defaultValue = "0") int page, HttpSession session, Model model) {
         String tenant = setup.scope(session, model);
-        model.addAttribute("page", queries.list(tenant, status, supplier, null, null, q, page, 25));
+        model.addAttribute("page", queries.list(tenant, status, supplier, null, item, q, page, 25));
+        model.addAttribute("item", item);
         model.addAttribute("status", status);
         model.addAttribute("supplier", supplier);
         model.addAttribute("q", q);

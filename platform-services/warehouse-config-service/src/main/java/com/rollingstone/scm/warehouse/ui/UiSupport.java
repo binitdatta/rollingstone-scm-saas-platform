@@ -5,6 +5,7 @@ import jakarta.servlet.http.HttpServletResponse;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.boot.webmvc.autoconfigure.error.BasicErrorController;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.ControllerAdvice;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -18,7 +19,7 @@ import com.rollingstone.scm.warehouse.common.web.CorrelationIdFilter;
 import com.rollingstone.scm.warehouse.config.ScmWarehouseProperties;
 
 /** Model attributes every page needs, and the UI's error rendering (the REST API has its own ProblemDetail handler). */
-@ControllerAdvice(basePackageClasses = UiSupport.class)
+@ControllerAdvice(basePackageClasses = UiSupport.class, assignableTypes = BasicErrorController.class)
 public class UiSupport {
 
     private static final Logger log = LoggerFactory.getLogger(UiSupport.class);

@@ -18,7 +18,7 @@ every other hop is real:
   5. governance: pause, resume, a new version; reads and filters;
   6. schedules: only AI governance creates, changes, switches on and off, archives and runs one now; a run started by a
      schedule; the runtime's events in audit-service.
-Re-runnable: each run uses its own request keys; the cancelled run's proposal is rejected in the inbox at the end.
+Re-runnable: each run uses its own request keys; the cancelled run's proposal is withdrawn by the system.
 Creates one DRAFT purchase order (10 cases) per run in purchase-order-service. Python standard library only.
 """
 import json, os, re, sys
@@ -126,6 +126,8 @@ TOKENS += [
     ("approval inbox: ACME buyer (approves purchase orders)", "hBuyer", "scm-test-hitl-acme-buyer", "hitlAcmeBuyerSecret", "procurement-buyer", ACME,
      "scm-approval-inbox"),
     ("llm-gateway: ACME viewer", "lViewer", "scm-test-llm-acme-viewer", "llmAcmeViewerSecret", "tenant-viewer", ACME, "scm-llm-gateway"),
+    ("purchase-order cleanup (procurement manager)", "cPo", "scm-test-po-acme-manager", "poManagerSecret", "procurement-manager", ACME,
+     "scm-purchase-order-service"),
     ("audit reader (security-admin)", "tAudit", "scm-test-security-admin", "auditSecurityAdminSecret", None, None, None),
 ]
 
@@ -261,6 +263,8 @@ approval = [
                   ok(f"{ev('DECISION')}.resultRef.includes(pm.collectionVariables.get('r2Po'))", "the decision names the purchase order"),
                   ok(f"{ev('DECISION')}.resultUrl.endsWith('/ui/orders/' + pm.collectionVariables.get('r2Po'))", "a link to it"),
                   eq("j.history.map(h => h.status)", ["QUEUED", "RUNNING", "WAITING_APPROVAL", "RUNNING", "COMPLETED"])]),
+    req("Clean up: cancel the DRAFT purchase order", "POST", "/api/v1/purchase-orders/{{r2Po}}/cancel", "cPo",
+        {"comment": "agent-runtime API test cleanup " + RUN}, [st(200), J, eq("j.status", "CANCELLED")], base="{{poUrl}}"),
     give("Another proposal", "buyer", "Reorder COLA-330-CAN again.\n" + propose("no"), "r3"),
     until_status("It waits", "r3", ["WAITING_APPROVAL", "COMPLETED", "FAILED"], [eq("j.status", "WAITING_APPROVAL"), setv("r3P", f"{ev('PROPOSAL')}.proposalId")]),
     poll("It arrives in the inbox", "GET", "/api/v1/proposals/{{r3P}}", "hBuyer", "pm.response.code === 200 && j.status === 'PENDING'",
@@ -297,10 +301,8 @@ more = [
     req("Cancelled: the wait is closed", "GET", "/api/v1/runs/{{r7}}", "viewer", None,
         [st(200), J, eq("j.status", "CANCELLED"), eq("j.approvalWaits[0].status", "CANCELLED"), eq("j.errorMessage", "newman: no longer needed")]),
     neg("cancel twice", "POST", "/api/v1/runs/{{r7}}/cancel", "op", 409, "RUN_FINISHED", {}),
-    poll("Clean up: the cancelled run's proposal is in the inbox", "GET", "/api/v1/proposals/{{r7P}}", "hBuyer", "pm.response.code === 200 && j.status === 'PENDING'",
-         [setv("r7A", "j.approvalId"), setv("r7Hash", "j.actionHash")], base="{{inboxUrl}}"),
-    req("Clean up: the buyer rejects it", "POST", "/api/v1/requests/{{r7A}}/reject", "hBuyer", {"actionHash": "{{r7Hash}}", "justification": "The run was cancelled"},
-        [st(200), J, eq("j.status", "REJECTED")], base="{{inboxUrl}}"),
+    poll("The cancelled run's proposal is withdrawn: the inbox cancels the request", "GET", "/api/v1/proposals/{{r7P}}", "hBuyer",
+         "pm.response.code === 200 && j.status === 'CANCELLED'", [], base="{{inboxUrl}}"),
     neg("GLOBEX cannot see an ACME run", "GET", "/api/v1/runs/{{r1}}", "gxOp", 404, "RUN_NOT_FOUND"),
     neg("not a run id", "GET", "/api/v1/runs/nope", "viewer", 404, "RUN_NOT_FOUND"),
 ]
@@ -426,6 +428,7 @@ env = {"name": "agent-runtime local", "values": [
     {"key": "baseUrl", "value": "http://localhost:7120", "enabled": True},
     {"key": "llmUrl", "value": "http://localhost:7119", "enabled": True},
     {"key": "inboxUrl", "value": "http://localhost:7118", "enabled": True},
+    {"key": "poUrl", "value": "http://localhost:7112", "enabled": True},
     {"key": "auditUrl", "value": "http://localhost:7102", "enabled": True},
     {"key": "tokenUrl", "value": "http://localhost:8080/realms/rollingstone-scm/protocol/openid-connect/token", "enabled": True}]
     + [{"key": t[3], "value": "", "type": "secret", "enabled": True} for t in TOKENS]}

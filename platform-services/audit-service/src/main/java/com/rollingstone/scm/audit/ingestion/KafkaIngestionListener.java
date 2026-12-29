@@ -23,6 +23,9 @@ import org.springframework.stereotype.Component;
 @ConditionalOnProperty(prefix = "scm.ingestion", name = "enabled", havingValue = "true", matchIfMissing = true)
 public class KafkaIngestionListener {
 
+    /** The listener id is also its Kafka consumer group (Spring Kafka: idIsGroup), whatever spring.kafka.consumer.group-id says. */
+    public static final String GROUP = "audit-ingestion";
+
     private static final Logger log = LoggerFactory.getLogger(KafkaIngestionListener.class);
 
     private final IngestionService ingestion;
@@ -33,7 +36,7 @@ public class KafkaIngestionListener {
         this.failures = failures;
     }
 
-    @KafkaListener(id = "audit-ingestion", topics = {"${scm.ingestion.audit-topic}", "${scm.ingestion.platform-topic}"},
+    @KafkaListener(id = GROUP, topics = {"${scm.ingestion.audit-topic}", "${scm.ingestion.platform-topic}"},
             concurrency = "${scm.ingestion.concurrency:3}")
     public void onMessage(ConsumerRecord<String, String> record) {
         try {

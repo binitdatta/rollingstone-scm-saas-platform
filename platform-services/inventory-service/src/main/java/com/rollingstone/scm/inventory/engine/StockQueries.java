@@ -205,22 +205,61 @@ public class StockQueries {
     }
 
     /**
-     * How much of an item an owner has in a facility: on hand, allocated, held, available, and how much of that is
-     * in allocatable and in sellable statuses (ATP), by status.
+     * How much of an item is in a facility: on hand, allocated, held, available, and how much of that is in allocatable
+     * and in sellable statuses (ATP), by status and by owner. {@code owner} narrows it to one owner's stock.
      */
     public Map<String, Object> availability(String tenant, String facility, String owner, String item) {
         String t = tenant(tenant);
         String f = InventoryRefs.norm(facility);
         String i = InventoryRefs.norm(item);
-        InventoryOwner o = refs.owner(t, owner, "owner");
-        BigDecimal onHand = BigDecimal.ZERO, allocated = BigDecimal.ZERO, held = BigDecimal.ZERO, allocatable = BigDecimal.ZERO, sellable = BigDecimal.ZERO;
-        Map<String, BigDecimal[]> byStatus = new TreeMap<>();
+        InventoryOwner o = owner == null || owner.isBlank() ? null : refs.owner(t, owner, "owner");
+        List<StockBalance> rows = o == null ? balances.findByTenantIdAndFacilityRefAndItemRef(t, f, i)
+                : balances.findByTenantIdAndOwnerIdAndItemRef(t, o.getId(), i);
+        InventoryRefs.Names n = views.names();
+        Stock total = new Stock();
+        Map<String, Stock> byStatus = new TreeMap<>();
+        Map<String, Stock> byOwner = new TreeMap<>();
         Map<Long, StockStatus> statusById = new LinkedHashMap<>();
-        for (StockBalance b : balances.findByTenantIdAndOwnerIdAndItemRef(t, o.getId(), i)) {
+        for (StockBalance b : rows) {
             if (!b.getFacilityRef().equals(f) || b.getOnHand().signum() == 0) {
                 continue;
             }
             StockStatus s = statusById.computeIfAbsent(b.getStatusId(), id -> statuses.findById(id).orElseThrow());
+            total.add(b, s);
+            byStatus.computeIfAbsent(s.getStatusCode(), k -> new Stock()).add(b, s);
+            byOwner.computeIfAbsent(n.owner(b.getOwnerId()), k -> new Stock()).add(b, s);
+        }
+        Map<String, Object> v = new LinkedHashMap<>();
+        v.put("facilityCode", f);
+        v.put("ownerCode", o == null ? null : o.getOwnerCode());
+        v.put("itemCode", i);
+        v.putAll(total.quantities());
+        v.put("allocatable", StockViews.q(total.allocatable));
+        v.put("sellable", StockViews.q(total.sellable));
+        v.put("byStatus", byStatus.entrySet().stream().map(e -> row("statusCode", e.getKey(), e.getValue().quantities())).toList());
+        v.put("byOwner", byOwner.entrySet().stream().map(e -> {
+            Map<String, Object> m = row("ownerCode", e.getKey(), e.getValue().quantities());
+            m.put("allocatable", StockViews.q(e.getValue().allocatable));
+            m.put("sellable", StockViews.q(e.getValue().sellable));
+            return m;
+        }).toList());
+        v.put("asOf", Instant.now());
+        return v;
+    }
+
+    private static Map<String, Object> row(String key, String code, Map<String, Object> quantities) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put(key, code);
+        m.putAll(quantities);
+        return m;
+    }
+
+    /** A running sum of balances. */
+    private static final class Stock {
+        private BigDecimal onHand = BigDecimal.ZERO, allocated = BigDecimal.ZERO, held = BigDecimal.ZERO, allocatable = BigDecimal.ZERO,
+                sellable = BigDecimal.ZERO;
+
+        void add(StockBalance b, StockStatus s) {
             onHand = onHand.add(b.getOnHand());
             allocated = allocated.add(b.getAllocated());
             held = held.add(b.getHeld());
@@ -230,27 +269,16 @@ public class StockQueries {
             if (s.isActive() && s.isSellable()) {
                 sellable = sellable.add(b.available());
             }
-            BigDecimal[] row = byStatus.computeIfAbsent(s.getStatusCode(), k -> new BigDecimal[]{BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO});
-            row[0] = row[0].add(b.getOnHand());
-            row[1] = row[1].add(b.getAllocated());
-            row[2] = row[2].add(b.getHeld());
         }
-        Map<String, Object> v = new LinkedHashMap<>();
-        v.put("facilityCode", f);
-        v.put("ownerCode", o.getOwnerCode());
-        v.put("itemCode", i);
-        v.put("onHand", StockViews.q(onHand));
-        v.put("allocated", StockViews.q(allocated));
-        v.put("held", StockViews.q(held));
-        v.put("available", StockViews.q(onHand.subtract(allocated).subtract(held)));
-        v.put("allocatable", StockViews.q(allocatable));
-        v.put("sellable", StockViews.q(sellable));
-        List<Map<String, Object>> rows = new ArrayList<>();
-        byStatus.forEach((code, r) -> rows.add(Map.of("statusCode", code, "onHand", StockViews.q(r[0]), "allocated", StockViews.q(r[1]),
-                "held", StockViews.q(r[2]), "available", StockViews.q(r[0].subtract(r[1]).subtract(r[2])))));
-        v.put("byStatus", rows);
-        v.put("asOf", Instant.now());
-        return v;
+
+        Map<String, Object> quantities() {
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("onHand", StockViews.q(onHand));
+            m.put("allocated", StockViews.q(allocated));
+            m.put("held", StockViews.q(held));
+            m.put("available", StockViews.q(onHand.subtract(allocated).subtract(held)));
+            return m;
+        }
     }
 
     public Map<String, Object> locationContents(String tenant, String facility, String barcode) {

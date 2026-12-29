@@ -1716,6 +1716,136 @@
      ]
     },
     {
+     "name": "The item's quantities come with the search: no need to open each order",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tViewer}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/purchase-orders?item=COLA-330-CAN&status=DRAFT&size=100"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "pm.test(\"deliveries of that item only\", () => pm.expect(j.content.every(o => o.itemDeliveries.length > 0 && o.itemDeliveries.every(d => d.itemCode === 'COLA-330-CAN'))).to.be.true);",
+         "pm.test(\"totals of the drafts only\", () => pm.expect(j.itemTotals.every(t => t.status === 'DRAFT')).to.be.true);",
+         "const open = j.content.flatMap(o => o.itemDeliveries).reduce((a, d) => a + Number(d.openBaseQty), 0);",
+         "pm.test(\"the total is the sum of the deliveries\", () => pm.expect(j.totalPages > 1 || Math.abs(j.itemTotals.reduce((a, t) => a + Number(t.openBaseQty), 0) - open) < 0.001).to.be.true);",
+         "pm.collectionVariables.set(\"draftOpen\", String(j.itemTotals.reduce((a, t) => a + Number(t.openBaseQty), 0)));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "The item totals cover all pages, not the page",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tViewer}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/purchase-orders?item=COLA-330-CAN&status=DRAFT&size=1"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "pm.test(\"j.content.length = 1\", () => pm.expect(Number(j.content.length)).to.eql(1));",
+         "pm.test(\"same totals\", () => pm.expect(Math.abs(j.itemTotals.reduce((a, t) => a + Number(t.openBaseQty), 0) - Number(pm.collectionVariables.get('draftOpen'))) < 0.001).to.be.true);"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "A finished order has nothing open",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tViewer}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/purchase-orders?item=COLA-330-CAN&status=CANCELLED&size=5"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "pm.test(\"0 open\", () => pm.expect(j.itemTotals.every(t => Number(t.openBaseQty) === 0)).to.be.true);"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Without an item there are no item totals",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tViewer}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/purchase-orders?size=1"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "pm.test(\"j.itemTotals.length = 0\", () => pm.expect(Number(j.itemTotals.length)).to.eql(0));",
+         "pm.test(\"no deliveries on the row\", () => pm.expect(!('itemDeliveries' in j.content[0])).to.be.true);"
+        ]
+       }
+      }
+     ]
+    },
+    {
      "name": "No order has an unknown item",
      "request": {
       "method": "GET",
@@ -1740,7 +1870,8 @@
         "exec": [
          "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
          "const j = pm.response.json();",
-         "pm.test(\"j.totalElements = 0\", () => pm.expect(Number(j.totalElements)).to.eql(0));"
+         "pm.test(\"j.totalElements = 0\", () => pm.expect(Number(j.totalElements)).to.eql(0));",
+         "pm.test(\"j.itemTotals.length = 0\", () => pm.expect(Number(j.itemTotals.length)).to.eql(0));"
         ]
        }
       }

@@ -441,6 +441,11 @@ def withdraw_proposal(db: Database, tenant_id: str, proposal_id: str, actor: Act
         "type": actor.actor_type, "subject": actor.subject, "clientId": actor.client_id, "issuer": actor.issuer})
 
 
+def withdraw_run_proposal(db: Database, tenant_id: str, proposal_id: str) -> dict:
+    return _decide(db, tenant_id, proposal_id, "WITHDRAWN", "agent-runtime", "the run that proposed it was cancelled",
+                   actor_info={"type": "SYSTEM", "subject": "agent-runtime"})
+
+
 def expire_proposals(db: Database) -> int:
     with db.tx() as cur:
         cur.execute("SELECT c.tenant_id, c.command_uuid FROM business_command c JOIN approval_binding b ON b.tenant_id = c.tenant_id "

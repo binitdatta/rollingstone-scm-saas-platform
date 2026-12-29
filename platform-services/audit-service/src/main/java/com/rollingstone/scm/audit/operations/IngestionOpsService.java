@@ -16,7 +16,6 @@ import org.apache.kafka.clients.consumer.Consumer;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.apache.kafka.clients.consumer.OffsetAndMetadata;
 import org.apache.kafka.common.TopicPartition;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.Page;
 import org.springframework.kafka.core.ConsumerFactory;
 import org.springframework.kafka.core.KafkaAdmin;
@@ -70,7 +69,7 @@ public class IngestionOpsService {
     private final KafkaAdmin kafkaAdmin;
     private final SelfAudit selfAudit;
     private final ScmAuditProperties.Ingestion config;
-    private final String consumerGroup;
+    private final String consumerGroup = com.rollingstone.scm.audit.ingestion.KafkaIngestionListener.GROUP;
     private final Clock clock;
 
     public IngestionOpsService(AuditIngestionFailure.Repository failures,
@@ -78,7 +77,7 @@ public class IngestionOpsService {
                                IngestionService ingestion, FailureRecorder recorder,
                                ConsumerFactory<String, String> consumerFactory, KafkaAdmin kafkaAdmin, SelfAudit selfAudit,
                                ScmAuditProperties properties,
-                               @Value("${spring.kafka.consumer.group-id:scm-audit-service}") String consumerGroup, Clock clock) {
+                               Clock clock) {
         this.failures = failures;
         this.collector = collector;
         this.ingestion = ingestion;
@@ -87,7 +86,6 @@ public class IngestionOpsService {
         this.kafkaAdmin = kafkaAdmin;
         this.selfAudit = selfAudit;
         this.config = properties.ingestion();
-        this.consumerGroup = consumerGroup;
         this.clock = clock;
     }
 

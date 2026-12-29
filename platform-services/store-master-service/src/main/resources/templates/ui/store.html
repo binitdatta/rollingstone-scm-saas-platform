@@ -41,13 +41,13 @@
                     <div th:each="w : ${sp['openingHours']}">
                         <a th:href="@{/ui/ref/store-operating-windows/{k}(k=${w['key']})}" th:text="${w['windowType']}">CUSTOMER</a>
                         <span th:text="|${#strings.substring(w['dayName'], 0, 3)} ${w['opensAt']}-${w['closesAt']}|">Mon 08:00-21:00</span>
-                        <span th:if="${w['status'] != 'ACTIVE'}" th:replace="~{fragments/components :: status(${w['status']})}"></span></div>
+                        <th:block th:if="${w['status'] != 'ACTIVE'}"><span th:replace="~{fragments/components :: status(${w['status']})}"></span></th:block></div>
                     <div class="text-secondary" th:if="${#lists.isEmpty(sp['openingHours'])}">none</div>
                     <div class="fw-semibold mt-2" th:if="${!#lists.isEmpty(sp['upcomingExceptions'])}">Coming exceptions</div>
                     <div th:each="e : ${sp['upcomingExceptions']}">
                         <a th:href="@{/ui/ref/store-calendar-exceptions/{k}(k=${e['key']})}" th:text="${e['exceptionDate']}">2026-12-25</a>
                         <span th:text="|${e['windowType']}: ${e['closed'] ? 'closed' : e['opensAt'] + '-' + e['closesAt']}|">closed</span>
-                        <span th:if="${e['status'] != 'ACTIVE'}" th:replace="~{fragments/components :: status(${e['status']})}"></span></div>
+                        <th:block th:if="${e['status'] != 'ACTIVE'}"><span th:replace="~{fragments/components :: status(${e['status']})}"></span></th:block></div>
                 </div></div>
         </div>
         <div class="col-lg-6">
@@ -57,13 +57,13 @@
                     <div th:each="x : ${sp['supplySources']}">
                         <a th:href="@{/ui/ref/store-supply-sources/{k}(k=${x['key']})}" th:text="|${x['priority']}. ${x['sourceFacilityCode']}|">1. DC-CHI</a>
                         <span th:text="|lead time ${x['leadTimeDays']} day(s), ${x['validFrom']} to ${x['validTo'] != null ? x['validTo'] : 'open'}|">lead</span>
-                        <span th:if="${x['status'] != 'ACTIVE'}" th:replace="~{fragments/components :: status(${x['status']})}"></span></div>
+                        <th:block th:if="${x['status'] != 'ACTIVE'}"><span th:replace="~{fragments/components :: status(${x['status']})}"></span></th:block></div>
                     <div class="text-secondary" th:if="${#lists.isEmpty(sp['supplySources'])}">no supply source</div>
                     <div class="mt-2" th:each="d : ${sp['deliverySchedules']}">
                         <i class="bi bi-truck"></i>
                         <a th:href="@{/ui/ref/store-delivery-schedules/{k}(k=${d['key']})}" th:text="|${#strings.substring(d['dayName'], 0, 3)} ${d['windowStart']}-${d['windowEnd']}|">Mon</a>
                         <span th:text="|from ${d['sourceFacilityCode']}${d['routeCode'] != null ? ', route ' + d['routeCode'] : ''}|">from</span>
-                        <span th:if="${d['status'] != 'ACTIVE'}" th:replace="~{fragments/components :: status(${d['status']})}"></span></div>
+                        <th:block th:if="${d['status'] != 'ACTIVE'}"><span th:replace="~{fragments/components :: status(${d['status']})}"></span></th:block></div>
                     <div class="mt-2" th:if="${sp['receivingLimits'] != null}" th:with="r=${sp['receivingLimits']}">
                         <i class="bi bi-box-arrow-in-down"></i>
                         <a th:href="@{/ui/ref/store-receiving-profiles/{k}(k=${r['key']})}">Receiving limits</a>:
@@ -95,7 +95,7 @@
                     <div th:each="c : ${sp['capabilities']}">
                         <a th:href="@{/ui/ref/store-fulfillment-capabilities/{k}(k=${c['key']})}" th:text="${c['capability']}">BOPIS</a>
                         <span th:text="|${c['enabled'] ? 'on' : 'off'}${c['cutoffLocal'] != null ? ', cut-off ' + c['cutoffLocal'] : ''}${c['dailyOrderLimit'] != null ? ', max ' + c['dailyOrderLimit'] + '/day' : ''}|">on</span>
-                        <span th:if="${c['status'] != 'ACTIVE'}" th:replace="~{fragments/components :: status(${c['status']})}"></span></div>
+                        <th:block th:if="${c['status'] != 'ACTIVE'}"><span th:replace="~{fragments/components :: status(${c['status']})}"></span></th:block></div>
                     <div class="text-secondary" th:if="${#lists.isEmpty(sp['capabilities'])}">no capabilities</div>
                     <div class="mt-2" th:if="${sp['pickup'] != null}" th:with="x=${sp['pickup']}">
                         <i class="bi bi-person-check"></i>
@@ -104,7 +104,7 @@
                     <div class="mt-2"><span class="fw-semibold">Service regions</span>
                         <span th:each="g : ${sp['serviceRegions']}" class="me-2">
                             <a th:href="@{/ui/ref/store-service-regions/{k}(k=${g['key']})}" th:text="|${g['serviceType']} ${g['countryCode']} ${g['postalPrefix']}* (${g['priority']})|">region</a>
-                            <span th:if="${g['status'] != 'ACTIVE'}" th:replace="~{fragments/components :: status(${g['status']})}"></span></span>
+                            <th:block th:if="${g['status'] != 'ACTIVE'}"><span th:replace="~{fragments/components :: status(${g['status']})}"></span></th:block></span>
                         <span class="text-secondary" th:if="${#lists.isEmpty(sp['serviceRegions'])}">none</span></div>
                 </div></div>
         </div>

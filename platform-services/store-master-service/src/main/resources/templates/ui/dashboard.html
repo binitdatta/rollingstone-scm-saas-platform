@@ -45,7 +45,7 @@
                             <td><a th:href="@{/ui/stores/{c}(c=${o['code']})}" th:text="${o['code']}">S-CHI-001</a>
                                 <div class="small text-secondary" th:text="${o['name']}">Chicago Loop</div></td>
                             <td><span th:replace="~{fragments/components :: status(${o['storeStatus']})}"></span>
-                                <span th:if="${o['status'] != 'ACTIVE'}" th:replace="~{fragments/components :: status(${o['status']})}"></span></td>
+                                <th:block th:if="${o['status'] != 'ACTIVE'}"><span th:replace="~{fragments/components :: status(${o['status']})}"></span></th:block></td>
                             <td class="small"><span th:text="${#strings.replace(o['localTime'], 'T', ' ')}">2026-12-17 09:12</span>
                                 <div class="text-secondary" th:text="${o['timeZone']}">America/Chicago</div></td>
                             <td><i th:class="${o['openNow']} ? 'bi bi-door-open text-success' : 'bi bi-door-closed text-secondary'"></i>

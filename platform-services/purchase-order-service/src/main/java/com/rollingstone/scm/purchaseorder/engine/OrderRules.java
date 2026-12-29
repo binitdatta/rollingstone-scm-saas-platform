@@ -21,6 +21,10 @@ public final class OrderRules {
     public static final EnumSet<PurchaseOrder.Status> WITH_SUPPLIER = EnumSet.of(PurchaseOrder.Status.ISSUED, PurchaseOrder.Status.ACKNOWLEDGED,
             PurchaseOrder.Status.PARTIALLY_RECEIVED);
 
+    /** Orders of which goods may still arrive, sent to the supplier or not yet. */
+    public static final EnumSet<PurchaseOrder.Status> UNDELIVERED = EnumSet.of(PurchaseOrder.Status.DRAFT, PurchaseOrder.Status.PENDING_APPROVAL,
+            PurchaseOrder.Status.APPROVED, PurchaseOrder.Status.ISSUED, PurchaseOrder.Status.ACKNOWLEDGED, PurchaseOrder.Status.PARTIALLY_RECEIVED);
+
     /** Orders that are finished: nothing changes any more. */
     public static final EnumSet<PurchaseOrder.Status> FINAL = EnumSet.of(PurchaseOrder.Status.CLOSED, PurchaseOrder.Status.CANCELLED);
 

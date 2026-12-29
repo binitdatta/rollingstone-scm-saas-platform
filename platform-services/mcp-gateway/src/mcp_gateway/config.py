@@ -74,8 +74,10 @@ class Settings:
     domain_topic: str = "scm.mcp-gateway.events.v1"
     audit_topic: str = "scm.audit.events.v1"
     approval_topic: str = "scm.approval-inbox.events.v1"
+    run_topic: str = "scm.agent-runtime.events.v1"
     tenant_sync_enabled: bool = True
     approval_sync_enabled: bool = True
+    run_sync_enabled: bool = True
     outbox_relay_enabled: bool = True
     monitors_enabled: bool = True
     dev_seed: bool = True
@@ -127,6 +129,7 @@ def load_settings() -> Settings:
         kafka_bootstrap=_env("SCM_KAFKA_BOOTSTRAP", "localhost:9094"),
         tenant_sync_enabled=_flag("SCM_TENANT_SYNC_ENABLED", True),
         approval_sync_enabled=_flag("SCM_APPROVAL_SYNC_ENABLED", True),
+        run_sync_enabled=_flag("SCM_RUN_SYNC_ENABLED", True),
         outbox_relay_enabled=_flag("SCM_OUTBOX_RELAY_ENABLED", True),
         monitors_enabled=_flag("SCM_MONITORS_ENABLED", True),
         dev_seed=_flag("SCM_DEV_SEED", local),

@@ -26,6 +26,7 @@ from mcp_gateway.gateway import Gateway, ProposalStateError, expire_proposals, w
 from mcp_gateway.governance import ApiError, Governance
 from mcp_gateway.migrations import migrate
 from mcp_gateway.queries import Queries
+from mcp_gateway.runs import apply_run_event
 from mcp_gateway.security import Actor, JwtVerifier, McpTokenVerifier
 from mcp_gateway.tools import build_servers, manifests
 
@@ -159,9 +160,12 @@ async def test_read_succeeds_with_exchanged_token_and_full_evidence(env):
 async def test_purchase_orders_and_expected_receipts_are_filtered_by_item(env):
     agent("scm-agent-acme-buyer")
     page = {"content": [], "page": 0, "size": 25, "totalElements": 0, "totalPages": 0}
-    env["down"].routes["/api/v1/purchase-orders"] = [(200, page)]
+    row = {"id": 5, "poNumber": "PO-5", "status": "DRAFT", "version": 3, "createdBy": "x", "itemDeliveries": [{"openQty": 60}]}
+    env["down"].routes["/api/v1/purchase-orders"] = [(200, dict(page, content=[row], itemTotals=[{"status": "DRAFT", "openBaseQty": 1440}]))]
     env["down"].routes["/api/v1/expected-receipts"] = [(200, dict(page, totals=[{"itemCode": "COLA-330-CAN", "openBaseQty": 60000}]))]
-    await call(env, "procurement", "list_purchase_orders", {"item": "COLA-330-CAN"})
+    out = await call(env, "procurement", "list_purchase_orders", {"item": "COLA-330-CAN"})
+    assert out["content"] == [{"poNumber": "PO-5", "status": "DRAFT", "itemDeliveries": [{"openQty": 60}]}]
+    assert out["itemTotals"][0]["openBaseQty"] == 1440 and out["totalElements"] == 0
     sent = env["down"].seen[-1].url.params
     assert sent["item"] == "COLA-330-CAN" and "q" not in sent
     out = await call(env, "procurement", "list_expected_receipts", {"facility": "DC-CHI", "item": "COLA-330-CAN"})
@@ -440,6 +444,45 @@ async def test_purchase_order_proposal_and_expiry(env):
     assert p["status"] == "EXPIRED" and p["decidedBy"] == "mcp-gateway"
     et, _ = last_event(env)
     assert et == "ProposalExpired"
+
+
+async def test_availability_without_an_owner(env):
+    agent("scm-agent-acme-buyer")
+    env["down"].routes["/api/v1/availability"] = [(200, {"onHand": 5, "ownerCode": None, "byOwner": []})]
+    await call(env, "inventory", "get_item_availability", {"facility": "DC-CHI", "item": "SKU-1"})
+    assert "owner" not in env["down"].seen[-1].url.params
+    await call(env, "inventory", "get_item_availability", {"facility": "DC-CHI", "item": "SKU-1", "owner": "ACME-US"})
+    assert env["down"].seen[-1].url.params["owner"] == "ACME-US"
+
+
+async def test_a_cancelled_run_withdraws_its_pending_proposals_only(env):
+    agent("scm-agent-acme-order-desk")
+    env["down"].routes["/api/v1/orders/SO-6"] = [(200, {"orderNumber": "SO-6", "status": "PLACED"})]
+    db, q = env["db"], env["q"]
+    made = [await call(env, "orders", "propose_order_hold", {"order_number": "SO-6", "reason": "check", "hold_type": t,
+                                                             "rationale": "Needs a second look"}) for t in ("CREDIT", "FRAUD", "MANUAL")]
+    ids = [m["proposalId"] for m in made]
+    runs = [uuid.uuid4(), uuid.uuid4()]
+    with db.tx() as cur:        # the first two proposals belong to one run, the third to another
+        for pid, run in zip(ids, (runs[0], runs[0], runs[1])):
+            cur.execute("SELECT request_id FROM business_command WHERE tenant_id=%s AND command_uuid=%s", (ACME, uuid.UUID(pid).bytes))
+            cur.execute("UPDATE tool_request SET agent_run_uuid=%s WHERE tenant_id=%s AND id=%s", (run.bytes, ACME, cur.fetchone()["request_id"]))
+
+    def ended(event_type, run, tenant=ACME, client="scm-agent-acme-order-desk"):
+        return json.dumps({"eventId": str(uuid.uuid4()), "eventType": event_type, "tenantId": tenant, "aggregateType": "AgentRun",
+                           "payload": {"runId": str(run), "agentClientId": client}})
+
+    apply_inbox_event(db, inbox_event("ApprovalRequestApproved", ids[1], decidedBy="acme.orders"))
+    assert apply_run_event(db, ended("AgentRunFailed", runs[0])).startswith("ignored")
+    assert apply_run_event(db, ended("AgentRunCancelled", runs[0], tenant=GLOBEX)).startswith("ignored")
+    assert apply_run_event(db, ended("AgentRunCancelled", runs[0], client="scm-agent-acme-buyer")).startswith("ignored")
+    assert apply_run_event(db, ended("AgentRunCancelled", runs[0])).endswith("1 proposal(s) withdrawn")
+    p = q.proposal(ACME, ids[0])
+    assert p["status"] == "WITHDRAWN" and p["decidedBy"] == "agent-runtime" and "cancelled" in p["decisionNote"]
+    assert last_event(env)[0] == "ProposalWithdrawn"
+    assert q.proposal(ACME, ids[1])["status"] == "APPROVED" and q.proposal(ACME, ids[2])["status"] == "PENDING_APPROVAL"
+    assert apply_run_event(db, ended("AgentRunCancelled", runs[0])).startswith("ignored")
+    assert apply_run_event(db, "[]").startswith("ignored") and apply_run_event(db, "x").startswith("ignored")
 
 
 def inbox_event(event_type, proposal_id, **payload):

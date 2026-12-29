@@ -36,6 +36,7 @@ public class CorrelationIdFilter extends OncePerRequestFilter {
         String incoming = request.getHeader(HEADER);
         String correlationId = incoming != null && SAFE.matcher(incoming).matches() ? incoming : UUID.randomUUID().toString();
         MDC.put(MDC_KEY, correlationId);
+        request.setAttribute(MDC_KEY, correlationId);   // for error.html, rendered after this filter is done
         response.setHeader(HEADER, correlationId);
         try {
             chain.doFilter(request, response);

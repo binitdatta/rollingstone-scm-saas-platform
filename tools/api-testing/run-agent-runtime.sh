@@ -60,6 +60,7 @@ npx newman run "$COLLECTION_DIR/agent-runtime.postman_collection.json" \
   --env-var "agentrtPlatformAdminSecret=$(value SCM_TEST_AGENTRT_PLATFORM_ADMIN_SECRET)" \
   --env-var "agentrtPlatformSupportSecret=$(value SCM_TEST_AGENTRT_PLATFORM_SUPPORT_SECRET)" \
   --env-var "hitlAcmeBuyerSecret=$(value SCM_TEST_HITL_ACME_BUYER_SECRET)" \
+  --env-var "poManagerSecret=$(value SCM_TEST_PO_ACME_MANAGER_SECRET)" \
   --env-var "llmAcmeViewerSecret=$(value SCM_TEST_LLM_ACME_VIEWER_SECRET)" \
   --env-var "auditSecurityAdminSecret=$(value SCM_TEST_SECURITY_ADMIN_SECRET)" \
   --reporters cli,htmlextra \

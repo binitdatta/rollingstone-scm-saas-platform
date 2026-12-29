@@ -63,8 +63,8 @@ SERVERS: dict[str, ServerSpec] = {
 TOOLS: list[ToolSpec] = [
     # ---- inventory
     ToolSpec("inventory", "get_item_availability", "Item availability",
-             "Available-to-allocate quantity of one item for one owner in one facility: on hand, allocated, held, allocatable, "
-             "with a breakdown by inventory status.", READ, (("availability", "read", "tenant"),)),
+             "Available-to-allocate quantity of one item in one facility: on hand, allocated, held, allocatable, with a breakdown "
+             "by inventory status and by owner. Leave owner out unless you need one owner's stock and know its exact code.", READ, (("availability", "read", "tenant"),)),
     ToolSpec("inventory", "list_stock_balances", "Stock balances",
              "Stock balances (item, location, lot, status, on hand, allocated, held, available), filtered by facility, owner, "
              "item, location, lot or inventory status. Paged, at most 50 rows per page.", READ, (("stock-balance", "read", "tenant"),)),
@@ -105,7 +105,10 @@ TOOLS: list[ToolSpec] = [
              "approvals.", READ, (("purchase-order", "read", "tenant"),)),
     ToolSpec("procurement", "list_purchase_orders", "Purchase orders",
              "Purchase orders filtered by status, supplier, buyer, item or a search text, newest first. Give item to find every order "
-             "with that item on a line, DRAFT and APPROVED ones included (those are not in expected receipts yet). Paged.", READ,
+             "with that item on a line, DRAFT and APPROVED ones included (those are not in expected receipts yet): each order then "
+             "lists the item's deliveries (facility, due date, ordered and open quantity), and itemTotals gives the item's quantities "
+             "per order status and facility over all matching orders, not just this page. Use itemTotals, do not add up the rows or "
+             "open the orders for quantities. Paged.", READ,
              (("purchase-order", "read", "tenant"),)),
     ToolSpec("procurement", "list_expected_receipts", "Expected receipts",
              "Open deliveries of orders the supplier already has, by facility, item and an expected-date window. Paged. totals gives, per "

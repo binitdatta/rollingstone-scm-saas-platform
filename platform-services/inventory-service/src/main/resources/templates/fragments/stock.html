@@ -68,7 +68,7 @@
                 <tr th:each="row : ${t.rows()}">
                     <td th:each="c : ${row}" class="small">
                         <a th:if="${c.link() != null}" th:href="@{${c.link()}}" th:text="${c.text()}">link</a>
-                        <span th:if="${c.link() == null and c.status()}" th:replace="~{fragments/components :: status(${c.text()})}"></span>
+                        <th:block th:if="${c.link() == null and c.status()}"><span th:replace="~{fragments/components :: status(${c.text()})}"></span></th:block>
                         <span th:if="${c.link() == null and !c.status()}" th:text="${c.text()}">v</span>
                     </td>
                 </tr>
@@ -87,7 +87,7 @@
                 <dt class="col-sm-4 col-lg-3 text-secondary fw-normal" th:text="${f.label()}">Label</dt>
                 <dd class="col-sm-8 col-lg-9 mb-1">
                     <a th:if="${f.value().link() != null}" th:href="@{${f.value().link()}}" th:text="${f.value().text()}">link</a>
-                    <span th:if="${f.value().link() == null and f.value().status()}" th:replace="~{fragments/components :: status(${f.value().text()})}"></span>
+                    <th:block th:if="${f.value().link() == null and f.value().status()}"><span th:replace="~{fragments/components :: status(${f.value().text()})}"></span></th:block>
                     <span th:if="${f.value().link() == null and !f.value().status()}" th:text="${f.value().text()}">v</span>
                 </dd>
             </th:block>

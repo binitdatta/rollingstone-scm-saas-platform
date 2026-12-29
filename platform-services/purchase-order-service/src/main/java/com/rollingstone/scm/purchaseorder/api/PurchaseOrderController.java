@@ -36,6 +36,7 @@ import com.rollingstone.scm.purchaseorder.engine.OrderRequests.HoldBody;
 import com.rollingstone.scm.purchaseorder.engine.OrderRequests.OrderBody;
 import com.rollingstone.scm.purchaseorder.engine.OrderRequests.ReceiptBody;
 import com.rollingstone.scm.purchaseorder.engine.OrderRequests.ResolveBody;
+import com.rollingstone.scm.purchaseorder.engine.OrderSearch;
 import com.rollingstone.scm.purchaseorder.engine.OrderService;
 import com.rollingstone.scm.purchaseorder.engine.ReceiptService;
 import com.rollingstone.scm.purchaseorder.tenant.TenantContext;
@@ -79,8 +80,8 @@ public class PurchaseOrderController {
 
     @GetMapping("/purchase-orders")
     @Operation(summary = "Purchase orders, newest first. status: DRAFT, PENDING_APPROVAL, APPROVED, ISSUED, ACKNOWLEDGED, PARTIALLY_RECEIVED, RECEIVED, CLOSED, CANCELLED. "
-            + "item: exact item code on a line. q: part of an order number, supplier, item code or supplier SKU")
-    public PageResponse<Map<String, Object>> list(@RequestParam(required = false) String status, @RequestParam(required = false) String supplier,
+            + "item: exact item code on a line; each order then lists that item's deliveries, and itemTotals its quantities per status and facility. q: part of an order number, supplier, item code or supplier SKU")
+    public OrderSearch list(@RequestParam(required = false) String status, @RequestParam(required = false) String supplier,
                                                   @RequestParam(required = false) String buyer, @RequestParam(required = false) String item,
                                                   @RequestParam(required = false) String q,
                                                   @RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "25") int size,

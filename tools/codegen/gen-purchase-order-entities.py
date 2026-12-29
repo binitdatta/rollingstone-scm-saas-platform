@@ -195,6 +195,14 @@ made.append(gen("order", "DeliverySchedule", "po_delivery_schedule", """ * When 
     /** What is still to arrive of one item in one unit of measure. */
     public record OpenTotal(String itemCode, String uomCode, Long deliveries, BigDecimal openQty, BigDecimal openBaseQty,
                             LocalDate firstDueDate, LocalDate lastDueDate) { }
+
+    /** One delivery of the item an order search asks for. */
+    public record ItemDelivery(Long poId, Integer lineNumber, String facilityCode, LocalDate dueDate, String uomCode, BigDecimal orderedQty,
+                               BigDecimal openQty, BigDecimal baseUnitsPerUom) { }
+
+    /** Sums of one item over the orders of a search, per order status, facility and unit. */
+    public record ItemSum(PurchaseOrder.Status status, String facilityCode, String uomCode, Long deliveries, BigDecimal orderedQty,
+                          BigDecimal orderedBaseQty, BigDecimal openQty, BigDecimal openBaseQty) { }
 """,
     repo="""        List<DeliverySchedule> findByTenantIdAndPoIdOrderByPoLineIdAscScheduleNumberAsc(String tenantId, Long poId);
 
@@ -231,6 +239,39 @@ made.append(gen("order", "DeliverySchedule", "po_delivery_schedule", """ * When 
         List<OpenTotal> expectedTotals(@Param("tenantId") String tenantId, @Param("statuses") Collection<PurchaseOrder.Status> statuses,
                                        @Param("open") Collection<Status> open, @Param("items") Collection<String> items,
                                        @Param("facility") String facility, @Param("from") LocalDate from, @Param("to") LocalDate to);
+
+        /** The deliveries of {@code item} on the given orders; the open quantity is 0 once nothing more is to come. */
+        @Query(\"\"\"
+                select new com.rollingstone.scm.purchaseorder.order.DeliverySchedule$ItemDelivery(s.poId, l.lineNumber, s.destinationFacilityRef,
+                       coalesce(s.confirmedDeliveryDate, s.requestedDeliveryDate), l.uomCode, s.scheduledQty - s.cancelledQty,
+                       case when p.status in :undelivered and s.status in :open and s.scheduledQty - s.cancelledQty - s.receivedQty > 0
+                       then s.scheduledQty - s.cancelledQty - s.receivedQty else 0 end,
+                       l.baseUnitsPerUom)
+                from DeliverySchedule s, PurchaseOrder p, PurchaseOrderLine l
+                where s.tenantId = :tenantId and p.id = s.poId and l.id = s.poLineId and s.poId in :poIds and l.itemRef = :item
+                order by s.poId desc, l.lineNumber, s.scheduleNumber\"\"\")
+        List<ItemDelivery> itemDeliveries(@Param("tenantId") String tenantId, @Param("poIds") Collection<Long> poIds, @Param("item") String item,
+                                          @Param("undelivered") Collection<PurchaseOrder.Status> undelivered, @Param("open") Collection<Status> open);
+
+        /** The item's quantities over every order that matches the filters of PurchaseOrder.Repository.search (not one page of them). */
+        @Query(\"\"\"
+                select new com.rollingstone.scm.purchaseorder.order.DeliverySchedule$ItemSum(p.status, s.destinationFacilityRef, l.uomCode, count(s),
+                       sum(s.scheduledQty - s.cancelledQty), sum((s.scheduledQty - s.cancelledQty) * l.baseUnitsPerUom),
+                       sum(case when p.status in :undelivered and s.status in :open and s.scheduledQty - s.cancelledQty - s.receivedQty > 0
+                       then s.scheduledQty - s.cancelledQty - s.receivedQty else 0 end),
+                       sum(case when p.status in :undelivered and s.status in :open and s.scheduledQty - s.cancelledQty - s.receivedQty > 0
+                       then (s.scheduledQty - s.cancelledQty - s.receivedQty) * l.baseUnitsPerUom else 0 end))
+                from DeliverySchedule s, PurchaseOrder p, PurchaseOrderLine l
+                where s.tenantId = :tenantId and p.id = s.poId and l.id = s.poLineId and l.itemRef = :item
+                  and (:status is null or p.status = :status)
+                  and (:supplier is null or p.supplierRef = :supplier) and (:buyer is null or lower(p.buyerSubject) like :buyer)
+                  and (:q is null or lower(p.poNumber) like :q or lower(p.supplierRef) like :q
+                       or exists (select 1 from PurchaseOrderLine x where x.tenantId = p.tenantId and x.poId = p.id
+                                  and (lower(x.itemRef) like :q or lower(x.supplierItemRef) like :q)))
+                group by p.status, s.destinationFacilityRef, l.uomCode order by p.status, s.destinationFacilityRef, l.uomCode\"\"\")
+        List<ItemSum> itemSums(@Param("tenantId") String tenantId, @Param("item") String item, @Param("status") PurchaseOrder.Status status,
+                               @Param("supplier") String supplier, @Param("buyer") String buyer, @Param("q") String q,
+                               @Param("undelivered") Collection<PurchaseOrder.Status> undelivered, @Param("open") Collection<Status> open);
 """))
 
 made.append(gen("order", "PoCharge", "po_charge", """ * A charge on the order or on one line (freight, handling, duty ...), added to the grand total.""",

@@ -10,6 +10,7 @@ server:
   servlet:
     session:
       timeout: 30m
+      tracking-modes: cookie   # never put the session id into page addresses
       cookie:
         name: SCM_WAREHOUSE_OUTBOUND_SESSION
         http-only: true

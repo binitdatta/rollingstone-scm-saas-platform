@@ -374,16 +374,16 @@ public class StockUiController {
     public String availability(@RequestParam MultiValueMap<String, String> p, HttpSession session, Model model) {
         Ctx c = ctx(session, model);
         model.addAttribute("filter", filter("/ui/availability", p, Field.text("facility", "Facility", true, "e.g. DC-CHI"),
-                Field.select("owner", "Owner", ownerCodes(c.tenantId()), true, null), Field.text("item", "Item", true, "e.g. MILK-WHOLE-1L")));
-        if (s(p, "facility") != null && s(p, "owner") != null && s(p, "item") != null) {
+                Field.select("owner", "Owner", ownerCodes(c.tenantId()), false, null), Field.text("item", "Item", true, "e.g. MILK-WHOLE-1L")));
+        if (s(p, "facility") != null && s(p, "item") != null) {
             Map<String, Object> a = queries.availability(c.tenant(), p.getFirst("facility"), p.getFirst("owner"), p.getFirst("item"));
             model.addAttribute("tables", List.of(
                     StockPage.table("Availability", "allocatable: free stock in statuses orders may reserve · sellable: available to promise (ATP)",
                             List.of(a), List.of("facilityCode", "ownerCode", "itemCode", "onHand", "allocated", "held", "available", "allocatable", "sellable"),
                             List.of("Facility", "Owner", "Item", "On hand", "Allocated", "Held", "Available", "Allocatable", "Sellable (ATP)")),
-                    StockPage.auto("By stock status", null, a.get("byStatus"))));
+                    StockPage.auto("By stock status", null, a.get("byStatus")), StockPage.auto("By owner", null, a.get("byOwner"))));
         }
-        return page(model, "Availability", "bi-graph-up", "How much of an item an owner can promise in a facility. REST: /api/v1/availability");
+        return page(model, "Availability", "bi-graph-up", "How much of an item can be promised in a facility, for one owner or all of them. REST: /api/v1/availability");
     }
 
     @GetMapping("/ui/locations")

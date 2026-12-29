@@ -466,9 +466,19 @@ audit = [
     audit_poll("Policy changes are CONFIGURATION events", "CONFIGURATION", ["ApprovalPolicyChanged"]),
 ]
 
+# ----------------------------------------------------------------------------------------------- 10 nothing is left open
+cleanup = [
+    req("order manager retries once the first hold is gone: carried out, nothing is left open", "POST", "/api/v1/requests/{{h3A}}/retry", "hOrders", {},
+        [st(200), J, eq("j.status", "EXECUTED")]),
+    gw_status("The gateway's second FRAUD proposal becomes EXECUTED", "h3", "EXECUTED"),
+    req("cleanup: release the second FRAUD hold", "POST", "/api/v1/orders/{{soOpen}}/holds/FRAUD/release", "cOm",
+        {"comment": "approval-inbox API test cleanup " + RUN}, [st(200)], base="{{omUrl}}"),
+]
+
 folders = [("0 Tokens", tokens), ("1 Access", access), ("2 Live data (agents read)", data), ("3 Purchase order: one stage", small),
            ("4 Large purchase orders: two stages", large), ("5 Order holds: reject, execute, refused, retry", holds),
-           ("6 Inventory adjustment", adjust), ("7 Policies", policies), ("8 Lists, tenancy, dashboard", views), ("9 Audit evidence", audit)]
+           ("6 Inventory adjustment", adjust), ("7 Policies", policies), ("8 Lists, tenancy, dashboard", views), ("9 Audit evidence", audit),
+           ("10 Clean up", cleanup)]
 
 coll = {"info": {"name": "approval-inbox",
                  "description": "Rollingstone SCM approval inbox, end to end with real services: agents propose at mcp-gateway, the "

@@ -5204,6 +5204,132 @@
      ]
     }
    ]
+  },
+  {
+   "name": "10 Clean up",
+   "item": [
+    {
+     "name": "order manager retries once the first hold is gone: carried out, nothing is left open",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{hOrders}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/requests/{{h3A}}/retry",
+      "body": {
+       "mode": "raw",
+       "raw": "{}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "pm.test(\"j.status = EXECUTED\", () => pm.expect(j.status).to.eql(\"EXECUTED\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "The gateway's second FRAUD proposal becomes EXECUTED",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{gViewer}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{gwUrl}}/api/v1/proposals/{{h3P}}"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "let j = {}; try { j = pm.response.json(); } catch (e) {}",
+         "const polls = Number(pm.collectionVariables.get('polls') || 0);",
+         "if (!(pm.response.code === 200 && j.status === 'EXECUTED') && polls < 40) { pm.collectionVariables.set('polls', polls + 1); const t = Date.now() + 1000; while (Date.now() < t) {} pm.execution.setNextRequest(pm.info.requestName); return; }",
+         "pm.collectionVariables.set('polls', 0);",
+         "pm.test(\"reached: pm.response.code === 200 && j.status === 'EXECUTED'\", () => pm.expect(pm.response.code === 200 && j.status === 'EXECUTED').to.be.true);"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "cleanup: release the second FRAUD hold",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{cOm}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{omUrl}}/api/v1/orders/{{soOpen}}/holds/FRAUD/release",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"comment\": \"approval-inbox API test cleanup {{runId}}\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));"
+        ]
+       }
+      }
+     ]
+    }
+   ]
   }
  ],
  "variable": [

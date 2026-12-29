@@ -153,7 +153,8 @@ def callback():
 
 @bp.post("/logout")
 def logout():
-    _check_csrf()
+    """Works from a page whose session has ended too: Keycloak then asks before it signs out. The session cookie is
+    SameSite=Lax, so another site cannot sign a person out."""
     s = scm().settings
     id_token = g.store.get("id_token") if g.store else None
     with _LOCK:
@@ -165,10 +166,16 @@ def logout():
     return redirect(_token_endpoint("logout") + "?" + urlencode(q))
 
 
-def _check_csrf():
-    token = request.form.get("_csrf", "")
-    if not g.store or not secrets.compare_digest(g.store["csrf"], token):
-        abort(403)
+def _csrf_ok() -> bool:
+    return bool(g.store) and secrets.compare_digest(g.store["csrf"], request.form.get("_csrf", ""))
+
+
+def _page_expired():
+    """A form from a page whose session has ended (idle, or a restart of this service) or was replaced by a new sign-in."""
+    back = request.referrer[len(request.host_url) - 1:] if _same_origin(request.referrer) else "/ui/dashboard"
+    return render_template("error.html", status=403, title="This page is out of date. Nothing was saved.", back=_safe_next(back),
+                           detail="Your sign-in had ended, or you signed in again since you opened the page. Open it again and repeat "
+                                  "the last step."), 403
 
 
 def page(roles: set[str] = READER_ROLES):
@@ -176,11 +183,14 @@ def page(roles: set[str] = READER_ROLES):
         @wraps(fn)
         def inner(*a, **kw):
             if g.actor is None:
+                if request.method == "POST":
+                    return _page_expired()
                 return redirect(url_for("ui.login", next=request.full_path.rstrip("?")))
             if not g.actor.has_any(roles):
                 return _error_page(403, "Not for your role", "This page needs one of the roles: " + ", ".join(sorted(roles)))
             if request.method == "POST":
-                _check_csrf()
+                if not _csrf_ok():
+                    return _page_expired()
             try:
                 return fn(*a, **kw)
             except NotFound as e:

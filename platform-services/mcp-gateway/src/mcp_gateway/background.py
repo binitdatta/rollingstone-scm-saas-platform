@@ -1,6 +1,7 @@
 """Work that runs beside the request path.
 
 ApprovalSync    scm.approval-inbox.events.v1 -> the status of proposals (approvals.py).
+RunSync         scm.agent-runtime.events.v1 -> a cancelled run's pending proposals are withdrawn (runs.py).
 TenantSync      scm.platform.events.v1 -> tenant_registry (the Java services' TenantSyncListener, in Python). A tenant that
                 becomes ACTIVE gets its MCP servers and tools at once (and, locally, the demo agents' grants).
 Monitors        every 30 s: each domain service's /actuator/health; a change of state is written to server_health for
@@ -25,6 +26,7 @@ from .downstream import DownstreamClient
 from .gateway import expire_proposals
 from .outbox import now_utc
 from .registry import ensure_dev_grants, sync_tenant
+from .runs import CONSUMER as RUN_CONSUMER, apply_run_event
 
 log = logging.getLogger(__name__)
 CONSUMER = "mcp-gateway-tenant-sync"
@@ -165,6 +167,13 @@ class ApprovalSync(EventConsumer):
 
     def __init__(self, settings: Settings, db: Database):
         super().__init__(settings, "approval-sync", settings.approval_topic, APPROVAL_CONSUMER, lambda raw: apply_inbox_event(db, raw))
+
+
+class RunSync(EventConsumer):
+    """agent-runtime's cancelled runs -> their pending proposals are withdrawn (see runs.py)."""
+
+    def __init__(self, settings: Settings, db: Database):
+        super().__init__(settings, "run-sync", settings.run_topic, RUN_CONSUMER, lambda raw: apply_run_event(db, raw))
 
 
 class Monitors:

@@ -18,7 +18,7 @@
                     <td class="small"><code th:text="${t.tenantId()}">id</code></td>
                     <td><span th:replace="~{fragments/components :: status(${t.status().name()})}"></span></td>
                     <td><span th:if="${t.liveRevision() > 0}" class="tc-num" th:text="${'#' + t.liveRevision()}">#1</span>
-                        <span th:if="${t.liveRevision() == 0}" th:replace="~{fragments/components :: status('NOT_ONBOARDED')}"></span></td>
+                        <th:block th:if="${t.liveRevision() == 0}"><span th:replace="~{fragments/components :: status('NOT_ONBOARDED')}"></span></th:block></td>
                     <td><span th:if="${t.latestRevision() > 0}"><span class="tc-num" th:text="${'#' + t.latestRevision()}">#2</span>
                         <span th:replace="~{fragments/components :: status(${t.latestRevisionStatus()})}"></span></span></td>
                     <td class="small"><span th:replace="~{fragments/components :: ts(${t.updatedAt()})}"></span></td>

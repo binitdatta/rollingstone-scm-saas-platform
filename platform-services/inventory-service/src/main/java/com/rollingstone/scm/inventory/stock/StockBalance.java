@@ -151,6 +151,8 @@ public class StockBalance extends GovernedEntity {
 
         List<StockBalance> findByTenantIdAndOwnerIdAndItemRef(String tenantId, Long ownerId, String itemRef);
 
+        List<StockBalance> findByTenantIdAndFacilityRefAndItemRef(String tenantId, String facilityRef, String itemRef);
+
         @Query("select b from StockBalance b where b.tenantId = :tenantId and b.facilityRef = :facility and b.onHand > 0 order by b.id")
         List<StockBalance> onHandAt(@Param("tenantId") String tenantId, @Param("facility") String facility);
 
