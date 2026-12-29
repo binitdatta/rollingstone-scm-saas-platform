@@ -1,0 +1,19 @@
+{#- The facts of a run, with the actions open to the reader. Rendered into the run page and, by /ui/runs/<id>/live.json, for the live view's polling. -#}
+{% import "macros.html" as m %}<dl class="scm-kv">
+    <dt>Run id</dt><dd class="scm-hash">{{ r.runId }}</dd>
+    <dt>Status</dt><dd id="runStatus2">{{ m.status(r.status) }}</dd>
+    <dt>Given by</dt><dd>{{ r.initiator }} ({{ 'a colleague' if r.trigger == 'COLLEAGUE' else 'a person' }})</dd>
+    <dt>Employee version</dt><dd>v{{ r.agentVersion }}</dd>
+    <dt>Steps</dt><dd><span id="runSteps">{{ r.steps or 0 }}</span> of {{ r.maxSteps }}</dd>
+    <dt>Tokens</dt><dd><span id="runTokens">{{ '{:,}'.format((r.inputTokens or 0) + (r.outputTokens or 0)) }}</span></dd>
+    <dt>Started</dt><dd>{{ m.ts(r.startedAt) }}</dd>
+    <dt>Ended</dt><dd>{{ m.ts(r.endedAt) }}</dd>
+    <dt>Correlation</dt><dd class="scm-hash">{{ r.correlationId }}</dd>
+    <dt>Checkpoints</dt><dd><span id="runCheckpoints">{{ r.checkpoints }}</span> (LangGraph state, in MySQL) · <span id="runAttempts">{{ r.attempts }}</span> worker attempt(s)</dd>
+</dl>
+{% if may_cancel %}
+<form method="post" action="/ui/runs/{{ r.runId }}/cancel" class="mt-2"><input type="hidden" name="_csrf" value="{{ csrf }}">
+    <div class="input-group input-group-sm"><input class="form-control" name="reason" maxlength="500" placeholder="Why cancel? (optional)" aria-label="Why cancel">
+    <button class="btn btn-outline-danger" type="submit">Cancel the run</button></div></form>
+{% endif %}
+{% if r.final and may_assign and r.trigger == 'PERSON' %}<a class="btn btn-sm btn-primary mt-2" href="/ui/chat/{{ r.agent.code }}"><i class="bi bi-chat-dots me-1"></i>Give {{ r.agent.name }} another task</a>{% endif %}

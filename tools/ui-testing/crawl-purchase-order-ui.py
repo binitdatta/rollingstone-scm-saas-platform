@@ -105,7 +105,7 @@ pages = ["/", "/ui/dashboard", "/ui/guide", "/ui/me", "/ui/approvals",
          "/ui/orders", "/ui/orders?status=ISSUED", "/ui/orders?supplier=SUP-CANCO&q=PM-", "/ui/orders/new",
          "/ui/orders/PO-DEMO-0001", "/ui/orders/PO-DEMO-0002", "/ui/orders/PO-DEMO-0002/revisions/1",
          "/ui/orders/{po}", "/ui/orders/{po}/revisions/{rev}", "/ui/orders/awaiting-approval",
-         "/ui/expected-receipts", "/ui/expected-receipts?facility=DC-CHI&from=2026-12-01&to=2027-12-31",
+         "/ui/expected-receipts", "/ui/expected-receipts?facility=DC-CHI&item=COLA-330-CAN", "/ui/orders?q=COLA-330", "/ui/expected-receipts?facility=DC-CHI&from=2026-12-01&to=2027-12-31",
          "/ui/cancellation-requests", "/ui/cancellation-requests?status=APPLIED", "/ui/discrepancies", "/ui/discrepancies?status=WAIVED"]
 if args.pages:
     pages = args.pages

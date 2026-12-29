@@ -156,6 +156,20 @@ async def test_read_succeeds_with_exchanged_token_and_full_evidence(env):
     assert m[("procurement", "list_purchase_orders")]["calls"] >= 1
 
 
+async def test_purchase_orders_and_expected_receipts_are_filtered_by_item(env):
+    agent("scm-agent-acme-buyer")
+    page = {"content": [], "page": 0, "size": 25, "totalElements": 0, "totalPages": 0}
+    env["down"].routes["/api/v1/purchase-orders"] = [(200, page)]
+    env["down"].routes["/api/v1/expected-receipts"] = [(200, dict(page, totals=[{"itemCode": "COLA-330-CAN", "openBaseQty": 60000}]))]
+    await call(env, "procurement", "list_purchase_orders", {"item": "COLA-330-CAN"})
+    sent = env["down"].seen[-1].url.params
+    assert sent["item"] == "COLA-330-CAN" and "q" not in sent
+    out = await call(env, "procurement", "list_expected_receipts", {"facility": "DC-CHI", "item": "COLA-330-CAN"})
+    sent = env["down"].seen[-1].url.params
+    assert sent["item"] == "COLA-330-CAN" and sent["facility"] == "DC-CHI"
+    assert out["totals"][0]["openBaseQty"] == 60000
+
+
 async def test_agent_without_grant_is_denied_and_recorded(env):
     agent("scm-agent-acme-ungranted")
     with pytest.raises(ToolError, match=r"DENIED \[NO_GRANT\]"):

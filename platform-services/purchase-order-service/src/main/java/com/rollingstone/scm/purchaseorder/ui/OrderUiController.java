@@ -82,7 +82,7 @@ public class OrderUiController {
     public String list(@RequestParam(required = false) String status, @RequestParam(required = false) String supplier,
                        @RequestParam(required = false) String q, @RequestParam(defaultValue = "0") int page, HttpSession session, Model model) {
         String tenant = setup.scope(session, model);
-        model.addAttribute("page", queries.list(tenant, status, supplier, null, q, page, 25));
+        model.addAttribute("page", queries.list(tenant, status, supplier, null, null, q, page, 25));
         model.addAttribute("status", status);
         model.addAttribute("supplier", supplier);
         model.addAttribute("q", q);
@@ -98,17 +98,19 @@ public class OrderUiController {
     }
 
     @GetMapping("/ui/expected-receipts")
-    public String expected(@RequestParam(required = false) String facility, @RequestParam(required = false) String from,
+    public String expected(@RequestParam(required = false) String facility, @RequestParam(required = false) String item,
+                           @RequestParam(required = false) String from,
                            @RequestParam(required = false) String to, @RequestParam(defaultValue = "0") int page, HttpSession session, Model model) {
         String tenant = setup.scope(session, model);
         model.addAttribute("facility", facility);
+        model.addAttribute("item", item);
         model.addAttribute("from", from);
         model.addAttribute("to", to);
         try {
-            model.addAttribute("page", queries.expected(tenant, facility, date(from), date(to), page, 25));
+            model.addAttribute("page", queries.expected(tenant, facility, item, date(from), date(to), page, 25));
         } catch (ApiException e) {
             model.addAttribute("flash", Flash.error(e.getMessage() + " [" + e.errorCode() + "]"));
-            model.addAttribute("page", queries.expected(tenant, facility, null, null, page, 25));
+            model.addAttribute("page", queries.expected(tenant, facility, item, null, null, page, 25));
         }
         return "ui/expected";
     }

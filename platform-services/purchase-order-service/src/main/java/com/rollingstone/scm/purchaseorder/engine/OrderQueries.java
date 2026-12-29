@@ -76,10 +76,12 @@ public class OrderQueries {
         this.holds = holds;
     }
 
-    public PageResponse<Map<String, Object>> list(String tenant, String status, String supplier, String buyer, String q, int page, int size) {
+    public PageResponse<Map<String, Object>> list(String tenant, String status, String supplier, String buyer, String item, String q,
+                                                  int page, int size) {
         String t = tenants.read(tenant).tenantId();
         Status s = status == null || status.isBlank() ? null : OrderRules.parse(Status.class, status, "status");
-        Page<PurchaseOrder> p = orders.search(t, s, blankToNull(supplier, true), like(buyer), like(q), Paging.of(page, size, Sort.unsorted()));
+        Page<PurchaseOrder> p = orders.search(t, s, blankToNull(supplier, true), like(buyer), blankToNull(item, true), like(q),
+                Paging.of(page, size, Sort.unsorted()));
         return PageResponse.of(p, views::summary);
     }
 
@@ -140,16 +142,20 @@ public class OrderQueries {
         return out;
     }
 
-    /** Open deliveries of issued orders, by facility and date: what receiving should expect (overdue first). */
-    public PageResponse<Map<String, Object>> expected(String tenant, String facility, LocalDate from, LocalDate to, int page, int size) {
+    /**
+     * Open deliveries of issued orders, by facility, item and date: what receiving should expect (overdue first). The totals
+     * cover every matching delivery of the items on the page, so nobody (person or AI agent) has to add up rows.
+     */
+    public ExpectedReceipts expected(String tenant, String facility, String item, LocalDate from, LocalDate to, int page, int size) {
         String t = tenants.read(tenant).tenantId();
         LocalDate today = LocalDate.now(clock);
-        Page<DeliverySchedule> p = schedules.expected(t, OrderRules.WITH_SUPPLIER,
-                EnumSet.of(DeliverySchedule.Status.OPEN, DeliverySchedule.Status.PARTIAL), blankToNull(facility, true), from, to,
+        EnumSet<DeliverySchedule.Status> open = EnumSet.of(DeliverySchedule.Status.OPEN, DeliverySchedule.Status.PARTIAL);
+        String f = blankToNull(facility, true);
+        Page<DeliverySchedule> p = schedules.expected(t, OrderRules.WITH_SUPPLIER, open, f, blankToNull(item, true), from, to,
                 Paging.of(page, size, Sort.unsorted()));
         Map<Long, PurchaseOrder> po = new HashMap<>();
         Map<Long, PurchaseOrderLine> line = new HashMap<>();
-        return PageResponse.of(p, s -> {
+        PageResponse<Map<String, Object>> rows = PageResponse.of(p, s -> {
             PurchaseOrder o = po.computeIfAbsent(s.getPoId(), id -> orders.findById(id).orElseThrow());
             PurchaseOrderLine l = line.computeIfAbsent(s.getPoLineId(), id -> lines.findById(id).orElseThrow());
             LocalDate due = s.getConfirmedDeliveryDate() != null ? s.getConfirmedDeliveryDate() : s.getRequestedDeliveryDate();
@@ -173,6 +179,9 @@ public class OrderQueries {
             v.put("overReceiptPct", OrderRules.plain(l.getOverReceiptPct()));
             return v;
         });
+        List<String> items = line.values().stream().map(PurchaseOrderLine::getItemRef).distinct().toList();
+        return ExpectedReceipts.of(rows, items.isEmpty() ? List.of()
+                : schedules.expectedTotals(t, OrderRules.WITH_SUPPLIER, open, items, f, from, to));
     }
 
     public PageResponse<Map<String, Object>> cancellations(String tenant, String status, int page, int size) {
@@ -234,7 +243,7 @@ public class OrderQueries {
         v.put("valueOpen", open);
         v.put("awaitingMyApproval", scope.template() ? 0 : awaitingMyApproval(tenant).size());
         long overdue = schedules.expected(t, OrderRules.WITH_SUPPLIER, EnumSet.of(DeliverySchedule.Status.OPEN, DeliverySchedule.Status.PARTIAL),
-                null, null, LocalDate.now(clock).minusDays(1), Paging.of(0, 1, Sort.unsorted())).getTotalElements();
+                null, null, null, LocalDate.now(clock).minusDays(1), Paging.of(0, 1, Sort.unsorted())).getTotalElements();
         v.put("overdueDeliveries", overdue);
         v.put("openDiscrepancies", discrepancies.countByTenantIdAndResolutionStatusIn(t,
                 List.of(PoReceiptDiscrepancy.Resolution.OPEN, PoReceiptDiscrepancy.Resolution.INVESTIGATING)));

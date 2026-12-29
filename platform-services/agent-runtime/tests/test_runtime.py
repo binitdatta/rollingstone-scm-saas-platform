@@ -519,11 +519,17 @@ def test_ui_pages_render_and_the_chat_starts_a_run(rt):
     drain(rt)
     live = c.get(f"/ui/runs/{rid}/live.json?after=1").json()
     assert live["status"] == "WAITING_APPROVAL" and live["waiting"] and "Open it in the approval inbox" in live["eventsHtml"] and live["lastSeq"] > 1
-    assert c.get(f"/ui/runs/{rid}/live.json?after={live['lastSeq']}").json()["eventsHtml"] == ""
+    assert live["checkpoints"] > 0 and live["attempts"] == 1 and "propose_purchase_order" in live["toolsHtml"] and "infoHtml" not in live
+    quiet = c.get(f"/ui/runs/{rid}/live.json?after={live['lastSeq']}").json()
+    assert quiet["eventsHtml"] == "" and "toolsHtml" not in quiet
     assert "Watch every step" in c.get("/ui/chat/buyer").text
     assert c.post("/ui/chat/buyer", data={"task": "no csrf token here"}, follow_redirects=False).status_code in (400, 403)
     r = c.post(f"/ui/runs/{rid}/cancel", data={"_csrf": csrf, "reason": "demo over"}, follow_redirects=True)
     assert r.status_code == 200 and "CANCELLED" in r.text
+    # a page that was open when the run ended gets the whole panel: the end time, no cancel form, the next-task button
+    info = c.get(f"/ui/runs/{rid}/live.json?after={live['lastSeq']}").json()["infoHtml"]
+    assert "Cancel the run" not in info and "another task" in info
+    assert re.search(r"<dt>Ended</dt><dd>.*?\d{4}-\d\d-\d\d \d\d:\d\d:\d\d", info)
     assert c.get("/js/run-live.js").status_code == 200 and c.get("/css/agent-runtime.css").status_code == 200
     c.cookies.clear()
     assert c.get(f"/ui/runs/{rid}/live.json").status_code == 401

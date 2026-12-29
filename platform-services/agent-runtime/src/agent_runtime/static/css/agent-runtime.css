@@ -25,6 +25,7 @@
 /* employees */
 .scm-avatar { flex: none; width: 3rem; height: 3rem; border-radius: 50%; display: inline-grid; place-items: center; font-size: 1.35rem; color: #fff;
               background: linear-gradient(135deg, #3b5bdb, #5f3dc4); box-shadow: 0 2px 6px rgba(30, 40, 90, .18); }
+.scm-avatar .bi, .card-header .scm-avatar .bi { color: inherit; }   /* card headers colour their icons */
 .scm-avatar.is-sm { width: 1.8rem; height: 1.8rem; font-size: .85rem; }
 .scm-avatar.is-lg { width: 4rem; height: 4rem; font-size: 1.8rem; }
 .scm-avatar-buyer { background: linear-gradient(135deg, #1c7ed6, #1864ab); }
@@ -50,10 +51,10 @@
 
 /* live timeline */
 .scm-timeline { list-style: none; padding: 0; margin: 0 0 .5rem; position: relative; }
-.scm-timeline::before { content: ""; position: absolute; left: 3.6rem; top: 0; bottom: 0; width: 2px; background: #e3e7f1; }
-.scm-ev { display: grid; grid-template-columns: 3.2rem 1fr; gap: 1rem; padding: .35rem 0; position: relative; }
-.scm-ev::before { content: ""; position: absolute; left: 3.37rem; top: .85rem; width: .6rem; height: .6rem; border-radius: 50%; background: #c5cce0; border: 2px solid #fff; }
-.scm-ev-time { font-family: var(--bs-font-monospace); font-size: .7rem; color: var(--tc-muted); padding-top: .45rem; text-align: right; }
+.scm-timeline::before { content: ""; position: absolute; left: 4.3rem; top: 0; bottom: 0; width: 2px; background: #e3e7f1; }
+.scm-ev { display: grid; grid-template-columns: 3.9rem 1fr; gap: 1rem; padding: .35rem 0; position: relative; }
+.scm-ev::before { content: ""; position: absolute; left: 4.07rem; top: .85rem; width: .6rem; height: .6rem; border-radius: 50%; background: #c5cce0; border: 2px solid #fff; }
+.scm-ev-time { font-family: var(--bs-font-monospace); font-size: .7rem; color: var(--tc-muted); padding-top: .45rem; text-align: right; white-space: nowrap; }
 .scm-ev-body { min-width: 0; padding-left: .4rem; }
 .scm-ev-title { font-weight: 600; font-size: .9rem; margin-bottom: .2rem; }
 .scm-ev-meta { font-size: .76rem; color: var(--tc-muted); padding-top: .3rem; }

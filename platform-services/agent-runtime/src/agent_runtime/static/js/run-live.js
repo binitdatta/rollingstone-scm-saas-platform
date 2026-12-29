@@ -36,6 +36,9 @@
                 set("runStatus2", d.statusHtml);
                 set("runSteps", String(d.steps || 0), true);
                 set("runTokens", d.tokens, true);
+                if (d.checkpoints !== undefined) { set("runCheckpoints", String(d.checkpoints), true); set("runAttempts", String(d.attempts), true); }
+                if (d.toolsHtml) { set("toolCalls", d.toolsHtml); }
+                if (d.infoHtml) { set("runInfo", d.infoHtml); }
                 if (d.childrenHtml) { set("children", d.childrenHtml); }
                 var spinner = document.getElementById("runSpinner");
                 if (spinner) { spinner.classList.toggle("d-none", d.final || d.waiting); }

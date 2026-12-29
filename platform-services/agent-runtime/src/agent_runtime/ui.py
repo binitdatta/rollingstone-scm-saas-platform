@@ -497,10 +497,15 @@ def run(run_id: str):
         raise NotFound("Choose a tenant first")
     r = scm().queries.run(t["tenantId"], run_id)
     p = scm().registry.profile(t["tenantId"], r["agent"]["code"])
-    may_cancel = not r["final"] and (g.actor.display == r["initiator"] or (p is not None and ops.can_assign(g.actor, p)) or ops.can_govern(g.actor))
     parent = scm().queries.live(t["tenantId"], r["parentRunId"]) if r["parentRunId"] else None
-    return render_template("ui/run.html", **_base(t, r=r, a=p.card() if p else None, may_cancel=may_cancel, parent=parent,
-                                                  may_assign=bool(p and ops.can_assign(g.actor, p))))
+    return render_template("ui/run.html", **_base(t, r=r, a=p.card() if p else None, parent=parent, **_run_actions(r, p)))
+
+
+def _run_actions(r: dict, p) -> dict:
+    """What the reader may do with this run (p: the employee's profile)."""
+    may_assign = bool(p and ops.can_assign(g.actor, p))
+    return {"may_assign": may_assign,
+            "may_cancel": not r["final"] and (g.actor.display == r["initiator"] or may_assign or ops.can_govern(g.actor))}
 
 
 @bp.get("/ui/runs/<run_id>/live.json")
@@ -512,13 +517,21 @@ def run_live(run_id: str):
     try:
         t = scope()
         out = scm().queries.live(t["tenantId"], run_id, _int("after"))
+        # the side panels change only together with the timeline or at the end, so most polls stay one cheap read
+        full = scm().queries.run(t["tenantId"], run_id) if out["events"] or out["final"] else None
+        profile = scm().registry.profile(t["tenantId"], full["agent"]["code"]) if full and full["final"] else None
     except ApiError as e:
         return jsonify({"error": e.code, "message": str(e)}), e.status
     from markupsafe import escape
 
     status_html = f'<span class="scm-status scm-status-{escape(out["status"])}">{escape(out["status"])}</span>'
     children = "".join(render_template("ui/_child.html", c=c) for c in out["children"])
-    resp = jsonify({"status": out["status"], "final": out["final"], "waiting": out["status"].startswith("WAITING"),
+    panels = {}
+    if full:
+        panels = {"checkpoints": full["checkpoints"], "attempts": full["attempts"], "toolsHtml": render_template("ui/_run_tools.html", r=full)}
+        if full["final"]:           # whole panel: end time, no cancel form, "give another task"
+            panels["infoHtml"] = render_template("ui/_run_info.html", r=full, **_run_actions(full, profile))
+    resp = jsonify({**panels, "status": out["status"], "final": out["final"], "waiting": out["status"].startswith("WAITING"),
                     "lastSeq": out["events"][-1]["seq"] if out["events"] else _int("after"), "steps": out["steps"],
                     "tokens": f'{(out["inputTokens"] or 0) + (out["outputTokens"] or 0):,}', "statusHtml": status_html,
                     "eventsHtml": render_template("ui/_events.html", events=out["events"]) if out["events"] else "",

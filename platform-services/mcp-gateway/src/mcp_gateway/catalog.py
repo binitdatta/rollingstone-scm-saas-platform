@@ -104,10 +104,12 @@ TOOLS: list[ToolSpec] = [
              "One purchase order by its number: status, supplier, ship-to facility, lines with ordered/received quantities, "
              "approvals.", READ, (("purchase-order", "read", "tenant"),)),
     ToolSpec("procurement", "list_purchase_orders", "Purchase orders",
-             "Purchase orders filtered by status, supplier, buyer or a search text, newest first. Paged.", READ,
+             "Purchase orders filtered by status, supplier, buyer, item or a search text, newest first. Give item to find every order "
+             "with that item on a line, DRAFT and APPROVED ones included (those are not in expected receipts yet). Paged.", READ,
              (("purchase-order", "read", "tenant"),)),
     ToolSpec("procurement", "list_expected_receipts", "Expected receipts",
-             "Open purchase order lines expected to arrive, by facility and an expected-date window. Paged.", READ,
+             "Open deliveries of orders the supplier already has, by facility, item and an expected-date window. Paged. totals gives, per "
+             "item on the page, the open quantity over all matching deliveries: use it, do not add up the rows.", READ,
              (("expected-receipt", "read", "tenant"),)),
     ToolSpec("procurement", "propose_purchase_order", "Propose a purchase order",
              "Proposes a purchase order (supplier, ship-to facility, need-by date, 1-50 lines of item, quantity, unit) with your "

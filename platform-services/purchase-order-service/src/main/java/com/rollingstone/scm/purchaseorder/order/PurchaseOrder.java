@@ -149,13 +149,18 @@ public class PurchaseOrder extends GovernedEntity {
 
         boolean existsByTenantIdAndPoNumber(String tenantId, String poNumber);
 
+        /** {@code q} matches the order number, the supplier, or an item code or supplier SKU on one of the order's lines. */
         @Query("""
                 select p from PurchaseOrder p where p.tenantId = :tenantId and (:status is null or p.status = :status)
                   and (:supplier is null or p.supplierRef = :supplier) and (:buyer is null or lower(p.buyerSubject) like :buyer)
-                  and (:q is null or lower(p.poNumber) like :q or lower(p.supplierRef) like :q)
+                  and (:item is null or exists (select 1 from PurchaseOrderLine i where i.tenantId = p.tenantId and i.poId = p.id
+                       and i.itemRef = :item))
+                  and (:q is null or lower(p.poNumber) like :q or lower(p.supplierRef) like :q
+                       or exists (select 1 from PurchaseOrderLine l where l.tenantId = p.tenantId and l.poId = p.id
+                                  and (lower(l.itemRef) like :q or lower(l.supplierItemRef) like :q)))
                 order by p.id desc""")
         Page<PurchaseOrder> search(@Param("tenantId") String tenantId, @Param("status") Status status, @Param("supplier") String supplier,
-                                   @Param("buyer") String buyer, @Param("q") String q, Pageable pageable);
+                                   @Param("buyer") String buyer, @Param("item") String item, @Param("q") String q, Pageable pageable);
 
         long countByTenantIdAndStatus(String tenantId, Status status);
 

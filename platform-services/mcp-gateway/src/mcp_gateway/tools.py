@@ -220,19 +220,23 @@ def build_servers(gw: Gateway, settings: Settings, verifier: McpTokenVerifier) -
     @tool("procurement", "list_purchase_orders")
     async def list_purchase_orders(ctx: Context, status: Code | None = opt("PO status, e.g. DRAFT, APPROVED, ISSUED, RECEIVED"),
                                    supplier: Code | None = opt("Supplier code"), buyer: Annotated[str | None, Field(max_length=100)] = opt("Buyer"),
-                                   q: Search = None, page: Page = 0, size: Size = 25) -> dict[str, Any]:
-        p = {"status": status, "supplier": supplier, "buyer": buyer, "q": q, "page": page, "size": size}
+                                   item: Code | None = opt("Item code: only orders with this item on a line"),
+                                   q: Annotated[str | None, Field(max_length=100, description="Part of an order number, supplier code, "
+                                                                                              "item code or supplier SKU")] = None,
+                                   page: Page = 0, size: Size = 25) -> dict[str, Any]:
+        p = {"status": status, "supplier": supplier, "buyer": buyer, "item": item, "q": q, "page": page, "size": size}
         return await gw.read(ctx, "procurement", "list_purchase_orders", p, "/api/v1/purchase-orders", p)
 
     @tool("procurement", "list_expected_receipts")
     async def list_expected_receipts(ctx: Context, facility: Code | None = opt("Ship-to facility code"),
+                                     item: Code | None = opt("Item code"),
                                      from_date: dt.date | None = opt("Expected from (YYYY-MM-DD)"),
                                      to_date: dt.date | None = opt("Expected to (YYYY-MM-DD)"),
                                      page: Page = 0, size: Size = 25) -> dict[str, Any]:
-        args = {"facility": facility, "from_date": from_date and from_date.isoformat(), "to_date": to_date and to_date.isoformat(),
+        args = {"facility": facility, "item": item, "from_date": from_date and from_date.isoformat(), "to_date": to_date and to_date.isoformat(),
                 "page": page, "size": size}
         return await gw.read(ctx, "procurement", "list_expected_receipts", args, "/api/v1/expected-receipts",
-                             {"facility": facility, "from": args["from_date"], "to": args["to_date"], "page": page, "size": size})
+                             {"facility": facility, "item": item, "from": args["from_date"], "to": args["to_date"], "page": page, "size": size})
 
     @tool("procurement", "propose_purchase_order")
     async def propose_purchase_order(supplier: Annotated[Code, Field(description="Supplier code")],

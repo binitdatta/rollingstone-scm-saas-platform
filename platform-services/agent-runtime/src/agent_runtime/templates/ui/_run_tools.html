@@ -1,0 +1,7 @@
+{#- The tool calls of a run. Rendered into the run page and, by /ui/runs/<id>/live.json, for the live view's polling. -#}
+{% import "macros.html" as m %}{% if r.toolCalls %}
+<div class="card"><div class="card-header fw-semibold"><i class="bi bi-plug me-1"></i>Tool calls</div>
+    <div class="tc-table-wrap"><table class="table table-tc table-sm align-middle mb-0"><tbody>
+    {% for t in r.toolCalls %}<tr><td><span class="scm-tool {{ 'is-proposal' if t.proposalId }}">{{ t.tool }}</span></td><td>{{ m.status(t.status) }}</td><td class="text-end small">{{ t.latencyMs }} ms</td></tr>{% endfor %}
+    </tbody></table></div></div>
+{% endif %}

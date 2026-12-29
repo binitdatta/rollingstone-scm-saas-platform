@@ -1623,6 +1623,231 @@
      ]
     },
     {
+     "name": "Orders with an item on a line (item=)",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tViewer}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/purchase-orders?item=milk-whole-1l&supplier=SUP-PRAIRIE&size=100"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "pm.test(\"PO-DEMO-0002 has MILK-WHOLE-1L\", () => pm.expect(j.content.some(o => o.poNumber === \"PO-DEMO-0002\")).to.be.true);"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "The search text finds items too (q=)",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tViewer}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/purchase-orders?q=milk-whole&supplier=SUP-PRAIRIE&size=100"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "pm.test(\"found by a part of the item code\", () => pm.expect(j.content.some(o => o.poNumber === \"PO-DEMO-0002\")).to.be.true);"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "The item search shows drafts, which expected receipts do not",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tViewer}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/purchase-orders?item=COLA-330-CAN&status=DRAFT&size=100"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "pm.test(\"PO-DEMO-0001 is a draft for it\", () => pm.expect(j.content.some(o => o.poNumber === \"PO-DEMO-0001\") && j.content.every(o => o.status === \"DRAFT\")).to.be.true);"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "No order has an unknown item",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tViewer}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/purchase-orders?item=NO-SUCH-ITEM"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "pm.test(\"j.totalElements = 0\", () => pm.expect(Number(j.totalElements)).to.eql(0));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Expected receipts of one item, with the total",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tRecv}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/expected-receipts?facility=DC-CHI&item=COLA-330-CAN&size=100"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "pm.test(\"only that item\", () => pm.expect(j.content.length > 0 && j.content.every(e => e.itemCode === \"COLA-330-CAN\")).to.be.true);",
+         "pm.test(\"j.totalPages = 1\", () => pm.expect(Number(j.totalPages)).to.eql(1));",
+         "pm.test(\"j.totals.length = 1\", () => pm.expect(Number(j.totals.length)).to.eql(1));",
+         "pm.test(\"every delivery counted\", () => pm.expect(j.totals[0].deliveries === j.totalElements).to.be.true);",
+         "pm.test(\"the total is the sum of the rows\", () => pm.expect(Number(j.totals[0].openBaseQty) === j.content.reduce((a, e) => a + Number(e.openBaseQty), 0)).to.be.true);",
+         "pm.variables.set(\"colaOpen\", String(j.totals[0].openBaseQty));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "The total covers all pages, not the page",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tRecv}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/expected-receipts?facility=DC-CHI&item=COLA-330-CAN&size=1"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "pm.test(\"j.content.length = 1\", () => pm.expect(Number(j.content.length)).to.eql(1));",
+         "pm.test(\"same total with one row per page\", () => pm.expect(Number(j.totals[0].openBaseQty) === Number(pm.variables.get(\"colaOpen\"))).to.be.true);",
+         "pm.test(\"every delivery counted\", () => pm.expect(j.totals[0].deliveries === j.totalElements).to.be.true);"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Nothing expected of an unknown item",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tRecv}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/expected-receipts?item=NO-SUCH-ITEM"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "pm.test(\"j.totalElements = 0\", () => pm.expect(Number(j.totalElements)).to.eql(0));",
+         "pm.test(\"j.totals.length = 0\", () => pm.expect(Number(j.totals.length)).to.eql(0));"
+        ]
+       }
+      }
+     ]
+    },
+    {
      "name": "Demo draft PO-DEMO-0001",
      "request": {
       "method": "GET",

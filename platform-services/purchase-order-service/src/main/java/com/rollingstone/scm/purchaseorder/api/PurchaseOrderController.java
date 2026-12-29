@@ -25,6 +25,7 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import com.rollingstone.scm.purchaseorder.common.web.ETags;
 import com.rollingstone.scm.purchaseorder.common.web.PageResponse;
 import com.rollingstone.scm.purchaseorder.engine.CommandRunner;
+import com.rollingstone.scm.purchaseorder.engine.ExpectedReceipts;
 import com.rollingstone.scm.purchaseorder.engine.OrderControlService;
 import com.rollingstone.scm.purchaseorder.engine.OrderQueries;
 import com.rollingstone.scm.purchaseorder.engine.OrderRequests.AckBody;
@@ -77,12 +78,14 @@ public class PurchaseOrderController {
     }
 
     @GetMapping("/purchase-orders")
-    @Operation(summary = "Purchase orders, newest first. status: DRAFT, PENDING_APPROVAL, APPROVED, ISSUED, ACKNOWLEDGED, PARTIALLY_RECEIVED, RECEIVED, CLOSED, CANCELLED")
+    @Operation(summary = "Purchase orders, newest first. status: DRAFT, PENDING_APPROVAL, APPROVED, ISSUED, ACKNOWLEDGED, PARTIALLY_RECEIVED, RECEIVED, CLOSED, CANCELLED. "
+            + "item: exact item code on a line. q: part of an order number, supplier, item code or supplier SKU")
     public PageResponse<Map<String, Object>> list(@RequestParam(required = false) String status, @RequestParam(required = false) String supplier,
-                                                  @RequestParam(required = false) String buyer, @RequestParam(required = false) String q,
+                                                  @RequestParam(required = false) String buyer, @RequestParam(required = false) String item,
+                                                  @RequestParam(required = false) String q,
                                                   @RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "25") int size,
                                                   @RequestHeader(value = TENANT, required = false) String tenant) {
-        return queries.list(tenant, status, supplier, buyer, q, page, size);
+        return queries.list(tenant, status, supplier, buyer, item, q, page, size);
     }
 
     @GetMapping("/purchase-orders/awaiting-my-approval")
@@ -105,13 +108,14 @@ public class PurchaseOrderController {
     }
 
     @GetMapping("/expected-receipts")
-    @Operation(summary = "Open deliveries of issued orders by facility and due date (confirmed or requested): what receiving should expect")
-    public PageResponse<Map<String, Object>> expected(@RequestParam(required = false) String facility,
-                                                      @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
-                                                      @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
-                                                      @RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "25") int size,
-                                                      @RequestHeader(value = TENANT, required = false) String tenant) {
-        return queries.expected(tenant, facility, from, to, page, size);
+    @Operation(summary = "Open deliveries of issued orders by facility, item and due date (confirmed or requested): what receiving should expect. "
+            + "totals: open quantity per item on the page, over every matching delivery")
+    public ExpectedReceipts expected(@RequestParam(required = false) String facility, @RequestParam(required = false) String item,
+                                     @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+                                     @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
+                                     @RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "25") int size,
+                                     @RequestHeader(value = TENANT, required = false) String tenant) {
+        return queries.expected(tenant, facility, item, from, to, page, size);
     }
 
     // ------------------------------------------------------------------ create and edit

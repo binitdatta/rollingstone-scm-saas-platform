@@ -19,25 +19,8 @@
         </div></div>
     </div>
     <div class="col-lg-4">
-        <div class="card mb-3"><div class="card-header fw-semibold"><i class="bi bi-info-circle me-1"></i>This run</div><div class="card-body small">
-            <dl class="scm-kv">
-                <dt>Run id</dt><dd class="scm-hash">{{ r.runId }}</dd>
-                <dt>Status</dt><dd id="runStatus2">{{ m.status(r.status) }}</dd>
-                <dt>Given by</dt><dd>{{ r.initiator }} ({{ 'a colleague' if r.trigger == 'COLLEAGUE' else 'a person' }})</dd>
-                <dt>Employee version</dt><dd>v{{ r.agentVersion }}</dd>
-                <dt>Steps</dt><dd><span id="runSteps">{{ r.steps or 0 }}</span> of {{ r.maxSteps }}</dd>
-                <dt>Tokens</dt><dd><span id="runTokens">{{ '{:,}'.format((r.inputTokens or 0) + (r.outputTokens or 0)) }}</span></dd>
-                <dt>Started</dt><dd>{{ m.ts(r.startedAt) }}</dd>
-                <dt>Ended</dt><dd>{{ m.ts(r.endedAt) }}</dd>
-                <dt>Correlation</dt><dd class="scm-hash">{{ r.correlationId }}</dd>
-                <dt>Checkpoints</dt><dd>{{ r.checkpoints }} (LangGraph state, in MySQL) · {{ r.attempts }} worker attempt(s)</dd>
-            </dl>
-            {% if may_cancel %}
-            <form method="post" action="/ui/runs/{{ r.runId }}/cancel" class="mt-2"><input type="hidden" name="_csrf" value="{{ csrf }}">
-                <div class="input-group input-group-sm"><input class="form-control" name="reason" maxlength="500" placeholder="Why cancel? (optional)" aria-label="Why cancel">
-                <button class="btn btn-outline-danger" type="submit">Cancel the run</button></div></form>
-            {% endif %}
-            {% if r.final and may_assign and r.trigger == 'PERSON' %}<a class="btn btn-sm btn-primary mt-2" href="/ui/chat/{{ r.agent.code }}"><i class="bi bi-chat-dots me-1"></i>Give {{ r.agent.name }} another task</a>{% endif %}
+        <div class="card mb-3"><div class="card-header fw-semibold"><i class="bi bi-info-circle me-1"></i>This run</div><div class="card-body small" id="runInfo">
+            {% include "ui/_run_info.html" %}
         </div></div>
         <div class="card mb-3"><div class="card-header fw-semibold"><i class="bi bi-diagram-2 me-1"></i>Colleagues asked</div><div class="card-body small" id="children">
             {% for c in r.children %}<div class="mb-2">{{ m.who(c.agent) }} {{ m.status(c.status) }}<div><a href="/ui/runs/{{ c.runId }}">{{ c.taskTitle }}</a></div></div>
@@ -52,12 +35,7 @@
             </ol>
             <div class="mt-2">This loop is a LangGraph state graph; every step is checkpointed, so a run survives a restart.</div>
         </div></div>
-        {% if r.toolCalls %}
-        <div class="card"><div class="card-header fw-semibold"><i class="bi bi-plug me-1"></i>Tool calls</div>
-            <div class="tc-table-wrap"><table class="table table-tc table-sm align-middle mb-0"><tbody>
-            {% for t in r.toolCalls %}<tr><td><span class="scm-tool {{ 'is-proposal' if t.proposalId }}">{{ t.tool }}</span></td><td>{{ m.status(t.status) }}</td><td class="text-end small">{{ t.latencyMs }} ms</td></tr>{% endfor %}
-            </tbody></table></div></div>
-        {% endif %}
+        <div id="toolCalls">{% include "ui/_run_tools.html" %}</div>
     </div>
 </div>
 {% endblock %}

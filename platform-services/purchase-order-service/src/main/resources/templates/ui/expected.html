@@ -3,7 +3,7 @@
       layout:decorate="~{layout/main}">
 <head><title>Expected receipts</title></head>
 <body>
-<header layout:fragment="band" th:replace="~{fragments/components :: band('Expected receipts', 'bi-calendar-check', 'Open deliveries of orders with the supplier, by facility and due date (confirmed by the supplier, else requested). What receiving should expect.')}"></header>
+<header layout:fragment="band" th:replace="~{fragments/components :: band('Expected receipts', 'bi-calendar-check', 'Open deliveries of orders with the supplier, by facility, item and due date (confirmed by the supplier, else requested). What receiving should expect.')}"></header>
 <div layout:fragment="content">
     <div th:replace="~{fragments/components :: scope}"></div>
     <div class="card mb-3">
@@ -11,12 +11,31 @@
             <form class="row g-2 align-items-end scm-filter" method="get" th:action="@{/ui/expected-receipts}">
                 <div class="col-md-3"><label class="form-label" for="facility">Facility</label>
                     <input class="form-control form-control-sm" id="facility" name="facility" th:value="${facility}" placeholder="DC-CHI"></div>
-                <div class="col-md-3"><label class="form-label" for="from">Due from</label>
+                <div class="col-md-3"><label class="form-label" for="item">Item code</label>
+                    <input class="form-control form-control-sm" id="item" name="item" th:value="${item}" placeholder="COLA-330-CAN"></div>
+                <div class="col-md-2"><label class="form-label" for="from">Due from</label>
                     <input class="form-control form-control-sm" type="date" id="from" name="from" th:value="${from}"></div>
-                <div class="col-md-3"><label class="form-label" for="to">Due to</label>
+                <div class="col-md-2"><label class="form-label" for="to">Due to</label>
                     <input class="form-control form-control-sm" type="date" id="to" name="to" th:value="${to}"></div>
-                <div class="col-md-3"><button class="btn btn-sm btn-primary" type="submit"><i class="bi bi-funnel me-1"></i>Filter</button></div>
+                <div class="col-md-2"><button class="btn btn-sm btn-primary" type="submit"><i class="bi bi-funnel me-1"></i>Filter</button></div>
             </form>
+        </div>
+    </div>
+    <div class="card mb-3" th:if="${!#lists.isEmpty(page.totals())}">
+        <div class="card-header fw-semibold"><i class="bi bi-calculator me-1"></i>Still to arrive, per item</div>
+        <div class="tc-table-wrap">
+            <table class="table table-tc table-sm align-middle mb-0">
+                <thead><tr><th>Item</th><th class="text-end">Deliveries</th><th class="text-end">Open</th><th class="text-end">Base units</th><th>Due</th></tr></thead>
+                <tbody>
+                <tr th:each="t : ${page.totals()}">
+                    <td class="small" th:text="${t.itemCode()}">ITEM</td>
+                    <td class="text-end tc-num" th:text="${t.deliveries()}">0</td>
+                    <td class="text-end tc-num"><div th:each="u : ${t.openQtyByUom()}" th:text="|${u.value} ${u.key}|">0 CS24</div></td>
+                    <td class="text-end tc-num fw-semibold" th:text="${t.openBaseQty()}">0</td>
+                    <td class="tc-num small" th:text="${t.firstDueDate().equals(t.lastDueDate())} ? ${t.firstDueDate()} : |${t.firstDueDate()} to ${t.lastDueDate()}|">2027-01-08</td>
+                </tr>
+                </tbody>
+            </table>
         </div>
     </div>
     <div class="card">
@@ -41,7 +60,7 @@
             </table>
         </div>
     </div>
-    <div th:replace="~{fragments/components :: apager(${page}, ${'/ui/expected-receipts?facility=' + (facility ?: '') + '&from=' + (from ?: '') + '&to=' + (to ?: '')})}"></div>
+    <div th:replace="~{fragments/components :: apager(${page}, ${'/ui/expected-receipts?facility=' + (facility ?: '') + '&item=' + (item ?: '') + '&from=' + (from ?: '') + '&to=' + (to ?: '')})}"></div>
 </div>
 </body>
 </html>

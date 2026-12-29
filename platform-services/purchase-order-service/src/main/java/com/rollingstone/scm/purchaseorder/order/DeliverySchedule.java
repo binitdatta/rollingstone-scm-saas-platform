@@ -103,6 +103,10 @@ public class DeliverySchedule extends GovernedEntity {
 
     public BigDecimal openQty() { return scheduledQty.subtract(cancelledQty).subtract(receivedQty).max(BigDecimal.ZERO); }
 
+    /** What is still to arrive of one item in one unit of measure. */
+    public record OpenTotal(String itemCode, String uomCode, Long deliveries, BigDecimal openQty, BigDecimal openBaseQty,
+                            LocalDate firstDueDate, LocalDate lastDueDate) { }
+
     public interface Repository extends GovernedRepository<DeliverySchedule> {
         List<DeliverySchedule> findByTenantIdAndPoIdOrderByPoLineIdAscScheduleNumberAsc(String tenantId, Long poId);
 
@@ -113,11 +117,31 @@ public class DeliverySchedule extends GovernedEntity {
                 select s from DeliverySchedule s, PurchaseOrder p where s.tenantId = :tenantId and p.id = s.poId
                   and p.status in :statuses and s.status in :open
                   and (:facility is null or s.destinationFacilityRef = :facility)
+                  and (:item is null or exists (select 1 from PurchaseOrderLine l where l.id = s.poLineId and l.itemRef = :item))
                   and (:from is null or coalesce(s.confirmedDeliveryDate, s.requestedDeliveryDate) >= :from)
                   and (:to is null or coalesce(s.confirmedDeliveryDate, s.requestedDeliveryDate) <= :to)
                 order by coalesce(s.confirmedDeliveryDate, s.requestedDeliveryDate), s.poId, s.poLineId, s.scheduleNumber""")
         Page<DeliverySchedule> expected(@Param("tenantId") String tenantId, @Param("statuses") Collection<PurchaseOrder.Status> statuses,
                                         @Param("open") Collection<Status> open, @Param("facility") String facility,
-                                        @Param("from") LocalDate from, @Param("to") LocalDate to, Pageable pageable);
+                                        @Param("item") String item, @Param("from") LocalDate from, @Param("to") LocalDate to,
+                                        Pageable pageable);
+
+        /** The sums of {@link #expected} per item and unit, over every matching delivery (not one page of them). */
+        @Query("""
+                select new com.rollingstone.scm.purchaseorder.order.DeliverySchedule$OpenTotal(l.itemRef, l.uomCode, count(s),
+                       sum(s.scheduledQty - s.cancelledQty - s.receivedQty),
+                       sum((s.scheduledQty - s.cancelledQty - s.receivedQty) * l.baseUnitsPerUom),
+                       min(coalesce(s.confirmedDeliveryDate, s.requestedDeliveryDate)), max(coalesce(s.confirmedDeliveryDate, s.requestedDeliveryDate)))
+                from DeliverySchedule s, PurchaseOrder p, PurchaseOrderLine l
+                where s.tenantId = :tenantId and p.id = s.poId and l.id = s.poLineId
+                  and p.status in :statuses and s.status in :open and l.itemRef in :items
+                  and s.scheduledQty - s.cancelledQty - s.receivedQty > 0
+                  and (:facility is null or s.destinationFacilityRef = :facility)
+                  and (:from is null or coalesce(s.confirmedDeliveryDate, s.requestedDeliveryDate) >= :from)
+                  and (:to is null or coalesce(s.confirmedDeliveryDate, s.requestedDeliveryDate) <= :to)
+                group by l.itemRef, l.uomCode order by l.itemRef, l.uomCode""")
+        List<OpenTotal> expectedTotals(@Param("tenantId") String tenantId, @Param("statuses") Collection<PurchaseOrder.Status> statuses,
+                                       @Param("open") Collection<Status> open, @Param("items") Collection<String> items,
+                                       @Param("facility") String facility, @Param("from") LocalDate from, @Param("to") LocalDate to);
     }
 }
