@@ -82,6 +82,13 @@ def _refresh(store: dict) -> bool:
         return False
 
 
+def _end_session() -> None:
+    with _LOCK:
+        SESSIONS.pop(session.get("sid"), None)
+    session.clear()
+    g.actor = g.store = None
+
+
 @bp.before_app_request
 def load_user():
     g.actor = None
@@ -93,9 +100,7 @@ def load_user():
     if store and store.get("claims"):
         # 60 s of margin: an approval exchanges this token and then calls the domain service with the new one.
         if store["exp"] - 60 < time.time() and not _refresh(store):
-            with _LOCK:
-                SESSIONS.pop(sid, None)
-            session.clear()
+            _end_session()
             return
         g.store = store
         g.actor = Actor.from_claims(store["claims"])
@@ -406,6 +411,11 @@ def decide(approval_id, decision):
     if decision == "comment":
         scm().inbox.comment(t["tenantId"], approval_id, g.actor, request.form.get("comment", ""), _corr())
         flash("success", "Comment added.")
+    elif not _refresh(g.store):
+        # Signed out in another service: Keycloak ended the session, this page does not know it yet. Ask before the
+        # decision is recorded; afterwards the approval would stand while carrying it out is refused.
+        _end_session()
+        return _page_expired()
     elif decision == "retry":
         _outcome_flash(scm().inbox.retry(t["tenantId"], approval_id, g.actor, g.store.get("access_token"), _corr()), "Retried")
     else:

@@ -79,7 +79,7 @@ def create_flask(ctx: Context) -> Flask:
     @app.after_request
     def headers(resp):
         resp.headers.setdefault("X-Content-Type-Options", "nosniff")
-        resp.headers.setdefault("Referrer-Policy", "no-referrer")
+        resp.headers.setdefault("Referrer-Policy", "same-origin")
         resp.headers.setdefault("X-Frame-Options", "DENY")
         if resp.mimetype == "text/html":
             resp.headers["Content-Security-Policy"] = csp

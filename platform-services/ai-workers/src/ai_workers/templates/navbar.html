@@ -7,11 +7,12 @@
         <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#scmNav"
                 aria-controls="scmNav" aria-expanded="false" aria-label="Toggle navigation"><span class="navbar-toggler-icon"></span></button>
         <div class="collapse navbar-collapse" id="scmNav">
-            {% if actor %}
+            {% if actor and w %}
             <ul class="navbar-nav me-auto gap-xl-1">
-                <li class="nav-item"><a class="nav-link {{ active('/ui/dashboard') }}" href="/ui/dashboard"><i class="bi bi-speedometer2 me-1"></i>Overview</a></li>
-                <li class="nav-item"><a class="nav-link {{ active('/ui/cases') }}" href="/ui/cases?status=ALL_OPEN"><i class="bi bi-folder2-open me-1"></i>Cases</a></li>
-                <li class="nav-item"><a class="nav-link {{ active('/ui/watch') }}" href="/ui/watch"><i class="bi bi-binoculars me-1"></i>What Kai watches</a></li>
+                <li class="nav-item"><a class="nav-link {{ active('/ui/dashboard') }}" href="/ui/dashboard?worker={{ w.code }}"><i class="bi bi-speedometer2 me-1"></i>Overview</a></li>
+                <li class="nav-item"><a class="nav-link {{ active('/ui/cases') }}" href="/ui/cases?worker={{ w.code }}&amp;status=ALL_OPEN"><i class="bi bi-folder2-open me-1"></i>Cases</a></li>
+                <li class="nav-item"><a class="nav-link {{ active('/ui/watch') }}" href="/ui/watch?worker={{ w.code }}"><i class="bi bi-binoculars me-1"></i>What {{ w.name }} watches</a></li>
+                {% if w.code == 'buyer' %}<li class="nav-item"><a class="nav-link {{ active('/ui/levels') }}" href="/ui/levels"><i class="bi bi-sliders me-1"></i>Reorder levels</a></li>{% endif %}
                 {% if actor.is_staff %}
                 <li class="nav-item"><a class="nav-link {{ active('/ui/tenants') }}" href="/ui/tenants"><i class="bi bi-buildings me-1"></i>Tenants</a></li>
                 {% endif %}
@@ -23,11 +24,16 @@
                         <li><hr class="dropdown-divider"></li>
                         <li><h6 class="dropdown-header">Where people act</h6></li>
                         <li><a class="dropdown-item" href="{{ ui['approval-inbox'] }}/ui/requests" target="_blank" rel="noopener"><i class="bi bi-inboxes"></i>Approval inbox</a></li>
+                        {% if w.code == 'buyer' %}
+                        <li><a class="dropdown-item" href="{{ ui['purchase-order-service'] }}/ui/orders" target="_blank" rel="noopener"><i class="bi bi-receipt"></i>Purchase orders</a></li>
+                        <li><a class="dropdown-item" href="{{ ui['supplier-service'] }}/" target="_blank" rel="noopener"><i class="bi bi-truck"></i>Suppliers</a></li>
+                        {% else %}
                         <li><a class="dropdown-item" href="{{ ui['inventory-service'] }}/ui/counts" target="_blank" rel="noopener"><i class="bi bi-clipboard-check"></i>Inventory: counts</a></li>
                         <li><a class="dropdown-item" href="{{ ui['inventory-service'] }}/ui/adjustments" target="_blank" rel="noopener"><i class="bi bi-plus-slash-minus"></i>Inventory: corrections</a></li>
+                        {% endif %}
                         <li><hr class="dropdown-divider"></li>
                         <li><h6 class="dropdown-header">What the AI did</h6></li>
-                        <li><a class="dropdown-item" href="{{ ui['agent-runtime'] }}/ui/agents/inventory-controller" target="_blank" rel="noopener"><i class="bi bi-robot"></i>Kai at AI employees</a></li>
+                        <li><a class="dropdown-item" href="{{ ui['agent-runtime'] }}/ui/agents/{{ w.code }}" target="_blank" rel="noopener"><i class="bi bi-robot"></i>{{ w.name }} at AI employees</a></li>
                         <li><a class="dropdown-item" href="{{ ui['ai-audit'] }}/ui/runs" target="_blank" rel="noopener"><i class="bi bi-shield-check"></i>AI audit (runs, cost)</a></li>
                     </ul>
                 </li>

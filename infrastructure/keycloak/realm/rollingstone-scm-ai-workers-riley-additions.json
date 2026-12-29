@@ -1,0 +1,317 @@
+{
+  "realm": "rollingstone-scm",
+  "ifResourceExists": "OVERWRITE",
+  "clients": [
+    {
+      "clientId": "scm-mcp-gateway",
+      "name": "MCP Gateway",
+      "description": "MCP gateway: audience of /mcp/* and /api/v1; requester client of standard token exchange (agent token -> token for inventory, order-management or purchase-order, one audience at a time)",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "${SCM_MCP_GATEWAY_CLIENT_SECRET}",
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
+      "frontchannelLogout": false,
+      "fullScopeAllowed": true,
+      "attributes": {
+        "standard.token.exchange.enabled": "true",
+        "access.token.lifespan": "300"
+      },
+      "protocolMappers": [
+        {
+          "name": "audience scm-inventory-service",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.client.audience": "scm-inventory-service",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
+        },
+        {
+          "name": "audience scm-order-management-service",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.client.audience": "scm-order-management-service",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
+        },
+        {
+          "name": "audience scm-purchase-order-service",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.client.audience": "scm-purchase-order-service",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
+        },
+        {
+          "name": "audience scm-supplier-service",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.client.audience": "scm-supplier-service",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
+        }
+      ],
+      "defaultClientScopes": [
+        "basic",
+        "acr",
+        "scm-claims"
+      ],
+      "optionalClientScopes": []
+    },
+    {
+      "clientId": "scm-ai-workers-procurement-acme",
+      "name": "scm-ai-workers-procurement-acme",
+      "description": "Service identity of ai-workers for Riley in ACME",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "${SCM_AI_WORKERS_PROCUREMENT_ACME_SECRET}",
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true,
+      "frontchannelLogout": false,
+      "fullScopeAllowed": true,
+      "attributes": {
+        "access.token.lifespan": "300"
+      },
+      "protocolMappers": [
+        {
+          "name": "audience scm-inventory-service",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.client.audience": "scm-inventory-service",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
+        },
+        {
+          "name": "audience scm-purchase-order-service",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.client.audience": "scm-purchase-order-service",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
+        },
+        {
+          "name": "audience scm-supplier-service",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.client.audience": "scm-supplier-service",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
+        },
+        {
+          "name": "audience scm-agent-runtime",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.client.audience": "scm-agent-runtime",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
+        }
+      ],
+      "defaultClientScopes": [
+        "basic",
+        "acr",
+        "service_account",
+        "scm-claims"
+      ],
+      "optionalClientScopes": []
+    },
+    {
+      "clientId": "scm-ai-workers-procurement-globex",
+      "name": "scm-ai-workers-procurement-globex",
+      "description": "Service identity of ai-workers for Riley in GLOBEX",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "${SCM_AI_WORKERS_PROCUREMENT_GLOBEX_SECRET}",
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true,
+      "frontchannelLogout": false,
+      "fullScopeAllowed": true,
+      "attributes": {
+        "access.token.lifespan": "300"
+      },
+      "protocolMappers": [
+        {
+          "name": "audience scm-inventory-service",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.client.audience": "scm-inventory-service",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
+        },
+        {
+          "name": "audience scm-purchase-order-service",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.client.audience": "scm-purchase-order-service",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
+        },
+        {
+          "name": "audience scm-supplier-service",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.client.audience": "scm-supplier-service",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
+        },
+        {
+          "name": "audience scm-agent-runtime",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.client.audience": "scm-agent-runtime",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
+        }
+      ],
+      "defaultClientScopes": [
+        "basic",
+        "acr",
+        "service_account",
+        "scm-claims"
+      ],
+      "optionalClientScopes": []
+    },
+    {
+      "clientId": "scm-test-aiworkers-acme-buyer",
+      "name": "scm-test-aiworkers-acme-buyer",
+      "description": "NON-PRODUCTION API test identity: ACME buyer: reorder points, looks, asks again",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "${SCM_TEST_AIWORKERS_ACME_BUYER_SECRET}",
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true,
+      "frontchannelLogout": false,
+      "fullScopeAllowed": true,
+      "attributes": {
+        "access.token.lifespan": "300"
+      },
+      "protocolMappers": [
+        {
+          "name": "audience scm-ai-workers",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.client.audience": "scm-ai-workers",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
+        }
+      ],
+      "defaultClientScopes": [
+        "basic",
+        "acr",
+        "service_account",
+        "scm-claims"
+      ],
+      "optionalClientScopes": []
+    }
+  ],
+  "users": [
+    {
+      "username": "service-account-scm-ai-workers-procurement-acme",
+      "enabled": true,
+      "serviceAccountClientId": "scm-ai-workers-procurement-acme",
+      "realmRoles": [
+        "ai-work-dispatcher",
+        "tenant-viewer"
+      ],
+      "attributes": {
+        "tenant_id": [
+          "7c9e6679-7425-40de-944b-e07fc1f90ae7"
+        ]
+      }
+    },
+    {
+      "username": "service-account-scm-ai-workers-procurement-globex",
+      "enabled": true,
+      "serviceAccountClientId": "scm-ai-workers-procurement-globex",
+      "realmRoles": [
+        "ai-work-dispatcher",
+        "tenant-viewer"
+      ],
+      "attributes": {
+        "tenant_id": [
+          "3f2b8e1a-5d4c-4b9a-8e7f-1a2b3c4d5e6f"
+        ]
+      }
+    },
+    {
+      "username": "service-account-scm-test-aiworkers-acme-buyer",
+      "enabled": true,
+      "serviceAccountClientId": "scm-test-aiworkers-acme-buyer",
+      "realmRoles": [
+        "procurement-buyer"
+      ],
+      "attributes": {
+        "tenant_id": [
+          "7c9e6679-7425-40de-944b-e07fc1f90ae7"
+        ]
+      }
+    }
+  ]
+}

@@ -98,6 +98,12 @@ def propose(web, command: str, payload: dict, tenant: str = ACME) -> str:
     return approval
 
 
+@pytest.fixture(autouse=True)
+def keycloak_knows_the_session(monkeypatch):
+    """No Keycloak in these tests: every session is alive there, except in the test that ends one."""
+    monkeypatch.setattr(ui, "_refresh", lambda store: True)
+
+
 def signed_in(web, who: str):
     """A browser session of `who`, as the OIDC callback would leave it."""
     sid = secrets.token_urlsafe(16)
@@ -215,6 +221,20 @@ def test_approve_and_reject_from_the_page(web):
     assert "REJECTED" in c.get(f"/ui/requests/{a2}").data.decode()
     c.post(f"/ui/requests/{a2}/comment", data={"_csrf": csrf, "comment": "Closed after the call"})
     assert "Closed after the call" in c.get(f"/ui/requests/{a2}").data.decode()
+
+
+def test_a_person_who_signed_out_elsewhere_decides_nothing(web, monkeypatch):
+    a = propose(web, "order.hold.place", hold_payload("SO-P3"))
+    c, csrf = signed_in(web, "acme.orders")
+    h = re.search(r'name="actionHash" value="([0-9a-f]{64})"', c.get(f"/ui/requests/{a}").data.decode()).group(1)
+    monkeypatch.setattr(ui, "_refresh", lambda store: False)
+    calls = len(web["exchanger"].calls)
+    r = c.post(f"/ui/requests/{a}/approve", data={"_csrf": csrf, "actionHash": h}, headers={"Referer": f"http://localhost/ui/requests/{a}"})
+    assert r.status_code == 403 and "Nothing was saved" in r.text and f'href="/ui/requests/{a}"' in r.text
+    assert c.get(f"/ui/requests/{a}").status_code == 302 and len(web["exchanger"].calls) == calls               # sign in again
+    monkeypatch.setattr(ui, "_refresh", lambda store: True)
+    again, _ = signed_in(web, "acme.orders")
+    assert "PENDING" in again.get(f"/ui/requests/{a}").text
 
 
 def test_policy_form_saves_a_version(web):

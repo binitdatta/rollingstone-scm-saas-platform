@@ -1,8 +1,9 @@
 """REST API /api/v1 (bearer tokens with audience scm-ai-workers): the cases of the AI workers and what they watch.
 
-Read: inventory-controller, warehouse-supervisor, warehouse-manager, ai-agent-operator, ai-governance-admin, tenant-admin,
-auditor, security-admin, platform-admin, platform-support. Look now, ask again, close: the first six. Settings:
-ai-governance-admin, tenant-admin. Nothing here approves anything or changes stock.
+Read, look now, ask again, close: ai-agent-operator, ai-governance-admin and tenant-admin for every worker; inventory-controller,
+warehouse-supervisor and warehouse-manager for Kai; procurement-buyer and procurement-manager for Riley. Read only: auditor,
+security-admin, platform-admin, platform-support. Settings: ai-governance-admin, tenant-admin. Reorder levels: procurement-buyer,
+procurement-manager, tenant-admin. Nothing here approves anything, orders anything or changes stock.
 Platform people without a tenant name it with X-Tenant-Id (read only).
 Errors: RFC 9457 application/problem+json with errorCode, correlationId, timestamp (and violations for 400s).
 """
@@ -15,7 +16,7 @@ from flask import Blueprint, current_app, g, jsonify, request
 
 from .engine import STATUSES
 from .errors import ApiError, NotFound
-from .security import ACT_ROLES, READER_ROLES, SETTINGS_ROLES, AuthError
+from .security import ACT_ROLES, LEVEL_ROLES, READER_ROLES, SETTINGS_ROLES, AuthError
 
 bp = Blueprint("api", __name__, url_prefix="/api/v1")
 TYPE_BASE = "https://errors.rollingstone-scm.example/ai-workers/"
@@ -101,8 +102,29 @@ def tenant_id() -> str:
     return tid
 
 
-def can_act(actor) -> bool:
-    return actor.tenant_id is not None and actor.has_any(ACT_ROLES)
+def of(code: str):
+    """The worker, when the caller may see it."""
+    w = ctx().worker(code)
+    if not g.actor.may_read(w.engine.worker):
+        raise ApiError(403, "FORBIDDEN", f"{w.engine.worker.name} works for: " + ", ".join(sorted(w.engine.worker.people)))
+    return w
+
+
+def acting(code: str, what: str):
+    w = of(code)
+    require(g.actor.may_act(w.engine.worker), ACT_ROLES | w.engine.worker.people, what)
+    return w
+
+
+def with_levels(code: str):
+    w = of(code)
+    if w.levels is None:
+        raise NotFound(f"{w.engine.worker.name} has no reorder levels", "NO_LEVELS")
+    return w.levels
+
+
+def can_level(actor) -> bool:
+    return actor.tenant_id is not None and actor.has_any(LEVEL_ROLES)
 
 
 def can_set(actor) -> bool:
@@ -145,23 +167,24 @@ def _enum(name: str, allowed) -> str | None:
 def me():
     a = g.actor
     return jsonify({"subject": a.subject, "username": a.username, "clientId": a.client_id, "tenantId": a.tenant_id, "roles": sorted(a.roles),
-                    "platform": a.is_staff, "canAct": can_act(a), "canChangeSettings": can_set(a)})
+                    "platform": a.is_staff, "canChangeSettings": can_set(a), "canEnterLevels": can_level(a),
+                    "workers": [{"worker": c, "canAct": a.may_act(w.engine.worker)} for c, w in ctx().workers.items() if a.may_read(w.engine.worker)]})
 
 
 @bp.get("/workers")
 def workers():
     t = tenant_id()
-    return jsonify({"workers": [w.queries.settings(t) for w in ctx().workers.values()]})
+    return jsonify({"workers": [w.queries.settings(t) for w in ctx().workers.values() if g.actor.may_read(w.engine.worker)]})
 
 
 @bp.get("/workers/<code>")
 def worker(code: str):
-    return jsonify(ctx().worker(code).queries.overview(tenant_id()))
+    return jsonify(of(code).queries.overview(tenant_id()))
 
 
 @bp.get("/workers/<code>/cases")
 def cases(code: str):
-    w = ctx().worker(code)
+    w = of(code)
     page, size = _page_args()
     status, kind = _enum("status", STATUSES + ("ALL_OPEN",)), _enum("type", tuple(w.engine.worker.types))
     return jsonify(w.queries.cases(tenant_id(), status, kind, request.args.get("q") or None, page, size))
@@ -169,7 +192,7 @@ def cases(code: str):
 
 @bp.get("/workers/<code>/cases/<case_id>")
 def case(code: str, case_id: str):
-    return jsonify(ctx().worker(code).queries.case(tenant_id(), case_id))
+    return jsonify(of(code).queries.case(tenant_id(), case_id))
 
 
 @bp.get("/tenants")
@@ -183,28 +206,50 @@ def tenants():
 @bp.put("/workers/<code>/settings")
 def settings(code: str):
     require(can_set(g.actor), SETTINGS_ROLES, "Changing what the worker watches")
-    w = ctx().worker(code)
+    w = of(code)
     w.engine.change_settings(tenant_id(), _body(), g.actor, g.corr)
     return jsonify(w.queries.settings(tenant_id()))
 
 
 @bp.post("/workers/<code>/look")
 def look(code: str):
-    require(can_act(g.actor), ACT_ROLES, "Looking for differences")
-    return jsonify(ctx().worker(code).engine.look(tenant_id(), g.actor.info(), g.actor.display))
+    return jsonify(acting(code, "Looking now").engine.look(tenant_id(), g.actor.info(), g.actor.display))
 
 
 @bp.post("/workers/<code>/cases/<case_id>/ask-again")
 def ask_again(code: str, case_id: str):
-    require(can_act(g.actor), ACT_ROLES, "Asking again")
-    w = ctx().worker(code)
+    w = acting(code, "Asking again")
     w.engine.ask_again(tenant_id(), case_id, g.actor)
     return jsonify(w.queries.case(tenant_id(), case_id))
 
 
 @bp.post("/workers/<code>/cases/<case_id>/close")
 def close(code: str, case_id: str):
-    require(can_act(g.actor), ACT_ROLES, "Closing a case")
-    w = ctx().worker(code)
+    w = acting(code, "Closing a case")
     w.engine.close(tenant_id(), case_id, _body().get("note"), g.actor)
     return jsonify(w.queries.case(tenant_id(), case_id))
+
+
+# ---------------------------------------------------------------------- reorder levels (Riley)
+@bp.get("/workers/<code>/levels")
+def levels(code: str):
+    return jsonify({"levels": with_levels(code).list(tenant_id(), request.args.get("q") or None)})
+
+
+@bp.get("/workers/<code>/levels/<level_id>")
+def level(code: str, level_id: str):
+    return jsonify(with_levels(code).get(tenant_id(), level_id))
+
+
+@bp.post("/workers/<code>/levels")
+def new_level(code: str):
+    x = with_levels(code)
+    require(can_level(g.actor), LEVEL_ROLES, "Entering a reorder level")
+    return jsonify(x.create(tenant_id(), _body(), g.actor, g.corr)), 201
+
+
+@bp.put("/workers/<code>/levels/<level_id>")
+def change_level(code: str, level_id: str):
+    x = with_levels(code)
+    require(can_level(g.actor), LEVEL_ROLES, "Changing a reorder level")
+    return jsonify(x.change(tenant_id(), level_id, _body(), g.actor, g.corr))

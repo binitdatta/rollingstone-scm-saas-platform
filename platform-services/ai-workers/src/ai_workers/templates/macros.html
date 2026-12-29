@@ -74,3 +74,7 @@
     <td class="small">{{ c.waitingFor or '-' }}</td>
     <td class="small">{{ ts(c.openedAt) }}</td></tr>
 {% endmacro %}
+
+{# Which AI worker the page shows; only for people who may see more than one. #}
+{% macro worker_bar(workers, w, path, more='') %}{% if workers|length > 1 %}<nav class="nav nav-pills mb-3 gap-1" aria-label="AI worker">
+    {% for x in workers %}<a class="nav-link py-1 {{ 'active' if x.code == w.code }}" {% if x.code == w.code %}aria-current="page"{% endif %} href="{{ path }}?worker={{ x.code }}{{ more }}"><i class="bi {{ x.texts.icon }} me-1"></i>{{ x.name }}, {{ x.title }}</a>{% endfor %}</nav>{% endif %}{% endmacro %}

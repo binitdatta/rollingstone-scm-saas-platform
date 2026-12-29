@@ -3,7 +3,8 @@
     /actuator/health      health (public), like the Java services
     everything else       Flask: /api/v1 (REST, bearer) and the UI (/, /ui/*, sign-in)
 
-Each worker has its own database, tenant sync, outbox relay and case engine. Kai is the first.
+Each worker has its own database, tenant sync, outbox relay, case engine and service identity: Kai (stock differences) and
+Riley (shortages).
 """
 from __future__ import annotations
 
@@ -30,10 +31,12 @@ from .db import Database
 from .engine import Engine
 from .errors import NotFound
 from .kai import Kai
+from .levels import Levels
 from .migrations import migrate
 from .outbox import OutboxRelay, iso
 from .peers import Peers
 from .queries import Queries
+from .riley import Riley
 from .security import JwtVerifier
 from .ui import bp as ui_bp
 
@@ -51,6 +54,7 @@ class WorkerContext:
         self.db = db
         self.engine = Engine(worker, db, peers)
         self.queries = Queries(self.engine, settings.ui_links)
+        self.levels = Levels(self.engine) if worker.code == Riley.code else None
         self.sync: TenantSync | None = None
         self.relay: OutboxRelay | None = None
 
@@ -104,7 +108,7 @@ def create_flask(ctx: Context) -> Flask:
     @app.after_request
     def headers(resp):
         resp.headers.setdefault("X-Content-Type-Options", "nosniff")
-        resp.headers.setdefault("Referrer-Policy", "no-referrer")
+        resp.headers.setdefault("Referrer-Policy", "same-origin")
         resp.headers.setdefault("X-Frame-Options", "DENY")
         if resp.mimetype == "text/html":
             resp.headers["Content-Security-Policy"] = csp
@@ -137,7 +141,7 @@ class Root:
 
 def build_app(settings: Settings | None = None, start_workers: bool = True, verifier=None):
     settings = settings or load_settings()
-    ctx = Context(settings, [Kai()], verifier or JwtVerifier(settings))
+    ctx = Context(settings, [Kai(), Riley()], verifier or JwtVerifier(settings))
     state: dict = {}
 
     def prepare() -> None:

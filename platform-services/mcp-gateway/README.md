@@ -12,7 +12,7 @@ agent (client credentials, role ai-agent, tenant_id)
    │ 2. Keycloak standard token exchange: agent token → token for the domain service (subject stays the agent)
    │ 3. GET on the service's REST API (read tools)  -or-  checks + a proposal waiting for a person (propose_* tools)
    ▼
-inventory-service 7111 · order-management-service 7114 · purchase-order-service 7112
+inventory-service 7111 · order-management-service 7114 · purchase-order-service 7112 · supplier-service 7106
 ```
 
 ## What it does
@@ -23,7 +23,7 @@ inventory-service 7111 · order-management-service 7114 · purchase-order-servic
 |---|---|---|---|
 | `/mcp/inventory` | `get_item_availability`, `list_stock_balances`, `list_inventory_holds`, `list_inventory_transactions` | `propose_inventory_adjustment` | inventory-service |
 | `/mcp/orders` | `get_sales_order`, `list_sales_orders`, `list_backorders`, `list_fulfillment_orders` | `propose_order_hold` | order-management-service |
-| `/mcp/procurement` | `get_purchase_order`, `list_purchase_orders`, `list_expected_receipts` | `propose_purchase_order` | purchase-order-service |
+| `/mcp/procurement` | `get_purchase_order`, `list_purchase_orders`, `list_expected_receipts`, `find_supply_options` | `propose_purchase_order` | purchase-order-service; `find_supply_options`: supplier-service |
 
 - Transport: Streamable HTTP, stateless, JSON responses.
 - Each tool's input schema comes from its Python signature, with descriptions and limits: codes are patterns, page

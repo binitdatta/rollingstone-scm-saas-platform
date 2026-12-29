@@ -213,7 +213,7 @@ class Gateway:
     # ------------------------------------------------------------------ calls to the domain service
 
     async def _fetch(self, call: Call, path: str, params: dict | None, final: bool) -> DownstreamResponse:
-        d = self.s.downstreams[SERVERS[call.spec.server].downstream]
+        d = self.s.downstreams[call.spec.downstream or SERVERS[call.spec.server].downstream]
         try:
             token = await self.exchanger.exchange(call.token, d.audience)
         except ExchangeError as e:

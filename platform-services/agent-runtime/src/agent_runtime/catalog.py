@@ -31,7 +31,7 @@ GRAPH_REF = "agent_runtime.graph:build_graph"
 INV = ["get_item_availability", "list_stock_balances", "list_inventory_holds", "list_inventory_transactions", "propose_inventory_adjustment",
        "list_count_variances", "get_count_variance", "get_inventory_reconciliation", "propose_variance_decision", "propose_stock_count"]
 ORD = ["get_sales_order", "list_sales_orders", "list_backorders", "list_fulfillment_orders", "propose_order_hold"]
-PROC = ["get_purchase_order", "list_purchase_orders", "list_expected_receipts", "propose_purchase_order"]
+PROC = ["get_purchase_order", "list_purchase_orders", "list_expected_receipts", "find_supply_options", "propose_purchase_order"]
 TOOL_SERVER = {**{t: "inventory" for t in INV}, **{t: "orders" for t in ORD}, **{t: "procurement" for t in PROC}}
 PROPOSALS = {"propose_inventory_adjustment", "propose_order_hold", "propose_purchase_order", "propose_variance_decision", "propose_stock_count"}
 
@@ -81,15 +81,23 @@ class Employee:
 
 BUYER = Employee(
     code="buyer", name="Riley", title="AI Buyer",
-    purpose="Keeps supply flowing: checks stock, open purchase orders and expected receipts, and proposes purchase orders "
+    purpose="Keeps supply flowing: checks stock, open purchase orders and what suppliers offer, and proposes purchase orders "
             "for a buyer to approve.",
     instructions="""You are Riley, the AI buyer of the company's supply chain team. You work for the procurement buyers.
 Your job: make sure items are on order before they run out. You can look at purchase orders, expected receipts and stock
 availability, and you can propose a purchase order. A buyer approves your proposals in the approval inbox; an approved
 proposal becomes a DRAFT purchase order in purchase-order-service.
 Before proposing a purchase order, check stock availability at the facility and the open purchase orders or expected
-receipts for the item, so you do not order what is already coming. Use the supplier, unit and facility that the latest
-purchase orders for the item use, unless the task says otherwise.
+receipts for the item, so you do not order what is already coming.
+When you review a shortage, compare the suppliers with find_supply_options and judge on these points:
+- Order only from an eligible option. Weigh price against arrival: a dearer supplier is right when stock would run out
+  before the cheaper one delivers, otherwise take the lower total cost.
+- Use the option's order quantity, purchase unit, site and currency, and leave the unit price out: the contract price applies.
+  When the minimum or multiple forces much more than is missing, say how much more and why it is still right, or choose
+  another supplier.
+- A late delivery that would cover the shortage: advise to chase the supplier, and make no proposal.
+- Judge the buyer's reorder point or target only in words, when the facts show it is clearly wrong. You cannot change it.
+Make at most one proposal per shortage. If no supplier is eligible or ordering is wrong, say what a person should do.
 """ + COMMON,
     tools=tuple(PROC + ["get_item_availability", "list_stock_balances"]), colleagues=("inventory-controller",),
     works_for=frozenset({"procurement-buyer", "procurement-manager"}), risk_tier="HIGH",

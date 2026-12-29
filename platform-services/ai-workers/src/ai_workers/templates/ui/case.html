@@ -5,19 +5,19 @@
 {% macro step(no, title, state) %}<li class="card scm-step is-{{ state }}"><div class="card-body"><h2 class="h6 fw-bold d-flex gap-2 align-items-center"><span class="scm-step-no">{{ no }}</span>{{ title }}</h2>{{ caller() }}</div></li>{% endmacro %}
 {% block title %}{{ c.title }}{% endblock %}
 {% block refresh %}{% if c.status not in ('CLOSED', 'NEEDS_ATTENTION') %}<meta http-equiv="refresh" content="{{ 6 if c.status in ('OPEN', 'AI_WORKING') else 15 }}">{% endif %}{% endblock %}
-{% block band %}{% call m.band(c.title, 'bi-folder2-open', c.typeName ~ ' · ' ~ c.facility ~ ' · ' ~ c.source ~ (' · round ' ~ c.round if c.round else '')) %}<li class="breadcrumb-item"><a href="/ui/cases?status=ALL_OPEN">Cases</a></li>{% endcall %}{% endblock %}
+{% block band %}{% call m.band(c.title, 'bi-folder2-open', c.typeName ~ ' · ' ~ c.facility ~ ' · ' ~ c.source ~ (' · round ' ~ c.round if c.round else '')) %}<li class="breadcrumb-item"><a href="/ui/cases?worker={{ w.code }}&amp;status=ALL_OPEN">Cases</a></li>{% endcall %}{% endblock %}
 {% block content %}
 {{ m.scope_bar(scope, scopes, csrf, actor) }}
 <div class="card mb-3"><div class="card-body d-flex flex-wrap gap-3 align-items-center">
     {{ m.case_status(c.status, status_names) }}
-    <div class="me-auto">{{ c.result.text if c.result else (c.waitingFor or 'Kai gets the case in a moment.') }}</div>
+    <div class="me-auto">{{ c.result.text if c.result else (c.waitingFor or w.name ~ ' gets the case in a moment.') }}</div>
     {% if c.status == 'WAITING_DECISION' and p and p.inboxUrl %}<a class="btn btn-primary" href="{{ p.inboxUrl }}" target="_blank" rel="noopener"><i class="bi bi-inboxes me-1"></i>Decide in the approval inbox</a>{% endif %}
     {% if c.status in ('WAITING_DECISION', 'CARRYING_OUT') %}<a class="btn btn-outline-primary" href="/ui/cases/{{ c.caseId }}"><i class="bi bi-arrow-clockwise me-1"></i>Check again</a>{% endif %}
 </div></div>
 {% if c.status == 'NEEDS_ATTENTION' and can_act %}
 <div class="card mb-3"><div class="card-body row g-3 align-items-end">
     <form class="col-md-auto" method="post" action="/ui/cases/{{ c.caseId }}/ask-again"><input type="hidden" name="_csrf" value="{{ csrf }}">
-        <button class="btn btn-primary" type="submit"><i class="bi bi-arrow-repeat me-1"></i>Ask Kai again</button></form>
+        <button class="btn btn-primary" type="submit"><i class="bi bi-arrow-repeat me-1"></i>Ask {{ w.name }} again</button></form>
     <form class="col-md d-flex gap-2 align-items-end" method="post" action="/ui/cases/{{ c.caseId }}/close"><input type="hidden" name="_csrf" value="{{ csrf }}">
         <div class="flex-grow-1"><label class="form-label small" for="note">Or say how it was handled</label><input class="form-control" id="note" name="note" minlength="5" maxlength="500" required></div>
         <button class="btn btn-outline-primary" type="submit">Close the case</button></form>
@@ -32,24 +32,30 @@
             <dt>System at the count</dt><dd>{{ m.qty(f.systemQty) }} {{ f.uom }}</dd>
             <dt>Difference</dt><dd><strong>{{ m.qty(f.variance, True) }} {{ f.uom }}</strong></dd>
             <dt>Where</dt><dd>{{ f.locationCode }} in {{ f.facilityCode }}, owner {{ f.ownerCode }}{% if f.lotCode %}, lot {{ f.lotCode }}{% endif %}</dd>
+        {% elif c.type == 'SHORTAGE' %}
+            <dt>Available now</dt><dd>{{ m.qty(f.available) }}{% if f.onHand != f.available %} of {{ m.qty(f.onHand) }} on hand{% endif %}</dd>
+            <dt>On order</dt><dd>{{ m.qty(f.onOrder) }}{% if f.overdue %}, <strong>{{ m.qty(f.overdue) }} overdue</strong> ({{ f.overdueOrders|join(', ') }}){% endif %}</dd>
+            <dt>Orders in preparation</dt><dd>{{ m.qty(f.inPreparation) }}</dd>
+            <dt>Together</dt><dd><strong>{{ m.qty(f.position) }}</strong>, the reorder point is {{ m.qty(f.reorderPoint) }}</dd>
+            <dt>Missing to the target</dt><dd>{{ m.qty(f.shortBy) }} to reach {{ m.qty(f.targetLevel) }} (base units)</dd>
         {% else %}
             <dt>We hold</dt><dd>{{ m.qty(f.local) }}</dd><dt>{{ f.sourceSystem }} holds</dt><dd>{{ m.qty(f.external) }}</dd>
             <dt>Difference</dt><dd><strong>{{ m.qty(f.difference, True) }}</strong></dd><dt>Where</dt><dd>{{ f.facilityCode }}, owner {{ f.ownerCode }}</dd>
             {% if c.alsoSeen %}<dt>Seen again</dt><dd>{{ c.alsoSeen }} time{{ 's' if c.alsoSeen != 1 }} in later reconciliations</dd>{% endif %}
         {% endif %}</dl>
-        {% for l in c.links %}<a class="small" href="{{ l.url }}" target="_blank" rel="noopener">{{ l.label }}</a>{% endfor %}
+        {% for l in c.links %}<a class="small me-3" href="{{ l.url }}" target="_blank" rel="noopener">{{ l.label }}</a>{% endfor %}
     {% endcall %}
-    {% call step(2, 'What Kai saw', 'done' if a and a.evidence and c.status != 'AI_WORKING' else ('now' if c.status in ('OPEN', 'AI_WORKING') else 'later')) %}
+    {% call step(2, 'What ' ~ w.name ~ ' saw', 'done' if a and a.evidence and c.status != 'AI_WORKING' else ('now' if c.status in ('OPEN', 'AI_WORKING') else 'later')) %}
         {% if a %}
         {% for e in a.evidence %}<details class="mb-1"><summary class="small"><code>{{ e.tool }}</code>{% if e.isError %} <span class="text-danger">refused</span>{% endif %} · {{ m.ts(e.at) }}</summary>
             {% if e.question %}<pre class="scm-json mt-1">{{ e.question|tojson(indent=2) }}</pre>{% endif %}<pre class="scm-json mt-1">{{ e.answer }}</pre></details>
         {% else %}<p class="small text-secondary mb-1">Nothing yet.</p>{% endfor %}
-        {% if a.runUrl %}<div class="small mt-2"><a href="{{ a.runUrl }}" target="_blank" rel="noopener">Kai's run, step by step</a> · <a href="{{ a.auditUrl }}" target="_blank" rel="noopener">Evidence and cost in AI audit</a></div>{% endif %}
-        {% else %}<p class="small text-secondary mb-0">Kai has not been asked yet.</p>{% endif %}
+        {% if a.runUrl %}<div class="small mt-2"><a href="{{ a.runUrl }}" target="_blank" rel="noopener">{{ w.name }}'s run, step by step</a> · <a href="{{ a.auditUrl }}" target="_blank" rel="noopener">Evidence and cost in AI audit</a></div>{% endif %}
+        {% else %}<p class="small text-secondary mb-0">{{ w.name }} has not been asked yet.</p>{% endif %}
     {% endcall %}
     {% call step(3, 'Recommendation', 'done' if p else 'later') %}
         {% if p %}<div class="scm-advice"><div class="fw-semibold">{{ p.typeName }}</div><div class="small mb-2">{{ p.summary }}</div><div class="scm-pre">{{ p.rationale }}</div></div>
-        {% elif a and a.answer %}<div class="scm-advice"><div class="fw-semibold">No proposal. Kai's answer:</div><div class="scm-pre">{{ a.answer }}</div></div>
+        {% elif a and a.answer %}<div class="scm-advice"><div class="fw-semibold">No proposal. {{ w.name }}'s answer:</div><div class="scm-pre">{{ a.answer }}</div></div>
         {% else %}<p class="small text-secondary mb-0">None yet.</p>{% endif %}
     {% endcall %}
     {% call step(4, 'Decision', 'done' if p and p.decision in ('EXECUTED', 'REJECTED') else ('now' if c.status == 'WAITING_DECISION' else 'later')) %}
@@ -61,7 +67,7 @@
     {% endcall %}
     {% call step(5, 'Result', 'done' if c.result else ('now' if c.status == 'CARRYING_OUT' else 'later')) %}
         {% if c.result %}<div class="fw-semibold">{{ c.result.name }}</div><div class="small">{{ c.result.text }}</div><div class="small text-secondary">{{ m.ts(c.result.at) }} UTC · {{ c.result.by }}</div>
-            {% if p and a.answer %}<details class="mt-2"><summary class="small">Kai's report</summary><div class="scm-pre small mt-1">{{ a.answer }}</div></details>{% endif %}
+            {% if p and a.answer %}<details class="mt-2"><summary class="small">{{ w.name }}'s report</summary><div class="scm-pre small mt-1">{{ a.answer }}</div></details>{% endif %}
         {% else %}<p class="small text-secondary mb-0">{{ c.waitingFor if c.status == 'CARRYING_OUT' else 'Open.' }}</p>{% endif %}
     {% endcall %}
 </ol></div>

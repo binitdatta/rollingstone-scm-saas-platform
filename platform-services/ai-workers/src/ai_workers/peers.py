@@ -1,6 +1,7 @@
-"""Calls to the other services, as this service's own identity in the case's tenant (scm-ai-workers-<tenant>).
+"""Calls to the other services, as the worker's own identity in the case's tenant (Kai: scm-ai-workers-<tenant>, Riley:
+scm-ai-workers-procurement-<tenant>).
 
-It may read inventory and give an AI employee a task; it can change nothing. PeerDown: try again later, nothing is lost.
+It may read what the worker needs and give an AI employee a task; it can change nothing. PeerDown: try again later, nothing is lost.
 PeerRefused: the other service understood and said no.
 """
 from __future__ import annotations
@@ -33,10 +34,10 @@ class PeerRefused(Exception):
 class Client:
     """The peers as seen by one tenant's service identity."""
 
-    def __init__(self, peers: "Peers", tenant_id: str, tenant_code: str):
+    def __init__(self, peers: "Peers", tenant_id: str, tenant_code: str, worker: str = ""):
         self.peers, self.tenant_id, self.tenant_code = peers, tenant_id, tenant_code
-        self.identity = AgentIdentity(tenant_id, "scm-ai-workers-" + tenant_code.lower(),
-                                      "SCM_AI_WORKERS_" + re.sub(r"[^A-Z0-9]", "_", tenant_code.upper()) + "_SECRET")
+        self.identity = AgentIdentity(tenant_id, "scm-ai-workers-" + worker + tenant_code.lower(),
+                                      "SCM_AI_WORKERS_" + re.sub(r"[^A-Z0-9]", "_", (worker + tenant_code).upper()) + "_SECRET")
 
     def call(self, peer: str, method: str, path: str, params: dict | None = None, body: dict | None = None, headers: dict | None = None) -> dict:
         return self.peers.call(self.identity, peer, method, path, params, body, headers)
@@ -53,8 +54,8 @@ class Peers:
         self._mode: tuple[float, dict] | None = None
         self._lock = threading.Lock()
 
-    def client(self, tenant_id: str, tenant_code: str) -> Client:
-        return Client(self, tenant_id, tenant_code)
+    def client(self, tenant_id: str, tenant_code: str, worker: str = "") -> Client:
+        return Client(self, tenant_id, tenant_code, worker)
 
     def call(self, ident: AgentIdentity, peer: str, method: str, path: str, params, body, headers) -> dict:
         try:
@@ -87,7 +88,7 @@ class Peers:
             if self._mode and time.monotonic() - self._mode[0] < 20:
                 return self._mode[1]
         out: dict = {"providerMode": None}
-        for peer in ("inventory-service", "agent-runtime", "llm-gateway"):
+        for peer in self.settings.peer_urls:
             try:
                 out[peer] = "UP" if self.http.get(self.settings.peer_urls[peer].rstrip("/") + "/actuator/health", timeout=2).status_code == 200 else "DOWN"
             except httpx.HTTPError:

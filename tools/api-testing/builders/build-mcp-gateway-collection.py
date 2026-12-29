@@ -211,8 +211,8 @@ protocol = [
          ok("j.result.tools.find(t => t.name === 'list_stock_balances').annotations.readOnlyHint === true", "list_* is read-only")]),
     mcp("tools/list: orders (5 tools)", "orders", "aDesk", "tools/list", None,
         [st(200), J, eq("j.result.tools.length", 5)]),
-    mcp("tools/list: procurement (4 tools)", "procurement", "aBuyer", "tools/list", None,
-        [st(200), J, eq("j.result.tools.length", 4),
+    mcp("tools/list: procurement (5 tools)", "procurement", "aBuyer", "tools/list", None,
+        [st(200), J, eq("j.result.tools.length", 5),
          ok("j.result.tools.find(t => t.name === 'propose_purchase_order').inputSchema.properties.lines.maxItems === 50", "1-50 PO lines")]),
 ]
 
@@ -355,7 +355,7 @@ governance = [
     neg("no token", "GET", "/api/v1/servers", None, 401, "UNAUTHENTICATED"),
     req("Servers of ACME", "GET", "/api/v1/servers", "tViewer", None,
         [st(200), J, eq("j.map(s => s.serverCode)", ["inventory", "orders", "procurement"]),
-         ok("j.every(s => s.toolsActive === (s.serverCode === 'procurement' ? 4 : s.serverCode === 'inventory' ? 10 : 5) && s.endpoint.uri.endsWith('/mcp/' + s.serverCode))", "10/5/4 tools on, endpoint per server"),
+         ok("j.every(s => s.toolsActive === (s.serverCode === 'inventory' ? 10 : 5) && s.endpoint.uri.endsWith('/mcp/' + s.serverCode))", "10/5/5 tools on, endpoint per server"),
          ok("j.every(s => s.endpoint.audience === 'scm-mcp-gateway')", "agents call every endpoint with audience scm-mcp-gateway"),
          eq("j.find(s => s.serverCode === 'orders').endpoint.credentialRef", "keycloak-token-exchange:scm-order-management-service"),
          ok("j.every(s => s.endpoint.transport === 'STREAMABLE_HTTP')", "Streamable HTTP")]),

@@ -343,6 +343,16 @@ def build_servers(gw: Gateway, settings: Settings, verifier: McpTokenVerifier) -
         return await gw.read(ctx, "procurement", "list_expected_receipts", args, "/api/v1/expected-receipts",
                              {"facility": facility, "item": item, "from": args["from_date"], "to": args["to_date"], "page": page, "size": size})
 
+    @tool("procurement", "find_supply_options")
+    async def find_supply_options(item: Annotated[Code, Field(description="Item code")],
+                                  quantity: Annotated[float, Field(gt=0, le=100_000_000, description="Quantity needed, in the item's base unit")],
+                                  facility: Annotated[Code, Field(description="Ship-to facility code")], ctx: Context) -> dict[str, Any]:
+        body = await gw.read(ctx, "procurement", "find_supply_options", {"item": item, "quantity": quantity, "facility": facility},
+                             f"/api/v1/items/{quote(item, safe='')}/sources", {"quantity": f"{quantity:.6f}".rstrip("0").rstrip("."), "destination": facility})
+        options = body.get("options") or []
+        return {k: body.get(k) for k in ("itemCode", "quantityBaseUnits", "destinationFacilityCode", "on")} | {
+            "options": [o if o.get("eligible") else {k: o.get(k) for k in ("supplierCode", "supplierName", "eligible", "reasons")} for o in options]}
+
     @tool("procurement", "propose_purchase_order")
     async def propose_purchase_order(supplier: Annotated[Code, Field(description="Supplier code")],
                                      facility: Annotated[Code, Field(description="Ship-to facility code")],

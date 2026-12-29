@@ -172,9 +172,9 @@ Back in the first terminal, in the repository folder:
 python3 infrastructure/keycloak/render-realm.py
 ```
 
-It writes 23 files to `infrastructure/keycloak/generated/`, with the secrets from `.env` filled in (mode 600,
-git-ignored: never commit them). Check: the last line names `rollingstone-scm-ai-workers-additions.json`, and
-`ls infrastructure/keycloak/generated | wc -l` shows `23`.
+It writes 24 files to `infrastructure/keycloak/generated/`, with the secrets from `.env` filled in (mode 600,
+git-ignored: never commit them). Check: the last line names `rollingstone-scm-ai-workers-riley-additions.json`, and
+`ls infrastructure/keycloak/generated | wc -l` shows `24`.
 
 ### 3.5 Create the realm
 
@@ -183,12 +183,12 @@ In the Keycloak console (<http://localhost:8080/admin>):
 2. **Browse...** and choose `infrastructure/keycloak/generated/rollingstone-scm-realm.json`.
 3. Click **Create**. The realm `rollingstone-scm` opens.
 
-### 3.6 Import the 21 partial files, one by one, in this order
+### 3.6 Import the 23 partial files, one by one, in this order
 
 For each file in the table: with the realm **rollingstone-scm** selected, go to **Realm settings**, click **Action**
 (top right), **Partial import**, **Browse...** and choose the file from `infrastructure/keycloak/generated/`. Tick
 **every** resource type the dialog offers (users, clients, groups, roles), set **If a resource exists** to **Skip**,
-and click **Import**.
+and click **Import**. Only for file 23 choose **Overwrite**.
 
 | # | File | The result says |
 |---|---|---|
@@ -214,9 +214,10 @@ and click **Import**.
 | 20 | `rollingstone-scm-agent-runtime-additions.json` | 22 added, 8 skipped (the AI employees from file 17) |
 | 21 | `rollingstone-scm-ai-audit-additions.json` | 18 added |
 | 22 | `rollingstone-scm-ai-workers-additions.json` | 19 added |
+| 23 | `rollingstone-scm-ai-workers-riley-additions.json`, with **Overwrite** | 6 added, 1 overwritten (the gateway may now read suppliers for Riley) |
 
 Files 1-10 are kept so that a realm created from an older base file still gets everything. The order matters for
-files 17-22.
+files 17-23.
 
 Check: **Clients** in realm rollingstone-scm lists `scm-agent-acme-buyer`, and **Users** finds `acme.ai.operator`.
 
@@ -317,7 +318,7 @@ Each Python service serves its own UI from the same process (Flask, under Starle
 | 7119 | llm-gateway | Claude calls, models, budgets and cost |
 | 7120 | agent-runtime | the AI employees: chat, live runs, governance |
 | 7121 | ai-audit | tamper-evident evidence of every AI run: timeline, Claude and tool calls, refusals, the hash chain |
-| 7122 | ai-workers | the cases AI employees work on by themselves: Kai and the stock differences |
+| 7122 | ai-workers | the cases AI employees work on by themselves: Kai and the stock differences, Riley and the shortages |
 
 ```bash
 tools/scm-services.sh start approval-inbox llm-gateway agent-runtime ai-audit ai-workers
@@ -327,7 +328,8 @@ Check: <http://localhost:7120>, signed in as `acme.ai.operator`, shows Riley, Mo
 **HEALTHY**.
 And <http://localhost:7121>, signed in as `acme.auditor`, shows **Overview** with the AI evidence chain. On its first start
 ai-audit reads the whole audit topic, so the AI runs that already happened appear within a minute.
-And <http://localhost:7122>, signed in as `acme.controller`, shows **Overview** with Kai and the button **Look now**.
+And <http://localhost:7122>, signed in as `acme.controller`, shows **Overview** with Kai and the button **Look now**;
+signed in as `acme.buyer`, it shows Riley and **Reorder levels**.
 
 llm-gateway starts in **simulated** mode: the AI employees' thinking is a free stand-in, and the chat pages offer
 scripted demos. Live Claude needs a Claude Console sign-in and costs money per call; see `platform-services/llm-gateway/RUNBOOK.md`.

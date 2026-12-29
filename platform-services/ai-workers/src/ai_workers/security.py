@@ -15,11 +15,16 @@ from jwt import PyJWKClient
 from .config import Settings
 
 PLATFORM_STAFF = {"platform-admin", "platform-support"}
-# Who works on the cases (ask again, close with a note, look now), who changes what the worker watches, and who may read.
-ACT_ROLES = {"inventory-controller", "warehouse-supervisor", "warehouse-manager", "ai-agent-operator", "ai-governance-admin", "tenant-admin"}
+# Every worker works for people of one trade (Worker.people): they and the roles below work on its cases (ask again, close
+# with a note, look now). A buyer does not see Kai's cases, and a warehouse supervisor not Riley's.
+ACT_ROLES = {"ai-agent-operator", "ai-governance-admin", "tenant-admin"}
 SETTINGS_ROLES = {"ai-governance-admin", "tenant-admin"}
 # (not tenant-viewer: a case shows the system quantity of blind counts that are still on the floor).
-READER_ROLES = PLATFORM_STAFF | ACT_ROLES | {"security-admin", "auditor"}
+ALL_WORKERS_ROLES = PLATFORM_STAFF | ACT_ROLES | {"security-admin", "auditor"}
+READER_ROLES = ALL_WORKERS_ROLES | {"inventory-controller", "warehouse-supervisor", "warehouse-manager", "procurement-buyer", "procurement-manager"}
+
+# Who enters reorder points and target levels.
+LEVEL_ROLES = {"procurement-buyer", "procurement-manager", "tenant-admin"}
 
 
 class AuthError(Exception):
@@ -59,6 +64,12 @@ class Actor:
 
     def has_any(self, roles: set[str] | frozenset[str]) -> bool:
         return bool(self.roles & set(roles))
+
+    def may_read(self, worker) -> bool:
+        return self.has_any(ALL_WORKERS_ROLES | worker.people)
+
+    def may_act(self, worker) -> bool:
+        return self.tenant_id is not None and self.has_any(ACT_ROLES | worker.people)
 
     def info(self) -> dict[str, Any]:
         return {"type": self.actor_type, "subject": self.subject, "clientId": self.client_id, "issuer": self.issuer}

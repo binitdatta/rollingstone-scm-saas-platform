@@ -158,7 +158,30 @@ If another person's name shows at the top right, switch user. If Keycloak asks "
 110. AI workers: open the case again. It names a correction, `ADJ-...`.
 111. Inventory: switch user to `acme.manager`.
 112. **Operations** → **Adjustments (approvals)** → open that correction → **Approve and post**.
-113. AI workers: switch user to `acme.controller` → **Cases** → open the case. It says **Stock corrected**.
+113. AI workers: switch user to `acme.controller` → **Cases** → **Clear** (shows closed cases too) → open the case. It says **Stock corrected**.
 114. Click **Evidence and cost in AI audit**. Sign in as `acme.auditor` if asked.
 115. Audit (http://localhost:7102): as `acme.auditor` → **Source service** `ai-workers` → **Search**.
 116. AI workers: click the name at the top right → **Sign out (ends Keycloak session)**.
+
+## F. Riley finds a shortage and works on it
+
+117. AI workers (http://localhost:7122): switch user to `acme.ai.governor`.
+118. **Riley** → **What Riley watches** → **Most tasks in 24 hours** `40` → **Save**.
+119. Switch user to `acme.buyer`.
+120. **Reorder levels** → item `COLA-330-CAN`, warehouse `DC-NJ`, reorder point `1000`, target level `2400` → **Save**.
+121. Only if the list below already has `COLA-330-CAN` in `DC-NJ`: click **Change** in that row instead → reorder point `1000`, target level `2400`, switch on **Riley watches this level** → **Save**.
+122. **Look now**.
+123. **Reorder levels** → **Open case** in the row `COLA-330-CAN`.
+124. Wait until **Decide in the approval inbox** shows. Read **What Riley saw** and **Recommendation**.
+125. Click **Decide in the approval inbox** → **Approve**.
+126. AI workers: open the case again. It names an order, `PO-...`, that is a draft.
+127. Click the order's name → **Submit for approval**.
+128. Switch user to `acme.buyer2`.
+129. **Orders** → **Purchase orders** → open the same order → **Approve stage**.
+130. Switch user to `acme.buyer`.
+131. **Orders** → **Purchase orders** → open the same order → **Issue to supplier**.
+132. AI workers: sign in as `acme.buyer` if asked → **Cases** → **Clear** (shows closed cases too) → open the case. It says **Order issued to the supplier**.
+133. **Reorder levels**: the row says **Covered**, with 2,400 on order.
+134. **Look now**: 0 new cases, because the order covers the shortage.
+135. Audit (http://localhost:7102): as `acme.auditor` → **Source service** `ai-workers` → **Search**.
+136. To show it again another day: purchase order (http://localhost:7112), as `acme.buyer` → open the order → type a reason → **Cancel order**.

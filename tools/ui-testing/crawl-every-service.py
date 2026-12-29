@@ -20,7 +20,7 @@ SERVICES = {
     "warehouse-outbound": (7115, ["acme.admin"]), "shipping": (7116, ["acme.admin"]), "mcp-gateway": (7117, ["acme.ai.governor", "platform.admin"]),
     "approval-inbox": (7118, ["acme.buyer", "platform.admin"]), "llm-gateway": (7119, ["acme.ai.governor", "platform.admin"]),
     "agent-runtime": (7120, ["acme.ai.operator", "platform.admin"]), "ai-audit": (7121, ["acme.auditor", "platform.admin"]),
-    "ai-workers": (7122, ["acme.controller", "platform.admin"]),
+    "ai-workers": (7122, ["acme.controller", "acme.buyer", "platform.admin"]),
 }
 SKIP = re.compile(r"logout|/oauth2/|/login|/download|\.(css|js|png|svg|ico|csv|gz|json|pdf)$|/events/stream|^/api/|^/v3/|swagger|/actuator|[?&]page=-1\b")   # page=-1: the greyed-out Previous button
 BAD = re.compile(r"Whitelabel Error|TemplateInputException|TemplateProcessingException|Internal Server Error|Traceback \(most recent|java\.lang\.")
@@ -66,6 +66,8 @@ def sign_out(base, jar, get):
     problems = []
     with urllib.request.urlopen(base + "/", timeout=30) as r:
         policy = re.search(r"form-action([^;]*)", r.headers.get("Content-Security-Policy", ""))
+        if r.headers.get("Referrer-Policy", "").strip().lower() == "no-referrer":
+            problems.append("a refused form cannot return to its page: Chrome hides where it came from (Referrer-Policy: no-referrer)")
     if policy and "http://localhost:8080" not in policy.group(1):
         problems.append("Chrome blocks Sign out: form-action" + policy.group(1))
     saved = [c for c in jar if c.name.endswith("SESSION")]

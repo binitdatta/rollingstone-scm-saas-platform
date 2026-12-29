@@ -29,12 +29,11 @@
     </div>
     {% endif %}
     {% if actor and peers %}
-    {% set down = ['inventory-service', 'agent-runtime', 'llm-gateway']|select('in', peers)|list %}
-    {% for p in down if peers[p] == 'DOWN' %}
+    {% for p in (w.peers if w else []) if peers[p] == 'DOWN' %}
     <div class="alert alert-warning small" role="status"><i class="bi bi-cone-striped me-1"></i><strong>{{ p }} is not answering.</strong> Cases wait and go on by themselves when it is back.</div>
     {% endfor %}
     {% if peers.providerMode == 'SIMULATED' %}
-    <div class="alert alert-warning small" role="status"><i class="bi bi-cone-striped me-1"></i><strong>Simulated Claude.</strong> Kai's advice follows a simple built-in rule and costs nothing. It is not real judgement.</div>
+    <div class="alert alert-warning small" role="status"><i class="bi bi-cone-striped me-1"></i><strong>Simulated Claude.</strong> The advice follows a simple built-in rule and costs nothing. It is not real judgement.</div>
     {% endif %}{% endif %}
     {% block content %}{% endblock %}
 </main>

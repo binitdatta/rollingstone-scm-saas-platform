@@ -1279,7 +1279,7 @@
      ]
     },
     {
-     "name": "tools/list: procurement (4 tools)",
+     "name": "tools/list: procurement (5 tools)",
      "request": {
       "method": "POST",
       "header": [
@@ -1329,7 +1329,7 @@
         "exec": [
          "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
          "const j = pm.response.json();",
-         "pm.test(\"j.result.tools.length = 4\", () => pm.expect(j.result.tools.length).to.eql(4));",
+         "pm.test(\"j.result.tools.length = 5\", () => pm.expect(j.result.tools.length).to.eql(5));",
          "pm.test(\"1-50 PO lines\", () => pm.expect(j.result.tools.find(t => t.name === 'propose_purchase_order').inputSchema.properties.lines.maxItems === 50).to.be.true);"
         ]
        }
@@ -3989,7 +3989,7 @@
          "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
          "const j = pm.response.json();",
          "pm.test(\"j.map(s => s.serverCode) = ['inventory', 'orders', 'procurement']\", () => pm.expect(j.map(s => s.serverCode)).to.eql([\"inventory\", \"orders\", \"procurement\"]));",
-         "pm.test(\"10/5/4 tools on, endpoint per server\", () => pm.expect(j.every(s => s.toolsActive === (s.serverCode === 'procurement' ? 4 : s.serverCode === 'inventory' ? 10 : 5) && s.endpoint.uri.endsWith('/mcp/' + s.serverCode))).to.be.true);",
+         "pm.test(\"10/5/5 tools on, endpoint per server\", () => pm.expect(j.every(s => s.toolsActive === (s.serverCode === 'inventory' ? 10 : 5) && s.endpoint.uri.endsWith('/mcp/' + s.serverCode))).to.be.true);",
          "pm.test(\"agents call every endpoint with audience scm-mcp-gateway\", () => pm.expect(j.every(s => s.endpoint.audience === 'scm-mcp-gateway')).to.be.true);",
          "pm.test(\"j.find(s => s.serverCode === 'orders').endpoint.credentialRef = keycloak-token-exchange:scm-order-management-service\", () => pm.expect(j.find(s => s.serverCode === 'orders').endpoint.credentialRef).to.eql(\"keycloak-token-exchange:scm-order-management-service\"));",
          "pm.test(\"Streamable HTTP\", () => pm.expect(j.every(s => s.endpoint.transport === 'STREAMABLE_HTTP')).to.be.true);"

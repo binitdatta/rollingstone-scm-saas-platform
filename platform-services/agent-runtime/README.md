@@ -13,7 +13,7 @@ The person watches every step live in the browser.
 
 | Employee | Code | Keycloak client | Tools (MCP endpoint) | May ask | Works for |
 |---|---|---|---|---|---|
-| Riley, AI Buyer | `buyer` | `scm-agent-acme-buyer` | procurement (+ `propose_purchase_order`), `get_item_availability`, `list_stock_balances` | inventory-controller | procurement-buyer, procurement-manager |
+| Riley, AI Buyer | `buyer` | `scm-agent-acme-buyer` | procurement with `find_supply_options` (+ `propose_purchase_order`), `get_item_availability`, `list_stock_balances` | inventory-controller | procurement-buyer, procurement-manager |
 | Morgan, AI Order Desk | `order-desk` | `scm-agent-acme-order-desk` | orders (+ `propose_order_hold`), `get_item_availability` | inventory-controller, buyer | order-manager, customer-service-agent |
 | Kai, AI Inventory Controller | `inventory-controller` | `scm-agent-acme-inventory-controller` | inventory (+ `propose_inventory_adjustment`) | buyer | inventory-controller, warehouse-* |
 | GLOBEX AI Buyer | `buyer` | `scm-agent-globex-buyer` | procurement | nobody | procurement-* |

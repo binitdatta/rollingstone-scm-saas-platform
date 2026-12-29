@@ -111,6 +111,8 @@ def load_settings() -> Settings:
         "purchase-order": Downstream("purchase-order", "purchase-order-service", "scm-purchase-order-service",
                                      _env("SCM_PURCHASE_ORDER_URL", "http://localhost:7112"),
                                      _env("SCM_PURCHASE_ORDER_UI_URL", "http://localhost:7112")),
+        "supplier": Downstream("supplier", "supplier-service", "scm-supplier-service",
+                               _env("SCM_SUPPLIER_URL", "http://localhost:7106"), _env("SCM_SUPPLIER_UI_URL", "http://localhost:7106")),
     }
     return Settings(
         port=port,

@@ -1,7 +1,13 @@
 # ai-workers
 
-Port **7122**, database **scm_ai_inventory_db**. Phase 3: AI employees that find their own work. One service for all of
-them, one database per worker. Today: **Kai**, the inventory controller. Riley and Morgan follow.
+Port **7122**. Phase 3: AI employees that find their own work. One service for all of them, one database per worker.
+
+| Worker | Code | Work | Database | Signs in as |
+|---|---|---|---|---|
+| **Kai**, inventory controller | `inventory-controller` | stock differences | `scm_ai_inventory_db` | `scm-ai-workers-<tenant>` |
+| **Riley**, buyer | `buyer` | shortages | `scm_ai_procurement_db` | `scm-ai-workers-procurement-<tenant>` |
+
+Morgan follows.
 
 ## What Kai does
 
@@ -18,66 +24,92 @@ cause and advises. A person decides.
 A mismatch with another system leads to a count, never directly to a correction. Items have no unit cost in this system,
 so cases are ranked by units, not by money.
 
+## What Riley does
+
+A buyer enters a reorder point and a target level per item and warehouse. Riley watches them and advises an order.
+
+1. **Set.** The buyer enters the level under **Reorder levels**. It is accepted only when a supplier can deliver that item there.
+2. **Found.** A plain rule compares the reorder point with available stock plus stock on order. This costs nothing.
+3. **Judged.** Riley compares the suppliers' price, lead time, minimum and order multiple. Only now Claude is used.
+4. **Advised.** One purchase order proposal, or the reason why ordering is wrong, for example a late delivery to chase.
+5. **Decided.** A buyer approves in the approval inbox. From 1,000 units on, a procurement manager must approve too.
+6. **Carried out.** The approval creates a draft. People submit, approve and issue it.
+7. **Closed.** When the order is issued. When the draft is cancelled, the case goes back to a person.
+
+Orders in preparation count as on order, so nothing is ordered twice. **Reorder levels** shows them separately, because a
+forgotten draft can hide a shortage. A rejected shortage stays quiet for 7 days, or until the level is saved again.
+Riley does not forecast and never changes a level.
+
 ## Who owns what
 
 | | Owner |
 |---|---|
 | Stock, counts, corrections | inventory-service |
+| Suppliers, prices, lead times | supplier-service |
+| Purchase orders | purchase-order-service |
+| Reorder levels | ai-workers (until there is a replenishment service) |
 | Cases: found, asked, advised, decided, result | ai-workers |
-| Kai's thinking and instructions | agent-runtime |
-| Kai's tools | mcp-gateway |
+| The AI employees' thinking and instructions | agent-runtime |
+| Their tools | mcp-gateway |
 | Decisions of people | approval-inbox |
 | Claude calls and budget | llm-gateway |
 | Evidence | audit-service and ai-audit |
 
-ai-workers signs in as `scm-ai-workers-<tenant>`: it may read, and give an AI employee a task. It cannot touch stock,
-decide, or pause anyone.
+Each worker's own sign-in may read, and give its AI employee a task. It cannot touch stock or orders, decide, or pause
+anyone.
 
 ## States of a case
 
-`OPEN` (waits for Kai) → `AI_WORKING` → `WAITING_DECISION` → `CARRYING_OUT` → `CLOSED`, and `NEEDS_ATTENTION` when only a
-person can go on (ask Kai again, or close with a note).
+`OPEN` (waits for the AI employee) → `AI_WORKING` → `WAITING_DECISION` → `CARRYING_OUT` → `CLOSED`, and `NEEDS_ATTENTION` when only a
+person can go on (ask again, or close with a note).
 
 ## When something is missing
 
 | | |
 |---|---|
 | A service stops | the case waits, says for what, and goes on by itself |
-| Kai is paused | new cases wait |
+| The AI employee is paused | new cases wait |
 | The AI budget is used up | tried again every hour, or on **Look now** |
-| The daily task limit is reached | the case waits for room; a governor can raise the limit under **What Kai watches** |
+| The daily task limit is reached | the case waits for room; a governor can raise the limit under **What Kai watches** or **What Riley watches** |
 | A run fails | two more tries, then `NEEDS_ATTENTION` |
 | An answer is lost | the same `Idempotency-Key` is sent again, so no second run starts |
 
 ## Who may do what
 
-| Role | Read | Look now, ask again, close | Settings |
-|---|---|---|---|
-| inventory-controller, warehouse-supervisor, warehouse-manager, ai-agent-operator | yes | yes | no |
-| ai-governance-admin, tenant-admin | yes | yes | yes |
-| auditor, security-admin, platform staff | yes | no | no |
-| tenant-viewer | no: a blind count must stay blind | no | no |
+| Role | Worker | Read | Look now, ask again, close | Settings | Reorder levels |
+|---|---|---|---|---|---|
+| inventory-controller, warehouse-supervisor, warehouse-manager | Kai | yes | yes | no | - |
+| procurement-buyer, procurement-manager | Riley | yes | yes | no | enter, change |
+| ai-agent-operator | both | yes | yes | no | read |
+| ai-governance-admin | both | yes | yes | yes | read |
+| tenant-admin | both | yes | yes | yes | enter, change |
+| auditor, security-admin, platform staff | both | yes | no | no | read |
+| tenant-viewer | none: a blind count must stay blind | no | no | no | no |
 
 ## Settings per tenant
 
 Automatic check (off at first: with live Claude each case costs money), interval, most tasks in 24 hours (10), smallest
-difference (1 unit), and from when on counts are watched.
+difference or shortage (1 unit), and for Kai from when on counts are watched.
 
 ## REST (`/api/v1`)
 
 | Method | Path | |
 |---|---|---|
-| GET | `/me`, `/workers`, `/workers/{code}` | who I am; the workers; Kai's overview |
+| GET | `/me`, `/workers`, `/workers/{code}` | who I am; the workers; one worker's overview |
 | GET | `/workers/{code}/cases`, `/cases/{id}` | list (`status`, `type`, `q`, `page`, `size`); one case with everything |
 | POST | `/workers/{code}/look` | look now |
-| PUT | `/workers/{code}/settings` | change what Kai watches |
+| PUT | `/workers/{code}/settings` | change what the worker watches |
 | POST | `/workers/{code}/cases/{id}/ask-again`, `/close` | when a case needs attention |
+| GET, POST | `/workers/buyer/levels` | the reorder levels with stock and orders; enter one |
+| GET, PUT | `/workers/buyer/levels/{id}` | one level; change it or switch it off (`version` guards against overwriting) |
 
 Events on Kafka and in audit-service: `AiCaseOpened`, `AiCaseGivenToEmployee`, `AiCaseNeedsAttention`, `AiCaseAskedAgain`,
-`AiCaseClosed`, `AiWorkerSettingsChanged`. The case id is the correlation id.
+`AiCaseClosed`, `AiWorkerSettingsChanged`, `ReorderLevelCreated`, `ReorderLevelChanged`. The case id is the correlation id.
 
 ## Known limits
 
 - Kai is employed in ACME only. Cases of other tenants wait.
+- While a request waits in the approval inbox its case stays open, also when stock arrives meanwhile. The case then says to
+  reject the request. Approving it anyway creates a draft nobody needs; the inbox itself does not warn.
 - A tenant-viewer can still open Kai's runs in agent-runtime and see the quantities of a blind count there.
 - With simulated Claude the advice follows a simple rule. The pages say so.

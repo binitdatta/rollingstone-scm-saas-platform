@@ -56,7 +56,7 @@ class World(Peers):
         self.mode = "LIVE"
 
     def modes(self):
-        return {"providerMode": self.mode, **{p: "DOWN" if p in self.down else "UP" for p in ("inventory-service", "agent-runtime", "llm-gateway")}}
+        return {"providerMode": self.mode, **{p: "DOWN" if p in self.down else "UP" for p in ("inventory-service", "purchase-order-service", "supplier-service", "agent-runtime", "llm-gateway")}}
 
     # -- set up
     def variance(self, diff=-5, tenant=ACME, system=100, **kw) -> int:
@@ -572,7 +572,7 @@ def test_pages_for_every_state_of_a_case(w):
     world.runs = {k: v for k, v in world.runs.items() if v is not run} | {k: v for k, v in world.runs.items() if v is run}
     world.propose()
     go(w)
-    assert 'http-equiv="refresh"' not in shows("Decide in the approval inbox", "A small difference, seen twice.")
+    shows("Decide in the approval inbox", "A small difference, seen twice.", 'http-equiv="refresh"')
     world.decide("EXECUTED", "adjustment request ADJ-1 (PENDING_APPROVAL)")
     world.variances[ACME, vid].update(status="ACCEPTED", adjustmentNumber="ADJ-1", adjustmentStatus="PENDING_APPROVAL")
     world.end(run)
@@ -580,7 +580,7 @@ def test_pages_for_every_state_of_a_case(w):
     shows("waits for a second person", "/ui/adjustments/ADJ-1")
     world.variances[ACME, vid]["adjustmentStatus"] = "APPROVED"
     go(w)
-    shows("Stock corrected")
+    assert 'http-equiv="refresh"' not in shows("Stock corrected")                     # a closed case stands still
     assert c.get("/ui/tenants").status_code == 403 and c.get("/ui/cases/nope").status_code == 404
     s, _ = browser(w, "platform.support")
     assert s.get("/ui/tenants").status_code == 200 and s.get("/ui/dashboard").status_code == 200

@@ -1,22 +1,23 @@
 {% extends "base.html" %}
 {% import "macros.html" as m %}
-{% block title %}What Kai watches{% endblock %}
-{% block band %}{{ m.band('What Kai watches', 'bi-binoculars', 'When Kai looks, what counts as a difference, and how many tasks Kai may get.') }}{% endblock %}
+{% block title %}What {{ w.name }} watches{% endblock %}
+{% block band %}{{ m.band('What ' ~ w.name ~ ' watches', 'bi-binoculars', w.texts.watch) }}{% endblock %}
 {% block content %}
 {{ m.scope_bar(scope, scopes, csrf, actor) }}
+{{ m.worker_bar(my_workers, w, "/ui/watch") }}
 {% if s %}
 <div class="row g-3"><div class="col-lg-7"><form class="card" method="post" action="/ui/watch"><div class="card-body">
-    <input type="hidden" name="_csrf" value="{{ csrf }}"><input type="hidden" name="version" value="{{ s.version }}"><input type="hidden" name="watchFromBefore" value="{{ s.watchFrom[:10] }}">
+    <input type="hidden" name="worker" value="{{ w.code }}">    <input type="hidden" name="_csrf" value="{{ csrf }}"><input type="hidden" name="version" value="{{ s.version }}"><input type="hidden" name="watchFromBefore" value="{{ s.watchFrom[:10] }}">
     <fieldset {{ 'disabled' if not can_set }}>
     <div class="form-check form-switch mb-3"><input class="form-check-input" type="checkbox" role="switch" id="automatic" name="automatic" value="true" {{ 'checked' if s.automatic }}>
         <label class="form-check-label fw-semibold" for="automatic">Automatic check</label>
-        <div class="form-text">Off: Kai looks only when a person presses Look now. On: each new case goes to Kai by itself, and each task costs money while Claude is live.</div></div>
+        <div class="form-text">{{ w.texts.off }} On: each new case goes to {{ w.name }} by itself, and each task costs money while Claude is live.</div></div>
     <div class="row g-3">
         <div class="col-sm-6"><label class="form-label" for="intervalMinutes">Look every (minutes)</label><input class="form-control" type="number" id="intervalMinutes" name="intervalMinutes" min="5" max="1440" value="{{ s.intervalMinutes }}" required></div>
         <div class="col-sm-6"><label class="form-label" for="dailyTaskLimit">Most tasks in 24 hours</label><input class="form-control" type="number" id="dailyTaskLimit" name="dailyTaskLimit" min="1" max="100" value="{{ s.dailyTaskLimit }}" required></div>
-        <div class="col-sm-6"><label class="form-label" for="minUnits">Smallest difference (units)</label><input class="form-control" type="number" id="minUnits" name="minUnits" min="0" max="1000000" step="any" value="{{ s.minUnits }}" required></div>
-        <div class="col-sm-6"><label class="form-label" for="watchFrom">Counts and reconciliations since (UTC)</label><input class="form-control" type="date" id="watchFrom" name="watchFrom" value="{{ s.watchFrom[:10] }}" required>
-            <div class="form-text">Now: {{ m.ts(s.watchFrom) }}. Older ones are left alone.</div></div>
+        <div class="col-sm-6"><label class="form-label" for="minUnits">{{ w.texts.min }}</label><input class="form-control" type="number" id="minUnits" name="minUnits" min="0" max="1000000" step="any" value="{{ s.minUnits }}" required></div>
+        {% if w.texts.since %}<div class="col-sm-6"><label class="form-label" for="watchFrom">{{ w.texts.since }}</label><input class="form-control" type="date" id="watchFrom" name="watchFrom" value="{{ s.watchFrom[:10] }}" required>
+            <div class="form-text">Now: {{ m.ts(s.watchFrom) }}. Older ones are left alone.</div></div>{% endif %}
     </div>
     {% if can_set %}<button class="btn btn-primary mt-3" type="submit"><i class="bi bi-check2 me-1"></i>Save</button>{% endif %}
     </fieldset>
@@ -26,7 +27,7 @@
     <dl class="scm-kv small"><dt>Last look</dt><dd>{{ m.ts(s.lastLookAt) }}{% if s.lastLookNote %}<div class="{{ 'text-danger' if not s.lastLookOk }}">{{ s.lastLookNote }}</div>{% endif %}</dd>
         <dt>Next look</dt><dd>{{ m.ts(s.nextLookAt) if s.automatic else 'only by hand' }}</dd><dt>Tasks used</dt><dd>{{ s.tasksLast24Hours }} of {{ s.dailyTaskLimit }} in 24 hours</dd>
         <dt>Last changed</dt><dd>{{ s.updatedBy }}, {{ m.ts(s.updatedAt) }}</dd></dl>
-    {% if can_act %}<form method="post" action="/ui/look"><input type="hidden" name="_csrf" value="{{ csrf }}"><button class="btn btn-outline-primary" type="submit"><i class="bi bi-binoculars me-1"></i>Look now</button></form>{% endif %}
+    {% if can_act %}<form method="post" action="/ui/look"><input type="hidden" name="worker" value="{{ w.code }}"><input type="hidden" name="_csrf" value="{{ csrf }}"><button class="btn btn-outline-primary" type="submit"><i class="bi bi-binoculars me-1"></i>Look now</button></form>{% endif %}
 </div></div></div></div>
 {% endif %}
 {% endblock %}

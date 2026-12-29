@@ -34,6 +34,7 @@ class ToolSpec:
     max_result_bytes: int = 262144
     command_type: str | None = None                  # proposals: what a human would be approving
     target_service: str | None = None
+    downstream: str | None = None                    # when it reads from another service than its server does
 
     @property
     def idempotent(self) -> bool:
@@ -56,8 +57,8 @@ SERVERS: dict[str, ServerSpec] = {
         "Read-only access to sales orders, their fulfillment orders and backorders. To stop an order, call propose_order_hold: "
         "it records a proposal for a person to decide; the order is not touched until then."),
     "procurement": ServerSpec(
-        "procurement", "Procurement", "Purchase orders and expected receipts from purchase-order-service.", "purchase-order",
-        "Read-only access to purchase orders and expected receipts. To buy, call propose_purchase_order: it records a proposal "
+        "procurement", "Procurement", "Purchase orders and expected receipts from purchase-order-service, supply options from supplier-service.", "purchase-order",
+        "Read-only access to purchase orders, expected receipts and what suppliers offer. To buy, call propose_purchase_order: it records a proposal "
         "that a buyer approves or rejects in the approval inbox; no purchase order exists until then."),
 }
 
@@ -138,6 +139,11 @@ TOOLS: list[ToolSpec] = [
              "Open deliveries of orders the supplier already has, by facility, item and an expected-date window. Paged. totals gives, per "
              "item on the page, the open quantity over all matching deliveries: use it, do not add up the rows.", READ,
              (("expected-receipt", "read", "tenant"),)),
+    ToolSpec("procurement", "find_supply_options", "Compare suppliers for an item",
+             "Which suppliers can deliver a quantity of an item (in base units) to a facility, eligible and fastest first. Per supplier: the "
+             "order quantity in its purchase unit, already raised to its minimum and order multiple, contract price and total, site, lead "
+             "time, arrival date and free capacity. eligible=false options must not be ordered from; reasons says why.", READ,
+             (("supplier-item", "read", "tenant"),), downstream="supplier"),
     ToolSpec("procurement", "propose_purchase_order", "Propose a purchase order",
              "Proposes a purchase order (supplier, ship-to facility, need-by date, 1-50 lines of item, quantity, unit) with your "
              "rationale. Organization, legal entity, supplier site, currency and order type default to those of the supplier's "

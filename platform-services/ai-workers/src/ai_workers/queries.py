@@ -47,7 +47,7 @@ class Queries:
         used = self.db.one("SELECT COUNT(*) AS n FROM analysis_run WHERE tenant_id=%s AND started_at>%s AND run_ref IS NOT NULL",
                            (tenant_id, now_utc() - timedelta(hours=24)))["n"]
         return {"worker": self.worker.code, "name": self.worker.name, "title": self.worker.title, "automatic": bool(o["automatic"]),
-                "intervalMinutes": o["interval_minutes"], "dailyTaskLimit": o["daily_task_limit"], "tasksLast24Hours": used, "minUnits": _n(o["min_units"]),
+                "intervalMinutes": o["interval_minutes"], "dailyTaskLimit": o["daily_task_limit"], "tasksLast24Hours": used, "minUnits": _n(o["min_units"]), "icon": self.worker.texts["icon"],
                 "watchFrom": iso(o["watch_from"]), "nextLookAt": iso(o["next_look_at"]), "lastLookAt": iso(o["last_look_at"]),
                 "lastLookOk": None if o["last_look_ok"] is None else bool(o["last_look_ok"]), "lastLookNote": o["last_look_note"], "version": o["row_version"],
                 "updatedBy": o["updated_by"], "updatedAt": iso(o["updated_at"])}

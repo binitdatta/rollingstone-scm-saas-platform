@@ -1,21 +1,36 @@
 {% extends "base.html" %}
 {% import "macros.html" as m %}
+{% set riley = w.code == 'buyer' %}
 {% block title %}Intern guide{% endblock %}
-{% block band %}{{ m.band('Intern guide', 'bi-mortarboard', 'How a count difference becomes corrected stock.') }}{% endblock %}
+{% block band %}{{ m.band('Intern guide', 'bi-mortarboard', 'How a shortage becomes an order at the supplier.' if riley else 'How a count difference becomes corrected stock.') }}{% endblock %}
 {% block content %}
+{{ m.worker_bar(my_workers, w, "/ui/guide") }}
 <div class="row g-3"><div class="col-lg-7"><div class="card"><div class="card-body"><h2 class="h5 fw-bold">The life of a case</h2>
     <ol class="scm-flow">
+    {% if riley %}
+        <li><strong>Set.</strong> A buyer enters a reorder point and a target level per item and warehouse, in base units (single cans, not cases).</li>
+        <li><strong>Found.</strong> A plain rule adds up the stock that can be allocated, what suppliers still owe and what is on orders in preparation. At or below the reorder point it opens one case. Stock already on order never leads to a second order.</li>
+        <li><strong>Judged.</strong> Riley compares the suppliers: contract price, lead time, minimum quantity and order multiple.</li>
+        <li><strong>Advised.</strong> Riley proposes one purchase order, or says why ordering would be wrong, for example when a late delivery should be chased.</li>
+        <li><strong>Decided.</strong> A buyer approves or rejects it in the approval inbox. From 1,000 ordered units on, a procurement manager must approve too.</li>
+        <li><strong>Carried out.</strong> The approval creates a draft. People submit, approve and issue it in purchase orders.</li>
+        <li><strong>Closed.</strong> The case closes when the order is issued to the supplier. If the draft is cancelled, the case comes back to a person.</li>
+    {% else %}
         <li><strong>Found.</strong> A count found another quantity than the system holds, or another system reports another quantity. A plain rule opens one case. The same difference never opens a second one.</li>
         <li><strong>Judged.</strong> Kai reads the count, the movements around it and the same item elsewhere, and names the likely cause.</li>
         <li><strong>Advised.</strong> Kai makes one proposal: accept the count, count again, or plan a new count.</li>
         <li><strong>Decided.</strong> A person approves or rejects it in the approval inbox. From 500 units on, a warehouse manager must approve too.</li>
         <li><strong>Carried out.</strong> An accepted count asks for a stock correction. A second person approves it in inventory. Only then does stock change.</li>
         <li><strong>Closed.</strong> The case shows the result and who decided what.</li>
+    {% endif %}
     </ol></div></div></div>
 <div class="col-lg-5"><div class="card mb-3"><div class="card-body small"><h2 class="h6 fw-bold">Who does what</h2>
-    <dl class="scm-kv mb-0"><dt>inventory</dt><dd>owns the stock, the counts and the corrections</dd><dt>AI workers (here)</dt><dd>finds the cases and follows them; changes no stock</dd>
-        <dt>AI employees</dt><dd>runs Kai</dd><dt>LLM gateway</dt><dd>calls Claude and keeps the budget</dd><dt>Approval inbox</dt><dd>where people decide</dd><dt>AI audit</dt><dd>keeps the evidence and the cost</dd></dl></div></div>
+    <dl class="scm-kv mb-0">{% if riley %}<dt>inventory</dt><dd>says how much can be allocated</dd><dt>purchase orders</dt><dd>owns the orders; only people issue them</dd><dt>suppliers</dt><dd>owns prices, lead times and minimums</dd>
+        <dt>AI workers (here)</dt><dd>keeps the reorder levels, finds the cases and follows them; orders nothing</dd>
+        {% else %}<dt>inventory</dt><dd>owns the stock, the counts and the corrections</dd><dt>AI workers (here)</dt><dd>finds the cases and follows them; changes no stock</dd>{% endif %}
+        <dt>AI employees</dt><dd>runs {{ w.name }}</dd><dt>LLM gateway</dt><dd>calls Claude and keeps the budget</dd><dt>Approval inbox</dt><dd>where people decide</dd><dt>AI audit</dt><dd>keeps the evidence and the cost</dd></dl></div></div>
 <div class="card"><div class="card-body small"><h2 class="h6 fw-bold">When something is missing</h2>
-    <dl class="scm-kv mb-0"><dt>A service stops</dt><dd>the case waits and goes on by itself</dd><dt>Kai is paused</dt><dd>new cases wait until Kai works again</dd><dt>The budget is used up</dt><dd>the case is tried again every hour, or when you press Look now</dd>
-        <dt>A run fails</dt><dd>two more tries, then a person is asked</dd><dt>No proposal</dt><dd>the case needs attention: ask again or close it with a note</dd></dl></div></div></div></div>
+    <dl class="scm-kv mb-0"><dt>A service stops</dt><dd>the case waits and goes on by itself</dd><dt>{{ w.name }} is paused</dt><dd>new cases wait until {{ w.name }} works again</dd><dt>The budget is used up</dt><dd>the case is tried again every hour, or when you press Look now</dd>
+        <dt>A run fails</dt><dd>two more tries, then a person is asked</dd><dt>No proposal</dt><dd>the case needs attention: ask again or close it with a note</dd>
+        {% if riley %}<dt>You reject the advice</dt><dd>the item stays quiet for 7 days, or until a buyer saves its reorder level again</dd>{% endif %}</dl></div></div></div></div>
 {% endblock %}

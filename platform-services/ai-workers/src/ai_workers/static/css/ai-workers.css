@@ -37,3 +37,5 @@
     .scm-scope form { flex-wrap: wrap; margin-left: 0 !important; }
     .scm-scope .form-select { min-width: 0; max-width: 100%; }
 }
+.card-header .btn .bi { color: inherit; }       /* card headers colour their icons: blue on a blue button is no icon */
+.scm-kv .badge { white-space: normal; overflow-wrap: anywhere; text-align: left; }

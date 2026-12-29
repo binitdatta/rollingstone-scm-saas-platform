@@ -20,7 +20,7 @@ from urllib.parse import urlencode
 import httpx
 from flask import Blueprint, abort, current_app, g, redirect, render_template, request, session, url_for
 
-from .api import can_act, can_set
+from .api import can_level, can_set
 from .engine import STATUSES
 from .errors import ApiError, NotFound
 from .security import READER_ROLES, Actor, AuthError
@@ -29,7 +29,7 @@ bp = Blueprint("ui", __name__)
 SESSIONS: dict[str, dict] = {}
 _LOCK = threading.Lock()
 SESSION_IDLE_SECONDS = 8 * 3600
-STATUS_NAMES = {"OPEN": "Found", "AI_WORKING": "Kai is working", "WAITING_DECISION": "Needs a decision", "CARRYING_OUT": "Being carried out",
+STATUS_NAMES = {"OPEN": "Found", "AI_WORKING": "AI is working", "WAITING_DECISION": "Needs a decision", "CARRYING_OUT": "Being carried out",
                 "NEEDS_ATTENTION": "Needs attention", "CLOSED": "Closed"}
 
 
@@ -248,10 +248,16 @@ def common():
     if store is not None and store.get("flash"):
         flash_msg, store["flash"] = store["flash"], None
     actor = getattr(g, "actor", None)
+    mine = _mine() if actor else []
+    try:
+        w = _worker().engine.worker if mine else None
+    except (ApiError, NotFound):               # the page that says "not for your role" needs a menu too
+        w = mine[0]
     return {"actor": actor, "csrf": store["csrf"] if store else "", "flash": flash_msg, "ui": s.ui_links, "settings": s,
             "current_path": request.path, "service_name": "ai-workers", "environment": s.environment,
-            "can_act": can_act(actor) if actor else False, "can_set": can_set(actor) if actor else False,
-            "peers": current_app.config["SCM"].peers.modes() if actor else None, "status_names": STATUS_NAMES}
+            "can_act": bool(w) and actor.may_act(w), "can_set": can_set(actor) if actor else False, "can_level": can_level(actor) if actor else False,
+            "peers": current_app.config["SCM"].peers.modes() if actor else None, "w": w, "my_workers": mine,
+            "status_names": {**STATUS_NAMES, "AI_WORKING": f"{w.name} is working"} if w else STATUS_NAMES}
 
 
 def _int(name: str, default: int = 0) -> int:
@@ -294,8 +300,33 @@ def _none(template: str, **kw):
     return render_template(template, scope=None, scopes=scm().tenants(), **kw)
 
 
+def _mine() -> list:
+    """The workers this person may see."""
+    return [x.engine.worker for x in scm().workers.values() if g.actor.may_read(x.engine.worker)]
+
+
 def _worker(code: str | None = None):
-    return scm().worker(code) if code else scm().first
+    """The worker this page shows: the one a case belongs to, the one named in the address or form, or the last one used."""
+    codes = [w.code for w in _mine()]
+    if not hasattr(g, "worker_code") or code:
+        asked = code or request.values.get("worker")
+        if asked and asked not in codes:
+            raise ApiError(403, "FORBIDDEN", "This AI worker is not for your role") if asked in scm().workers else NotFound(f"No AI worker {asked}")
+        asked = asked or (g.store.get("worker") if g.store.get("worker") in codes else codes[0])
+        g.worker_code = g.store["worker"] = asked
+    return scm().worker(g.worker_code)
+
+
+def _of_case(tenant_id: str, case_id: str) -> dict:
+    """A case page needs no worker in its address: the case says whose it is."""
+    for w in _mine():
+        try:
+            c = scm().worker(w.code).queries.case(tenant_id, case_id)
+        except NotFound:
+            continue
+        _worker(w.code)
+        return c
+    raise NotFound("No such case", "CASE_NOT_FOUND")
 
 
 @bp.get("/ui/dashboard")
@@ -319,7 +350,7 @@ def cases():
     kind = request.args.get("type") if request.args.get("type") in w.engine.worker.types else None
     f = {"status": status, "type": kind, "q": (request.args.get("q") or "")[:100] or None}
     p = w.queries.cases(t["tenantId"], status, kind, f["q"], _int("page"), 25)
-    return render_template("ui/cases.html", p=p, f=f, base="/ui/cases?" + urlencode({k: v for k, v in f.items() if v}), statuses=STATUSES,
+    return render_template("ui/cases.html", p=p, f=f, base="/ui/cases?" + urlencode({"worker": w.engine.worker.code, **{k: v for k, v in f.items() if v}}), statuses=STATUSES,
                            types=w.engine.worker.types, **_ctx(t))
 
 
@@ -329,18 +360,26 @@ def case(case_id: str):
     t = scope()
     if t is None:
         raise NotFound("Choose a tenant first")
-    return render_template("ui/case.html", c=_worker().queries.case(t["tenantId"], case_id), **_ctx(t))
+    return render_template("ui/case.html", c=_of_case(t["tenantId"], case_id), **_ctx(t))
+
+
+def _acting():
+    w = _worker()
+    if not g.actor.may_act(w.engine.worker):
+        raise ApiError(403, "FORBIDDEN", f"This is for the people {w.engine.worker.name} works for, AI operators and admins")
+    return w
 
 
 @bp.post("/ui/cases/<case_id>/<action>")
 @page()
 def case_action(case_id: str, action: str):
-    if not can_act(g.actor):
-        raise ApiError(403, "FORBIDDEN", "This is for inventory control, warehouse supervisors and managers, AI operators and admins")
-    e = _worker().engine
+    if g.actor.tenant_id is None:
+        raise ApiError(403, "FORBIDDEN", "Platform people look, they do not act")
+    _of_case(g.actor.tenant_id, case_id)
+    e = _acting().engine
     if action == "ask-again":
         e.ask_again(g.actor.tenant_id, case_id, g.actor)
-        flash("success", "Kai gets the case again. This page follows it.")
+        flash("success", f"{e.worker.name} gets the case again. This page follows it.")
     elif action == "close":
         e.close(g.actor.tenant_id, case_id, request.form.get("note"), g.actor)
         flash("success", "The case is closed with your note.")
@@ -362,7 +401,7 @@ def watch():
 @page()
 def save_watch():
     if not can_set(g.actor):
-        raise ApiError(403, "FORBIDDEN", "AI governance and tenant admins change what Kai watches")
+        raise ApiError(403, "FORBIDDEN", "AI governance and tenant admins change this")
     f = request.form
 
     def whole(name: str):
@@ -371,21 +410,57 @@ def save_watch():
 
     body = {"automatic": f.get("automatic") == "true", "intervalMinutes": whole("intervalMinutes"), "dailyTaskLimit": whole("dailyTaskLimit"),
             "minUnits": f.get("minUnits", "").strip(), "version": whole("version")}
-    if f.get("watchFrom") != f.get("watchFromBefore"):
-        body["watchFrom"] = f.get("watchFrom") or ""
+    if "watchFrom" in f and f["watchFrom"] != f.get("watchFromBefore"):      # only Kai has this field
+        body["watchFrom"] = f["watchFrom"]
     _worker().engine.change_settings(g.actor.tenant_id, body, g.actor, _corr())
     flash("success", "Saved.")
-    return redirect(url_for("ui.watch"))
+    return redirect(url_for("ui.watch", worker=_worker().engine.worker.code))
 
 
 @bp.post("/ui/look")
 @page()
 def look():
-    if not can_act(g.actor):
-        raise ApiError(403, "FORBIDDEN", "This is for inventory control, warehouse supervisors and managers, AI operators and admins")
-    out = _worker().engine.look(g.actor.tenant_id, g.actor.info(), g.actor.display)
-    flash("success", f"Kai looked: {out['note']}.")
-    return redirect(url_for("ui.cases", status="ALL_OPEN"))
+    w = _acting()
+    out = w.engine.look(g.actor.tenant_id, g.actor.info(), g.actor.display)
+    flash("success", f"{w.engine.worker.name} looked: {out['note']}.")
+    return redirect(url_for("ui.cases", worker=w.engine.worker.code, status="ALL_OPEN"))
+
+
+@bp.get("/ui/levels")
+@page()
+def levels():
+    t = scope()
+    w = scm().worker("buyer")
+    if not g.actor.may_read(w.engine.worker):
+        raise ApiError(403, "FORBIDDEN", "Reorder levels are for buyers, procurement managers, AI operators and admins")
+    _worker("buyer")
+    if t is None:
+        return _none("ui/levels.html", levels=None)
+    q = (request.args.get("q") or "")[:100]
+    edit = w.levels.get(t["tenantId"], request.args["edit"]) if request.args.get("edit") else None
+    return render_template("ui/levels.html", levels=w.levels.list(t["tenantId"], q or None), q=q, edit=edit, typed=g.store.pop("typed", None) or {}, **_ctx(t))
+
+
+@bp.post("/ui/levels")
+@page()
+def save_level():
+    if not can_level(g.actor):
+        raise ApiError(403, "FORBIDDEN", "Buyers, procurement managers and tenant admins enter reorder levels")
+    f, x = request.form, scm().worker("buyer").levels
+    level_id = f.get("levelId")
+    body = {"reorderPoint": f.get("reorderPoint", "").strip(), "targetLevel": f.get("targetLevel", "").strip(), "note": f.get("note", "").strip() or None}
+    try:
+        if level_id:
+            version = f.get("version", "")
+            r = x.change(g.actor.tenant_id, level_id, {**body, "active": f.get("active") == "true", "version": int(version) if version.isascii() and version.isdigit() else None}, g.actor, _corr())
+        else:
+            r = x.create(g.actor.tenant_id, {**body, "facility": f.get("facility"), "item": f.get("item")}, g.actor, _corr())
+    except ApiError:
+        if not level_id:                       # nobody types a form twice because of one wrong code
+            g.store["typed"] = {k: f.get(k, "") for k in ("facility", "item", "reorderPoint", "targetLevel", "note")}
+        raise
+    flash("success", f"Saved: {r['item']} in {r['facility']}. Riley uses it at the next look.")
+    return redirect(url_for("ui.levels"))
 
 
 @bp.get("/ui/tenants")

@@ -1,0 +1,3442 @@
+{
+ "info": {
+  "name": "ai-workers: Riley",
+  "description": "Riley, the AI buyer, end to end with real services and the simulated Claude. Run with tools/api-testing/run-ai-workers-riley.sh.",
+  "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+ },
+ "item": [
+  {
+   "name": "0 Tokens",
+   "item": [
+    {
+     "name": "Token: buyer",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/x-www-form-urlencoded"
+       }
+      ],
+      "body": {
+       "mode": "urlencoded",
+       "urlencoded": [
+        {
+         "key": "grant_type",
+         "value": "client_credentials"
+        },
+        {
+         "key": "client_id",
+         "value": "scm-test-aiworkers-acme-buyer"
+        },
+        {
+         "key": "client_secret",
+         "value": "{{aiwAcmeBuyerSecret}}"
+        }
+       ]
+      },
+      "url": {
+       "raw": "{{tokenUrl}}",
+       "host": [
+        "{{tokenUrl}}"
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      },
+      "description": "client_credentials token for `scm-test-aiworkers-acme-buyer`. The secret is injected from infrastructure/.env by tools/api-testing/run-ai-workers.sh."
+     },
+     "event": [
+      {
+       "listen": "prerequest",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.collectionVariables.set(\"runId\", Date.now().toString(36).toUpperCase());",
+         "pm.collectionVariables.set(\"startedAt\", new Date(Date.now() - 1000).toISOString());"
+        ]
+       }
+      },
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const t = pm.response.json().access_token;",
+         "pm.collectionVariables.set(\"buyer\", t);",
+         "const claims = JSON.parse(Buffer.from(t.split('.')[1], 'base64').toString());",
+         "pm.test(\"audience includes scm-ai-workers\", () => pm.expect([].concat(claims.aud)).to.include(\"scm-ai-workers\"));",
+         "pm.test(\"roles include procurement-buyer\", () => pm.expect(claims.roles).to.include(\"procurement-buyer\"));",
+         "pm.test(\"tenant_id claim\", () => pm.expect(claims.tenant_id).to.eql(\"7c9e6679-7425-40de-944b-e07fc1f90ae7\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Token: inventory controller",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/x-www-form-urlencoded"
+       }
+      ],
+      "body": {
+       "mode": "urlencoded",
+       "urlencoded": [
+        {
+         "key": "grant_type",
+         "value": "client_credentials"
+        },
+        {
+         "key": "client_id",
+         "value": "scm-test-aiworkers-acme-controller"
+        },
+        {
+         "key": "client_secret",
+         "value": "{{aiwAcmeControllerSecret}}"
+        }
+       ]
+      },
+      "url": {
+       "raw": "{{tokenUrl}}",
+       "host": [
+        "{{tokenUrl}}"
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      },
+      "description": "client_credentials token for `scm-test-aiworkers-acme-controller`. The secret is injected from infrastructure/.env by tools/api-testing/run-ai-workers.sh."
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const t = pm.response.json().access_token;",
+         "pm.collectionVariables.set(\"ctl\", t);",
+         "const claims = JSON.parse(Buffer.from(t.split('.')[1], 'base64').toString());",
+         "pm.test(\"audience includes scm-ai-workers\", () => pm.expect([].concat(claims.aud)).to.include(\"scm-ai-workers\"));",
+         "pm.test(\"roles include inventory-controller\", () => pm.expect(claims.roles).to.include(\"inventory-controller\"));",
+         "pm.test(\"tenant_id claim\", () => pm.expect(claims.tenant_id).to.eql(\"7c9e6679-7425-40de-944b-e07fc1f90ae7\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Token: AI governance admin",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/x-www-form-urlencoded"
+       }
+      ],
+      "body": {
+       "mode": "urlencoded",
+       "urlencoded": [
+        {
+         "key": "grant_type",
+         "value": "client_credentials"
+        },
+        {
+         "key": "client_id",
+         "value": "scm-test-aiworkers-acme-governor"
+        },
+        {
+         "key": "client_secret",
+         "value": "{{aiwAcmeGovernorSecret}}"
+        }
+       ]
+      },
+      "url": {
+       "raw": "{{tokenUrl}}",
+       "host": [
+        "{{tokenUrl}}"
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      },
+      "description": "client_credentials token for `scm-test-aiworkers-acme-governor`. The secret is injected from infrastructure/.env by tools/api-testing/run-ai-workers.sh."
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const t = pm.response.json().access_token;",
+         "pm.collectionVariables.set(\"gov\", t);",
+         "const claims = JSON.parse(Buffer.from(t.split('.')[1], 'base64').toString());",
+         "pm.test(\"audience includes scm-ai-workers\", () => pm.expect([].concat(claims.aud)).to.include(\"scm-ai-workers\"));",
+         "pm.test(\"roles include ai-governance-admin\", () => pm.expect(claims.roles).to.include(\"ai-governance-admin\"));",
+         "pm.test(\"tenant_id claim\", () => pm.expect(claims.tenant_id).to.eql(\"7c9e6679-7425-40de-944b-e07fc1f90ae7\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Token: auditor",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/x-www-form-urlencoded"
+       }
+      ],
+      "body": {
+       "mode": "urlencoded",
+       "urlencoded": [
+        {
+         "key": "grant_type",
+         "value": "client_credentials"
+        },
+        {
+         "key": "client_id",
+         "value": "scm-test-aiworkers-acme-auditor"
+        },
+        {
+         "key": "client_secret",
+         "value": "{{aiwAcmeAuditorSecret}}"
+        }
+       ]
+      },
+      "url": {
+       "raw": "{{tokenUrl}}",
+       "host": [
+        "{{tokenUrl}}"
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      },
+      "description": "client_credentials token for `scm-test-aiworkers-acme-auditor`. The secret is injected from infrastructure/.env by tools/api-testing/run-ai-workers.sh."
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const t = pm.response.json().access_token;",
+         "pm.collectionVariables.set(\"auditor\", t);",
+         "const claims = JSON.parse(Buffer.from(t.split('.')[1], 'base64').toString());",
+         "pm.test(\"audience includes scm-ai-workers\", () => pm.expect([].concat(claims.aud)).to.include(\"scm-ai-workers\"));",
+         "pm.test(\"roles include auditor\", () => pm.expect(claims.roles).to.include(\"auditor\"));",
+         "pm.test(\"tenant_id claim\", () => pm.expect(claims.tenant_id).to.eql(\"7c9e6679-7425-40de-944b-e07fc1f90ae7\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Token: viewer (no ai-workers role)",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/x-www-form-urlencoded"
+       }
+      ],
+      "body": {
+       "mode": "urlencoded",
+       "urlencoded": [
+        {
+         "key": "grant_type",
+         "value": "client_credentials"
+        },
+        {
+         "key": "client_id",
+         "value": "scm-test-aiworkers-acme-viewer"
+        },
+        {
+         "key": "client_secret",
+         "value": "{{aiwAcmeViewerSecret}}"
+        }
+       ]
+      },
+      "url": {
+       "raw": "{{tokenUrl}}",
+       "host": [
+        "{{tokenUrl}}"
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      },
+      "description": "client_credentials token for `scm-test-aiworkers-acme-viewer`. The secret is injected from infrastructure/.env by tools/api-testing/run-ai-workers.sh."
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const t = pm.response.json().access_token;",
+         "pm.collectionVariables.set(\"viewer\", t);",
+         "const claims = JSON.parse(Buffer.from(t.split('.')[1], 'base64').toString());",
+         "pm.test(\"audience includes scm-ai-workers\", () => pm.expect([].concat(claims.aud)).to.include(\"scm-ai-workers\"));",
+         "pm.test(\"roles include tenant-viewer\", () => pm.expect(claims.roles).to.include(\"tenant-viewer\"));",
+         "pm.test(\"tenant_id claim\", () => pm.expect(claims.tenant_id).to.eql(\"7c9e6679-7425-40de-944b-e07fc1f90ae7\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Token: GLOBEX tenant admin",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/x-www-form-urlencoded"
+       }
+      ],
+      "body": {
+       "mode": "urlencoded",
+       "urlencoded": [
+        {
+         "key": "grant_type",
+         "value": "client_credentials"
+        },
+        {
+         "key": "client_id",
+         "value": "scm-test-aiworkers-globex-admin"
+        },
+        {
+         "key": "client_secret",
+         "value": "{{aiwGlobexAdminSecret}}"
+        }
+       ]
+      },
+      "url": {
+       "raw": "{{tokenUrl}}",
+       "host": [
+        "{{tokenUrl}}"
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      },
+      "description": "client_credentials token for `scm-test-aiworkers-globex-admin`. The secret is injected from infrastructure/.env by tools/api-testing/run-ai-workers.sh."
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const t = pm.response.json().access_token;",
+         "pm.collectionVariables.set(\"globex\", t);",
+         "const claims = JSON.parse(Buffer.from(t.split('.')[1], 'base64').toString());",
+         "pm.test(\"audience includes scm-ai-workers\", () => pm.expect([].concat(claims.aud)).to.include(\"scm-ai-workers\"));",
+         "pm.test(\"roles include tenant-admin\", () => pm.expect(claims.roles).to.include(\"tenant-admin\"));",
+         "pm.test(\"tenant_id claim\", () => pm.expect(claims.tenant_id).to.eql(\"3f2b8e1a-5d4c-4b9a-8e7f-1a2b3c4d5e6f\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Token: Riley's service identity in ACME",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/x-www-form-urlencoded"
+       }
+      ],
+      "body": {
+       "mode": "urlencoded",
+       "urlencoded": [
+        {
+         "key": "grant_type",
+         "value": "client_credentials"
+        },
+        {
+         "key": "client_id",
+         "value": "scm-ai-workers-procurement-acme"
+        },
+        {
+         "key": "client_secret",
+         "value": "{{aiwServiceSecret}}"
+        }
+       ]
+      },
+      "url": {
+       "raw": "{{tokenUrl}}",
+       "host": [
+        "{{tokenUrl}}"
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      },
+      "description": "client_credentials token for `scm-ai-workers-procurement-acme`. The secret is injected from infrastructure/.env by tools/api-testing/run-ai-workers.sh."
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const t = pm.response.json().access_token;",
+         "pm.collectionVariables.set(\"svc\", t);",
+         "const claims = JSON.parse(Buffer.from(t.split('.')[1], 'base64').toString());",
+         "pm.test(\"audience includes scm-purchase-order-service\", () => pm.expect([].concat(claims.aud)).to.include(\"scm-purchase-order-service\"));",
+         "pm.test(\"roles include ai-work-dispatcher\", () => pm.expect(claims.roles).to.include(\"ai-work-dispatcher\"));",
+         "pm.test(\"tenant_id claim\", () => pm.expect(claims.tenant_id).to.eql(\"7c9e6679-7425-40de-944b-e07fc1f90ae7\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Token: Riley's own identity (AI employee)",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/x-www-form-urlencoded"
+       }
+      ],
+      "body": {
+       "mode": "urlencoded",
+       "urlencoded": [
+        {
+         "key": "grant_type",
+         "value": "client_credentials"
+        },
+        {
+         "key": "client_id",
+         "value": "scm-agent-acme-buyer"
+        },
+        {
+         "key": "client_secret",
+         "value": "{{agentBuyerSecret}}"
+        }
+       ]
+      },
+      "url": {
+       "raw": "{{tokenUrl}}",
+       "host": [
+        "{{tokenUrl}}"
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      },
+      "description": "client_credentials token for `scm-agent-acme-buyer`. The secret is injected from infrastructure/.env by tools/api-testing/run-ai-workers.sh."
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const t = pm.response.json().access_token;",
+         "pm.collectionVariables.set(\"riley\", t);",
+         "const claims = JSON.parse(Buffer.from(t.split('.')[1], 'base64').toString());",
+         "pm.test(\"audience includes scm-mcp-gateway\", () => pm.expect([].concat(claims.aud)).to.include(\"scm-mcp-gateway\"));",
+         "pm.test(\"roles include ai-agent\", () => pm.expect(claims.roles).to.include(\"ai-agent\"));",
+         "pm.test(\"tenant_id claim\", () => pm.expect(claims.tenant_id).to.eql(\"7c9e6679-7425-40de-944b-e07fc1f90ae7\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Token: approval inbox: buyer",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/x-www-form-urlencoded"
+       }
+      ],
+      "body": {
+       "mode": "urlencoded",
+       "urlencoded": [
+        {
+         "key": "grant_type",
+         "value": "client_credentials"
+        },
+        {
+         "key": "client_id",
+         "value": "scm-test-hitl-acme-buyer"
+        },
+        {
+         "key": "client_secret",
+         "value": "{{hitlAcmeBuyerSecret}}"
+        }
+       ]
+      },
+      "url": {
+       "raw": "{{tokenUrl}}",
+       "host": [
+        "{{tokenUrl}}"
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      },
+      "description": "client_credentials token for `scm-test-hitl-acme-buyer`. The secret is injected from infrastructure/.env by tools/api-testing/run-ai-workers.sh."
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const t = pm.response.json().access_token;",
+         "pm.collectionVariables.set(\"hBuyer\", t);",
+         "const claims = JSON.parse(Buffer.from(t.split('.')[1], 'base64').toString());",
+         "pm.test(\"audience includes scm-approval-inbox\", () => pm.expect([].concat(claims.aud)).to.include(\"scm-approval-inbox\"));",
+         "pm.test(\"roles include procurement-buyer\", () => pm.expect(claims.roles).to.include(\"procurement-buyer\"));",
+         "pm.test(\"tenant_id claim\", () => pm.expect(claims.tenant_id).to.eql(\"7c9e6679-7425-40de-944b-e07fc1f90ae7\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Token: approval inbox: procurement manager",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/x-www-form-urlencoded"
+       }
+      ],
+      "body": {
+       "mode": "urlencoded",
+       "urlencoded": [
+        {
+         "key": "grant_type",
+         "value": "client_credentials"
+        },
+        {
+         "key": "client_id",
+         "value": "scm-test-hitl-acme-procurement"
+        },
+        {
+         "key": "client_secret",
+         "value": "{{hitlAcmeProcurementSecret}}"
+        }
+       ]
+      },
+      "url": {
+       "raw": "{{tokenUrl}}",
+       "host": [
+        "{{tokenUrl}}"
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      },
+      "description": "client_credentials token for `scm-test-hitl-acme-procurement`. The secret is injected from infrastructure/.env by tools/api-testing/run-ai-workers.sh."
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const t = pm.response.json().access_token;",
+         "pm.collectionVariables.set(\"hMgr\", t);",
+         "const claims = JSON.parse(Buffer.from(t.split('.')[1], 'base64').toString());",
+         "pm.test(\"audience includes scm-approval-inbox\", () => pm.expect([].concat(claims.aud)).to.include(\"scm-approval-inbox\"));",
+         "pm.test(\"roles include procurement-manager\", () => pm.expect(claims.roles).to.include(\"procurement-manager\"));",
+         "pm.test(\"tenant_id claim\", () => pm.expect(claims.tenant_id).to.eql(\"7c9e6679-7425-40de-944b-e07fc1f90ae7\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Token: purchase orders: buyer",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/x-www-form-urlencoded"
+       }
+      ],
+      "body": {
+       "mode": "urlencoded",
+       "urlencoded": [
+        {
+         "key": "grant_type",
+         "value": "client_credentials"
+        },
+        {
+         "key": "client_id",
+         "value": "scm-test-po-acme-buyer"
+        },
+        {
+         "key": "client_secret",
+         "value": "{{poBuyerSecret}}"
+        }
+       ]
+      },
+      "url": {
+       "raw": "{{tokenUrl}}",
+       "host": [
+        "{{tokenUrl}}"
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      },
+      "description": "client_credentials token for `scm-test-po-acme-buyer`. The secret is injected from infrastructure/.env by tools/api-testing/run-ai-workers.sh."
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const t = pm.response.json().access_token;",
+         "pm.collectionVariables.set(\"pBuyer\", t);",
+         "const claims = JSON.parse(Buffer.from(t.split('.')[1], 'base64').toString());",
+         "pm.test(\"audience includes scm-purchase-order-service\", () => pm.expect([].concat(claims.aud)).to.include(\"scm-purchase-order-service\"));",
+         "pm.test(\"roles include procurement-buyer\", () => pm.expect(claims.roles).to.include(\"procurement-buyer\"));",
+         "pm.test(\"tenant_id claim\", () => pm.expect(claims.tenant_id).to.eql(\"7c9e6679-7425-40de-944b-e07fc1f90ae7\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Token: purchase orders: second buyer",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/x-www-form-urlencoded"
+       }
+      ],
+      "body": {
+       "mode": "urlencoded",
+       "urlencoded": [
+        {
+         "key": "grant_type",
+         "value": "client_credentials"
+        },
+        {
+         "key": "client_id",
+         "value": "scm-test-po-acme-buyer2"
+        },
+        {
+         "key": "client_secret",
+         "value": "{{poBuyer2Secret}}"
+        }
+       ]
+      },
+      "url": {
+       "raw": "{{tokenUrl}}",
+       "host": [
+        "{{tokenUrl}}"
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      },
+      "description": "client_credentials token for `scm-test-po-acme-buyer2`. The secret is injected from infrastructure/.env by tools/api-testing/run-ai-workers.sh."
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const t = pm.response.json().access_token;",
+         "pm.collectionVariables.set(\"pBuyer2\", t);",
+         "const claims = JSON.parse(Buffer.from(t.split('.')[1], 'base64').toString());",
+         "pm.test(\"audience includes scm-purchase-order-service\", () => pm.expect([].concat(claims.aud)).to.include(\"scm-purchase-order-service\"));",
+         "pm.test(\"roles include procurement-buyer\", () => pm.expect(claims.roles).to.include(\"procurement-buyer\"));",
+         "pm.test(\"tenant_id claim\", () => pm.expect(claims.tenant_id).to.eql(\"7c9e6679-7425-40de-944b-e07fc1f90ae7\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Token: purchase orders: manager",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/x-www-form-urlencoded"
+       }
+      ],
+      "body": {
+       "mode": "urlencoded",
+       "urlencoded": [
+        {
+         "key": "grant_type",
+         "value": "client_credentials"
+        },
+        {
+         "key": "client_id",
+         "value": "scm-test-po-acme-manager"
+        },
+        {
+         "key": "client_secret",
+         "value": "{{poManagerSecret}}"
+        }
+       ]
+      },
+      "url": {
+       "raw": "{{tokenUrl}}",
+       "host": [
+        "{{tokenUrl}}"
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      },
+      "description": "client_credentials token for `scm-test-po-acme-manager`. The secret is injected from infrastructure/.env by tools/api-testing/run-ai-workers.sh."
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const t = pm.response.json().access_token;",
+         "pm.collectionVariables.set(\"pMgr\", t);",
+         "const claims = JSON.parse(Buffer.from(t.split('.')[1], 'base64').toString());",
+         "pm.test(\"audience includes scm-purchase-order-service\", () => pm.expect([].concat(claims.aud)).to.include(\"scm-purchase-order-service\"));",
+         "pm.test(\"roles include procurement-manager\", () => pm.expect(claims.roles).to.include(\"procurement-manager\"));",
+         "pm.test(\"tenant_id claim\", () => pm.expect(claims.tenant_id).to.eql(\"7c9e6679-7425-40de-944b-e07fc1f90ae7\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Token: audit reader",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/x-www-form-urlencoded"
+       }
+      ],
+      "body": {
+       "mode": "urlencoded",
+       "urlencoded": [
+        {
+         "key": "grant_type",
+         "value": "client_credentials"
+        },
+        {
+         "key": "client_id",
+         "value": "scm-test-security-admin"
+        },
+        {
+         "key": "client_secret",
+         "value": "{{auditSecurityAdminSecret}}"
+        }
+       ]
+      },
+      "url": {
+       "raw": "{{tokenUrl}}",
+       "host": [
+        "{{tokenUrl}}"
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      },
+      "description": "client_credentials token for `scm-test-security-admin`. The secret is injected from infrastructure/.env by tools/api-testing/run-ai-workers.sh."
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const t = pm.response.json().access_token;",
+         "pm.collectionVariables.set(\"tAudit\", t);"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Token: ai-audit auditor",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/x-www-form-urlencoded"
+       }
+      ],
+      "body": {
+       "mode": "urlencoded",
+       "urlencoded": [
+        {
+         "key": "grant_type",
+         "value": "client_credentials"
+        },
+        {
+         "key": "client_id",
+         "value": "scm-test-aiaudit-acme-auditor"
+        },
+        {
+         "key": "client_secret",
+         "value": "{{aiauditAcmeAuditorSecret}}"
+        }
+       ]
+      },
+      "url": {
+       "raw": "{{tokenUrl}}",
+       "host": [
+        "{{tokenUrl}}"
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      },
+      "description": "client_credentials token for `scm-test-aiaudit-acme-auditor`. The secret is injected from infrastructure/.env by tools/api-testing/run-ai-workers.sh."
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const t = pm.response.json().access_token;",
+         "pm.collectionVariables.set(\"aAudit\", t);",
+         "const claims = JSON.parse(Buffer.from(t.split('.')[1], 'base64').toString());",
+         "pm.test(\"audience includes scm-ai-audit\", () => pm.expect([].concat(claims.aud)).to.include(\"scm-ai-audit\"));",
+         "pm.test(\"roles include auditor\", () => pm.expect(claims.roles).to.include(\"auditor\"));",
+         "pm.test(\"tenant_id claim\", () => pm.expect(claims.tenant_id).to.eql(\"7c9e6679-7425-40de-944b-e07fc1f90ae7\"));"
+        ]
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "1 Access",
+   "item": [
+    {
+     "name": "NEG no token",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "auth": {
+       "type": "noauth"
+      },
+      "url": "{{baseUrl}}/api/v1/workers/buyer/levels"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 401\", () => pm.response.to.have.status(401));",
+         "pm.test(\"errorCode UNAUTHENTICATED\", () => pm.expect(pm.response.json().errorCode).to.eql(\"UNAUTHENTICATED\"));",
+         "pm.test(\"RFC 9457 problem+json\", () => pm.expect(pm.response.headers.get(\"Content-Type\")).to.include(\"application/problem+json\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "NEG an inventory controller does not see Riley's cases",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{ctl}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/workers/buyer/cases"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 403\", () => pm.response.to.have.status(403));",
+         "pm.test(\"errorCode FORBIDDEN\", () => pm.expect(pm.response.json().errorCode).to.eql(\"FORBIDDEN\"));",
+         "pm.test(\"RFC 9457 problem+json\", () => pm.expect(pm.response.headers.get(\"Content-Type\")).to.include(\"application/problem+json\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "NEG a buyer does not see Kai's cases",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{buyer}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/workers/inventory-controller/cases"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 403\", () => pm.response.to.have.status(403));",
+         "pm.test(\"errorCode FORBIDDEN\", () => pm.expect(pm.response.json().errorCode).to.eql(\"FORBIDDEN\"));",
+         "pm.test(\"RFC 9457 problem+json\", () => pm.expect(pm.response.headers.get(\"Content-Type\")).to.include(\"application/problem+json\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "NEG a viewer has no role here",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{viewer}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/workers/buyer/levels"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 403\", () => pm.response.to.have.status(403));",
+         "pm.test(\"errorCode FORBIDDEN\", () => pm.expect(pm.response.json().errorCode).to.eql(\"FORBIDDEN\"));",
+         "pm.test(\"RFC 9457 problem+json\", () => pm.expect(pm.response.headers.get(\"Content-Type\")).to.include(\"application/problem+json\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "NEG Kai has no reorder levels",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{gov}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/workers/inventory-controller/levels"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 404\", () => pm.response.to.have.status(404));",
+         "pm.test(\"errorCode NO_LEVELS\", () => pm.expect(pm.response.json().errorCode).to.eql(\"NO_LEVELS\"));",
+         "pm.test(\"RFC 9457 problem+json\", () => pm.expect(pm.response.headers.get(\"Content-Type\")).to.include(\"application/problem+json\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "NEG an auditor enters no level",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{auditor}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/workers/buyer/levels",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"facility\": \"DC-NJ\",\n  \"item\": \"COLA-ZERO-330-CAN\",\n  \"reorderPoint\": 1000,\n  \"targetLevel\": 2400,\n  \"note\": \"API test\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 403\", () => pm.response.to.have.status(403));",
+         "pm.test(\"errorCode FORBIDDEN\", () => pm.expect(pm.response.json().errorCode).to.eql(\"FORBIDDEN\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "NEG AI governance enters no level",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{gov}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/workers/buyer/levels",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"facility\": \"DC-NJ\",\n  \"item\": \"COLA-ZERO-330-CAN\",\n  \"reorderPoint\": 1000,\n  \"targetLevel\": 2400,\n  \"note\": \"API test\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 403\", () => pm.response.to.have.status(403));",
+         "pm.test(\"errorCode FORBIDDEN\", () => pm.expect(pm.response.json().errorCode).to.eql(\"FORBIDDEN\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "NEG a buyer does not change the settings",
+     "request": {
+      "method": "PUT",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{buyer}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/workers/buyer/settings",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"minUnits\": 0\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 403\", () => pm.response.to.have.status(403));",
+         "pm.test(\"errorCode FORBIDDEN\", () => pm.expect(pm.response.json().errorCode).to.eql(\"FORBIDDEN\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Riley's service identity cannot create an order",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Idempotency-Key",
+        "value": "riley-n-{{runId}}"
+       },
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{svc}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{poUrl}}/api/v1/purchase-orders",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"supplierCode\": \"SUP-CANCO\",\n  \"supplierSiteCode\": \"DET-PLANT\",\n  \"organizationCode\": \"X\",\n  \"legalEntityCode\": \"X\",\n  \"currencyCode\": \"USD\",\n  \"orderTypeCode\": \"STANDARD\",\n  \"lines\": [\n    {\n      \"itemCode\": \"COLA-ZERO-330-CAN\",\n      \"quantity\": 100,\n      \"uomCode\": \"CS24\",\n      \"facilityCode\": \"DC-NJ\",\n      \"deliveryDate\": \"2030-01-01\"\n    }\n  ]\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 403\", () => pm.response.to.have.status(403));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Riley's service identity cannot change a supplier",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{svc}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{supUrl}}/api/v1/suppliers",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"code\": \"X\",\n  \"name\": \"X\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 403\", () => pm.response.to.have.status(403));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Riley's own token is no use in the approval inbox",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{riley}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{inboxUrl}}/api/v1/requests"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 401\", () => pm.response.to.have.status(401));"
+        ]
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "2 Reorder level",
+   "item": [
+    {
+     "name": "The settings now (put back at the end)",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{gov}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/workers"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "const r = j.workers.find(w => w.worker === 'buyer');",
+         "pm.collectionVariables.set(\"before\", JSON.stringify({automatic: r.automatic, minUnits: r.minUnits, dailyTaskLimit: r.dailyTaskLimit}));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "By hand only, during this run",
+     "request": {
+      "method": "PUT",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{gov}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/workers/buyer/settings",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"automatic\": false,\n  \"minUnits\": 1,\n  \"dailyTaskLimit\": 100\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "NEG an unknown item",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{buyer}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/workers/buyer/levels",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"facility\": \"DC-NJ\",\n  \"item\": \"NO-SUCH-ITEM\",\n  \"reorderPoint\": 1000,\n  \"targetLevel\": 2400,\n  \"note\": \"API test\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 400\", () => pm.response.to.have.status(400));",
+         "pm.test(\"errorCode VALIDATION_FAILED\", () => pm.expect(pm.response.json().errorCode).to.eql(\"VALIDATION_FAILED\"));",
+         "const j = pm.response.json();",
+         "pm.test(\"j.violations[0].field = item\", () => pm.expect(j.violations[0].field).to.eql(\"item\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "NEG a warehouse nobody delivers to",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{buyer}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/workers/buyer/levels",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"facility\": \"NO-SUCH-DC\",\n  \"item\": \"COLA-ZERO-330-CAN\",\n  \"reorderPoint\": 1000,\n  \"targetLevel\": 2400,\n  \"note\": \"API test\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 400\", () => pm.response.to.have.status(400));",
+         "const j = pm.response.json();",
+         "pm.test(\"j.violations[0].field = facility\", () => pm.expect(j.violations[0].field).to.eql(\"facility\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "NEG a target below the reorder point",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{buyer}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/workers/buyer/levels",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"facility\": \"DC-NJ\",\n  \"item\": \"COLA-ZERO-330-CAN\",\n  \"reorderPoint\": 1000,\n  \"targetLevel\": 10,\n  \"note\": \"API test\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 400\", () => pm.response.to.have.status(400));",
+         "const j = pm.response.json();",
+         "pm.test(\"j.violations[0].field = targetLevel\", () => pm.expect(j.violations[0].field).to.eql(\"targetLevel\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "The buyer enters a level (or an earlier run did)",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{buyer}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/workers/buyer/levels",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"facility\": \"DC-NJ\",\n  \"item\": \"COLA-ZERO-330-CAN\",\n  \"reorderPoint\": 1000,\n  \"targetLevel\": 2400,\n  \"note\": \"API test\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"201 or 409\", () => pm.expect(pm.response.code).to.be.oneOf([201, 409]));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Find it",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{buyer}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/workers/buyer/levels"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "pm.collectionVariables.set(\"level\", j.levels.find(l => l.item === 'COLA-ZERO-330-CAN' && l.facility === 'DC-NJ').levelId);",
+         "pm.collectionVariables.set(\"ver\", j.levels.find(l => l.item === 'COLA-ZERO-330-CAN' && l.facility === 'DC-NJ').version);"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Reorder point 1,000, target 2,400",
+     "request": {
+      "method": "PUT",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{buyer}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/workers/buyer/levels/{{level}}",
+      "body": {
+       "mode": "raw",
+       "raw": "{\"reorderPoint\": 1000, \"targetLevel\": 2400, \"active\": true, \"note\": \"API test\", \"version\": {{ver}}}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "pm.test(\"j.active = True\", () => pm.expect(j.active).to.eql(true));",
+         "pm.collectionVariables.set(\"ver\", j.version);"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "NEG an outdated page cannot overwrite it",
+     "request": {
+      "method": "PUT",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{buyer}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/workers/buyer/levels/{{level}}",
+      "body": {
+       "mode": "raw",
+       "raw": "{\"targetLevel\": 9999, \"version\": 999999}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 409\", () => pm.response.to.have.status(409));",
+         "pm.test(\"errorCode VERSION_CONFLICT\", () => pm.expect(pm.response.json().errorCode).to.eql(\"VERSION_CONFLICT\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "NEG GLOBEX does not see it",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{globex}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/workers/buyer/levels/{{level}}"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 404\", () => pm.response.to.have.status(404));",
+         "pm.test(\"errorCode LEVEL_NOT_FOUND\", () => pm.expect(pm.response.json().errorCode).to.eql(\"LEVEL_NOT_FOUND\"));",
+         "pm.test(\"RFC 9457 problem+json\", () => pm.expect(pm.response.headers.get(\"Content-Type\")).to.include(\"application/problem+json\"));"
+        ]
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "3 Shortage, draft, cancelled",
+   "item": [
+    {
+     "name": "Look: one shortage",
+     "request": {
+      "method": "POST",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{buyer}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/workers/buyer/look"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "pm.test(\"j.opened.length = 1\", () => pm.expect(j.opened.length).to.eql(1));",
+         "pm.collectionVariables.set(\"case\", j.opened[0]);"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Look again: no second case",
+     "request": {
+      "method": "POST",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{buyer}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/workers/buyer/look"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "pm.test(\"j.opened.length = 0\", () => pm.expect(j.opened.length).to.eql(0));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "NEG GLOBEX does not see the case",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{globex}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/workers/buyer/cases/{{case}}"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 404\", () => pm.response.to.have.status(404));",
+         "pm.test(\"errorCode CASE_NOT_FOUND\", () => pm.expect(pm.response.json().errorCode).to.eql(\"CASE_NOT_FOUND\"));",
+         "pm.test(\"RFC 9457 problem+json\", () => pm.expect(pm.response.headers.get(\"Content-Type\")).to.include(\"application/problem+json\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Riley advises 100 cases from the eligible supplier",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{buyer}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/workers/buyer/cases/{{case}}"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "let j = {}; try { j = pm.response.json(); } catch (e) {}",
+         "const polls = Number(pm.collectionVariables.get('polls') || 0);",
+         "if (!(pm.response.code === 200 && j.status === 'WAITING_DECISION') && polls < 50 && ![400, 401, 403, 500, 404].includes(pm.response.code)) { pm.collectionVariables.set('polls', polls + 1); const t = Date.now() + 1000; while (Date.now() < t) {} pm.execution.setNextRequest(pm.info.requestName); return; }",
+         "pm.collectionVariables.set('polls', 0);",
+         "pm.test(\"reached: pm.response.code === 200 && j.status === 'WAITING_DECISION'\", () => pm.expect(pm.response.code === 200 && j.status === 'WAITING_DECISION').to.be.true);",
+         "const a = j.attemptList[0]; const p = a && a.proposals[0];",
+         "pm.test(\"p.type = ORDER\", () => pm.expect(p.type).to.eql(\"ORDER\"));",
+         "pm.test(\"the supplier's own unit, rounded to its rules\", () => pm.expect(p.summary.includes('100 CS24 COLA-ZERO-330-CAN')).to.be.true);",
+         "pm.test(\"Riley compared the suppliers\", () => pm.expect(a.evidence.some(e => e.tool === 'find_supply_options' && !e.isError)).to.be.true);",
+         "pm.collectionVariables.set(\"approval\", p.approvalId);",
+         "pm.collectionVariables.set(\"runRef\", a.runId);",
+         "pm.test(\"j.title = COLA-ZERO-330-CAN in DC-NJ: 2,400 below target\", () => pm.expect(j.title).to.eql(\"COLA-ZERO-330-CAN in DC-NJ: 2,400 below target\"));",
+         "pm.collectionVariables.set(\"firstCase\", j.caseId);"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "No order exists before a person decides",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{pBuyer}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{poUrl}}/api/v1/purchase-orders?item=COLA-ZERO-330-CAN&size=1"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "pm.test(\"j.itemTotals.filter(t => t.facilityCode === 'DC-NJ' && !['CANCELLED', 'CLOSED', 'RECEIVED'].includes(t.status)).length = 0\", () => pm.expect(j.itemTotals.filter(t => t.facilityCode === 'DC-NJ' && !['CANCELLED', 'CLOSED', 'RECEIVED'].includes(t.status)).length).to.eql(0));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "The request in the approval inbox",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{hBuyer}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{inboxUrl}}/api/v1/requests/{{approval}}"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "let j = {}; try { j = pm.response.json(); } catch (e) {}",
+         "const polls = Number(pm.collectionVariables.get('polls') || 0);",
+         "if (!(pm.response.code === 200 && j.status === 'PENDING') && polls < 45 && ![400, 401, 403, 500].includes(pm.response.code)) { pm.collectionVariables.set('polls', polls + 1); const t = Date.now() + 1000; while (Date.now() < t) {} pm.execution.setNextRequest(pm.info.requestName); return; }",
+         "pm.collectionVariables.set('polls', 0);",
+         "pm.test(\"reached: pm.response.code === 200 && j.status === 'PENDING'\", () => pm.expect(pm.response.code === 200 && j.status === 'PENDING').to.be.true);",
+         "pm.collectionVariables.set(\"hash\", j.actionHash);"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "A buyer approves: a draft appears",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{hBuyer}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{inboxUrl}}/api/v1/requests/{{approval}}/approve",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"actionHash\": \"{{hash}}\",\n  \"justification\": \"API test of Riley\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "pm.test(\"j.status = EXECUTED\", () => pm.expect(j.status).to.eql(\"EXECUTED\"));",
+         "pm.test(\"j.result.status = DRAFT\", () => pm.expect(j.result.status).to.eql(\"DRAFT\"));",
+         "pm.collectionVariables.set(\"po\", j.result.poNumber);"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Not done: a person must submit the draft",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{buyer}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/workers/buyer/cases/{{case}}"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "let j = {}; try { j = pm.response.json(); } catch (e) {}",
+         "const polls = Number(pm.collectionVariables.get('polls') || 0);",
+         "if (!(pm.response.code === 200 && j.status === 'CARRYING_OUT') && polls < 50 && ![400, 401, 403, 500, 404].includes(pm.response.code)) { pm.collectionVariables.set('polls', polls + 1); const t = Date.now() + 1000; while (Date.now() < t) {} pm.execution.setNextRequest(pm.info.requestName); return; }",
+         "pm.collectionVariables.set('polls', 0);",
+         "pm.test(\"reached: pm.response.code === 200 && j.status === 'CARRYING_OUT'\", () => pm.expect(pm.response.code === 200 && j.status === 'CARRYING_OUT').to.be.true);",
+         "pm.test(\"it says who does what\", () => pm.expect(j.waitingFor.includes(pm.collectionVariables.get('po')) && j.waitingFor.includes('submits')).to.be.true);"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "A draft counts: nothing is ordered twice",
+     "request": {
+      "method": "POST",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{buyer}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/workers/buyer/look"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "pm.test(\"j.opened.length = 0\", () => pm.expect(j.opened.length).to.eql(0));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "The draft is cancelled",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{pBuyer}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{poUrl}}/api/v1/purchase-orders/{{po}}/cancel",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"comment\": \"API test of Riley\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "pm.test(\"j.status = CANCELLED\", () => pm.expect(j.status).to.eql(\"CANCELLED\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Look: the same case, no new one",
+     "request": {
+      "method": "POST",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{buyer}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/workers/buyer/look"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "pm.test(\"j.opened.length = 0\", () => pm.expect(j.opened.length).to.eql(0));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "The case goes back to a person",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{buyer}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/workers/buyer/cases/{{case}}"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "let j = {}; try { j = pm.response.json(); } catch (e) {}",
+         "const polls = Number(pm.collectionVariables.get('polls') || 0);",
+         "if (!(pm.response.code === 200 && j.status === 'NEEDS_ATTENTION') && polls < 50 && ![400, 401, 403, 500, 404].includes(pm.response.code)) { pm.collectionVariables.set('polls', polls + 1); const t = Date.now() + 1000; while (Date.now() < t) {} pm.execution.setNextRequest(pm.info.requestName); return; }",
+         "pm.collectionVariables.set('polls', 0);",
+         "pm.test(\"reached: pm.response.code === 200 && j.status === 'NEEDS_ATTENTION'\", () => pm.expect(pm.response.code === 200 && j.status === 'NEEDS_ATTENTION').to.be.true);",
+         "pm.test(\"it says why\", () => pm.expect(j.waitingFor.includes('was cancelled')).to.be.true);"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "The buyer asks Riley again",
+     "request": {
+      "method": "POST",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{buyer}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/workers/buyer/cases/{{case}}/ask-again"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));"
+        ]
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "4 Asked again, up to the issued order",
+   "item": [
+    {
+     "name": "Riley advises again",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{buyer}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/workers/buyer/cases/{{case}}"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "let j = {}; try { j = pm.response.json(); } catch (e) {}",
+         "const polls = Number(pm.collectionVariables.get('polls') || 0);",
+         "if (!(pm.response.code === 200 && j.status === 'WAITING_DECISION' && j.attempts === 2) && polls < 50 && ![400, 401, 403, 500, 404].includes(pm.response.code)) { pm.collectionVariables.set('polls', polls + 1); const t = Date.now() + 1000; while (Date.now() < t) {} pm.execution.setNextRequest(pm.info.requestName); return; }",
+         "pm.collectionVariables.set('polls', 0);",
+         "pm.test(\"reached: pm.response.code === 200 && j.status === 'WAITING_DECISION' && j.attempts === 2\", () => pm.expect(pm.response.code === 200 && j.status === 'WAITING_DECISION' && j.attempts === 2).to.be.true);",
+         "const a = j.attemptList[0]; const p = a && a.proposals[0];",
+         "pm.collectionVariables.set(\"approval\", p.approvalId);",
+         "pm.collectionVariables.set(\"runRef\", a.runId);"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "The second request",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{hBuyer}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{inboxUrl}}/api/v1/requests/{{approval}}"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "let j = {}; try { j = pm.response.json(); } catch (e) {}",
+         "const polls = Number(pm.collectionVariables.get('polls') || 0);",
+         "if (!(pm.response.code === 200 && j.status === 'PENDING') && polls < 45 && ![400, 401, 403, 500].includes(pm.response.code)) { pm.collectionVariables.set('polls', polls + 1); const t = Date.now() + 1000; while (Date.now() < t) {} pm.execution.setNextRequest(pm.info.requestName); return; }",
+         "pm.collectionVariables.set('polls', 0);",
+         "pm.test(\"reached: pm.response.code === 200 && j.status === 'PENDING'\", () => pm.expect(pm.response.code === 200 && j.status === 'PENDING').to.be.true);",
+         "pm.collectionVariables.set(\"hash\", j.actionHash);"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Approved again",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{hBuyer}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{inboxUrl}}/api/v1/requests/{{approval}}/approve",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"actionHash\": \"{{hash}}\",\n  \"justification\": \"API test of Riley\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "pm.test(\"j.status = EXECUTED\", () => pm.expect(j.status).to.eql(\"EXECUTED\"));",
+         "pm.collectionVariables.set(\"po\", j.result.poNumber);"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "The buyer submits it",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{pBuyer}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{poUrl}}/api/v1/purchase-orders/{{po}}/submit",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"comment\": \"API test of Riley\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "pm.test(\"j.status = PENDING_APPROVAL\", () => pm.expect(j.status).to.eql(\"PENDING_APPROVAL\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "A second buyer approves it",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{pBuyer2}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{poUrl}}/api/v1/purchase-orders/{{po}}/approve",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"comment\": \"API test of Riley\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "pm.test(\"j.status = APPROVED\", () => pm.expect(j.status).to.eql(\"APPROVED\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Approved is not issued: the case is still open",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{buyer}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/workers/buyer/cases/{{case}}"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "pm.test(\"j.result = None\", () => pm.expect(j.result).to.eql(null));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "The buyer issues it to the supplier",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{pBuyer}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{poUrl}}/api/v1/purchase-orders/{{po}}/issue",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"comment\": \"API test of Riley\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "pm.test(\"j.status = ISSUED\", () => pm.expect(j.status).to.eql(\"ISSUED\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Look: the order covers the shortage",
+     "request": {
+      "method": "POST",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{buyer}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/workers/buyer/look"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "pm.test(\"j.opened.length = 0\", () => pm.expect(j.opened.length).to.eql(0));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Closed: the order is with the supplier",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{buyer}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/workers/buyer/cases/{{case}}"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "let j = {}; try { j = pm.response.json(); } catch (e) {}",
+         "const polls = Number(pm.collectionVariables.get('polls') || 0);",
+         "if (!(pm.response.code === 200 && j.status === 'CLOSED') && polls < 50 && ![400, 401, 403, 500, 404].includes(pm.response.code)) { pm.collectionVariables.set('polls', polls + 1); const t = Date.now() + 1000; while (Date.now() < t) {} pm.execution.setNextRequest(pm.info.requestName); return; }",
+         "pm.collectionVariables.set('polls', 0);",
+         "pm.test(\"reached: pm.response.code === 200 && j.status === 'CLOSED'\", () => pm.expect(pm.response.code === 200 && j.status === 'CLOSED').to.be.true);",
+         "pm.test(\"j.result.code = ORDER_ISSUED\", () => pm.expect(j.result.code).to.eql(\"ORDER_ISSUED\"));",
+         "pm.test(\"j.result.reference = {{po}}\", () => pm.expect(j.result.reference).to.eql(pm.variables.replaceIn(\"{{po}}\")));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "The level shows it",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{auditor}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/workers/buyer/levels/{{level}}"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "pm.test(\"j.state = COVERED\", () => pm.expect(j.state).to.eql(\"COVERED\"));",
+         "pm.test(\"j.position.onOrder = 2400\", () => pm.expect(j.position.onOrder).to.eql(2400));",
+         "pm.test(\"j.position.available = 0\", () => pm.expect(j.position.available).to.eql(0));",
+         "pm.test(\"j.openCase = None\", () => pm.expect(j.openCase).to.eql(null));"
+        ]
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "5 A large order, rejected",
+   "item": [
+    {
+     "name": "Reorder point 20,000, target 30,000",
+     "request": {
+      "method": "PUT",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{buyer}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/workers/buyer/levels/{{level}}",
+      "body": {
+       "mode": "raw",
+       "raw": "{\"reorderPoint\": 20000, \"targetLevel\": 30000, \"active\": true, \"note\": \"API test\", \"version\": {{ver}}}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "pm.test(\"j.active = True\", () => pm.expect(j.active).to.eql(true));",
+         "pm.collectionVariables.set(\"ver\", j.version);"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Look: short again, a new case",
+     "request": {
+      "method": "POST",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{buyer}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/workers/buyer/look"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "pm.test(\"j.opened.length = 1\", () => pm.expect(j.opened.length).to.eql(1));",
+         "pm.collectionVariables.set(\"case\", j.opened[0]);"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Riley advises a large order",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{buyer}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/workers/buyer/cases/{{case}}"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "let j = {}; try { j = pm.response.json(); } catch (e) {}",
+         "const polls = Number(pm.collectionVariables.get('polls') || 0);",
+         "if (!(pm.response.code === 200 && j.status === 'WAITING_DECISION') && polls < 50 && ![400, 401, 403, 500, 404].includes(pm.response.code)) { pm.collectionVariables.set('polls', polls + 1); const t = Date.now() + 1000; while (Date.now() < t) {} pm.execution.setNextRequest(pm.info.requestName); return; }",
+         "pm.collectionVariables.set('polls', 0);",
+         "pm.test(\"reached: pm.response.code === 200 && j.status === 'WAITING_DECISION'\", () => pm.expect(pm.response.code === 200 && j.status === 'WAITING_DECISION').to.be.true);",
+         "const a = j.attemptList[0]; const p = a && a.proposals[0];",
+         "pm.test(\"p.type = ORDER\", () => pm.expect(p.type).to.eql(\"ORDER\"));",
+         "pm.test(\"the supplier's own unit, rounded to its rules\", () => pm.expect(p.summary.includes('1150 CS24 COLA-ZERO-330-CAN')).to.be.true);",
+         "pm.test(\"Riley compared the suppliers\", () => pm.expect(a.evidence.some(e => e.tool === 'find_supply_options' && !e.isError)).to.be.true);",
+         "pm.collectionVariables.set(\"approval\", p.approvalId);",
+         "pm.collectionVariables.set(\"runRef\", a.runId);"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "The large request",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{hBuyer}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{inboxUrl}}/api/v1/requests/{{approval}}"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "let j = {}; try { j = pm.response.json(); } catch (e) {}",
+         "const polls = Number(pm.collectionVariables.get('polls') || 0);",
+         "if (!(pm.response.code === 200 && j.status === 'PENDING') && polls < 45 && ![400, 401, 403, 500].includes(pm.response.code)) { pm.collectionVariables.set('polls', polls + 1); const t = Date.now() + 1000; while (Date.now() < t) {} pm.execution.setNextRequest(pm.info.requestName); return; }",
+         "pm.collectionVariables.set('polls', 0);",
+         "pm.test(\"reached: pm.response.code === 200 && j.status === 'PENDING'\", () => pm.expect(pm.response.code === 200 && j.status === 'PENDING').to.be.true);",
+         "pm.collectionVariables.set(\"hash\", j.actionHash);"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "A buyer alone is not enough",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{hBuyer}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{inboxUrl}}/api/v1/requests/{{approval}}/approve",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"actionHash\": \"{{hash}}\",\n  \"justification\": \"API test of Riley\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "pm.test(\"j.status = PENDING\", () => pm.expect(j.status).to.eql(\"PENDING\"));",
+         "pm.test(\"no order yet\", () => pm.expect(!j.result).to.be.true);"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "The procurement manager rejects it",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{hMgr}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{inboxUrl}}/api/v1/requests/{{approval}}/reject",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"actionHash\": \"{{hash}}\",\n  \"justification\": \"Too much for this season\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "pm.test(\"j.status = REJECTED\", () => pm.expect(j.status).to.eql(\"REJECTED\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Closed: rejected, with the reason",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{buyer}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/workers/buyer/cases/{{case}}"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "let j = {}; try { j = pm.response.json(); } catch (e) {}",
+         "const polls = Number(pm.collectionVariables.get('polls') || 0);",
+         "if (!(pm.response.code === 200 && j.status === 'CLOSED') && polls < 50 && ![400, 401, 403, 500, 404].includes(pm.response.code)) { pm.collectionVariables.set('polls', polls + 1); const t = Date.now() + 1000; while (Date.now() < t) {} pm.execution.setNextRequest(pm.info.requestName); return; }",
+         "pm.collectionVariables.set('polls', 0);",
+         "pm.test(\"reached: pm.response.code === 200 && j.status === 'CLOSED'\", () => pm.expect(pm.response.code === 200 && j.status === 'CLOSED').to.be.true);",
+         "pm.test(\"j.result.code = ADVICE_REJECTED\", () => pm.expect(j.result.code).to.eql(\"ADVICE_REJECTED\"));",
+         "pm.test(\"the reason\", () => pm.expect(j.result.text.includes('Too much for this season')).to.be.true);"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "The same shortage stays quiet",
+     "request": {
+      "method": "POST",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{buyer}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/workers/buyer/look"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "pm.test(\"j.opened.length = 0\", () => pm.expect(j.opened.length).to.eql(0));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "The level says until when",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{buyer}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/workers/buyer/levels/{{level}}"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "pm.test(\"j.state = SHORT\", () => pm.expect(j.state).to.eql(\"SHORT\"));",
+         "pm.test(\"quiet until\", () => pm.expect(!!j.quietUntil).to.be.true);"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "The buyer saves the level again",
+     "request": {
+      "method": "PUT",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{buyer}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/workers/buyer/levels/{{level}}",
+      "body": {
+       "mode": "raw",
+       "raw": "{\"reorderPoint\": 20000, \"targetLevel\": 30000, \"active\": true, \"note\": \"API test\", \"version\": {{ver}}}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "pm.test(\"j.active = True\", () => pm.expect(j.active).to.eql(true));",
+         "pm.collectionVariables.set(\"ver\", j.version);"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Now it is a new case",
+     "request": {
+      "method": "POST",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{buyer}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/workers/buyer/look"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "pm.test(\"j.opened.length = 1\", () => pm.expect(j.opened.length).to.eql(1));",
+         "pm.collectionVariables.set(\"case\", j.opened[0]);"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Riley advises once more",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{buyer}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/workers/buyer/cases/{{case}}"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "let j = {}; try { j = pm.response.json(); } catch (e) {}",
+         "const polls = Number(pm.collectionVariables.get('polls') || 0);",
+         "if (!(pm.response.code === 200 && j.status === 'WAITING_DECISION') && polls < 50 && ![400, 401, 403, 500, 404].includes(pm.response.code)) { pm.collectionVariables.set('polls', polls + 1); const t = Date.now() + 1000; while (Date.now() < t) {} pm.execution.setNextRequest(pm.info.requestName); return; }",
+         "pm.collectionVariables.set('polls', 0);",
+         "pm.test(\"reached: pm.response.code === 200 && j.status === 'WAITING_DECISION'\", () => pm.expect(pm.response.code === 200 && j.status === 'WAITING_DECISION').to.be.true);",
+         "const a = j.attemptList[0]; const p = a && a.proposals[0];",
+         "pm.test(\"p.type = ORDER\", () => pm.expect(p.type).to.eql(\"ORDER\"));",
+         "pm.test(\"the supplier's own unit, rounded to its rules\", () => pm.expect(p.summary.includes('1150 CS24 COLA-ZERO-330-CAN')).to.be.true);",
+         "pm.test(\"Riley compared the suppliers\", () => pm.expect(a.evidence.some(e => e.tool === 'find_supply_options' && !e.isError)).to.be.true);",
+         "pm.collectionVariables.set(\"approval\", p.approvalId);",
+         "pm.collectionVariables.set(\"runRef\", a.runId);"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "The buyer switches the level off",
+     "request": {
+      "method": "PUT",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{buyer}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/workers/buyer/levels/{{level}}",
+      "body": {
+       "mode": "raw",
+       "raw": "{\"reorderPoint\": 20000, \"targetLevel\": 30000, \"active\": false, \"note\": \"API test\", \"version\": {{ver}}}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "pm.test(\"j.active = False\", () => pm.expect(j.active).to.eql(false));",
+         "pm.collectionVariables.set(\"ver\", j.version);"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "The case stays open while its request waits",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{buyer}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/workers/buyer/cases/{{case}}"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "let j = {}; try { j = pm.response.json(); } catch (e) {}",
+         "const polls = Number(pm.collectionVariables.get('polls') || 0);",
+         "if (!(pm.response.code === 200 && (j.waitingFor || '').includes('reject the request')) && polls < 50 && ![400, 401, 403, 500, 404].includes(pm.response.code)) { pm.collectionVariables.set('polls', polls + 1); const t = Date.now() + 1000; while (Date.now() < t) {} pm.execution.setNextRequest(pm.info.requestName); return; }",
+         "pm.collectionVariables.set('polls', 0);",
+         "pm.test(\"reached: pm.response.code === 200 && (j.waitingFor || '').includes('reject the request')\", () => pm.expect(pm.response.code === 200 && (j.waitingFor || '').includes('reject the request')).to.be.true);",
+         "pm.test(\"j.status = WAITING_DECISION\", () => pm.expect(j.status).to.eql(\"WAITING_DECISION\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "The request that is no longer needed",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{hBuyer}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{inboxUrl}}/api/v1/requests/{{approval}}"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "let j = {}; try { j = pm.response.json(); } catch (e) {}",
+         "const polls = Number(pm.collectionVariables.get('polls') || 0);",
+         "if (!(pm.response.code === 200 && j.status === 'PENDING') && polls < 45 && ![400, 401, 403, 500].includes(pm.response.code)) { pm.collectionVariables.set('polls', polls + 1); const t = Date.now() + 1000; while (Date.now() < t) {} pm.execution.setNextRequest(pm.info.requestName); return; }",
+         "pm.collectionVariables.set('polls', 0);",
+         "pm.test(\"reached: pm.response.code === 200 && j.status === 'PENDING'\", () => pm.expect(pm.response.code === 200 && j.status === 'PENDING').to.be.true);",
+         "pm.collectionVariables.set(\"hash\", j.actionHash);"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Rejected",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{hBuyer}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{inboxUrl}}/api/v1/requests/{{approval}}/reject",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"actionHash\": \"{{hash}}\",\n  \"justification\": \"No longer needed\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "pm.test(\"j.status = REJECTED\", () => pm.expect(j.status).to.eql(\"REJECTED\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Closed",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{buyer}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/workers/buyer/cases/{{case}}"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "let j = {}; try { j = pm.response.json(); } catch (e) {}",
+         "const polls = Number(pm.collectionVariables.get('polls') || 0);",
+         "if (!(pm.response.code === 200 && j.status === 'CLOSED') && polls < 50 && ![400, 401, 403, 500, 404].includes(pm.response.code)) { pm.collectionVariables.set('polls', polls + 1); const t = Date.now() + 1000; while (Date.now() < t) {} pm.execution.setNextRequest(pm.info.requestName); return; }",
+         "pm.collectionVariables.set('polls', 0);",
+         "pm.test(\"reached: pm.response.code === 200 && j.status === 'CLOSED'\", () => pm.expect(pm.response.code === 200 && j.status === 'CLOSED').to.be.true);"
+        ]
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "6 Proof",
+   "item": [
+    {
+     "name": "audit-service has every step of the first case",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tAudit}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{auditUrl}}/api/v1/audit-events?sourceService=ai-workers&tenantId=7c9e6679-7425-40de-944b-e07fc1f90ae7&size=100"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "let j = {}; try { j = pm.response.json(); } catch (e) {}",
+         "const polls = Number(pm.collectionVariables.get('polls') || 0);",
+         "if (!(['AiCaseOpened','AiCaseGivenToEmployee','AiCaseNeedsAttention','AiCaseAskedAgain','AiCaseClosed'].every(t => (j.content || []).some(e => e.eventType === t && e.resourceId === pm.collectionVariables.get('firstCase')))) && polls < 45 && ![400, 401, 403, 500].includes(pm.response.code)) { pm.collectionVariables.set('polls', polls + 1); const t = Date.now() + 1000; while (Date.now() < t) {} pm.execution.setNextRequest(pm.info.requestName); return; }",
+         "pm.collectionVariables.set('polls', 0);",
+         "pm.test(\"reached: ['AiCaseOpened','AiCaseGivenToEmployee','AiCaseNeedsAttention','AiCaseAskedAgain','AiCaseClosed'].every(t => (j.content || []).some(e => e.eventType === t && e.resourceId === pm.collectionVariables.get('firstCase')))\", () => pm.expect(['AiCaseOpened','AiCaseGivenToEmployee','AiCaseNeedsAttention','AiCaseAskedAgain','AiCaseClosed'].every(t => (j.content || []).some(e => e.eventType === t && e.resourceId === pm.collectionVariables.get('firstCase')))).to.be.true);"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "audit-service has the level's changes",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tAudit}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{auditUrl}}/api/v1/audit-events?sourceService=ai-workers&tenantId=7c9e6679-7425-40de-944b-e07fc1f90ae7&size=100"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "let j = {}; try { j = pm.response.json(); } catch (e) {}",
+         "const polls = Number(pm.collectionVariables.get('polls') || 0);",
+         "if (!((j.content || []).some(e => e.eventType === 'ReorderLevelChanged' && e.resourceId === pm.collectionVariables.get('level'))) && polls < 45 && ![400, 401, 403, 500].includes(pm.response.code)) { pm.collectionVariables.set('polls', polls + 1); const t = Date.now() + 1000; while (Date.now() < t) {} pm.execution.setNextRequest(pm.info.requestName); return; }",
+         "pm.collectionVariables.set('polls', 0);",
+         "pm.test(\"reached: (j.content || []).some(e => e.eventType === 'ReorderLevelChanged' && e.resourceId === pm.collectionVariables.get('level'))\", () => pm.expect((j.content || []).some(e => e.eventType === 'ReorderLevelChanged' && e.resourceId === pm.collectionVariables.get('level'))).to.be.true);"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "ai-audit has Riley's run",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{aAudit}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{aiAuditUrl}}/api/v1/traces/{{runRef}}"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "let j = {}; try { j = pm.response.json(); } catch (e) {}",
+         "const polls = Number(pm.collectionVariables.get('polls') || 0);",
+         "if (!(pm.response.code === 200 && j.status === 'COMPLETED') && polls < 45 && ![400, 401, 403, 500].includes(pm.response.code)) { pm.collectionVariables.set('polls', polls + 1); const t = Date.now() + 1000; while (Date.now() < t) {} pm.execution.setNextRequest(pm.info.requestName); return; }",
+         "pm.collectionVariables.set('polls', 0);",
+         "pm.test(\"reached: pm.response.code === 200 && j.status === 'COMPLETED'\", () => pm.expect(pm.response.code === 200 && j.status === 'COMPLETED').to.be.true);"
+        ]
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "7 Clean up",
+   "item": [
+    {
+     "name": "The issued test order is cancelled",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{pMgr}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{poUrl}}/api/v1/purchase-orders/{{po}}/cancel",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"comment\": \"API test of Riley\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "pm.test(\"j.status = CANCELLED\", () => pm.expect(j.status).to.eql(\"CANCELLED\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Nothing of the test is on order",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{pBuyer}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{poUrl}}/api/v1/purchase-orders?item=COLA-ZERO-330-CAN&size=1"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "pm.test(\"j.itemTotals.filter(t => t.facilityCode === 'DC-NJ' && !['CANCELLED', 'CLOSED', 'RECEIVED'].includes(t.status)).length = 0\", () => pm.expect(j.itemTotals.filter(t => t.facilityCode === 'DC-NJ' && !['CANCELLED', 'CLOSED', 'RECEIVED'].includes(t.status)).length).to.eql(0));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Look: a level that is off finds nothing",
+     "request": {
+      "method": "POST",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{buyer}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/workers/buyer/look"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "pm.test(\"j.opened.length = 0\", () => pm.expect(j.opened.length).to.eql(0));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Put the settings back",
+     "request": {
+      "method": "PUT",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{gov}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/workers/buyer/settings",
+      "body": {
+       "mode": "raw",
+       "raw": "{{before}}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));"
+        ]
+       }
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "variable": [
+  {
+   "key": "runId",
+   "value": ""
+  },
+  {
+   "key": "polls",
+   "value": "0"
+  }
+ ]
+}

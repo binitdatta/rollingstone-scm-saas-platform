@@ -11,7 +11,8 @@
             <dt>Roles</dt><dd>{% for r in actor.roles|sort %}<span class="badge text-bg-light border me-1">{{ r }}</span>{% endfor %}</dd>
             <dt>Read the cases</dt><dd>yes</dd>
             <dt>Look now, ask again, close</dt><dd>{{ 'yes' if can_act else 'no' }}</dd>
-            <dt>Change what Kai watches</dt><dd>{{ 'yes' if can_set else 'no (AI governance or tenant admin)' }}</dd>
+            <dt>Change what an AI worker watches</dt><dd>{{ 'yes' if can_set else 'no (AI governance or tenant admin)' }}</dd>
+            <dt>Enter reorder levels</dt><dd>{{ 'yes' if can_level else 'no (buyer, procurement manager or tenant admin)' }}</dd>
             <dt>Approve advice</dt><dd>not here: in the approval inbox</dd>
         </dl>
     </div></div></div>

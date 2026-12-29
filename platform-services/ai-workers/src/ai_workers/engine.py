@@ -53,6 +53,7 @@ class Stale(Exception):
 class Engine:
     def __init__(self, worker, db: Database, peers: Peers):
         self.worker, self.db, self.peers = worker, db, peers
+        worker.db = db
         self._looking = threading.Lock()
         self._stop = threading.Event()
         self._wake = threading.Event()
@@ -109,7 +110,7 @@ class Engine:
 
     def _client(self, tenant_id: str) -> Client:
         t = self.db.one("SELECT tenant_code FROM tenant_registry WHERE tenant_id=%s", (tenant_id,))
-        return self.peers.client(tenant_id, t["tenant_code"])
+        return self.peers.client(tenant_id, t["tenant_code"], self.worker.identity)
 
     # ------------------------------------------------------------------------------------------------ what it watches
     def objective(self, tenant_id: str) -> dict:
@@ -235,11 +236,10 @@ class Engine:
             raise
         return str(cu)
 
-    @staticmethod
-    def _observe(cur, tenant_id: str, case_id: int, x, now: datetime) -> None:
+    def _observe(self, cur, tenant_id: str, case_id: int, x, now: datetime) -> None:
         cur.execute("INSERT INTO case_observation (tenant_id, case_id, source_event, source_service, source_entity_type, source_entity_ref, source_version, "
                     "observed_at, evidence_ref, evidence_hash, content, created_by, updated_by) VALUES (%s,%s,%s,%s,%s,%s,0,%s,%s,%s,%s,%s,%s)",
-                    (tenant_id, case_id, uuid.uuid5(uuid.NAMESPACE_URL, f"{x.subject_type}:{x.subject_ref}").bytes, "inventory-service", x.subject_type,
+                    (tenant_id, case_id, uuid.uuid5(uuid.NAMESPACE_URL, f"{x.subject_type}:{x.subject_ref}").bytes, self.worker.source, x.subject_type,
                      x.subject_ref, now, f"{x.source_number}", _hash(x.facts), json.dumps(x.facts, default=str), SYSTEM, SYSTEM))
 
     # ------------------------------------------------------------------------------------------------ writing
@@ -314,7 +314,7 @@ class Engine:
                 self._save(cur, c, next_check_at=now_utc() + CLAIM)
         except Stale:
             return False
-        client = self.peers.client(tenant["tenant_id"], tenant["tenant_code"])
+        client = self.peers.client(tenant["tenant_id"], tenant["tenant_code"], self.worker.identity)
         try:
             if c["case_status"] == "OPEN":
                 self._ask(client, c)
@@ -399,23 +399,29 @@ class Engine:
         if p and p["decision"] == "EXECUTED":
             facts = self.worker.facts(client, c)
             out = self.worker.outcome(client, c, facts, p["result_ref"])
-            if out.code and final:
+            if out.attention:
+                self._to(c, "NEEDS_ATTENTION", out.attention, out.attention, 600, facts) if c["case_status"] == "NEEDS_ATTENTION" else self._attention(c, "RESULT_UNDONE", out.attention)
+            elif out.code and final:
                 self._close(c, out.code, out.text, out.ref)
             else:
                 wait = out.waiting_for or f"Done; {self.worker.name} writes the report"
                 self._to(c, "CARRYING_OUT", f"{p['decided_by'] or 'A person'} approved: {p['result_ref'] or 'carried out'}", wait, 15 if out.waiting_for else 4, facts)
             return
-        if c["case_status"] == "CARRYING_OUT" and not p:              # a person acted in inventory-service without the advice
+        if c["case_status"] == "CARRYING_OUT" and not p:              # a person acted without the advice
             self._elsewhere(client, c, self.worker.facts(client, c))
             return
         if final or status == "WAITING_APPROVAL":
             facts = self.worker.facts(client, c)
             if self.worker.handled(c, facts):
+                if status == "WAITING_APPROVAL" and p and not p["decision"] and not self.worker.closes_undecided:
+                    self._to(c, "WAITING_DECISION", "No longer needed, but the request is still open", "No longer needed: reject the request in the approval inbox. "
+                             "The case closes after that.", 15, facts)
+                    return
                 since = facts["_handledSeenAt"] = c["facts"].get("_handledSeenAt") or now_utc().isoformat()
                 if final or now_utc() - datetime.fromisoformat(since) > GRACE:
                     self._elsewhere(client, c, facts, bool(p and not p["decision"]))
                 else:
-                    self._wait(c, "Decided in inventory. The approval inbox's answer is still to come.", 30, facts=facts)
+                    self._wait(c, f"{self.worker.elsewhere} The approval inbox's answer is still to come.", 30, facts=facts)
                 return
         if status == "WAITING_APPROVAL":
             what = "carry it out again: the approved action failed" if p and p["decision"] == "EXECUTION_FAILED" else "decide"
@@ -462,9 +468,9 @@ class Engine:
         return n
 
     def _elsewhere(self, client: Client, c: dict, facts: dict, inbox_open: bool = False) -> None:
-        """Somebody decided in inventory-service itself: follow that to its result."""
+        """It was settled without a decision in the approval inbox: follow that to its result."""
         out = self.worker.outcome(client, c, facts, None)
-        how = "Decided in inventory" + ("" if self._proposal(c) else " without the AI's advice") + "."
+        how = self.worker.elsewhere if self._proposal(c) else self.worker.elsewhere.rstrip(".") + " without the AI's advice."
         late = " The request in the approval inbox no longer applies: reject it there." if inbox_open else ""
         if out.code:
             self._close(c, out.code, how + " " + out.text + late, out.ref)

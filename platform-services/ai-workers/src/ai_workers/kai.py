@@ -38,11 +38,12 @@ class Finding:
 
 @dataclass(frozen=True)
 class Outcome:
-    """Is the case finished? With `code` it is; otherwise `waiting_for` says who has to do what."""
+    """Is the case finished? With `code` it is; `attention`: a person must decide how to go on; otherwise `waiting_for` says who has to do what."""
     code: str | None = None
     text: str = ""
     ref: str | None = None
     waiting_for: str | None = None
+    attention: str | None = None
 
 
 @dataclass(frozen=True)
@@ -68,6 +69,16 @@ def when(v: str) -> datetime:
 
 class Kai:
     key = "inventory"                    # folder of its migrations
+    identity = ""                        # its service identity: scm-ai-workers-<tenant>
+    source = INV
+    peers = (INV, "agent-runtime", "llm-gateway")
+    people = frozenset({"inventory-controller", "warehouse-supervisor", "warehouse-manager"})
+    closes_undecided = True              # inventory-service itself refuses a decision that comes too late
+    elsewhere = "Decided in inventory."
+    texts = {
+        "icon": "bi-boxes", "lead": "What Kai found, what waits for a person, and what came of it.", "cases": "One case per difference, from the finding to the result.",
+        "watch": "When Kai looks, what counts as a difference, and how many tasks Kai may get.", "min": "Smallest difference (units)", "search": "Item, location, count or facility",
+        "off": "Off: Kai looks only when a person presses Look now.", "since": "Counts and reconciliations since (UTC)"}
     code = "inventory-controller"        # the employee at agent-runtime
     name = "Kai"
     title = "AI Inventory Controller"
