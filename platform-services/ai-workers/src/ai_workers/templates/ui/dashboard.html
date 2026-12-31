@@ -34,7 +34,7 @@
     <div class="col-xl-4"><div class="card h-100"><div class="card-body"><h2 class="h6 fw-bold">What came of it</h2>
         <dl class="scm-kv small mb-0">{% for r in d.results %}<dt>{{ r.name }}</dt><dd>{{ r.cases }}</dd>{% endfor %}
             <dt>{{ w.name }}'s proposals</dt><dd>{{ d.advice.made }} made, {{ d.advice.followed }} followed, {{ d.advice.rejected }} rejected</dd>
-            <dt>Tasks for {{ w.name }}</dt><dd>{{ d.ai.tasks }}, {{ '{:,}'.format(d.ai.inputTokens + d.ai.outputTokens) }} tokens. <a href="{{ ui['ai-audit'] }}/ui/runs?agent={{ w.code }}">Cost per run in AI audit</a></dd></dl></div></div></div>
+            <dt>Tasks for {{ w.name }}</dt><dd>{{ d.ai.tasks }}, {{ '{:,}'.format(d.ai.inputTokens + d.ai.outputTokens) }} tokens.{% if can_audit %} <a href="{{ ui['ai-audit'] }}/ui/runs?agent={{ w.code }}">Cost per run in AI audit</a>{% endif %}</dd></dl></div></div></div>
 </div>
 {% endif %}
 {% endblock %}

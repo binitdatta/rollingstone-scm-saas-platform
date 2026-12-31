@@ -55,8 +55,12 @@
                             <input class="form-control form-control-sm" name="comment" placeholder="Comment (optional)" aria-label="Comment">
                             <button class="btn btn-sm btn-primary text-nowrap" type="submit" th:disabled="${o['onHold']}">
                                 <i class="bi bi-box-arrow-up me-1"></i>Release to warehouse</button></form>
-                        <form th:if="${o['openBackorders']}" th:action="@{/ui/orders/{n}/reallocate(n=${n})}" method="post">
-                            <button class="btn btn-sm btn-outline-primary" type="submit"><i class="bi bi-arrow-clockwise me-1"></i>Ask inventory again for backorders</button></form>
+                        <form th:if="${o['openBackorders']}" th:action="@{/ui/orders/{n}/reallocate(n=${n})}" method="post" class="d-flex gap-2">
+                            <input class="form-control form-control-sm" name="shipFrom" placeholder="Other facility (optional)" aria-label="Other facility" style="max-width: 13rem">
+                            <button class="btn btn-sm btn-outline-primary text-nowrap" type="submit"><i class="bi bi-arrow-clockwise me-1"></i>Ask inventory again for backorders</button></form>
+                        <form th:if="${o['openBackorders']}" th:action="@{/ui/orders/{n}/expected-supply(n=${n})}" method="post" class="d-flex gap-2">
+                            <input class="form-control form-control-sm" type="date" name="expectedOn" required aria-label="Stock expected on" style="max-width: 13rem">
+                            <button class="btn btn-sm btn-outline-primary text-nowrap" type="submit"><i class="bi bi-calendar-event me-1"></i>Stock is expected on this day</button></form>
                         <form th:action="@{/ui/orders/{n}/cancel(n=${n})}" method="post" class="d-flex gap-2">
                             <input class="form-control form-control-sm" name="reasonCode" value="CUSTOMER_REQUEST" aria-label="Reason" style="max-width: 11rem">
                             <input class="form-control form-control-sm" name="comment" placeholder="Why cancel the whole order? (required)" required aria-label="Why cancel">
@@ -115,10 +119,10 @@
                     <td class="tc-num text-end" th:text="${l['shippedQty']}">0</td>
                     <td class="tc-num text-end" th:text="${l['cancelledQty']}">0</td>
                     <td class="small">
-                        <div th:each="r : ${l['reservations']}" class="text-nowrap">
+                        <div th:each="r : ${l['reservations']}" class="mb-1">
                             <span th:replace="~{fragments/components :: status(${r['status']})}"></span>
                             <span class="tc-num" th:text="|${r['reserved']}/${r['requested']} ${r['baseUomCode']} at ${r['facilityCode']}|">48/48 EA</span>
-                            <code class="ms-1" th:text="${r['allocationKey']}" th:title="'issued ' + ${r['issued']} + ', released ' + ${r['released']}">OM-</code></div>
+                            <code class="d-block" th:text="${r['allocationKey']}" th:title="'issued ' + ${r['issued']} + ', released ' + ${r['released']}">OM-</code></div>
                         <span th:if="${#lists.isEmpty(l['reservations'])}" class="text-secondary">-</span>
                     </td>
                 </tr>

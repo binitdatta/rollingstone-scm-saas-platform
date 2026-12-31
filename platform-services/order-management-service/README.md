@@ -80,7 +80,8 @@ change the status: they stop release (`ORDER_ON_HOLD`) until lifted.
 
 | Action | Who | What happens |
 |---|---|---|
-| reallocate | order manager | open backorders asked of inventory again (a new reservation each) |
+| reallocate | order manager | open backorders asked of inventory again (a new reservation each); optionally only some lines, and from another warehouse, which then ships them as a delivery group of its own |
+| expected-supply | order manager | the day the missing stock is expected, kept on every open backorder |
 | cancel a line (quantity or all) | order manager | backorders cancelled first, then reservations newest first are given back with RELEASE; not what is with the warehouse (`NOTHING_TO_CANCEL`); idempotent by key |
 | cancel an order | agent (draft), order manager (placed) | a comment is required; refused while anything is released to the warehouse (`RELEASED_TO_WAREHOUSE`) |
 | release | order manager | one **fulfillment order** per delivery group (`<order>-F<n>`) for what is reserved and not yet released, a hand-off record WAITING for `WAREHOUSE_OUTBOUND`, and `FulfillmentReleased` with what the warehouse needs (owner, customer, channel, promise, ship-to, lines in the order's and the base unit, allocation keys); refused on hold or while commands are PENDING |
@@ -131,7 +132,7 @@ Every order permission also needs a `tenant_id` claim: orders live in a tenant. 
 | SETUP_EDIT | sales channels: create, edit, deactivate | order-manager, mdm-data-steward |
 | SETUP_APPROVE | approve / reject / reactivate them (not your own edit) | order-manager, mdm-approver |
 | TAKE_ORDER | create, change, place orders; cancel drafts | customer-service-agent, order-manager |
-| MANAGE | cancel placed orders and lines, release, reallocate, resend, close | order-manager |
+| MANAGE | cancel placed orders and lines, release, reallocate, expected supply, resend, close | order-manager |
 | HOLD | place and lift holds | order-manager, finance-analyst |
 
 Picking and shipping are warehouse-outbound's permissions (PICK, SHIP there).

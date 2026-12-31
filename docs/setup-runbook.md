@@ -1,13 +1,13 @@
 # Rollingstone SCM: setup runbook (macOS and Linux)
 
-From an empty machine to all 21 services running with the ACME demo data, in eight steps. Each step ends with a check:
+From an empty machine to all 23 services running with the ACME demo data, in eight steps. Each step ends with a check:
 do not go on until it passes.
 
 | Step | What | Time |
 |---|---|---|
 | 1 | Clone the repository | 1 min |
 | 2 | Install the tools | 15-30 min |
-| 3 | Create infrastructure/.env, then the Keycloak realm and its 22 partial imports | 15 min |
+| 3 | Create infrastructure/.env, then the Keycloak realm and its 24 partial imports | 15 min |
 | 4 | MySQL 8.x: the login the services use (the services create their own databases) | 5 min |
 | 5 | Start Kafka in Docker | 2 min |
 | 6 | Build and start the 17 Spring Boot services | 10-20 min the first time |
@@ -142,10 +142,10 @@ It asks three things, with hidden typing for the passwords:
    realm's policy needs 12 or more characters with upper case, lower case, a digit and a special character.
    Remember it.
 
-It then fills the other 285 settings (Keycloak client secrets) with new random values and writes the file with
+It then fills the other 312 settings (Keycloak client secrets) with new random values and writes the file with
 mode 600. It never prints a value.
 
-Check: `python3 tools/setup/init-env.py --check` says `288 of 288 settings are set`.
+Check: `python3 tools/setup/init-env.py --check` says `315 of 315 settings are set`.
 
 After a later `git pull`, run `python3 tools/setup/init-env.py` again: it only adds the settings a newer version needs
 and never changes a value that is already set.
@@ -172,8 +172,8 @@ Back in the first terminal, in the repository folder:
 python3 infrastructure/keycloak/render-realm.py
 ```
 
-It writes 24 files to `infrastructure/keycloak/generated/`, with the secrets from `.env` filled in (mode 600,
-git-ignored: never commit them). Check: the last line names `rollingstone-scm-ai-workers-riley-additions.json`, and
+It writes 25 files to `infrastructure/keycloak/generated/`, with the secrets from `.env` filled in (mode 600,
+git-ignored: never commit them). Check: the last line names `rollingstone-scm-ai-workers-morgan-additions.json`, and
 `ls infrastructure/keycloak/generated | wc -l` shows `24`.
 
 ### 3.5 Create the realm
@@ -183,7 +183,7 @@ In the Keycloak console (<http://localhost:8080/admin>):
 2. **Browse...** and choose `infrastructure/keycloak/generated/rollingstone-scm-realm.json`.
 3. Click **Create**. The realm `rollingstone-scm` opens.
 
-### 3.6 Import the 23 partial files, one by one, in this order
+### 3.6 Import the 24 partial files, one by one, in this order
 
 For each file in the table: with the realm **rollingstone-scm** selected, go to **Realm settings**, click **Action**
 (top right), **Partial import**, **Browse...** and choose the file from `infrastructure/keycloak/generated/`. Tick
@@ -215,9 +215,10 @@ and click **Import**. Only for file 23 choose **Overwrite**.
 | 21 | `rollingstone-scm-ai-audit-additions.json` | 18 added |
 | 22 | `rollingstone-scm-ai-workers-additions.json` | 19 added |
 | 23 | `rollingstone-scm-ai-workers-riley-additions.json`, with **Overwrite** | 6 added, 1 overwritten (the gateway may now read suppliers for Riley) |
+| 24 | `rollingstone-scm-ai-workers-morgan-additions.json`, with **Skip** | 6 added |
 
 Files 1-10 are kept so that a realm created from an older base file still gets everything. The order matters for
-files 17-23.
+files 17-24.
 
 Check: **Clients** in realm rollingstone-scm lists `scm-agent-acme-buyer`, and **Users** finds `acme.ai.operator`.
 
@@ -318,7 +319,7 @@ Each Python service serves its own UI from the same process (Flask, under Starle
 | 7119 | llm-gateway | Claude calls, models, budgets and cost |
 | 7120 | agent-runtime | the AI employees: chat, live runs, governance |
 | 7121 | ai-audit | tamper-evident evidence of every AI run: timeline, Claude and tool calls, refusals, the hash chain |
-| 7122 | ai-workers | the cases AI employees work on by themselves: Kai and the stock differences, Riley and the shortages |
+| 7122 | ai-workers | the cases AI employees work on by themselves: Kai and the stock differences, Riley and the shortages, Morgan and the orders that wait for stock |
 
 ```bash
 tools/scm-services.sh start approval-inbox llm-gateway agent-runtime ai-audit ai-workers
@@ -355,6 +356,11 @@ Then demo the system with `docs/demo-runbook.md`, clicks only.
 cd tools/api-testing && npm install && cd ../..
 tools/api-testing/run-agent-runtime.sh          # one service's API tests; there is a run-<service>.sh per service
 tools/run-demo.sh                               # the procure-to-ship demo through the APIs
+python3 tools/api-testing/check-security.py     # tries to get past the doors of all 23 services
+python3 tools/api-testing/test-load-and-failure.py   # many at once; stops inventory, orders and Kafka, so only when nobody works
+U="uv run --no-project --with websockets python tools/ui-testing"
+$U/check-sign-out.py                            # signed out once, signed out everywhere
+$U/check-layout.py                              # no page runs out of its frame
 ```
 
 ## If something goes wrong

@@ -286,7 +286,7 @@ class Engine:
             self._event(cur, c, "AiCaseNeedsAttention", "ai-case.attention", SYSTEM_ACTOR, {"reason": code}, "FAILURE", "WARNING")
         self._move(c, "NEEDS_ATTENTION", why, waiting=why[:500], check=timedelta(minutes=10), event=more)
 
-    def _close(self, c: dict, code: str, text: str, ref: str | None, by: str = SYSTEM, actor: dict | None = None, confirmed: bool = True) -> None:
+    def _close(self, c: dict, code: str, text: str, ref: str | None, by: str = SYSTEM, actor: dict | None = None, confirmed: bool = True, facts: dict | None = None) -> None:
         def more(cur):
             now = now_utc()
             cur.execute("INSERT INTO case_resolution (tenant_id, case_id, resolution_code, resolved_at, resolution_ref, note, resolved_by, created_by, updated_by) "
@@ -296,7 +296,7 @@ class Engine:
                             "VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s)", (c["tenant_id"], c["id"], uuid.uuid4().bytes, code, text[:1000], ref, now, SYSTEM, SYSTEM))
             cur.execute("UPDATE case_exception SET resolved_at=%s WHERE tenant_id=%s AND case_id=%s AND resolved_at IS NULL", (now, c["tenant_id"], c["id"]))
             self._event(cur, c, "AiCaseClosed", "ai-case.close", actor or SYSTEM_ACTOR, {"resolution": code, "reference": ref})
-        self._move(c, "CLOSED", text, by=by, check=None, event=more, closed_at=now_utc(), open_key=None)
+        self._move(c, "CLOSED", text, by=by, check=None, event=more, closed_at=now_utc(), open_key=None, **({"facts": facts} if facts is not None else {}))
 
     # ------------------------------------------------------------------------------------------------ one step
     def _case(self, tenant_id: str, case_id: int) -> dict | None:
@@ -402,7 +402,7 @@ class Engine:
             if out.attention:
                 self._to(c, "NEEDS_ATTENTION", out.attention, out.attention, 600, facts) if c["case_status"] == "NEEDS_ATTENTION" else self._attention(c, "RESULT_UNDONE", out.attention)
             elif out.code and final:
-                self._close(c, out.code, out.text, out.ref)
+                self._close(c, out.code, out.text, out.ref, facts=facts)
             else:
                 wait = out.waiting_for or f"Done; {self.worker.name} writes the report"
                 self._to(c, "CARRYING_OUT", f"{p['decided_by'] or 'A person'} approved: {p['result_ref'] or 'carried out'}", wait, 15 if out.waiting_for else 4, facts)
@@ -432,7 +432,7 @@ class Engine:
             self._wait(c, c["waiting_for"], 600)
         elif p and p["decision"] == "REJECTED":
             by = p["decided_by"] or "A person"
-            self._close(c, "ADVICE_REJECTED", f"{by} rejected the advice" + (f": {p['decision_note']}" if p["decision_note"] else "."), None, by=by, confirmed=False)
+            self._close(c, "ADVICE_REJECTED", f"{by} rejected the advice" + (f": {p['decision_note']}" if p["decision_note"] else "."), None, by=by, confirmed=False, facts=facts)
         elif p:
             why = {"EXPIRED": "Nobody decided in time, so the proposal expired.", "CANCELLED": "The approval request was cancelled.",
                    "WITHDRAWN": "The proposal was withdrawn."}.get(p["decision"] or "", f"{self.worker.name}'s run ended before a decision was made.")
@@ -473,7 +473,7 @@ class Engine:
         how = self.worker.elsewhere if self._proposal(c) else self.worker.elsewhere.rstrip(".") + " without the AI's advice."
         late = " The request in the approval inbox no longer applies: reject it there." if inbox_open else ""
         if out.code:
-            self._close(c, out.code, how + " " + out.text + late, out.ref)
+            self._close(c, out.code, how + " " + out.text + late, out.ref, facts=facts)
         else:
             self._to(c, "CARRYING_OUT", how + late, out.waiting_for or "", 30, facts)
 

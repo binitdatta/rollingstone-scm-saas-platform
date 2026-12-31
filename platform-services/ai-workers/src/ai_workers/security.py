@@ -21,7 +21,8 @@ ACT_ROLES = {"ai-agent-operator", "ai-governance-admin", "tenant-admin"}
 SETTINGS_ROLES = {"ai-governance-admin", "tenant-admin"}
 # (not tenant-viewer: a case shows the system quantity of blind counts that are still on the floor).
 ALL_WORKERS_ROLES = PLATFORM_STAFF | ACT_ROLES | {"security-admin", "auditor"}
-READER_ROLES = ALL_WORKERS_ROLES | {"inventory-controller", "warehouse-supervisor", "warehouse-manager", "procurement-buyer", "procurement-manager"}
+READER_ROLES = ALL_WORKERS_ROLES | {"inventory-controller", "warehouse-supervisor", "warehouse-manager", "procurement-buyer", "procurement-manager",
+                                    "order-manager", "customer-service-agent"}
 
 # Who enters reorder points and target levels.
 LEVEL_ROLES = {"procurement-buyer", "procurement-manager", "tenant-admin"}
@@ -100,9 +101,9 @@ class JwtVerifier:
             options = {"require": ["exp", "iat", "iss", "sub"], "verify_aud": audience is not None}
             return jwt.decode(token, key, algorithms=["RS256"], audience=audience, issuer=self._s.issuer, leeway=30,
                               options=options)
-        except jwt.PyJWKClientError as e:
+        except jwt.PyJWKClientConnectionError as e:
             raise AuthError(503, "IDP_UNAVAILABLE", "Signing keys of the identity provider are not available") from e
-        except jwt.InvalidTokenError as e:
+        except (jwt.InvalidTokenError, jwt.PyJWKClientError) as e:      # also a token signed with no key, or with one Keycloak does not have
             raise AuthError(401, "INVALID_TOKEN", "The bearer token is not valid: " + type(e).__name__) from e
 
     def actor(self, token: str) -> Actor:

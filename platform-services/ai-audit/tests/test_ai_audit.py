@@ -274,6 +274,23 @@ def test_verify_passes_and_is_recorded(env):
     assert e.value.code == "NO_EVIDENCE_YET"
 
 
+def test_events_that_arrive_during_a_check_are_no_tampering(env, monkeypatch):
+    from ai_audit import integrity
+    waiting, real = a_whole_run()[1], integrity.content_hash
+
+    def and_meanwhile(evidence):
+        while waiting:
+            ingest_all(env["db"], [waiting.pop(0)])
+        return real(evidence)
+    monkeypatch.setattr(integrity, "BATCH", 1)
+    monkeypatch.setattr(integrity, "content_hash", and_meanwhile)
+    before = head(env["db"], ACME)["head_sequence"]
+    out = verify(env["db"], env["settings"], ACME, "acme.auditor", ACTOR, "corr-5")
+    assert out["result"] == "PASSED" and out["headSequence"] == before < head(env["db"], ACME)["head_sequence"]
+    monkeypatch.undo()
+    assert verify(env["db"], env["settings"], ACME, "acme.auditor", ACTOR, "corr-6")["result"] == "PASSED"
+
+
 def test_anchor_signs_the_head_once_per_new_head(env):
     out = anchor(env["db"], env["settings"], ACME, "acme.auditor", ACTOR, "corr-2")
     h = head(env["db"], ACME)

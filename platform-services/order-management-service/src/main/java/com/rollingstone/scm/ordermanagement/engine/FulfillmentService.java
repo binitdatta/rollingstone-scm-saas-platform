@@ -1,11 +1,14 @@
 package com.rollingstone.scm.ordermanagement.engine;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 
 import org.springframework.stereotype.Service;
@@ -27,6 +30,8 @@ import com.rollingstone.scm.ordermanagement.order.OrderAddress;
 import com.rollingstone.scm.ordermanagement.order.OrderHeader;
 import com.rollingstone.scm.ordermanagement.order.OrderHold;
 import com.rollingstone.scm.ordermanagement.order.OrderLine;
+import com.rollingstone.scm.ordermanagement.remote.RemoteServices;
+import com.rollingstone.scm.ordermanagement.tenant.TenantContext;
 
 /**
  * From reserved stock to the warehouse and out of it.
@@ -39,7 +44,9 @@ import com.rollingstone.scm.ordermanagement.order.OrderLine;
  *       in flight. Picks, short picks and shipments come back from warehouse-outbound ({@link OutboundEvents}).</li>
  *   <li><b>resend hand-off</b>: FulfillmentReleased again for a hand-off still WAITING (warehouse-outbound was down
  *       or skipped it); the same command id, so the warehouse accepts it once.</li>
- *   <li><b>reallocate</b>: open backorders are asked of inventory again (new reservations).</li>
+ *   <li><b>reallocate</b>: open backorders are asked of inventory again (new reservations), at their own facility or at
+ *       another one. The other facility gets a delivery group of its own, so it ships its part by itself.</li>
+ *   <li><b>expected supply</b>: the day stock for the open backorders is expected.</li>
  * </ul>
  */
 @Service
@@ -66,13 +73,17 @@ public class FulfillmentService {
     private final FulfillmentEvent.Repository events;
     private final SalesChannel.Repository channels;
     private final OrderAddress.Repository addresses;
+    private final OrderDeliveryGroup.Repository groups;
+    private final TenantContext tenants;
+    private final RemoteServices remote;
 
     public FulfillmentService(CommandRunner runner, BodyCheck check, OrderService orderService, OrderJournal journal, OrderState state, CommandLog log,
                               InventoryDispatcher dispatcher, OrderHeader.Repository orders, OrderLine.Repository lines,
                               OrderHold.Repository holds, NetworkReservation.Repository reservations, Backorder.Repository backorders,
                               InventoryCommand.Repository commands, FulfillmentOrder.Repository fulfillments,
                               FulfillmentLine.Repository fulfillmentLines, FulfillmentDispatch.Repository dispatches,
-                              FulfillmentEvent.Repository events, SalesChannel.Repository channels, OrderAddress.Repository addresses) {
+                              FulfillmentEvent.Repository events, SalesChannel.Repository channels, OrderAddress.Repository addresses,
+                              OrderDeliveryGroup.Repository groups, TenantContext tenants, RemoteServices remote) {
         this.runner = runner;
         this.check = check;
         this.orderService = orderService;
@@ -92,6 +103,9 @@ public class FulfillmentService {
         this.events = events;
         this.channels = channels;
         this.addresses = addresses;
+        this.groups = groups;
+        this.tenants = tenants;
+        this.remote = remote;
     }
 
     // ------------------------------------------------------------------ release
@@ -216,7 +230,16 @@ public class FulfillmentService {
     // ------------------------------------------------------------------ backorders
 
     /** Ask inventory again for every open backorder of the order (new reservations); returns how many. */
-    public int reallocate(String tenant, String number) {
+    public int reallocate(String tenant, String number, OrderRequests.ReallocateBody body) {
+        if (body != null) {
+            check.valid(body);
+        }
+        String comment = body == null ? null : body.comment();
+        String elsewhere = body == null || body.shipFromFacilityCode() == null || body.shipFromFacilityCode().isBlank()
+                ? null : body.shipFromFacilityCode().trim().toUpperCase(java.util.Locale.ROOT);
+        if (elsewhere != null) {
+            remote.requireFacility(tenants.operate(tenant, Permission.MANAGE).tenantId(), elsewhere, "shipFromFacilityCode");
+        }
         long[] orderId = new long[1];
         int n = runner.decide(tenant, Permission.MANAGE, number, number, ctx -> {
             OrderHeader o = orderService.lock(ctx.tenantId(), number);
@@ -227,13 +250,16 @@ public class FulfillmentService {
             ls.forEach(l -> lineById.put(l.getId(), l));
             Map<Long, OrderDeliveryGroup> gs = orderService.groupsById(o);
             List<Backorder> open = backorders.findByTenantIdAndOrderLineIdInOrderById(ctx.tenantId(), lineById.keySet()).stream()
-                    .filter(x -> x.getStatus() == Backorder.Status.OPEN).toList();
+                    .filter(x -> x.getStatus() == Backorder.Status.OPEN)
+                    .filter(x -> body == null || body.lineNumbers() == null || body.lineNumbers().contains(lineById.get(x.getOrderLineId()).getLineNumber()))
+                    .toList();
             if (open.isEmpty()) {
-                throw new ApiException.BusinessRule("NOTHING_BACKORDERED", "Order " + number + " has no open backorders");
+                throw new ApiException.BusinessRule("NOTHING_BACKORDERED", "Order " + number + " has no open backorders"
+                        + (body == null || body.lineNumbers() == null ? "" : " on lines " + body.lineNumbers()));
             }
             for (Backorder bo : open) {
                 OrderLine l = lineById.get(bo.getOrderLineId());
-                log.allocate(ctx, o, l, gs.get(bo.getGroupId()), bo.getQuantity());
+                log.allocate(ctx, o, l, elsewhere == null ? gs.get(bo.getGroupId()) : groupAt(ctx, o, gs, gs.get(bo.getGroupId()), elsewhere), bo.getQuantity());
                 bo.setStatus(Backorder.Status.ALLOCATED);
                 bo.touch(ctx.who(), ctx.now());
             }
@@ -241,8 +267,9 @@ public class FulfillmentService {
             o.touch(ctx.who(), ctx.now());
             orders.saveAndFlush(o);
             journal.event(ctx.tenantId(), "Order", o.getId(), o.version(), number, "BackordersReallocated", BusinessAudit.Operation.UPDATE,
-                    "reallocate", o.getStatus().name(), null, Map.of("backorders", open.size()));
-            state.refresh(ctx, o, "REALLOCATING", null);
+                    "reallocate", o.getStatus().name(), comment, elsewhere == null ? Map.of("backorders", open.size())
+                            : Map.of("backorders", open.size(), "shipFromFacilityCode", elsewhere));
+            state.refresh(ctx, o, "REALLOCATING", comment);
             return open.size();
         });
         dispatcher.sendOrder(orderId[0]);
@@ -272,6 +299,59 @@ public class FulfillmentService {
     }
 
     /** What warehouse-outbound needs to make an outbound order: who owns the stock, who gets it, where, by when. */
+    /** The order's delivery group at {@code facility} that ships like {@code like}; made when there is none. */
+    private OrderDeliveryGroup groupAt(CommandRunner.Ctx ctx, OrderHeader o, Map<Long, OrderDeliveryGroup> gs, OrderDeliveryGroup like, String facility) {
+        for (OrderDeliveryGroup g : gs.values()) {
+            if (g.getShipFromFacilityRef().equals(facility) && g.getFulfillmentMethod().equals(like.getFulfillmentMethod())
+                    && g.getServiceLevel().equals(like.getServiceLevel()) && Objects.equals(g.getDestinationFacilityRef(), like.getDestinationFacilityRef())
+                    && Objects.equals(g.getRequestedStart(), like.getRequestedStart()) && Objects.equals(g.getRequestedEnd(), like.getRequestedEnd())) {
+                return g;
+            }
+        }
+        int next = gs.values().stream().mapToInt(OrderDeliveryGroup::getGroupNumber).max().orElse(0) + 1;
+        OrderDeliveryGroup g = new OrderDeliveryGroup(ctx.tenantId(), o.getId(), next);
+        g.setShipFromFacilityRef(facility);
+        g.setFulfillmentMethod(like.getFulfillmentMethod());
+        g.setServiceLevel(like.getServiceLevel());
+        g.setDestinationFacilityRef(like.getDestinationFacilityRef());
+        g.setRequestedStart(like.getRequestedStart());
+        g.setRequestedEnd(like.getRequestedEnd());
+        g.initialize(GovernedEntity.Lifecycle.ACTIVE, ctx.who(), ctx.now());
+        groups.saveAndFlush(g);
+        gs.put(g.getId(), g);
+        return g;
+    }
+
+    // ------------------------------------------------------------------ expected supply
+
+    /** The day stock for the open backorders is expected; returns how many backorders got it. */
+    public int expectSupply(String tenant, String number, OrderRequests.ExpectedSupplyBody body) {
+        check.valid(body);
+        return runner.decide(tenant, Permission.MANAGE, number, body, ctx -> {
+            if (body.expectedOn().isBefore(LocalDate.ofInstant(ctx.now(), ZoneOffset.UTC))) {
+                throw new ApiException.BusinessRule("DATE_IN_THE_PAST", "expectedOn: " + body.expectedOn() + " is in the past");
+            }
+            OrderHeader o = orderService.lock(ctx.tenantId(), number);
+            OrderService.requireLive(o);
+            List<Long> ls = lines.findByTenantIdAndOrderIdOrderByLineNumber(ctx.tenantId(), o.getId()).stream().map(OrderLine::getId).toList();
+            List<Backorder> open = backorders.findByTenantIdAndOrderLineIdInOrderById(ctx.tenantId(), ls).stream()
+                    .filter(x -> x.getStatus() == Backorder.Status.OPEN).toList();
+            if (open.isEmpty()) {
+                throw new ApiException.BusinessRule("NOTHING_BACKORDERED", "Order " + number + " has no open backorders");
+            }
+            for (Backorder bo : open) {
+                bo.setExpectedSupplyAt(body.expectedOn().atStartOfDay(ZoneOffset.UTC).toInstant());
+                bo.touch(ctx.who(), ctx.now());
+            }
+            backorders.flush();
+            o.touch(ctx.who(), ctx.now());
+            orders.saveAndFlush(o);
+            journal.event(ctx.tenantId(), "Order", o.getId(), o.version(), number, "BackordersExpected", BusinessAudit.Operation.UPDATE,
+                    "expect-supply", o.getStatus().name(), body.comment(), Map.of("backorders", open.size(), "expectedOn", body.expectedOn().toString()));
+            return open.size();
+        });
+    }
+
     private Map<String, Object> releasedData(OrderHeader o, FulfillmentOrder f, OrderDeliveryGroup g, UUID handoff, List<Map<String, Object>> lv) {
         Map<String, Object> data = new LinkedHashMap<>();
         data.put("orderNumber", o.getOrderNumber());

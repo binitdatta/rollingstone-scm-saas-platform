@@ -76,5 +76,6 @@
 {% endmacro %}
 
 {# Which AI worker the page shows; only for people who may see more than one. #}
-{% macro worker_bar(workers, w, path, more='') %}{% if workers|length > 1 %}<nav class="nav nav-pills mb-3 gap-1" aria-label="AI worker">
-    {% for x in workers %}<a class="nav-link py-1 {{ 'active' if x.code == w.code }}" {% if x.code == w.code %}aria-current="page"{% endif %} href="{{ path }}?worker={{ x.code }}{{ more }}"><i class="bi {{ x.texts.icon }} me-1"></i>{{ x.name }}, {{ x.title }}</a>{% endfor %}</nav>{% endif %}{% endmacro %}
+{% macro worker_bar(workers, w, path, more='') %}{% if workers|length > 1 %}<nav class="scm-workers card mb-3" aria-label="AI worker"><div class="card-body py-2 d-flex flex-wrap gap-2 align-items-center">
+    <span class="fw-semibold me-1">Choose the AI worker:</span>
+    {% for x in workers %}<a class="btn {{ 'btn-primary' if x.code == w.code else 'btn-outline-primary' }}" {% if x.code == w.code %}aria-current="page"{% endif %} href="{{ path }}?worker={{ x.code }}{{ more }}"><i class="bi {{ x.texts.icon }} me-1"></i>{{ x.name }}, {{ x.title }}</a>{% endfor %}</div></nav>{% endif %}{% endmacro %}

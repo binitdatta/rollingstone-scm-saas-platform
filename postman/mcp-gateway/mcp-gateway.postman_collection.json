@@ -1160,7 +1160,7 @@
      ]
     },
     {
-     "name": "tools/list: inventory (10 tools)",
+     "name": "tools/list: inventory (11 tools)",
      "request": {
       "method": "POST",
       "header": [
@@ -1211,7 +1211,7 @@
          "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
          "const j = pm.response.json();",
          "const names = j.result.tools.map(t => t.name).sort();",
-         "pm.test(\"names = ['get_count_variance', 'get_inventory_reconciliation', 'get_item_availability', 'list_count_variances', 'list_inventory_holds', 'list_inventory_transactions', 'list_stock_balances', 'propose_inventory_adjustment', 'propose_stock_count', 'propose_variance_decision']\", () => pm.expect(names).to.eql([\"get_count_variance\", \"get_inventory_reconciliation\", \"get_item_availability\", \"list_count_variances\", \"list_inventory_holds\", \"list_inventory_transactions\", \"list_stock_balances\", \"propose_inventory_adjustment\", \"propose_stock_count\", \"propose_variance_decision\"]));",
+         "pm.test(\"names = ['find_stock_by_facility', 'get_count_variance', 'get_inventory_reconciliation', 'get_item_availability', 'list_count_variances', 'list_inventory_holds', 'list_inventory_transactions', 'list_stock_balances', 'propose_inventory_adjustment', 'propose_stock_count', 'propose_variance_decision']\", () => pm.expect(names).to.eql([\"find_stock_by_facility\", \"get_count_variance\", \"get_inventory_reconciliation\", \"get_item_availability\", \"list_count_variances\", \"list_inventory_holds\", \"list_inventory_transactions\", \"list_stock_balances\", \"propose_inventory_adjustment\", \"propose_stock_count\", \"propose_variance_decision\"]));",
          "const adj = j.result.tools.find(t => t.name === 'propose_inventory_adjustment');",
          "pm.test(\"propose_* is not read-only\", () => pm.expect(adj.annotations.readOnlyHint === false).to.be.true);",
          "pm.test(\"a proposal needs a rationale\", () => pm.expect(adj.inputSchema.required.includes('rationale')).to.be.true);",
@@ -1222,7 +1222,7 @@
      ]
     },
     {
-     "name": "tools/list: orders (5 tools)",
+     "name": "tools/list: orders (6 tools)",
      "request": {
       "method": "POST",
       "header": [
@@ -1272,7 +1272,7 @@
         "exec": [
          "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
          "const j = pm.response.json();",
-         "pm.test(\"j.result.tools.length = 5\", () => pm.expect(j.result.tools.length).to.eql(5));"
+         "pm.test(\"j.result.tools.length = 6\", () => pm.expect(j.result.tools.length).to.eql(6));"
         ]
        }
       }
@@ -2867,6 +2867,360 @@
    "name": "4 Proposals (nothing executes)",
    "item": [
     {
+     "name": "order desk finds which warehouse has an item",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Accept",
+        "value": "application/json, text/event-stream"
+       },
+       {
+        "key": "X-Agent-Run-Id",
+        "value": "{{runUuid}}"
+       },
+       {
+        "key": "X-Correlation-Id",
+        "value": "nm-{{runId}}"
+       },
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{aDesk}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/mcp/inventory",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 30,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"find_stock_by_facility\",\n    \"arguments\": {\n      \"item\": \"COLA-330-CAN\",\n      \"owner\": \"ACME-US\"\n    }\n  }\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const r = pm.response.json().result;",
+         "pm.test(\"tool answered (isError false)\", () => pm.expect(r.isError, (r.content||[]).map(c => c.text).join(\" \")).to.eql(false));",
+         "const s = r.structuredContent || {};",
+         "pm.test(\"DC-CHI has it\", () => pm.expect(s.facilities.length >= 1 && s.facilities.some(f => f.facilityCode === 'DC-CHI' && f.allocatable > 0)).to.be.true);"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "NEG plan for an order that is CLOSED",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Accept",
+        "value": "application/json, text/event-stream"
+       },
+       {
+        "key": "X-Agent-Run-Id",
+        "value": "{{runUuid}}"
+       },
+       {
+        "key": "X-Correlation-Id",
+        "value": "nm-{{runId}}"
+       },
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{aDesk}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/mcp/orders",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 31,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"propose_backorder_plan\",\n    \"arguments\": {\n      \"order_number\": \"{{soClosed}}\",\n      \"plan\": \"RESERVE_AGAIN\",\n      \"rationale\": \"API test: the order is short and this is the plan for it.\"\n    }\n  }\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const r = pm.response.json().result;",
+         "pm.test(\"isError true\", () => pm.expect(r.isError).to.eql(true));",
+         "const text = (r.content || []).map(c => c.text).join(' ');",
+         "pm.test(\"says: CLOSED\", () => pm.expect(text).to.include(pm.variables.replaceIn(\"CLOSED\")));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "NEG plan for an order that does not exist",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Accept",
+        "value": "application/json, text/event-stream"
+       },
+       {
+        "key": "X-Agent-Run-Id",
+        "value": "{{runUuid}}"
+       },
+       {
+        "key": "X-Correlation-Id",
+        "value": "nm-{{runId}}"
+       },
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{aDesk}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/mcp/orders",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 32,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"propose_backorder_plan\",\n    \"arguments\": {\n      \"order_number\": \"SO-NOPE\",\n      \"plan\": \"RESERVE_AGAIN\",\n      \"rationale\": \"API test: the order is short and this is the plan for it.\"\n    }\n  }\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const r = pm.response.json().result;",
+         "pm.test(\"isError true\", () => pm.expect(r.isError).to.eql(true));",
+         "const text = (r.content || []).map(c => c.text).join(' ');",
+         "pm.test(\"says: no sales order\", () => pm.expect(text).to.include(pm.variables.replaceIn(\"no sales order\")));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "NEG another warehouse without naming it",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Accept",
+        "value": "application/json, text/event-stream"
+       },
+       {
+        "key": "X-Agent-Run-Id",
+        "value": "{{runUuid}}"
+       },
+       {
+        "key": "X-Correlation-Id",
+        "value": "nm-{{runId}}"
+       },
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{aDesk}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/mcp/orders",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 33,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"propose_backorder_plan\",\n    \"arguments\": {\n      \"order_number\": \"SO-NOPE\",\n      \"plan\": \"OTHER_WAREHOUSE\",\n      \"rationale\": \"API test: the order is short and this is the plan for it.\"\n    }\n  }\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const r = pm.response.json().result;",
+         "pm.test(\"isError true\", () => pm.expect(r.isError).to.eql(true));",
+         "const text = (r.content || []).map(c => c.text).join(' ');",
+         "pm.test(\"says: Give facility\", () => pm.expect(text).to.include(pm.variables.replaceIn(\"Give facility\")));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "NEG wait until a day in the past",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Accept",
+        "value": "application/json, text/event-stream"
+       },
+       {
+        "key": "X-Agent-Run-Id",
+        "value": "{{runUuid}}"
+       },
+       {
+        "key": "X-Correlation-Id",
+        "value": "nm-{{runId}}"
+       },
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{aDesk}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/mcp/orders",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 34,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"propose_backorder_plan\",\n    \"arguments\": {\n      \"order_number\": \"SO-NOPE\",\n      \"plan\": \"WAIT\",\n      \"expected_on\": \"2020-01-01\",\n      \"rationale\": \"API test: the order is short and this is the plan for it.\"\n    }\n  }\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const r = pm.response.json().result;",
+         "pm.test(\"isError true\", () => pm.expect(r.isError).to.eql(true));",
+         "const text = (r.content || []).map(c => c.text).join(' ');",
+         "pm.test(\"says: in the past\", () => pm.expect(text).to.include(pm.variables.replaceIn(\"in the past\")));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "NEG the buyer may not plan orders",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Accept",
+        "value": "application/json, text/event-stream"
+       },
+       {
+        "key": "X-Agent-Run-Id",
+        "value": "{{runUuid}}"
+       },
+       {
+        "key": "X-Correlation-Id",
+        "value": "nm-{{runId}}"
+       },
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{aBuyer}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/mcp/orders",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 35,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"propose_backorder_plan\",\n    \"arguments\": {\n      \"order_number\": \"SO-NOPE\",\n      \"plan\": \"RESERVE_AGAIN\",\n      \"rationale\": \"API test: the order is short and this is the plan for it.\"\n    }\n  }\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const r = pm.response.json().result;",
+         "pm.test(\"isError true\", () => pm.expect(r.isError).to.eql(true));",
+         "const text = (r.content || []).map(c => c.text).join(' ');",
+         "pm.test(\"says: NO_GRANT\", () => pm.expect(text).to.include(pm.variables.replaceIn(\"NO_GRANT\")));"
+        ]
+       }
+      }
+     ]
+    },
+    {
      "name": "NEG hold on a CLOSED order is refused",
      "request": {
       "method": "POST",
@@ -2901,7 +3255,7 @@
       "url": "{{baseUrl}}/mcp/orders",
       "body": {
        "mode": "raw",
-       "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 30,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"propose_order_hold\",\n    \"arguments\": {\n      \"order_number\": \"{{soClosed}}\",\n      \"reason\": \"address check {{runId}}\",\n      \"rationale\": \"Ship-to differs from the customer's last 12 orders\",\n      \"request_key\": \"hold-closed-{{runId}}\"\n    }\n  }\n}",
+       "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 36,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"propose_order_hold\",\n    \"arguments\": {\n      \"order_number\": \"{{soClosed}}\",\n      \"reason\": \"address check {{runId}}\",\n      \"rationale\": \"Ship-to differs from the customer's last 12 orders\",\n      \"request_key\": \"hold-closed-{{runId}}\"\n    }\n  }\n}",
        "options": {
         "raw": {
          "language": "json"
@@ -2960,7 +3314,7 @@
       "url": "{{baseUrl}}/mcp/orders",
       "body": {
        "mode": "raw",
-       "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 31,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"propose_order_hold\",\n    \"arguments\": {\n      \"order_number\": \"{{soOpen}}\",\n      \"reason\": \"address check {{runId}}\",\n      \"rationale\": \"Ship-to differs from the customer's last 12 orders\",\n      \"request_key\": \"hold-{{runId}}\"\n    }\n  }\n}",
+       "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 37,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"propose_order_hold\",\n    \"arguments\": {\n      \"order_number\": \"{{soOpen}}\",\n      \"reason\": \"address check {{runId}}\",\n      \"rationale\": \"Ship-to differs from the customer's last 12 orders\",\n      \"request_key\": \"hold-{{runId}}\"\n    }\n  }\n}",
        "options": {
         "raw": {
          "language": "json"
@@ -3025,7 +3379,7 @@
       "url": "{{baseUrl}}/mcp/orders",
       "body": {
        "mode": "raw",
-       "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 32,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"propose_order_hold\",\n    \"arguments\": {\n      \"order_number\": \"{{soOpen}}\",\n      \"reason\": \"address check {{runId}}\",\n      \"rationale\": \"Ship-to differs from the customer's last 12 orders\",\n      \"request_key\": \"hold-{{runId}}\"\n    }\n  }\n}",
+       "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 38,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"propose_order_hold\",\n    \"arguments\": {\n      \"order_number\": \"{{soOpen}}\",\n      \"reason\": \"address check {{runId}}\",\n      \"rationale\": \"Ship-to differs from the customer's last 12 orders\",\n      \"request_key\": \"hold-{{runId}}\"\n    }\n  }\n}",
        "options": {
         "raw": {
          "language": "json"
@@ -3085,7 +3439,7 @@
       "url": "{{baseUrl}}/mcp/orders",
       "body": {
        "mode": "raw",
-       "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 33,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"propose_order_hold\",\n    \"arguments\": {\n      \"order_number\": \"{{soOpen}}\",\n      \"reason\": \"something else\",\n      \"rationale\": \"Ship-to differs from the customer's last 12 orders\",\n      \"request_key\": \"hold-{{runId}}\"\n    }\n  }\n}",
+       "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 39,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"propose_order_hold\",\n    \"arguments\": {\n      \"order_number\": \"{{soOpen}}\",\n      \"reason\": \"something else\",\n      \"rationale\": \"Ship-to differs from the customer's last 12 orders\",\n      \"request_key\": \"hold-{{runId}}\"\n    }\n  }\n}",
        "options": {
         "raw": {
          "language": "json"
@@ -3144,7 +3498,7 @@
       "url": "{{baseUrl}}/mcp/inventory",
       "body": {
        "mode": "raw",
-       "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 34,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"propose_inventory_adjustment\",\n    \"arguments\": {\n      \"facility\": \"DC-CHI\",\n      \"owner\": \"{{stOwner}}\",\n      \"item\": \"COLA-330-CAN\",\n      \"location\": \"{{stLocation}}\",\n      \"uom\": \"{{stUom}}\",\n      \"status\": \"{{stStatus}}\",\n      \"reason_code\": \"CYCLE-COUNT\",\n      \"rationale\": \"Cycle count found one unit fewer than the system shows\",\n      \"quantity_delta\": {{stTooMuch}}\n    }\n  }\n}",
+       "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 40,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"propose_inventory_adjustment\",\n    \"arguments\": {\n      \"facility\": \"DC-CHI\",\n      \"owner\": \"{{stOwner}}\",\n      \"item\": \"COLA-330-CAN\",\n      \"location\": \"{{stLocation}}\",\n      \"uom\": \"{{stUom}}\",\n      \"status\": \"{{stStatus}}\",\n      \"reason_code\": \"CYCLE-COUNT\",\n      \"rationale\": \"Cycle count found one unit fewer than the system shows\",\n      \"quantity_delta\": {{stTooMuch}}\n    }\n  }\n}",
        "options": {
         "raw": {
          "language": "json"
@@ -3215,7 +3569,7 @@
       "url": "{{baseUrl}}/mcp/inventory",
       "body": {
        "mode": "raw",
-       "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 35,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"propose_inventory_adjustment\",\n    \"arguments\": {\n      \"facility\": \"DC-CHI\",\n      \"owner\": \"{{stOwner}}\",\n      \"item\": \"COLA-330-CAN\",\n      \"location\": \"{{stLocation}}\",\n      \"uom\": \"{{stUom}}\",\n      \"status\": \"{{stStatus}}\",\n      \"reason_code\": \"CYCLE-COUNT\",\n      \"rationale\": \"Cycle count found one unit fewer than the system shows\",\n      \"quantity_delta\": -1\n    }\n  }\n}",
+       "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 41,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"propose_inventory_adjustment\",\n    \"arguments\": {\n      \"facility\": \"DC-CHI\",\n      \"owner\": \"{{stOwner}}\",\n      \"item\": \"COLA-330-CAN\",\n      \"location\": \"{{stLocation}}\",\n      \"uom\": \"{{stUom}}\",\n      \"status\": \"{{stStatus}}\",\n      \"reason_code\": \"CYCLE-COUNT\",\n      \"rationale\": \"Cycle count found one unit fewer than the system shows\",\n      \"quantity_delta\": -1\n    }\n  }\n}",
        "options": {
         "raw": {
          "language": "json"
@@ -3321,7 +3675,7 @@
       "url": "{{baseUrl}}/mcp/procurement",
       "body": {
        "mode": "raw",
-       "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 36,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"propose_purchase_order\",\n    \"arguments\": {\n      \"supplier\": \"SUP-CANCO\",\n      \"facility\": \"DC-CHI\",\n      \"need_by_date\": \"2001-01-01\",\n      \"lines\": [\n        {\n          \"item\": \"COLA-330-CAN\",\n          \"quantity\": 10,\n          \"uom\": \"CS24\"\n        }\n      ],\n      \"rationale\": \"Projected stock at DC-CHI falls below the reorder point within two weeks\",\n      \"request_key\": \"po-past-{{runId}}\"\n    }\n  }\n}",
+       "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 42,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"propose_purchase_order\",\n    \"arguments\": {\n      \"supplier\": \"SUP-CANCO\",\n      \"facility\": \"DC-CHI\",\n      \"need_by_date\": \"2001-01-01\",\n      \"lines\": [\n        {\n          \"item\": \"COLA-330-CAN\",\n          \"quantity\": 10,\n          \"uom\": \"CS24\"\n        }\n      ],\n      \"rationale\": \"Projected stock at DC-CHI falls below the reorder point within two weeks\",\n      \"request_key\": \"po-past-{{runId}}\"\n    }\n  }\n}",
        "options": {
         "raw": {
          "language": "json"
@@ -3380,7 +3734,7 @@
       "url": "{{baseUrl}}/mcp/procurement",
       "body": {
        "mode": "raw",
-       "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 37,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"propose_purchase_order\",\n    \"arguments\": {\n      \"supplier\": \"SUP-CANCO\",\n      \"facility\": \"DC-CHI\",\n      \"need_by_date\": \"2099-01-15\",\n      \"lines\": [\n        {\n          \"item\": \"COLA-330-CAN\",\n          \"quantity\": 10,\n          \"uom\": \"CS24\"\n        }\n      ],\n      \"rationale\": \"Projected stock at DC-CHI falls below the reorder point within two weeks\",\n      \"request_key\": \"po-{{runId}}\"\n    }\n  }\n}",
+       "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 43,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"propose_purchase_order\",\n    \"arguments\": {\n      \"supplier\": \"SUP-CANCO\",\n      \"facility\": \"DC-CHI\",\n      \"need_by_date\": \"2099-01-15\",\n      \"lines\": [\n        {\n          \"item\": \"COLA-330-CAN\",\n          \"quantity\": 10,\n          \"uom\": \"CS24\"\n        }\n      ],\n      \"rationale\": \"Projected stock at DC-CHI falls below the reorder point within two weeks\",\n      \"request_key\": \"po-{{runId}}\"\n    }\n  }\n}",
        "options": {
         "raw": {
          "language": "json"
@@ -3441,7 +3795,7 @@
       "url": "{{baseUrl}}/mcp/inventory",
       "body": {
        "mode": "raw",
-       "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 38,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"list_stock_balances\",\n    \"arguments\": {\n      \"facility\": \"DC-CHI\",\n      \"item\": \"COLA-330-CAN\",\n      \"location\": \"{{stLocation}}\",\n      \"owner\": \"{{stOwner}}\",\n      \"size\": 50\n    }\n  }\n}",
+       "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 44,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"list_stock_balances\",\n    \"arguments\": {\n      \"facility\": \"DC-CHI\",\n      \"item\": \"COLA-330-CAN\",\n      \"location\": \"{{stLocation}}\",\n      \"owner\": \"{{stOwner}}\",\n      \"size\": 50\n    }\n  }\n}",
        "options": {
         "raw": {
          "language": "json"
@@ -3989,7 +4343,7 @@
          "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
          "const j = pm.response.json();",
          "pm.test(\"j.map(s => s.serverCode) = ['inventory', 'orders', 'procurement']\", () => pm.expect(j.map(s => s.serverCode)).to.eql([\"inventory\", \"orders\", \"procurement\"]));",
-         "pm.test(\"10/5/5 tools on, endpoint per server\", () => pm.expect(j.every(s => s.toolsActive === (s.serverCode === 'inventory' ? 10 : 5) && s.endpoint.uri.endsWith('/mcp/' + s.serverCode))).to.be.true);",
+         "pm.test(\"11/6/5 tools on, endpoint per server\", () => pm.expect(j.every(s => s.toolsActive === (({inventory: 11, orders: 6})[s.serverCode] || 5) && s.endpoint.uri.endsWith('/mcp/' + s.serverCode))).to.be.true);",
          "pm.test(\"agents call every endpoint with audience scm-mcp-gateway\", () => pm.expect(j.every(s => s.endpoint.audience === 'scm-mcp-gateway')).to.be.true);",
          "pm.test(\"j.find(s => s.serverCode === 'orders').endpoint.credentialRef = keycloak-token-exchange:scm-order-management-service\", () => pm.expect(j.find(s => s.serverCode === 'orders').endpoint.credentialRef).to.eql(\"keycloak-token-exchange:scm-order-management-service\"));",
          "pm.test(\"Streamable HTTP\", () => pm.expect(j.every(s => s.endpoint.transport === 'STREAMABLE_HTTP')).to.be.true);"
@@ -4023,7 +4377,7 @@
         "exec": [
          "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
          "const j = pm.response.json();",
-         "pm.test(\"j.toolList.length = 10\", () => pm.expect(j.toolList.length).to.eql(10));",
+         "pm.test(\"j.toolList.length = 11\", () => pm.expect(j.toolList.length).to.eql(11));",
          "pm.test(\"versioned manifest\", () => pm.expect(j.versions.length >= 1 && /^[0-9a-f]{64}$/.test(j.versions[0].manifestHash)).to.be.true);"
         ]
        }
@@ -4345,7 +4699,7 @@
       "url": "{{baseUrl}}/mcp/inventory",
       "body": {
        "mode": "raw",
-       "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 39,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"list_inventory_transactions\",\n    \"arguments\": {\n      \"size\": 25\n    }\n  }\n}",
+       "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 45,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"list_inventory_transactions\",\n    \"arguments\": {\n      \"size\": 25\n    }\n  }\n}",
        "options": {
         "raw": {
          "language": "json"
@@ -4540,7 +4894,7 @@
       "url": "{{baseUrl}}/mcp/orders",
       "body": {
        "mode": "raw",
-       "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 40,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"list_backorders\",\n    \"arguments\": {\n      \"size\": 1\n    }\n  }\n}",
+       "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 46,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"list_backorders\",\n    \"arguments\": {\n      \"size\": 1\n    }\n  }\n}",
        "options": {
         "raw": {
          "language": "json"
@@ -4689,7 +5043,7 @@
       "url": "{{baseUrl}}/mcp/orders",
       "body": {
        "mode": "raw",
-       "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 41,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"list_backorders\",\n    \"arguments\": {\n      \"size\": 1\n    }\n  }\n}",
+       "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 47,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"list_backorders\",\n    \"arguments\": {\n      \"size\": 1\n    }\n  }\n}",
        "options": {
         "raw": {
          "language": "json"
@@ -4975,7 +5329,7 @@
       "url": "{{baseUrl}}/mcp/inventory",
       "body": {
        "mode": "raw",
-       "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 42,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"list_stock_balances\",\n    \"arguments\": {\n      \"size\": 1\n    }\n  }\n}",
+       "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 48,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"list_stock_balances\",\n    \"arguments\": {\n      \"size\": 1\n    }\n  }\n}",
        "options": {
         "raw": {
          "language": "json"
@@ -5155,7 +5509,7 @@
       "url": "{{baseUrl}}/mcp/inventory",
       "body": {
        "mode": "raw",
-       "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 43,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"list_stock_balances\",\n    \"arguments\": {\n      \"size\": 1\n    }\n  }\n}",
+       "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 49,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"list_stock_balances\",\n    \"arguments\": {\n      \"size\": 1\n    }\n  }\n}",
        "options": {
         "raw": {
          "language": "json"

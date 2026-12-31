@@ -9,6 +9,7 @@ import static com.rollingstone.scm.ordermanagement.catalog.Requests.EXTERNAL_MES
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.List;
 
 import jakarta.validation.Valid;
@@ -94,6 +95,20 @@ public final class OrderRequests {
 
     /** A comment for a step (place, cancel a draft, close). */
     public record CommentBody(@Size(max = 1000) String comment) {
+    }
+
+    /**
+     * Ask inventory again for the backorders: at their own facility, or at another one when shipFromFacilityCode is given.
+     * lineNumbers: only these lines (default all short lines).
+     */
+    public record ReallocateBody(
+            @Size(min = 1, max = 200) List<@NotNull @Min(1) Integer> lineNumbers,
+            @Size(max = 64) @Pattern(regexp = CODE, message = CODE_MESSAGE) String shipFromFacilityCode,
+            @Size(max = 1000) String comment) {
+    }
+
+    /** The day stock for the open backorders is expected (from today on). The order keeps waiting until then. */
+    public record ExpectedSupplyBody(@NotNull LocalDate expectedOn, @Size(max = 1000) String comment) {
     }
 
     /** Cancel a whole order: a DRAFT, or everything open of a placed one. The comment is required. */

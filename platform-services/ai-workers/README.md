@@ -6,8 +6,7 @@ Port **7122**. Phase 3: AI employees that find their own work. One service for a
 |---|---|---|---|---|
 | **Kai**, inventory controller | `inventory-controller` | stock differences | `scm_ai_inventory_db` | `scm-ai-workers-<tenant>` |
 | **Riley**, buyer | `buyer` | shortages | `scm_ai_procurement_db` | `scm-ai-workers-procurement-<tenant>` |
-
-Morgan follows.
+| **Morgan**, order desk | `order-desk` | customer orders that wait for stock | `scm_ai_fulfillment_db` | `scm-ai-workers-fulfillment-<tenant>` |
 
 ## What Kai does
 
@@ -32,13 +31,27 @@ A buyer enters a reorder point and a target level per item and warehouse. Riley 
 2. **Found.** A plain rule compares the reorder point with available stock plus stock on order. This costs nothing.
 3. **Judged.** Riley compares the suppliers' price, lead time, minimum and order multiple. Only now Claude is used.
 4. **Advised.** One purchase order proposal, or the reason why ordering is wrong, for example a late delivery to chase.
-5. **Decided.** A buyer approves in the approval inbox. From 1,000 units on, a procurement manager must approve too.
+5. **Decided.** A buyer approves in the approval inbox. From 1,000 on, a procurement manager must approve too. This counts the units the order is written in: a pallet of 2,400 cans counts as 1.
 6. **Carried out.** The approval creates a draft. People submit, approve and issue it.
 7. **Closed.** When the order is issued. When the draft is cancelled, the case goes back to a person.
 
 Orders in preparation count as on order, so nothing is ordered twice. **Reorder levels** shows them separately, because a
 forgotten draft can hide a shortage. A rejected shortage stays quiet for 7 days, or until the level is saved again.
 Riley does not forecast and never changes a level.
+
+## What Morgan does
+
+Placing an order reserves its stock. What cannot be reserved is a backorder. Morgan settles orders with backorders.
+
+1. **Found.** A plain rule reads the open backorders and opens one case per order. This costs nothing.
+2. **Judged.** Morgan weighs free stock in every warehouse, the next deliveries, holds and the day the customer wants. Only now Claude is used.
+3. **Advised.** One plan: reserve again, ship the missing part from another warehouse, ship the reserved part now, or wait until a day.
+4. **Decided.** An order manager approves in the approval inbox.
+5. **Carried out.** The approval does that one step in order management. People release the order and people cancel.
+6. **Closed.** Stock reserved, part on its way, or day agreed. If no stock was reserved after all, the case goes back to a person.
+
+An order becomes a case again only when something changed: a new backorder, more stock that could cover it, the agreed day has
+passed, or 7 days went by. After a rejection more stock alone does not reopen it.
 
 ## Who owns what
 
@@ -47,6 +60,7 @@ Riley does not forecast and never changes a level.
 | Stock, counts, corrections | inventory-service |
 | Suppliers, prices, lead times | supplier-service |
 | Purchase orders | purchase-order-service |
+| Customer orders, reservations, the day stock is expected | order-management-service |
 | Reorder levels | ai-workers (until there is a replenishment service) |
 | Cases: found, asked, advised, decided, result | ai-workers |
 | The AI employees' thinking and instructions | agent-runtime |
@@ -70,7 +84,7 @@ person can go on (ask again, or close with a note).
 | A service stops | the case waits, says for what, and goes on by itself |
 | The AI employee is paused | new cases wait |
 | The AI budget is used up | tried again every hour, or on **Look now** |
-| The daily task limit is reached | the case waits for room; a governor can raise the limit under **What Kai watches** or **What Riley watches** |
+| The daily task limit is reached | the case waits for room; a governor can raise the limit under **What Kai watches**, **What Riley watches** or **What Morgan watches** |
 | A run fails | two more tries, then `NEEDS_ATTENTION` |
 | An answer is lost | the same `Idempotency-Key` is sent again, so no second run starts |
 
@@ -80,16 +94,17 @@ person can go on (ask again, or close with a note).
 |---|---|---|---|---|---|
 | inventory-controller, warehouse-supervisor, warehouse-manager | Kai | yes | yes | no | - |
 | procurement-buyer, procurement-manager | Riley | yes | yes | no | enter, change |
-| ai-agent-operator | both | yes | yes | no | read |
-| ai-governance-admin | both | yes | yes | yes | read |
-| tenant-admin | both | yes | yes | yes | enter, change |
-| auditor, security-admin, platform staff | both | yes | no | no | read |
+| order-manager, customer-service-agent | Morgan | yes | yes | no | - |
+| ai-agent-operator | all | yes | yes | no | read |
+| ai-governance-admin | all | yes | yes | yes | read |
+| tenant-admin | all | yes | yes | yes | enter, change |
+| auditor, security-admin, platform staff | all | yes | no | no | read |
 | tenant-viewer | none: a blind count must stay blind | no | no | no | no |
 
 ## Settings per tenant
 
 Automatic check (off at first: with live Claude each case costs money), interval, most tasks in 24 hours (10), smallest
-difference or shortage (1 unit), and for Kai from when on counts are watched.
+difference or shortage (1 unit), and for Kai and Morgan from when on counts and short orders are watched.
 
 ## REST (`/api/v1`)
 
@@ -112,4 +127,5 @@ Events on Kafka and in audit-service: `AiCaseOpened`, `AiCaseGivenToEmployee`, `
 - While a request waits in the approval inbox its case stays open, also when stock arrives meanwhile. The case then says to
   reject the request. Approving it anyway creates a draft nobody needs; the inbox itself does not warn.
 - A tenant-viewer can still open Kai's runs in agent-runtime and see the quantities of a blind count there.
+- One look of Morgan reads at most 200 short orders and says so when there are more.
 - With simulated Claude the advice follows a simple rule. The pages say so.

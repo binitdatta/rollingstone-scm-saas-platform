@@ -10,7 +10,7 @@ as its tenant key.
 | Database | `scm_platform_db` on MySQL 8.x (standalone, `localhost:3306`). Flyway uses `scm_platform_owner` (DDL); the app uses `scm_platform_app` (DML only) over TLS. |
 | Events | Kafka topic `scm.platform.events.v1` (6 partitions, key = aggregate id), published through a transactional outbox |
 | Security | Keycloak 26.2.5 (standalone, `localhost:8080`) realm `rollingstone-scm`: JWT resource server for `/api/**`; OIDC login (code + PKCE) for the UI |
-| Stack | Java 21, Spring Boot 4.2.0, Spring Security 7.2, Hibernate 7.4, Flyway 12, Thymeleaf 3.1 + Layout Dialect, Jackson 3 |
+| Stack | Java 21, Spring Boot 4.2.1, Spring Security 7.2, Hibernate 7.4, Flyway 12, Thymeleaf 3.1 + Layout Dialect, Jackson 3 |
 
 ## Run it locally
 

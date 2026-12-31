@@ -35,8 +35,8 @@
     <div class="tc-table-wrap"><table class="table table-tc align-middle mb-0"><thead><tr><th>Item</th><th>Warehouse</th><th class="text-end">Reorder point</th><th class="text-end">Target</th><th class="text-end">Available</th><th class="text-end">On order</th><th class="text-end">In preparation</th><th>State</th><th></th></tr></thead><tbody>
     {% for l in levels %}<tr><td class="fw-semibold">{{ l.item }}{% if l.note %}<div class="small text-secondary fw-normal">{{ l.note }}</div>{% endif %}</td><td>{{ l.facility }}</td>
         <td class="text-end">{{ m.qty(l.reorderPoint) }}</td><td class="text-end">{{ m.qty(l.targetLevel) }}</td>
-        {% for k in ('available', 'onOrder', 'inPreparation') %}<td class="text-end">{{ m.qty(l.position[k]) if l.position else '-' }}</td>{% endfor %}
-        <td><span class="{{ 'text-danger fw-semibold' if l.state == 'SHORT' }}">{{ names[l.state] }}</span>{% if l.checkedAt %}<div class="small text-secondary">{{ m.ts(l.checkedAt) }} UTC</div>{% endif %}
+        {% for k in ('available', 'onOrder', 'inPreparation') %}<td class="text-end">{{ m.qty(l.position[k]) if l.position and l.active else '-' }}</td>{% endfor %}
+        <td><span class="{{ 'text-danger fw-semibold' if l.state == 'SHORT' }}">{{ names[l.state] }}</span>{% if l.checkedAt and l.active %}<div class="small text-secondary">{{ m.ts(l.checkedAt) }} UTC</div>{% endif %}
             {% if l.openCase %}<div class="small"><a href="/ui/cases/{{ l.openCase }}">Open case</a></div>{% elif l.state == 'SHORT' and l.quietUntil %}<div class="small text-secondary">A person settled it. Quiet until {{ l.quietUntil[:10] }}.</div>{% endif %}</td>
         <td class="text-end">{% if can_level %}<a class="btn btn-sm btn-outline-primary" href="/ui/levels?edit={{ l.levelId }}#level">Change</a>{% endif %}</td></tr>
     {% else %}{{ m.empty(9, 'No reorder levels yet. Riley finds nothing without them.') }}{% endfor %}</tbody></table></div></div>

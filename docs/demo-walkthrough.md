@@ -35,8 +35,8 @@ dev seeds loaded (they are, on a normal first start).
 
 ## By hand
 
-Use one browser per person, or private windows: each service has its own session, and Keycloak signs a person in to
-the next service without asking again. Every demo user's password is `SCM_DEMO_USER_PASSWORD` from `infrastructure/.env`.
+One browser shows one person at a time: Keycloak signs that person in to the next service without asking again, and a
+sign-out in one service ends the sign-in in all of them. To keep several people signed in, use private windows or other browsers. Every demo user's password is `SCM_DEMO_USER_PASSWORD` from `infrastructure/.env`.
 Pick a short number for this run, e.g. `0412`, and use it where the steps say `<n>`.
 
 Open **inventory** <http://localhost:7111/ui/availability?facility=DC-CHI&owner=ACME-US&item=COLA-ZERO-330-CAN> as

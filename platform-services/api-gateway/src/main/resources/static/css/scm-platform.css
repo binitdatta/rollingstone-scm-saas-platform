@@ -67,3 +67,18 @@
 .scm-filter-chip { display: inline-block; font-size: .72rem; padding: .05rem .4rem; border-radius: .3rem; background: #f1f3f9; border: 1px solid #dde2ee; margin: 0 .2rem .2rem 0; }
 .scm-textarea-code { font-family: var(--bs-font-monospace); font-size: .8rem; }
 .card-header .btn .bi { color: inherit; }       /* card headers colour their icons: blue on a blue button is no icon */
+
+/* The whole top bar must fit a laptop screen, with the person's name at its end. */
+@media (min-width: 1200px) and (max-width: 1599.98px) {
+  .tc-navbar > .container-xxl { max-width: 100%; padding-inline: 1.25rem; }
+  .tc-navbar .navbar-nav > .nav-item > .nav-link { padding-inline: .5rem !important; font-size: .925rem; }
+  .tc-navbar .navbar-nav > .nav-item > .nav-link > .bi { display: none; }
+}
+@media (min-width: 1200px) and (max-width: 1399.98px) {
+  .tc-navbar .navbar-brand { font-size: 1.05rem; margin-right: .5rem; }
+  .tc-navbar .navbar-nav > .nav-item > .nav-link { padding-inline: .35rem !important; font-size: .86rem; }
+  .tc-navbar button.dropdown-toggle .scm-role { display: none !important; }
+}
+
+/* A table wider than its frame scrolls inside the frame; it never runs over what stands beside it. */
+.tc-table-wrap { overflow-x: auto; }

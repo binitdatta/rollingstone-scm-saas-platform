@@ -199,13 +199,13 @@ def test_action_hash_matches_mcp_gateway():
 
 def test_defaults_are_provisioned_once(env):
     pols = env["q"].policies(ACME)
-    assert [p["code"] for p in pols] == ["ADJ-STANDARD", "ADJ-LARGE", "COUNT-STANDARD", "VAR-STANDARD", "VAR-LARGE", "HOLD-STANDARD",
+    assert [p["code"] for p in pols] == ["ADJ-STANDARD", "ADJ-LARGE", "COUNT-STANDARD", "VAR-STANDARD", "VAR-LARGE", "BACKORDER-STANDARD", "HOLD-STANDARD",
                                          "PO-STANDARD", "PO-LARGE"]
     large = next(p for p in pols if p["code"] == "PO-LARGE")
     assert [(s["name"], s["roles"], s["quorum"]) for s in large["stages"]] == [
         ("Buyer", ["procurement-buyer", "procurement-manager"], 1), ("Procurement manager", ["procurement-manager"], 1)]
     provision_all(env["db"])
-    assert len(env["q"].policies(ACME)) == 8 and len(env["q"].policies(GLOBEX)) == 8
+    assert len(env["q"].policies(ACME)) == 9 and len(env["q"].policies(GLOBEX)) == 9
 
 
 def test_intake_is_idempotent_and_picks_the_policy_by_size(env):
@@ -478,7 +478,7 @@ def test_a_new_tenant_gets_the_default_policies(env):
           "payload": {"tenantId": tid, "tenantCode": "INITECH", "status": "ACTIVE"}}
     assert apply_platform_event(env["db"], json.dumps(ev)) == "INITECH: None -> ACTIVE"
     assert apply_platform_event(env["db"], json.dumps(ev)) == "duplicate"
-    assert len(env["q"].policies(tid)) == 8
+    assert len(env["q"].policies(tid)) == 9
 
 
 def test_dashboard_and_metrics_add_up(env):

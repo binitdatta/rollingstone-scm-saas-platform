@@ -208,11 +208,17 @@ public class OrderUiController {
     }
 
     @PostMapping("/ui/orders/{number}/reallocate")
-    public String reallocate(@PathVariable String number, HttpSession session, RedirectAttributes redirect) {
+    public String reallocate(@PathVariable String number, @RequestParam(required = false) String shipFrom, HttpSession session, RedirectAttributes redirect) {
         return command(redirect, "/ui/orders/" + number, () -> {
-            int n = fulfillment.reallocate(tenant(session), number);
+            int n = fulfillment.reallocate(tenant(session), number, new OrderRequests.ReallocateBody(null, text(shipFrom), null));
             return n + " backorder(s) asked of inventory again; the order is now " + queries.order(tenant(session), number).get("status");
         });
+    }
+
+    @PostMapping("/ui/orders/{number}/expected-supply")
+    public String expectSupply(@PathVariable String number, @RequestParam java.time.LocalDate expectedOn, HttpSession session, RedirectAttributes redirect) {
+        return command(redirect, "/ui/orders/" + number, () -> fulfillment.expectSupply(tenant(session), number,
+                new OrderRequests.ExpectedSupplyBody(expectedOn, null)) + " backorder(s): stock is expected on " + expectedOn);
     }
 
     @PostMapping("/ui/orders/{number}/resend")

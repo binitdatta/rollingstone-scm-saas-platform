@@ -155,7 +155,7 @@ def test_api_approve_flow_and_staff_read_only(web):
 
 
 def test_api_policies_and_dashboard(web):
-    assert len(api(web, "GET", "/api/v1/policies", "acme.viewer").json) == 8
+    assert len(api(web, "GET", "/api/v1/policies", "acme.viewer").json) == 9
     body = {"name": "Order hold", "minMagnitude": 0, "timeoutSeconds": 7200, "stages": [{"name": "Desk", "roles": ["order-manager"], "quorum": 1}]}
     assert api(web, "PUT", "/api/v1/policies/HOLD-STANDARD", "acme.buyer", body).status_code == 403
     assert api(web, "PUT", "/api/v1/policies/HOLD-STANDARD", "platform.support", body, {"X-Tenant-Id": ACME}).status_code == 403
@@ -248,3 +248,21 @@ def test_policy_form_saves_a_version(web):
     viewer, vcsrf = signed_in(web, "acme.viewer")
     r = viewer.post("/ui/policies/PO-STANDARD", data=dict(form, _csrf=vcsrf))
     assert r.status_code == 403
+
+
+def test_nobody_gets_a_link_to_a_page_that_refuses_them(web):
+    a = propose(web, "order.hold.place", hold_payload("SO-L1"))
+    for who, sees in (("acme.orders", False), ("acme.viewer", True)):
+        page = signed_in(web, who)[0].get(f"/ui/requests/{a}").text
+        assert ("MCP gateway (proposals" in page, "At the gateway" in page) == (sees, sees), who
+
+
+@pytest.mark.parametrize("status,stays", [(400, False), (503, True)])
+def test_a_sign_in_that_ended_elsewhere_is_noticed_when_a_page_opens(web, monkeypatch, status, stays):
+    c, _ = signed_in(web, "acme.buyer")
+    with c.session_transaction() as s:
+        store = ui.SESSIONS[s["sid"]]
+    store.update(refresh_token="r", checked=0)
+    monkeypatch.setattr(ui.httpx, "post", lambda *a, **k: ui.httpx.Response(status))
+    r = c.get("/ui/inbox")
+    assert (r.status_code == 200) is stays and (r.status_code == 302) is not stays

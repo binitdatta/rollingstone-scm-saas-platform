@@ -1,5 +1,5 @@
 """Calls to the other services, as the worker's own identity in the case's tenant (Kai: scm-ai-workers-<tenant>, Riley:
-scm-ai-workers-procurement-<tenant>).
+scm-ai-workers-procurement-<tenant>, Morgan: scm-ai-workers-fulfillment-<tenant>).
 
 It may read what the worker needs and give an AI employee a task; it can change nothing. PeerDown: try again later, nothing is lost.
 PeerRefused: the other service understood and said no.

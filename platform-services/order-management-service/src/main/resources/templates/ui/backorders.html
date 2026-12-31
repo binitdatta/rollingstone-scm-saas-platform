@@ -9,7 +9,7 @@
     <div class="card">
         <div class="tc-table-wrap">
             <table class="table table-tc align-middle">
-                <thead><tr><th>Order / line</th><th>Item</th><th class="text-end">Short</th><th>Facility</th><th>Since (UTC)</th></tr></thead>
+                <thead><tr><th>Order / line</th><th>Item</th><th class="text-end">Short</th><th>Facility</th><th>Since (UTC)</th><th>Stock expected</th></tr></thead>
                 <tbody>
                 <tr th:each="b : ${page.content()}">
                     <td class="small"><a class="fw-semibold" th:href="@{/ui/orders/{n}(n=${b['orderNumber']})}" th:text="${b['orderNumber']}">SO</a>
@@ -18,8 +18,9 @@
                     <td class="text-end tc-num" th:text="|${b['quantity']} ${b['uomCode']}|">0</td>
                     <td class="small" th:text="${b['facilityCode']}">DC</td>
                     <td class="small"><span th:replace="~{fragments/components :: ts(${b['createdAt']})}"></span></td>
+                    <td class="small" th:text="${b['expectedSupplyAt'] == null} ? '-' : ${#strings.substring(b['expectedSupplyAt'].toString(), 0, 10)}">-</td>
                 </tr>
-                <tr th:if="${#lists.isEmpty(page.content())}"><td colspan="5" class="scm-empty">No open backorders.</td></tr>
+                <tr th:if="${#lists.isEmpty(page.content())}"><td colspan="6" class="scm-empty">No open backorders.</td></tr>
                 </tbody>
             </table>
         </div>

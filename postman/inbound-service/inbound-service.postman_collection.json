@@ -6549,6 +6549,85 @@
        }
       }
      ]
+    },
+    {
+     "name": "Read IB{{runId}} (its ETag)",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tSteward}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/inbound-order-types/IB{{runId}}"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "pm.collectionVariables.set(\"retireEtag\", pm.response.headers.get(\"ETag\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Clean up: retire IB{{runId}}, nobody should find it in a list to choose from",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "If-Match",
+        "value": "{{retireEtag}}"
+       },
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tSteward}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/inbound-order-types/IB{{runId}}/deactivate",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"comment\": \"Retired: made by an automated test\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "pm.test(\"no longer active\", () => pm.expect(j.status !== \"ACTIVE\").to.be.true);"
+        ]
+       }
+      }
+     ]
     }
    ]
   },

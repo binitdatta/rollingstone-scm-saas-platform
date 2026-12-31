@@ -139,6 +139,13 @@ public class StockController {
         return queries.availability(tenant, facility, owner, item);
     }
 
+    @GetMapping("/availability/by-facility")
+    @Operation(summary = "Where an item is in stock: on hand and allocatable per facility, the most first. owner: only that owner's stock")
+    public Map<String, Object> availabilityByFacility(@RequestParam String item, @RequestParam(required = false) String owner,
+                                                      @RequestHeader(value = TENANT, required = false) String tenant) {
+        return queries.availabilityByFacility(tenant, owner, item);
+    }
+
     @GetMapping("/locations/{barcode}/contents")
     @Operation(summary = "What is at a location (by its barcode): balances and handling units")
     public Map<String, Object> location(@PathVariable String barcode, @RequestParam String facility,

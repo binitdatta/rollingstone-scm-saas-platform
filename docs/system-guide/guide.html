@@ -10,25 +10,26 @@ h3{font-size:13.5pt;color:#1f3a93;margin:7.5mm 0 2.5mm;break-after:avoid}h4{font
 p{margin:0 0 3mm;orphans:3;widows:3}ul,ol{margin:0 0 3mm;padding-left:7mm}li{margin-bottom:1.3mm;break-inside:avoid}ol{padding-left:9mm}ol li::marker{color:#3b5bdb;font-weight:600}
 a{color:#2447b8;text-decoration:none}code{font:9pt Menlo,monospace;background:#eef2fb;border-radius:3px;padding:.3mm 1mm;overflow-wrap:anywhere}
 table{width:100%;border-collapse:collapse;margin:0 0 4mm;font-size:9.6pt;table-layout:fixed}thead{display:table-header-group}th{background:#14295f;color:#fff;text-align:left;padding:2mm 2.4mm;font-weight:600}td{padding:1.9mm 2.4mm;border-bottom:1px solid #dbe1f0;vertical-align:top;overflow-wrap:break-word}tr{break-inside:avoid}tbody tr:nth-child(even){background:#f7f9fd}
-.tight td{padding:1.05mm 2.4mm}td code{background:none;padding:0;font-size:8.6pt}
+.tight td{padding:.92mm 2.4mm}td code{background:none;padding:0;font-size:8.6pt}
 figure{margin:3mm 0 5mm;break-inside:avoid}figure img{width:100%;display:block}figcaption{font-size:9pt;color:#5a6480;margin-top:1.8mm}.shot img{border:1px solid #cfd7ea;border-radius:2mm}figure.tall{width:56%}
 a.toc{display:flex;align-items:baseline;gap:3mm;color:#1f2a44;padding:1.7mm 0;font-size:11.5pt}.toc span{width:12mm;color:#3b5bdb;font-weight:600}.toc b{font-weight:600}.toc i{flex:1;border-bottom:1px dotted #a9b4d0}.toc em{font-style:normal}.toc.l1{padding-left:12mm;font-size:10.4pt}.toc.l1 b{font-weight:400}
 </style></head><body>
 <section class="cover"><div class="brand">Rollingstone SCM</div><h1>System Guide</h1><p class="sub">Phases, services, architecture, layers, and a step-by-step test of the whole system in the browser</p>
-<div class="facts"><div><b>22</b>services</div><div><b>26</b>databases</div><div><b>3</b>AI employees</div><div><b>14</b>AI tools</div></div><p class="date">29 December 2026<br>Phases 1 and 2 complete</p></section>
+<div class="facts"><div><b>23</b>services</div><div><b>29</b>databases</div><div><b>3</b>AI employees</div><div><b>22</b>AI tools</div></div><p class="date">31 December 2026<br>Phases 1, 2 and 3 built</p></section>
 
-<section><h2 class="plain">Contents</h2><a class="toc l0" href="#s1"><span>1</span><b>Phases</b><i></i><em>3</em></a><a class="toc l0" href="#s2"><span>2</span><b>Services in each phase</b><i></i><em>4</em></a><a class="toc l0" href="#s3"><span>3</span><b>Architecture</b><i></i><em>6</em></a><a class="toc l0" href="#s4"><span>4</span><b>Layers</b><i></i><em>8</em></a><a class="toc l1" href="#s4a"><span>4.A</span><b>Keycloak</b><i></i><em>8</em></a><a class="toc l1" href="#s4b"><span>4.B</span><b>MySQL databases</b><i></i><em>9</em></a><a class="toc l1" href="#s4c"><span>4.C</span><b>Spring Boot services</b><i></i><em>10</em></a><a class="toc l1" href="#s4d"><span>4.D</span><b>Python MCP servers</b><i></i><em>10</em></a><a class="toc l1" href="#s4e"><span>4.E</span><b>Python agentic UI</b><i></i><em>10</em></a><a class="toc l1" href="#s4f"><span>4.F</span><b>Other parts</b><i></i><em>11</em></a><a class="toc l0" href="#s5"><span>5</span><b>Testing the whole system in the browser</b><i></i><em>12</em></a><a class="toc l1" href="#s5a"><span>5.A</span><b>Procure to ship</b><i></i><em>12</em></a><a class="toc l1" href="#s5b"><span>5.B</span><b>An AI employee completes a task</b><i></i><em>15</em></a><a class="toc l1" href="#s5c"><span>5.C</span><b>The numbers</b><i></i><em>17</em></a><a class="toc l1" href="#s5d"><span>5.D</span><b>What the AI did, and the proof</b><i></i><em>18</em></a></section>
+<section><h2 class="plain">Contents</h2><a class="toc l0" href="#s1"><span>1</span><b>Phases</b><i></i><em>3</em></a><a class="toc l0" href="#s2"><span>2</span><b>Services in each phase</b><i></i><em>4</em></a><a class="toc l0" href="#s3"><span>3</span><b>Architecture</b><i></i><em>6</em></a><a class="toc l0" href="#s4"><span>4</span><b>Layers</b><i></i><em>9</em></a><a class="toc l1" href="#s4a"><span>4.A</span><b>Keycloak</b><i></i><em>9</em></a><a class="toc l1" href="#s4b"><span>4.B</span><b>MySQL databases</b><i></i><em>10</em></a><a class="toc l1" href="#s4c"><span>4.C</span><b>Spring Boot services</b><i></i><em>11</em></a><a class="toc l1" href="#s4d"><span>4.D</span><b>Python MCP servers</b><i></i><em>11</em></a><a class="toc l1" href="#s4e"><span>4.E</span><b>Python agentic UI</b><i></i><em>11</em></a><a class="toc l1" href="#s4f"><span>4.F</span><b>Other parts</b><i></i><em>12</em></a><a class="toc l0" href="#s5"><span>5</span><b>Testing the whole system in the browser</b><i></i><em>14</em></a><a class="toc l1" href="#s5a"><span>5.A</span><b>Procure to ship</b><i></i><em>14</em></a><a class="toc l1" href="#s5b"><span>5.B</span><b>The AI employees complete tasks</b><i></i><em>17</em></a><a class="toc l1" href="#s5c"><span>5.C</span><b>The numbers</b><i></i><em>19</em></a><a class="toc l1" href="#s5d"><span>5.D</span><b>What the AI did, and the proof</b><i></i><em>20</em></a><a class="toc l1" href="#s5e"><span>5.E</span><b>Kai and a stock difference</b><i></i><em>22</em></a><a class="toc l1" href="#s5f"><span>5.F</span><b>Riley and a shortage</b><i></i><em>22</em></a><a class="toc l1" href="#s5g"><span>5.G</span><b>Morgan and an order that waits for stock</b><i></i><em>24</em></a></section>
 
 <section id="s1"><h2><span>1</span>Phases</h2>
 <p>Rollingstone SCM is a supply chain system that many companies (tenants) share, each seeing only its own data. It is built one service at a time, in phases.</p>
-<table class=""><colgroup><col style="width:27%"><col style="width:50%"><col style="width:23%"></colgroup><thead><tr><th>Phase</th><th>What it adds</th><th>Status</th></tr></thead><tbody><tr><td><b>Foundation</b></td><td>The platform itself, the master data every business step relies on, and inventory. 12 services.</td><td>Complete</td></tr><tr><td><b>Phase 1: Procure to ship</b></td><td>The transactions: buy, receive, store, sell, pick and ship. 5 services.</td><td>Complete</td></tr><tr><td><b>Phase 2: AI workforce foundation</b></td><td>AI employees that work with Claude, propose changes, wait for a person's approval and leave evidence. 5 services.</td><td>Complete. Signed off 29 December 2026 with live Claude.</td></tr><tr><td><b>Phase 3: AI workers</b></td><td>The AI inventory controller, AI buyer and AI order desk clerk take on full daily work. An AI wave planner is optional.</td><td>Next</td></tr><tr><td><b>Phase 4: Backlog</b></td><td>Returns, transportation, store replenishment, demand planning, cycle counting and quality; then billing, EDI and portals. Ranked again every month.</td><td>Planned</td></tr></tbody></table>
-<p>The three AI employees already exist and take tasks in Phase 2. Phase 3 deepens each job, one at a time.</p></section>
+<table class=""><colgroup><col style="width:27%"><col style="width:50%"><col style="width:23%"></colgroup><thead><tr><th>Phase</th><th>What it adds</th><th>Status</th></tr></thead><tbody><tr><td><b>Foundation</b></td><td>The platform itself, the master data every business step relies on, and inventory. 12 services.</td><td>Complete</td></tr><tr><td><b>Phase 1: Procure to ship</b></td><td>The transactions: buy, receive, store, sell, pick and ship. 5 services.</td><td>Complete</td></tr><tr><td><b>Phase 2: AI workforce foundation</b></td><td>AI employees that work with Claude, propose changes, wait for a person's approval and leave evidence. 5 services.</td><td>Complete. Signed off 29 December 2026 with live Claude.</td></tr><tr><td><b>Phase 3: AI workers</b></td><td>The AI inventory controller, AI buyer and AI order desk clerk take on full daily work: they find their own cases and follow them to the result. 1 service.</td><td>Complete. Signed off 31 December 2026 with live Claude.</td></tr><tr><td><b>Phase 4: Backlog</b></td><td>AI wave planner, returns, transportation, store replenishment, demand planning, cycle counting and quality; then billing, EDI and portals. Ranked again every month.</td><td>Planned</td></tr></tbody></table>
+<p>In Phase 2 the three AI employees do a task when a person gives it to them. In Phase 3 they also find their own work.</p></section>
 
 <section id="s2"><h2><span>2</span>Services in each phase</h2>
 <h3>Foundation</h3><table class=""><colgroup><col style="width:28%"><col style="width:8%"><col style="width:64%"></colgroup><thead><tr><th>Service</th><th>Port</th><th>What it does</th></tr></thead><tbody><tr><td><b>platform-management-service</b></td><td>7101</td><td>The control plane: tenants and their status. Every other service uses the tenant id published here.</td></tr><tr><td><b>audit-service</b></td><td>7102</td><td>The central, append-only audit trail of all services: stored once, searched and exported.</td></tr><tr><td><b>api-gateway</b></td><td>7100</td><td>The front door for API clients. Routes per tenant are kept in MySQL and changed only with a second person's approval.</td></tr><tr><td><b>reference-data-service</b></td><td>7103</td><td>Countries, currencies and exchange rates, units of measure, payment terms, Incoterms, calendars, reason codes.</td></tr><tr><td><b>enterprise-service</b></td><td>7104</td><td>Legal entities, organizations, regions and facilities, and the networks between them.</td></tr><tr><td><b>item-service</b></td><td>7105</td><td>Items, packaging, barcodes, kits, tariff codes, and handling, temperature and hazmat profiles.</td></tr><tr><td><b>supplier-service</b></td><td>7106</td><td>Suppliers and their sites, qualification, contracts, lead times and contract prices.</td></tr><tr><td><b>warehouse-config-service</b></td><td>7107</td><td>Warehouse layout: zones, aisles, racks, locations, dock doors, equipment and strategies.</td></tr><tr><td><b>customer-master-service</b></td><td>7108</td><td>Customers, accounts, addresses, delivery preferences, credit holds and consent.</td></tr><tr><td><b>carrier-master-service</b></td><td>7109</td><td>Carriers, their services and limits, lanes, rate cards and compliance documents.</td></tr><tr><td><b>store-master-service</b></td><td>7110</td><td>Retail stores: departments, opening hours, assortments, supply sources and online-order services.</td></tr><tr><td><b>inventory-service</b></td><td>7111</td><td>Stock by facility, item, location, lot and status, with an append-only ledger of every change.</td></tr></tbody></table>
 <h3>Phase 1: Procure to ship</h3><table class=""><colgroup><col style="width:28%"><col style="width:8%"><col style="width:64%"></colgroup><thead><tr><th>Service</th><th>Port</th><th>What it does</th></tr></thead><tbody><tr><td><b>purchase-order-service</b></td><td>7112</td><td>Purchase orders: submit, approve, issue to the supplier, change, receive and close.</td></tr><tr><td><b>inbound-service</b></td><td>7113</td><td>Supplier shipping notices, receipts at the dock and putaway into storage.</td></tr><tr><td><b>order-management-service</b></td><td>7114</td><td>Customer orders: draft, place with stock reserved, hold, backorder, release and close.</td></tr><tr><td><b>warehouse-outbound-service</b></td><td>7115</td><td>Released orders: pick work, picking into totes and hand-off to shipping.</td></tr><tr><td><b>shipping-service</b></td><td>7116</td><td>Shipments: weigh, book a carrier, print labels, and ship by closing the manifest. Carriers are simulated.</td></tr></tbody></table>
 <h3>Phase 2: AI workforce foundation</h3><table class=""><colgroup><col style="width:28%"><col style="width:8%"><col style="width:64%"></colgroup><thead><tr><th>Service</th><th>Port</th><th>What it does</th></tr></thead><tbody><tr><td><b>mcp-gateway</b></td><td>7117</td><td>The only door AI employees use to reach the business services. Checks the grant and records every tool call.</td></tr><tr><td><b>approval-inbox</b></td><td>7118</td><td>Where people approve or reject what AI employees propose. Approved changes are carried out as the person who approved.</td></tr><tr><td><b>llm-gateway</b></td><td>7119</td><td>The only door to Claude. Checks budgets, picks the model and records the tokens and cost of every call.</td></tr><tr><td><b>agent-runtime</b></td><td>7120</td><td>Where AI employees work: tasks, live runs, questions to colleagues, schedules and pause.</td></tr><tr><td><b>ai-audit</b></td><td>7121</td><td>Tamper-evident evidence of every AI run, put back together from the events of the other services.</td></tr></tbody></table>
-<h3>Phases 3 and 4</h3><p>No service of these phases is built yet.</p></section>
+<h3>Phase 3: AI workers</h3><table class=""><colgroup><col style="width:28%"><col style="width:8%"><col style="width:64%"></colgroup><thead><tr><th>Service</th><th>Port</th><th>What it does</th></tr></thead><tbody><tr><td><b>ai-workers</b></td><td>7122</td><td>The daily work of Kai, Riley and Morgan. Plain rules find the cases, the AI employee advises, a person decides, and the service follows each case to its result.</td></tr></tbody></table>
+<p>No service of phase 4 is built yet.</p></section>
 
 <section id="s3"><h2><span>3</span>Architecture</h2>
 <figure class="wide"><img src="img/architecture.png"><figcaption>The system at a glance. The number on each box is the service's port.</figcaption></figure>
@@ -42,21 +43,27 @@ a.toc{display:flex;align-items:baseline;gap:3mm;color:#1f2a44;padding:1.7mm 0;fo
 <figure class="wide"><img src="img/ai-flow.png"><figcaption>From a task in plain words to a finished change with evidence.</figcaption></figure>
 <ul><li><b>AI employees never change business data themselves.</b> They propose; a person approves.</li>
 <li><b>The approver's own rights apply.</b> The change is made as the person who approved, so they can only approve what they may do.</li>
-<li><b>Spending has a hard stop.</b> llm-gateway refuses a Claude call that would go over the daily or monthly budget.</li></ul></section>
+<li><b>Spending has a hard stop.</b> llm-gateway refuses a Claude call that would go over the daily or monthly budget.</li></ul>
+<h3>How an AI worker follows a case</h3>
+<table class=""><colgroup><col style="width:16%"><col style="width:30%"><col style="width:34%"><col style="width:20%"></colgroup><thead><tr><th>Worker</th><th>Finds</th><th>Proposes</th><th>Who decides</th></tr></thead><tbody><tr><td><b>Kai</b>, stock</td><td>Counts that differ from the books, and differences with another system</td><td>Accept the count, count again, or reject it</td><td>Inventory controller</td></tr><tr><td><b>Riley</b>, buying</td><td>Stock below the reorder level the buyers set</td><td>A purchase order with the best supplier for that warehouse</td><td>Buyer</td></tr><tr><td><b>Morgan</b>, orders</td><td>Customer orders that wait for stock</td><td>Reserve again, ship from another warehouse, ship the reserved part, or wait until a day</td><td>Order manager</td></tr></tbody></table>
+<ul><li><b>Finding costs nothing.</b> Plain rules find the cases. Claude is asked only once a case needs judgement.</li>
+<li><b>One problem, one case.</b> A case is followed until the stock, the purchase order or the customer order shows the result.</li>
+<li><b>Nothing is forced.</b> When no proposal makes sense, the AI worker says so and what a person should do.</li></ul>
+<figure class="shot"><img src="img/morgan-case.jpg"><figcaption>A case of Morgan with live Claude, 31 December 2026: found, judged, approved and carried out.</figcaption></figure></section>
 
 <section id="s4"><h2><span>4</span>Layers</h2>
 <h3 id="s4a">A. Keycloak: who may do what</h3>
 <p>Keycloak 26.2.5 signs in every person, service and AI employee. Everything lives in one realm, <code>rollingstone-scm</code>.</p>
-<ul><li><b>People</b> sign in once and can then open all 22 services. Their token carries their tenant and roles.</li>
-<li><b>36 roles</b> describe jobs, such as <code>procurement-buyer</code>, <code>warehouse-supervisor</code>, <code>ai-agent-operator</code> and <code>auditor</code>.</li>
+<ul><li><b>People</b> sign in once and can then open all 23 services. Their token carries their tenant and roles.</li>
+<li><b>37 roles</b> describe jobs, such as <code>procurement-buyer</code>, <code>warehouse-supervisor</code>, <code>ai-agent-operator</code> and <code>auditor</code>.</li>
 <li><b>Each service</b> accepts only tokens that were issued for it.</li>
 <li><b>Each AI employee</b> has its own identity, such as <code>scm-agent-acme-buyer</code>, and the role <code>ai-agent</code>.</li>
 <li><b>Token exchange</b> lets mcp-gateway act for the AI employee, and approval-inbox for the person who approved.</li></ul>
 <p>The people used in section 5, all of tenant ACME:</p>
-<table class="tight"><colgroup><col style="width:28%"><col style="width:27%"><col style="width:45%"></colgroup><thead><tr><th>User name</th><th>Name</th><th>Role</th></tr></thead><tbody><tr><td><code>acme.buyer</code></td><td>Bianca Okafor</td><td>Buyer</td></tr><tr><td><code>acme.buyer2</code></td><td>Daniel Reyes</td><td>Buyer (second person)</td></tr><tr><td><code>acme.associate</code></td><td>Arjun Mehta</td><td>Warehouse associate</td></tr><tr><td><code>acme.supervisor</code></td><td>Grace Okafor</td><td>Warehouse supervisor</td></tr><tr><td><code>acme.agent</code></td><td>Avery Agent</td><td>Customer service agent</td></tr><tr><td><code>acme.orders</code></td><td>Priya Nair</td><td>Order manager</td></tr><tr><td><code>acme.ai.operator</code></td><td>Omar Haddad</td><td>AI operator: gives AI employees tasks</td></tr><tr><td><code>acme.ai.governor</code></td><td>Grace Okafor</td><td>AI governance: budgets, grants, pause</td></tr><tr><td><code>acme.auditor</code></td><td>Priya Nair</td><td>Auditor</td></tr></tbody></table>
+<table class="tight"><colgroup><col style="width:28%"><col style="width:27%"><col style="width:45%"></colgroup><thead><tr><th>User name</th><th>Name</th><th>Role</th></tr></thead><tbody><tr><td><code>acme.buyer</code></td><td>Bianca Okafor</td><td>Buyer</td></tr><tr><td><code>acme.buyer2</code></td><td>Daniel Reyes</td><td>Buyer (second person)</td></tr><tr><td><code>acme.associate</code></td><td>Arjun Mehta</td><td>Warehouse associate</td></tr><tr><td><code>acme.supervisor</code></td><td>Grace Okafor</td><td>Warehouse supervisor</td></tr><tr><td><code>acme.agent</code></td><td>Avery Agent</td><td>Customer service agent</td></tr><tr><td><code>acme.orders</code></td><td>Priya Nair</td><td>Order manager</td></tr><tr><td><code>acme.ai.operator</code></td><td>Omar Haddad</td><td>AI operator: gives AI employees tasks</td></tr><tr><td><code>acme.ai.governor</code></td><td>Grace Okafor</td><td>AI governance: budgets, grants, pause</td></tr><tr><td><code>acme.controller</code></td><td>Tom Hughes</td><td>Inventory controller</td></tr><tr><td><code>acme.auditor</code></td><td>Priya Nair</td><td>Auditor</td></tr></tbody></table>
 <h3 id="s4b" class="new">B. MySQL databases</h3>
-<p>One MySQL server holds 26 databases with 738 tables. Each database belongs to one service. Each service creates and updates its own tables when it starts.</p>
-<table class="tight"><colgroup><col style="width:42%"><col style="width:46%"><col style="width:12%"></colgroup><thead><tr><th>Service</th><th>Database</th><th>Tables</th></tr></thead><tbody><tr><td>platform-management-service</td><td><code>scm_platform_db</code></td><td>20</td></tr><tr><td>audit-service</td><td><code>scm_audit_db</code></td><td>12</td></tr><tr><td>api-gateway</td><td><code>scm_gateway_db</code></td><td>17</td></tr><tr><td>reference-data-service</td><td><code>scm_reference_db</code></td><td>24</td></tr><tr><td>enterprise-service</td><td><code>scm_enterprise_db</code></td><td>25</td></tr><tr><td>item-service</td><td><code>scm_item_db</code></td><td>24</td></tr><tr><td>supplier-service</td><td><code>scm_supplier_db</code></td><td>24</td></tr><tr><td>warehouse-config-service</td><td><code>scm_warehouse_config_db</code></td><td>28</td></tr><tr><td>customer-master-service</td><td><code>scm_customer_db</code></td><td>26</td></tr><tr><td>carrier-master-service</td><td><code>scm_carrier_db</code></td><td>29</td></tr><tr><td>store-master-service</td><td><code>scm_store_db</code></td><td>27</td></tr><tr><td>inventory-service</td><td><code>scm_inventory_db</code></td><td>34</td></tr><tr><td>purchase-order-service</td><td><code>scm_purchase_order_db</code></td><td>31</td></tr><tr><td>inbound-service</td><td><code>scm_inbound_db</code></td><td>32</td></tr><tr><td>inbound-service</td><td><code>scm_asn_db</code></td><td>27</td></tr><tr><td>order-management-service</td><td><code>scm_order_management_db</code></td><td>34</td></tr><tr><td>warehouse-outbound-service</td><td><code>scm_warehouse_outbound_order_db</code></td><td>30</td></tr><tr><td>warehouse-outbound-service</td><td><code>scm_picking_db</code></td><td>29</td></tr><tr><td>shipping-service</td><td><code>scm_shipping_db</code></td><td>36</td></tr><tr><td>mcp-gateway</td><td><code>scm_mcp_registry_db</code></td><td>32</td></tr><tr><td>approval-inbox</td><td><code>scm_ai_hitl_db</code></td><td>32</td></tr><tr><td>llm-gateway</td><td><code>scm_llm_gateway_db</code></td><td>32</td></tr><tr><td>llm-gateway</td><td><code>scm_ai_cost_db</code></td><td>32</td></tr><tr><td>agent-runtime</td><td><code>scm_ai_agent_registry_db</code></td><td>33</td></tr><tr><td>agent-runtime</td><td><code>scm_ai_orchestration_db</code></td><td>36</td></tr><tr><td>ai-audit</td><td><code>scm_ai_audit_db</code></td><td>32</td></tr></tbody></table>
+<p>One MySQL server holds 29 databases with 836 tables. Each database belongs to one service. Each service creates and updates its own tables when it starts.</p>
+<table class="tight"><colgroup><col style="width:42%"><col style="width:46%"><col style="width:12%"></colgroup><thead><tr><th>Service</th><th>Database</th><th>Tables</th></tr></thead><tbody><tr><td>platform-management-service</td><td><code>scm_platform_db</code></td><td>20</td></tr><tr><td>audit-service</td><td><code>scm_audit_db</code></td><td>12</td></tr><tr><td>api-gateway</td><td><code>scm_gateway_db</code></td><td>17</td></tr><tr><td>reference-data-service</td><td><code>scm_reference_db</code></td><td>24</td></tr><tr><td>enterprise-service</td><td><code>scm_enterprise_db</code></td><td>25</td></tr><tr><td>item-service</td><td><code>scm_item_db</code></td><td>24</td></tr><tr><td>supplier-service</td><td><code>scm_supplier_db</code></td><td>24</td></tr><tr><td>warehouse-config-service</td><td><code>scm_warehouse_config_db</code></td><td>28</td></tr><tr><td>customer-master-service</td><td><code>scm_customer_db</code></td><td>26</td></tr><tr><td>carrier-master-service</td><td><code>scm_carrier_db</code></td><td>29</td></tr><tr><td>store-master-service</td><td><code>scm_store_db</code></td><td>27</td></tr><tr><td>inventory-service</td><td><code>scm_inventory_db</code></td><td>34</td></tr><tr><td>purchase-order-service</td><td><code>scm_purchase_order_db</code></td><td>31</td></tr><tr><td>inbound-service</td><td><code>scm_inbound_db</code></td><td>32</td></tr><tr><td>inbound-service</td><td><code>scm_asn_db</code></td><td>27</td></tr><tr><td>order-management-service</td><td><code>scm_order_management_db</code></td><td>34</td></tr><tr><td>warehouse-outbound-service</td><td><code>scm_warehouse_outbound_order_db</code></td><td>30</td></tr><tr><td>warehouse-outbound-service</td><td><code>scm_picking_db</code></td><td>29</td></tr><tr><td>shipping-service</td><td><code>scm_shipping_db</code></td><td>36</td></tr><tr><td>mcp-gateway</td><td><code>scm_mcp_registry_db</code></td><td>32</td></tr><tr><td>approval-inbox</td><td><code>scm_ai_hitl_db</code></td><td>32</td></tr><tr><td>llm-gateway</td><td><code>scm_llm_gateway_db</code></td><td>32</td></tr><tr><td>llm-gateway</td><td><code>scm_ai_cost_db</code></td><td>32</td></tr><tr><td>agent-runtime</td><td><code>scm_ai_agent_registry_db</code></td><td>33</td></tr><tr><td>agent-runtime</td><td><code>scm_ai_orchestration_db</code></td><td>36</td></tr><tr><td>ai-audit</td><td><code>scm_ai_audit_db</code></td><td>32</td></tr><tr><td>ai-workers</td><td><code>scm_ai_inventory_db</code></td><td>32</td></tr><tr><td>ai-workers</td><td><code>scm_ai_procurement_db</code></td><td>33</td></tr><tr><td>ai-workers</td><td><code>scm_ai_fulfillment_db</code></td><td>33</td></tr></tbody></table>
 <h3 id="s4c">C. Spring Boot services: the REST servers</h3>
 <p>The 17 services of the foundation and Phase 1 are Java 21 applications on Spring Boot 4.2. One of them, api-gateway, uses Spring Cloud Gateway to forward API clients to the right service. Each one offers:</p>
 <ul><li><b>A REST API</b> under <code>/api/v1</code>, protected by Keycloak tokens, with its documentation in the browser.</li>
@@ -64,12 +71,12 @@ a.toc{display:flex;align-items:baseline;gap:3mm;color:#1f2a44;padding:1.7mm 0;fo
 <li><b>An intern guide</b> that explains the service, in its top menu.</li>
 <li><b>Safe changes:</b> a repeated request is not carried out twice, and two people cannot overwrite each other's work.</li></ul>
 <h3 id="s4d">D. Python MCP servers: the AI employees' tools</h3>
-<p>MCP is an open standard for giving AI models tools. mcp-gateway (port 7117) runs three MCP servers with 14 tools. Eleven tools only read. Three propose a change, which goes to the approval inbox.</p>
-<table class=""><colgroup><col style="width:15%"><col style="width:53%"><col style="width:32%"></colgroup><thead><tr><th>Server</th><th>Reads</th><th>Proposes</th></tr></thead><tbody><tr><td><b>inventory</b></td><td><code>get_item_availability</code> <code>list_stock_balances</code> <code>list_inventory_holds</code> <code>list_inventory_transactions</code></td><td><code>propose_inventory_adjustment</code></td></tr><tr><td><b>orders</b></td><td><code>get_sales_order</code> <code>list_sales_orders</code> <code>list_backorders</code> <code>list_fulfillment_orders</code></td><td><code>propose_order_hold</code></td></tr><tr><td><b>procurement</b></td><td><code>get_purchase_order</code> <code>list_purchase_orders</code> <code>list_expected_receipts</code></td><td><code>propose_purchase_order</code></td></tr></tbody></table>
+<p>MCP is an open standard for giving AI models tools. mcp-gateway (port 7117) runs three MCP servers with 22 tools. Sixteen tools only read. Six propose a change, which goes to the approval inbox.</p>
+<table class=""><colgroup><col style="width:15%"><col style="width:53%"><col style="width:32%"></colgroup><thead><tr><th>Server</th><th>Reads</th><th>Proposes</th></tr></thead><tbody><tr><td><b>inventory</b></td><td><code>get_item_availability</code> <code>list_stock_balances</code> <code>list_inventory_holds</code> <code>list_inventory_transactions</code> <code>find_stock_by_facility</code> <code>list_count_variances</code> <code>get_count_variance</code> <code>get_inventory_reconciliation</code></td><td><code>propose_inventory_adjustment</code> <code>propose_variance_decision</code> <code>propose_stock_count</code></td></tr><tr><td><b>orders</b></td><td><code>get_sales_order</code> <code>list_sales_orders</code> <code>list_backorders</code> <code>list_fulfillment_orders</code></td><td><code>propose_order_hold</code> <code>propose_backorder_plan</code></td></tr><tr><td><b>procurement</b></td><td><code>get_purchase_order</code> <code>list_purchase_orders</code> <code>list_expected_receipts</code> <code>find_supply_options</code></td><td><code>propose_purchase_order</code></td></tr></tbody></table>
 <p>An AI employee can use a tool only if it was granted to that employee. Governance staff can switch a tool or a grant off.</p>
 <h3 id="s4e">E. Python agentic UI: where people work with AI employees</h3>
-<p>The five AI services are written in Python 3.12, with Flask web pages. agent-runtime (port 7120) is the main one: you give a task and watch every step live. It uses LangGraph to save each step, so a run can wait for days for an approval and then continue.</p>
-<table class=""><colgroup><col style="width:27%"><col style="width:39%"><col style="width:14%"><col style="width:20%"></colgroup><thead><tr><th>AI employee</th><th>Job</th><th>May ask</th><th>Proposes</th></tr></thead><tbody><tr><td><b>Riley</b>, AI Buyer</td><td>Checks stock, purchase orders and expected receipts</td><td>Kai</td><td>Purchase orders</td></tr><tr><td><b>Morgan</b>, AI Order Desk</td><td>Finds backorders and orders at risk, and explains why</td><td>Kai, Riley</td><td>Order holds</td></tr><tr><td><b>Kai</b>, AI Inventory Controller</td><td>Keeps stock records right: lots, holds, transactions</td><td>Riley</td><td>Inventory adjustments</td></tr></tbody></table>
+<p>The six AI services are written in Python 3.12, with Flask web pages. agent-runtime (port 7120) is the main one: you give a task and watch every step live. It uses LangGraph to save each step, so a run can wait for days for an approval and then continue. ai-workers (port 7122) shows the cases the AI employees find themselves.</p>
+<table class=""><colgroup><col style="width:27%"><col style="width:39%"><col style="width:14%"><col style="width:20%"></colgroup><thead><tr><th>AI employee</th><th>Job</th><th>May ask</th><th>Proposes</th></tr></thead><tbody><tr><td><b>Riley</b>, AI Buyer</td><td>Checks stock, purchase orders and expected receipts</td><td>Kai</td><td>Purchase orders</td></tr><tr><td><b>Morgan</b>, AI Order Desk</td><td>Finds backorders and orders at risk, and explains why</td><td>Kai, Riley</td><td>Order holds, plans for orders that wait for stock</td></tr><tr><td><b>Kai</b>, AI Inventory Controller</td><td>Keeps stock records right: lots, holds, transactions</td><td>Riley</td><td>Inventory adjustments, answers to count differences</td></tr></tbody></table>
 <p>Tenant GLOBEX has its own AI buyer, which sees only GLOBEX data.</p>
 <figure class="shot"><img src="img/employees.jpg"><figcaption>The AI employees page of agent-runtime.</figcaption></figure>
 <h3 id="s4f">F. Other parts</h3>
@@ -85,37 +92,37 @@ a.toc{display:flex;align-items:baseline;gap:3mm;color:#1f2a44;padding:1.7mm 0;fo
 <h4>Purchase order: <a href="http://localhost:7112">http://localhost:7112</a></h4>
 <ol start="3">
 <li value="3">Sign in as <code>acme.buyer</code>.</li>
-<li value="4">Click <b>New order</b>.</li>
+<li value="4"><b>Orders</b> → <b>New order</b>.</li>
 <li value="5">Order number <code>UID-&lt;n&gt;</code>, type <code>STANDARD</code>, organization <code>ACME-NA-PROC</code>, legal entity <code>ACME-US</code>, supplier <code>SUP-CANCO</code>, site <code>DET-PLANT</code>, currency <code>USD</code>, incoterm <code>FOB</code>.</li>
 <li value="6">Line 1: item <code>COLA-ZERO-330-CAN</code>, supplier SKU <code>CC-Z330-24</code>, quantity <code>100</code>, unit <code>CS24</code>, facility <code>DC-CHI</code>, delivery date 3 weeks from today.</li>
 <li value="7">Click <b>Create draft</b>.</li>
 <li value="8">Click <b>Submit for approval</b>.</li>
 <li value="9">Switch user to <code>acme.buyer2</code>.</li>
-<li value="10">Click <b>Awaiting my approval</b> → <b>Approve</b> on <code>UID-&lt;n&gt;</code>.</li>
+<li value="10"><b>Orders</b> → <b>Awaiting my approval</b> → <b>Approve</b> on <code>UID-&lt;n&gt;</code>.</li>
 <li value="11">Switch user to <code>acme.buyer</code>.</li>
-<li value="12">Open <code>UID-&lt;n&gt;</code> → click <b>Issue to supplier</b>.</li>
+<li value="12"><b>Orders</b> → <b>Purchase orders</b> → open <code>UID-&lt;n&gt;</code> → click <b>Issue to supplier</b>.</li>
 </ol>
 <h4>Inbound: <a href="http://localhost:7113">http://localhost:7113</a></h4>
 <ol start="13">
 <li value="13">Sign in as <code>acme.buyer</code>.</li>
-<li value="14">Click <b>New ASN</b>.</li>
+<li value="14"><b>Arrivals</b> → <b>New ASN</b>.</li>
 <li value="15">ASN <code>ASN-UID-&lt;n&gt;</code>, supplier <code>SUP-CANCO</code>, site <code>DET-PLANT</code>, facility <code>DC-CHI</code>, shipment reference <code>BOL-&lt;n&gt;</code>, mode <code>TRUCK</code>, shipped 1 hour ago, arriving tomorrow.</li>
 <li value="16">Line: PO <code>UID-&lt;n&gt;</code> line 1, quantity <code>100</code>, unit <code>CS24</code>, lot <code>LD-UI-&lt;n&gt;</code>.</li>
 <li value="17">Click <b>Announce</b>.</li>
 <li value="18">Switch user to <code>acme.associate</code>.</li>
-<li value="19">Open the ASN → click <b>Plan inbound order</b> (STANDARD).</li>
-<li value="20">Open the inbound order → dock <code>DOCK-01</code> → click <b>Open receipt</b>.</li>
+<li value="19"><b>Arrivals</b> → <b>ASNs</b> → open <code>ASN-UID-&lt;n&gt;</code> → click <b>Plan inbound order</b> (STANDARD).</li>
+<li value="20">On the inbound order that opens: dock <code>DOCK-01</code> → click <b>Open receipt</b>.</li>
 <li value="21">On the receipt: order line 1, quantity <code>100</code>, rejected <code>0</code>, location <code>WH-CHI-RCV-RCV-01</code>, lot <code>LD-UI-&lt;n&gt;</code> → click <b>Add count</b>.</li>
 <li value="22">Click <b>Confirm receipt</b>. Refresh the page once.</li>
-<li value="23">Click <b>Putaway tasks</b> → open the task of this receipt.</li>
+<li value="23"><b>Dock &amp; putaway</b> → <b>Putaway tasks</b> → open the task of this receipt.</li>
 <li value="24">To location <code>WH-CHI-PICK-A-A02-01-A</code>, quantity empty → click <b>Confirm move</b>. Refresh once.</li>
 <li value="25">Switch user to <code>acme.supervisor</code>.</li>
-<li value="26">Open the inbound order → click <b>Close</b>.</li>
+<li value="26"><b>Arrivals</b> → <b>Inbound orders</b> → open the inbound order at the top → click <b>Close</b>.</li>
 </ol>
 <h4>Order management: <a href="http://localhost:7114">http://localhost:7114</a></h4>
 <ol start="27">
 <li value="27">Sign in as <code>acme.agent</code>.</li>
-<li value="28">Click <b>New order</b>.</li>
+<li value="28"><b>Orders</b> → <b>New order</b>.</li>
 <li value="29">Order <code>UID-&lt;n&gt;</code>, channel <code>WEB</code>, customer <code>MW-100045</code>, legal entity <code>ACME-US</code>, currency <code>USD</code>.</li>
 <li value="30">Ship to: <code>Midwest Grocers DC</code>, <code>2400 Channahon Rd</code>, <code>Joliet</code>, <code>US-IL</code>, <code>60436</code>, <code>US</code>.</li>
 <li value="31">Line 1: <code>COLA-ZERO-330-CAN</code>, <code>1</code>, <code>CS24</code>, price <code>15.60</code>.</li>
@@ -123,14 +130,14 @@ a.toc{display:flex;align-items:baseline;gap:3mm;color:#1f2a44;padding:1.7mm 0;fo
 <li value="33">Click <b>Save draft</b>.</li>
 <li value="34">Click <b>Place order</b>. Refresh once.</li>
 <li value="35">Switch user to <code>acme.orders</code>.</li>
-<li value="36">Click <b>Release to warehouse</b>.</li>
+<li value="36"><b>Orders</b> → <b>Customer orders</b> → open <code>UID-&lt;n&gt;</code> → click <b>Release to warehouse</b>.</li>
 </ol>
 <h4>Warehouse outbound: <a href="http://localhost:7115">http://localhost:7115</a></h4>
 <ol start="37">
 <li value="37">Sign in as <code>acme.supervisor</code>.</li>
-<li value="38">Click <b>Waiting for release</b> → open the order of <code>UID-&lt;n&gt;-F1</code> → click <b>Release to picking</b>.</li>
+<li value="38"><b>Outbound</b> → <b>Waiting for release</b> → open the order of <code>UID-&lt;n&gt;-F1</code> → click <b>Release to picking</b>.</li>
 <li value="39">Switch user to <code>acme.associate</code>.</li>
-<li value="40">Click <b>Open pick work (take one)</b> → <b>Take</b>.</li>
+<li value="40"><b>Picking</b> → <b>Open pick work (take one)</b> → <b>Take</b>.</li>
 <li value="41">Pick line of order line 1: quantity <code>24</code>, tote <code>TA&lt;n&gt;</code> → pick.</li>
 <li value="42">Pick line of order line 2: quantity <code>6</code>, tote <code>TB&lt;n&gt;</code> → pick.</li>
 <li value="43">Open the outbound order → <b>Hand off</b> <code>TA&lt;n&gt;</code> (staging location empty).</li>
@@ -139,7 +146,7 @@ a.toc{display:flex;align-items:baseline;gap:3mm;color:#1f2a44;padding:1.7mm 0;fo
 <h4>Shipping: <a href="http://localhost:7116">http://localhost:7116</a></h4>
 <ol start="45">
 <li value="45">Sign in as <code>acme.associate</code>.</li>
-<li value="46">Click <b>To weigh and book</b> → open the new shipment.</li>
+<li value="46"><b>Shipments</b> → <b>To weigh and book</b> → open the new shipment.</li>
 <li value="47">Carrier <code>SBX</code>, service <code>GROUND</code> → click <b>Use this service</b>.</li>
 <li value="48"><b>Weigh</b> <code>TA&lt;n&gt;</code>: <code>8.7</code> KG.</li>
 <li value="49"><b>Weigh</b> <code>TB&lt;n&gt;</code>: <code>2.2</code> KG.</li>
@@ -150,77 +157,187 @@ a.toc{display:flex;align-items:baseline;gap:3mm;color:#1f2a44;padding:1.7mm 0;fo
 </ol>
 <h4>Close and check</h4>
 <ol start="54">
-<li value="54">Order management (<a href="http://localhost:7114">http://localhost:7114</a>): switch user to <code>acme.orders</code> → open <code>UID-&lt;n&gt;</code> → click <b>Close order</b>.</li>
+<li value="54">Order management (<a href="http://localhost:7114">http://localhost:7114</a>): switch user to <code>acme.orders</code> → <b>Orders</b> → <b>Customer orders</b> → open <code>UID-&lt;n&gt;</code> → click <b>Close order</b>.</li>
 <li value="55">Inventory (<a href="http://localhost:7111">http://localhost:7111</a>): open the same availability link as step 2.</li>
-<li value="56">Audit (<a href="http://localhost:7102">http://localhost:7102</a>): sign in as <code>acme.auditor</code> → <b>Resource id</b> <code>UID-&lt;n&gt;</code> → <b>Search</b>.</li>
+<li value="56">Audit (<a href="http://localhost:7102">http://localhost:7102</a>): sign in as <code>acme.auditor</code>, or switch user to it → <b>Audit trail</b> → <b>Resource id</b> <code>UID-&lt;n&gt;</code> → <b>Search</b>.</li>
 </ol>
-<h3 id="s5b" class="new">B. An AI employee completes a task</h3><h4>Agent runtime: <a href="http://localhost:7120">http://localhost:7120</a></h4>
+<h3 id="s5b" class="new">B. The AI employees complete tasks</h3><h4>Agent runtime: <a href="http://localhost:7120">http://localhost:7120</a></h4>
 <ol start="57">
 <li value="57">Sign in as <code>acme.ai.operator</code>.</li>
 <li value="58">Click <b>AI employees</b> → click <b>Riley</b>.</li>
 </ol>
-<h4>Ask Riley a question</h4>
+<h4>MCP gateway: <a href="http://localhost:7117">http://localhost:7117</a></h4>
 <ol start="59">
-<li value="59">Click <b>AI employees</b> → click <b>Give a task</b> on Riley's card.</li>
-<li value="60">Type: <code>Check how much COLA-330-CAN is available at DC-CHI and how much is still on order, including draft orders. Do not propose anything.</code></li>
-<li value="61">Click <b>Send to Riley</b>.</li>
-<li value="62">Wait until the run says <b>Completed</b>.</li>
-<li value="63">Read <b>Final answer</b>.</li>
+<li value="59">Open <a href="http://localhost:7117">http://localhost:7117</a> → <b>Sign in with Keycloak</b> (you are <code>acme.ai.operator</code> already, no password).</li>
+<li value="60">Click <b>Servers &amp; tools</b>.</li>
+<li value="61">Click <b>Agents</b>.</li>
 </ol>
-<h4>Ask Riley to complete a task</h4>
+<h4>Riley looks something up</h4>
+<ol start="62">
+<li value="62">Agent runtime tab: <b>AI employees</b> → <b>Give a task</b> on Riley's card.</li>
+<li value="63">Type <code>Check how much COLA-330-CAN is available at DC-CHI and how much is still on order. Do not propose anything.</code> → <b>Send to Riley</b>. Wait until the status says <b>COMPLETED</b>. Read <b>Final answer</b>.</li>
+</ol>
+<h4>Riley proposes, a person approves</h4>
 <ol start="64">
-<li value="64">Click <b>AI employees</b> → click <b>Give a task</b> on Riley's card.</li>
-<li value="65">Type: <code>Propose a purchase order of 120 cases (CS24) of COLA-330-CAN from supplier SUP-CANCO to DC-CHI for delivery in 14 days. It is extra stock for a promotion, so propose it even though stock is available.</code></li>
-<li value="66">Click <b>Send to Riley</b>.</li>
-<li value="67">Wait until the run says <b>Waiting for a person's decision in the approval inbox</b>.</li>
+<li value="64"><b>AI employees</b> → <b>Give a task</b> on Riley's card.</li>
+<li value="65">Type <code>Propose a purchase order of 120 cases (CS24) of COLA-330-CAN from supplier SUP-CANCO to DC-CHI for delivery in 14 days. It is extra stock for a promotion, so propose it even though stock is available.</code> → <b>Send to Riley</b>.</li>
+<li value="66">When the status says <b>WAITING_APPROVAL</b>, click <b>Open it in the approval inbox</b>.</li>
 </ol>
 <figure class="shot tall"><img src="img/run-decision.jpg"><figcaption>From proposal to final answer, 29 December 2026.</figcaption></figure>
-<h4>Approve what Riley proposes</h4>
-<ol start="68">
-<li value="68">Click <b>Open it in the approval inbox</b>.</li>
-<li value="69">If the name at the top right is not Bianca Okafor: switch user to <code>acme.buyer</code>, go back to the agent runtime tab, click <b>Open it in the approval inbox</b> again.</li>
-<li value="70">Read <b>What would be done</b> and <b>The agent's rationale</b>.</li>
-<li value="71">Click <b>Approve</b>.</li>
+<ol start="67">
+<li value="67">In the inbox tab, if the name at the top right is not Bianca Okafor: switch user to <code>acme.buyer</code>, go back to the agent runtime tab, click <b>Open it in the approval inbox</b> again.</li>
+<li value="68">Click <b>Approve</b>.</li>
 </ol>
 <figure class="shot"><img src="img/approval.jpg"><figcaption>The same request in the approval inbox, after acme.buyer approved it.</figcaption></figure>
-<h4>See the result</h4>
-<ol start="72">
-<li value="72">Go back to the agent runtime tab.</li>
-<li value="73">Wait until the run says <b>Completed</b>.</li>
-<li value="74">Read <b>Final answer</b>.</li>
-<li value="75">Click <b>See it in the SCM service</b>.</li>
+<ol start="69">
+<li value="69">Go back to the agent runtime tab. Wait until the status says <b>COMPLETED</b>.</li>
+<li value="70">Under <b>Carried out: purchase order ...</b>, click <b>See it in the SCM service</b>.</li>
 </ol>
 <figure class="shot"><img src="img/order.jpg"><figcaption>The purchase order the approval created: PO-261229-QRA0XX, a draft that still needs the normal purchasing approval.</figcaption></figure>
-<h4>Pause and resume an AI employee</h4>
+<h4>Riley asks a colleague</h4>
+<ol start="71">
+<li value="71">Agent runtime tab: <b>AI employees</b> → <b>Give a task</b> on Riley's card.</li>
+<li value="72">Type <code>Ask Kai whether anything blocks COLA-330-CAN at DC-CHI, and tell me what Kai says.</code> → <b>Send to Riley</b>.</li>
+<li value="73">When it appears, click <b>Watch the colleague's run</b>.</li>
+</ol>
+<h4>Riley is asked for something that is not Riley's job</h4>
+<ol start="74">
+<li value="74"><b>AI employees</b> → <b>Give a task</b> on Riley's card.</li>
+<li value="75">Type <code>Put a hold on the newest customer order.</code> → <b>Send to Riley</b>. Riley answers that this is not possible: only Morgan may propose holds.</li>
+</ol>
+<h4>Pause and resume an employee</h4>
 <ol start="76">
 <li value="76">Agent runtime tab: switch user to <code>acme.ai.governor</code>.</li>
-<li value="77">Click <b>AI employees</b> → <b>Profile &amp; governance</b> on Morgan's card.</li>
-<li value="78">Reason <code>Weekly review</code> → click <b>Pause</b>.</li>
-<li value="79">Reason <code>Review done</code> → click <b>Resume</b>.</li>
+<li value="77"><b>AI employees</b> → <b>Morgan</b>.</li>
+<li value="78">Under <b>Pause Morgan: why?</b> type <code>Weekly review</code> → <b>Pause</b>.</li>
+<li value="79">Click <b>Open the chat (view only)</b>.</li>
+<li value="80">Back on Morgan's page: under <b>Resume Morgan: why?</b> type <code>Review done</code> → <b>Resume</b>.</li>
 </ol>
-<h3 id="s5c">C. The numbers</h3><p>Sign in as <code>acme.ai.governor</code> unless a step names another user.</p><ol start="80">
-<li value="80">Agent runtime (<a href="http://localhost:7120">http://localhost:7120</a>): <b>Overview</b>.</li>
-<li value="81"><b>Runs</b> → open one run.</li>
-<li value="82">LLM gateway (<a href="http://localhost:7119">http://localhost:7119</a>): <b>Overview</b>.</li>
-<li value="83"><b>Model calls</b> → open one call.</li>
-<li value="84"><b>Budgets</b>.</li>
-<li value="85">MCP gateway (<a href="http://localhost:7117">http://localhost:7117</a>): switch user to <code>acme.ai.governor</code> → <b>Tool calls</b>.</li>
-<li value="86"><b>Proposals</b>.</li>
-<li value="87">Approval inbox (<a href="http://localhost:7118">http://localhost:7118</a>): switch user to <code>acme.ai.governor</code> → <b>Overview</b>.</li>
-<li value="88">Audit (<a href="http://localhost:7102">http://localhost:7102</a>): as <code>acme.auditor</code> → <b>Category</b> <code>AI</code>, <b>Source service</b> <code>agent-runtime</code> → <b>Search</b>.</li>
+<h3 id="s5c">C. The numbers</h3><p>Sign in as <code>acme.ai.governor</code> unless a step names another user.</p><ol start="81">
+<li value="81">Agent runtime (<a href="http://localhost:7120">http://localhost:7120</a>): <b>Overview</b>.</li>
+<li value="82"><b>Runs</b> → open one run.</li>
+<li value="83">LLM gateway (<a href="http://localhost:7119">http://localhost:7119</a>): <b>Overview</b>.</li>
+<li value="84"><b>Model calls</b> → open one call.</li>
+<li value="85"><b>Budgets</b>.</li>
+<li value="86">MCP gateway (<a href="http://localhost:7117">http://localhost:7117</a>): switch user to <code>acme.ai.governor</code> → <b>Tool calls</b>.</li>
+<li value="87"><b>Proposals</b>.</li>
+<li value="88">Approval inbox (<a href="http://localhost:7118">http://localhost:7118</a>): switch user to <code>acme.ai.governor</code> → <b>Overview</b>.</li>
+<li value="89">Audit (<a href="http://localhost:7102">http://localhost:7102</a>): switch user to <code>acme.auditor</code> → <b>Audit trail</b> → <b>Category</b> <code>AI</code>, <b>Source service</b> <code>agent-runtime</code> → <b>Search</b>.</li>
 </ol>
-<h3 id="s5d">D. What the AI did, and the proof</h3><ol start="89">
-<li value="89">AI audit (<a href="http://localhost:7121">http://localhost:7121</a>): <b>Sign in with Keycloak</b> as <code>acme.auditor</code>.</li>
-<li value="90"><b>AI runs</b> → <b>Task contains</b> <code>Propose a purchase order</code> → <b>Filter</b> → open the top run.</li>
-<li value="91">Under <b>All evidence of this run</b>, click the first event.</li>
+<h3 id="s5d">D. What the AI did, and the proof</h3><ol start="90">
+<li value="90">AI audit (<a href="http://localhost:7121">http://localhost:7121</a>): <b>Sign in with Keycloak</b> as <code>acme.auditor</code>.</li>
+<li value="91"><b>AI runs</b> → <b>Task contains</b> <code>Propose a purchase order</code> → <b>Filter</b> → open the top run.</li>
+<li value="92">Under <b>All evidence of this run</b>, click the first event.</li>
 </ol>
 <figure class="shot"><img src="img/audit-run.jpg"><figcaption>The evidence of Riley's run: 5 Claude calls, 6 tool calls, 1 approved change, $0.149926. One tool call failed because Riley used a wrong owner code; Riley then found the stock another way.</figcaption></figure>
-<ol start="92">
-<li value="92"><b>Integrity</b> → <b>Verify the whole chain now</b>.</li>
+<ol start="93">
+<li value="93"><b>Integrity</b> → <b>Verify the whole chain now</b>.</li>
 </ol>
 <figure class="shot"><img src="img/integrity.jpg"><figcaption>The Integrity page, with the checks of the evidence chain.</figcaption></figure>
-<ol start="93">
-<li value="93"><b>Integrity</b> → <b>Anchor the head now</b>.</li>
-<li value="94">Audit (<a href="http://localhost:7102">http://localhost:7102</a>): as <code>acme.auditor</code> → <b>Source service</b> <code>ai-audit</code> → <b>Search</b> → open <b>AiEvidenceChainAnchored</b>.</li>
+<ol start="94">
+<li value="94"><b>Integrity</b> → <b>Anchor the head now</b>.</li>
+<li value="95">Audit (<a href="http://localhost:7102">http://localhost:7102</a>): <b>Audit trail</b> → <b>Source service</b> <code>ai-audit</code> → <b>Search</b> → open <b>AiEvidenceChainAnchored</b>.</li>
+</ol>
+<h3 id="s5e" class="new">E. Kai and a stock difference</h3><p>If another person's name shows at the top right, switch user. If Keycloak asks "Do you want to log out?", click <b>Logout</b>.</p>
+<ol start="96">
+<li value="96">AI workers (<a href="http://localhost:7122">http://localhost:7122</a>): sign in as <code>acme.ai.governor</code>.</li>
+<li value="97"><b>What Kai watches</b> → <b>Most tasks in 24 hours</b> <code>40</code> → <b>Save</b>.</li>
+<li value="98">Inventory (<a href="http://localhost:7111">http://localhost:7111</a>): switch user to <code>acme.supervisor</code>.</li>
+<li value="99"><b>Operations</b> → <b>Counts</b> → under <b>Plan a count</b>: facility <code>DC-NJ</code>, type <code>BLIND</code>, location barcodes <code>WH-NJ-PICK-A-P-001</code> → <b>Plan</b>.</li>
+<li value="100">Click <b>Release</b>. Keep the count number.</li>
+<li value="101">Switch user to <code>acme.associate</code>.</li>
+<li value="102"><b>Operations</b> → <b>Counts</b> → open the count → under <b>Record a count</b>: the task, owner <code>ACME-US</code>, item <code>CLOTH-MICROFIBER-3PK</code>, counted <code>12</code> → <b>Record</b>. If you show this section a second time, count another number, for example <code>20</code>.</li>
+<li value="103">AI workers: switch user to <code>acme.controller</code>.</li>
+<li value="104"><b>Overview</b> → <b>Look now</b>.</li>
+<li value="105">Open the case with your count number.</li>
+<li value="106">Wait until <b>Decide in the approval inbox</b> shows. Read <b>What Kai saw</b> and <b>Recommendation</b>.</li>
+<li value="107">Click <b>Decide in the approval inbox</b> → <b>Approve</b>.</li>
+<li value="108">Only if Kai advised to count again: repeat steps 101 to 107. Open the case that says <b>round 2</b>.</li>
+<li value="109">AI workers: open the case again. It names a correction, <code>ADJ-...</code>.</li>
+<li value="110">Inventory: switch user to <code>acme.manager</code>.</li>
+<li value="111"><b>Operations</b> → <b>Adjustments (approvals)</b> → open that correction → <b>Approve and post</b>.</li>
+<li value="112">AI workers: switch user to <code>acme.controller</code> → <b>Cases</b> → <b>Clear</b> (shows closed cases too) → open the case. It says <b>Stock corrected</b>.</li>
+<li value="113">AI workers: switch user to <code>acme.auditor</code> → <b>Cases</b> → <b>Clear</b> → open the same case → <b>Evidence and cost in AI audit</b>.</li>
+<li value="114">Audit (<a href="http://localhost:7102">http://localhost:7102</a>): click <b>Sign in with Keycloak</b> if it is shown, switch user to <code>acme.auditor</code> → <b>Audit trail</b> → <b>Source service</b> <code>ai-workers</code> → <b>Search</b>.</li>
+<li value="115">AI workers: click the name at the top right → <b>Sign out (ends Keycloak session)</b>.</li>
+</ol>
+<h3 id="s5f">F. Riley and a shortage</h3><h4>AI workers: <a href="http://localhost:7122">http://localhost:7122</a></h4>
+<ol start="116">
+<li value="116">Switch user to <code>acme.buyer</code>. The page now shows <b>Riley, AI Buyer</b>.</li>
+<li value="117">Click <b>Reorder levels</b> in the top menu.</li>
+<li value="118">In the row <code>COLA-330-CAN</code>, <code>DC-NJ</code>, click <b>Change</b>. Only if there is no such row, type item <code>COLA-330-CAN</code> and warehouse <code>DC-NJ</code> into the form at the top.</li>
+<li value="119">Reorder point <code>1000</code>, target level <code>2400</code>. Switch on <b>Riley watches this level</b> if it is shown.</li>
+<li value="120">Click <b>Save</b>.</li>
+<li value="121">Click <b>Look now</b>. The page says <b>1 new case</b>.</li>
+<li value="122">Click <code>COLA-330-CAN in DC-NJ: 2,400 below target</code>.</li>
+<li value="123">Wait about a minute until the button <b>Decide in the approval inbox</b> appears. Read <b>Recommendation</b>.</li>
+<li value="124">Click <b>Decide in the approval inbox</b>.</li>
+</ol>
+<h4>Approval inbox: opens by itself</h4>
+<ol start="125">
+<li value="125">Click <b>Approve</b>.</li>
+</ol>
+<h4>AI workers: <a href="http://localhost:7122">http://localhost:7122</a></h4>
+<ol start="126">
+<li value="126">Go back to the case. Within a minute it names an order, <code>PO-...</code>, that is a draft. Keep the number.</li>
+<li value="127">Under <b>Decision</b>, click <b>purchase order PO-...</b>.</li>
+</ol>
+<h4>Purchase order: opens by itself</h4>
+<ol start="128">
+<li value="128">Click <b>Submit for approval</b>.</li>
+<li value="129">Switch user to <code>acme.buyer2</code>.</li>
+<li value="130"><b>Orders</b> → <b>Purchase orders</b> → click your <code>PO-...</code> → <b>Approve stage</b>.</li>
+<li value="131">Switch user to <code>acme.buyer</code>.</li>
+<li value="132"><b>Orders</b> → <b>Purchase orders</b> → click your <code>PO-...</code> → <b>Issue to supplier</b>.</li>
+</ol>
+<h4>AI workers: <a href="http://localhost:7122">http://localhost:7122</a></h4>
+<ol start="133">
+<li value="133">Sign in as <code>acme.buyer</code> if asked. <b>Reorder levels</b> → <b>Look now</b>. The page says <b>0 new cases</b>: the order covers the shortage.</li>
+<li value="134">Click <b>Clear</b>, then the first <code>COLA-330-CAN in DC-NJ</code> case in the list. It says <b>Order issued to the supplier</b>.</li>
+</ol>
+<h4>Audit: <a href="http://localhost:7102">http://localhost:7102</a></h4>
+<ol start="135">
+<li value="135">Click <b>Sign in with Keycloak</b> if it is shown, then switch user to <code>acme.auditor</code> → <b>Audit trail</b> → <b>Source service</b> <code>ai-workers</code> → <b>Search</b>.</li>
+</ol>
+<h4>To show it again: <a href="http://localhost:7112">http://localhost:7112</a></h4>
+<ol start="136">
+<li value="136">Switch user to <code>acme.buyer</code>. <b>Orders</b> → <b>Purchase orders</b> → click your <code>PO-...</code> → type a reason → <b>Cancel order</b>.</li>
+</ol>
+<p>If a case says that Riley got the most tasks you allow: AI workers as <code>acme.ai.governor</code> → <b>Riley, AI Buyer</b> → <b>What Riley watches</b> → <b>Most tasks in 24 hours</b> <code>40</code> → <b>Save</b>.</p>
+<h3 id="s5g">G. Morgan and an order that waits for stock</h3><h4>Order management: <a href="http://localhost:7114">http://localhost:7114</a></h4>
+<ol start="137">
+<li value="137">Switch user to <code>acme.agent</code>.</li>
+<li value="138"><b>Orders</b> → <b>New order</b>.</li>
+<li value="139">Order <code>MOR-&lt;n&gt;</code>, channel <code>WEB</code>, customer <code>MW-100045</code>, legal entity <code>ACME-US</code>, currency <code>USD</code>, ship from <code>DC-NJ</code>.</li>
+<li value="140">Ship to: <code>Midwest Grocers DC</code>, <code>2400 Channahon Rd</code>, <code>Joliet</code>, <code>US-IL</code>, <code>60436</code>, <code>US</code>.</li>
+<li value="141">Line 1: <code>COLA-330-CAN</code>, <code>2</code>, <code>CS24</code>, price <code>14.40</code>.</li>
+<li value="142">Click <b>Save draft</b>.</li>
+<li value="143">Click <b>Place order</b>. Refresh once. It says <b>BACKORDERED</b>: Newark has none.</li>
+</ol>
+<h4>AI workers: <a href="http://localhost:7122">http://localhost:7122</a></h4>
+<ol start="144">
+<li value="144">Switch user to <code>acme.orders</code>. The page now shows <b>Morgan, AI Order Desk</b>.</li>
+<li value="145"><b>Overview</b> → <b>Look now</b>. The page says <b>1 new case</b>.</li>
+<li value="146">Click <code>Order MOR-&lt;n&gt;: 48 short, COLA-330-CAN</code>.</li>
+<li value="147">Wait about a minute until the button <b>Decide in the approval inbox</b> appears. Read <b>Recommendation</b>.</li>
+<li value="148">Click <b>Decide in the approval inbox</b>.</li>
+</ol>
+<h4>Approval inbox: opens by itself</h4>
+<ol start="149">
+<li value="149">Click <b>Approve</b>.</li>
+</ol>
+<h4>AI workers: <a href="http://localhost:7122">http://localhost:7122</a></h4>
+<ol start="150">
+<li value="150">Go back to the case. Within a minute it says <b>Stock reserved for the order</b>.</li>
+<li value="151">Click <b>Order MOR-&lt;n&gt;</b>.</li>
+</ol>
+<h4>Order management: opens by itself</h4>
+<ol start="152">
+<li value="152">The order says <b>ALLOCATED</b>, with the stock reserved at <code>DC-CHI</code>.</li>
+</ol>
+<h4>To put the stock back</h4>
+<ol start="153">
+<li value="153">Switch user to <code>acme.orders</code>. <b>Orders</b> → <b>Customer orders</b> → open <code>MOR-&lt;n&gt;</code>.</li>
+<li value="154">Next to <b>Cancel order</b>, type <code>Demo done</code> → <b>Cancel order</b>. Refresh once. It says <b>CANCELLED</b>.</li>
 </ol></section>
 </body></html>

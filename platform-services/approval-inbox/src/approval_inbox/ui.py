@@ -25,7 +25,7 @@ from .api import ApiError
 from .inbox import InboxError
 from .policies import ACTIONS, RISK_TIERS, PolicyError
 from .queries import STATUSES, NotFound
-from .security import GOVERNOR_ROLES, READER_ROLES, Actor, AuthError
+from .security import APPROVER_ROLES, GOVERNOR_ROLES, READER_ROLES, Actor, AuthError
 
 bp = Blueprint("ui", __name__)
 SESSIONS: dict[str, dict] = {}
@@ -63,6 +63,7 @@ def _apply_tokens(store: dict, tokens: dict) -> None:
     store["claims"] = claims
     store["access_token"] = tokens["access_token"]
     store["exp"] = int(claims.get("exp", 0))
+    store["checked"] = time.time()
     if tokens.get("refresh_token"):
         store["refresh_token"] = tokens["refresh_token"]
     if tokens.get("id_token"):
@@ -89,6 +90,22 @@ def _end_session() -> None:
     g.actor = g.store = None
 
 
+def _ended(store: dict) -> bool:
+    """Has this sign-in ended at Keycloak, for example because the person signed out in another service? Asked when a page is opened,
+    so nobody fills in a page as a person who has left. Keycloak being away is not an answer: the token here is still valid."""
+    if not store.get("refresh_token") or time.time() - store.get("checked", 0) < 10:
+        return False
+    s = scm().settings
+    try:
+        r = httpx.post(_token_endpoint("token"), data={"grant_type": "refresh_token", "refresh_token": store["refresh_token"]},
+                       auth=(s.web_client_id, s.web_client_secret), timeout=3)
+        if r.status_code == 200:
+            _apply_tokens(store, r.json())
+        return r.status_code == 400
+    except (httpx.HTTPError, AuthError, ValueError, KeyError):
+        return False
+
+
 @bp.before_app_request
 def load_user():
     g.actor = None
@@ -99,7 +116,8 @@ def load_user():
     store = _store(sid) if sid else None
     if store and store.get("claims"):
         # 60 s of margin: an approval exchanges this token and then calls the domain service with the new one.
-        if store["exp"] - 60 < time.time() and not _refresh(store):
+        due = store["exp"] - 60 < time.time()
+        if (due and not _refresh(store)) or (not due and request.method == "GET" and _ended(store)):
             _end_session()
             return
         g.store = store
@@ -261,7 +279,10 @@ def common():
     actor = getattr(g, "actor", None)
     return {"actor": actor, "csrf": store["csrf"] if store else "", "flash": flash_msg, "ui": s.ui_links, "settings": s,
             "current_path": request.path, "service_name": "approval-inbox", "environment": s.environment,
-            "can_change": can_change() if actor else False, "actions": ACTIONS}
+            "can_change": can_change() if actor else False,
+            # the roles mcp-gateway lets in: nobody gets a link that ends in 403
+            "can_gateway": bool(actor) and actor.has_any(READER_ROLES - APPROVER_ROLES),
+            "actions": ACTIONS}
 
 
 def _int(name: str, default: int = 0) -> int:

@@ -1854,6 +1854,99 @@
      ]
     },
     {
+     "name": "Where an item is in stock, facility by facility",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tOrders}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/availability/by-facility?owner=ACME-US&item=COLA-330-CAN"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "pm.test(\"DC-CHI is in the list\", () => pm.expect(j.facilities.some(f => f.facilityCode === \"DC-CHI\" && Number(f.onHand) >= Number(f.allocatable))).to.be.true);",
+         "pm.test(\"the most first\", () => pm.expect(j.facilities.every((f, i, a) => i === 0 || Number(a[i - 1].allocatable) >= Number(f.allocatable))).to.be.true);"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "An item nobody has: an empty list",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tOrders}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/availability/by-facility?item=NO-SUCH-ITEM"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "pm.test(\"j.facilities.length = 0\", () => pm.expect(Number(j.facilities.length)).to.eql(0));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "NEG stock by facility of an unknown owner",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tOrders}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/availability/by-facility?owner=NO-SUCH&item=COLA-330-CAN"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 422\", () => pm.response.to.have.status(422));",
+         "pm.test(\"errorCode UNKNOWN_OWNER\", () => pm.expect(pm.response.json().errorCode).to.eql(\"UNKNOWN_OWNER\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
      "name": "NEG availability of an unknown owner is still an error",
      "request": {
       "method": "GET",
@@ -9266,6 +9359,90 @@
          "if (!types.includes('InventoryTemplateApplied') && polls < 15) { pm.collectionVariables.set('auditPolls', polls + 1); const until = Date.now() + 1000; while (Date.now() < until) {} pm.execution.setNextRequest(pm.info.requestName); return; }",
          "pm.collectionVariables.set('auditPolls', 0);",
          "pm.test('InventoryTemplateApplied recorded', () => pm.expect(types).to.include('InventoryTemplateApplied'));"
+        ]
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "14 Clean up",
+   "item": [
+    {
+     "name": "Read PM{{runId}} (its ETag)",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tCtl}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/stock-statuses/PM{{runId}}"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "pm.collectionVariables.set(\"retireEtag\", pm.response.headers.get(\"ETag\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Clean up: retire PM{{runId}}, nobody should find it in a list to choose from",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "If-Match",
+        "value": "{{retireEtag}}"
+       },
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tCtl}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/stock-statuses/PM{{runId}}/deactivate",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"comment\": \"Retired: made by an automated test\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "pm.test(\"no longer active\", () => pm.expect(j.status !== \"ACTIVE\").to.be.true);"
         ]
        }
       }

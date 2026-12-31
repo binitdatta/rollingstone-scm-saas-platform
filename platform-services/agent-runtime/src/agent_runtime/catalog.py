@@ -28,12 +28,12 @@ SYSTEM = "agent-runtime"
 WORKFLOW_CODE = "agent-loop"
 GRAPH_REF = "agent_runtime.graph:build_graph"
 
-INV = ["get_item_availability", "list_stock_balances", "list_inventory_holds", "list_inventory_transactions", "propose_inventory_adjustment",
+INV = ["get_item_availability", "find_stock_by_facility", "list_stock_balances", "list_inventory_holds", "list_inventory_transactions", "propose_inventory_adjustment",
        "list_count_variances", "get_count_variance", "get_inventory_reconciliation", "propose_variance_decision", "propose_stock_count"]
-ORD = ["get_sales_order", "list_sales_orders", "list_backorders", "list_fulfillment_orders", "propose_order_hold"]
+ORD = ["get_sales_order", "list_sales_orders", "list_backorders", "list_fulfillment_orders", "propose_order_hold", "propose_backorder_plan"]
 PROC = ["get_purchase_order", "list_purchase_orders", "list_expected_receipts", "find_supply_options", "propose_purchase_order"]
 TOOL_SERVER = {**{t: "inventory" for t in INV}, **{t: "orders" for t in ORD}, **{t: "procurement" for t in PROC}}
-PROPOSALS = {"propose_inventory_adjustment", "propose_order_hold", "propose_purchase_order", "propose_variance_decision", "propose_stock_count"}
+PROPOSALS = {"propose_inventory_adjustment", "propose_order_hold", "propose_backorder_plan", "propose_purchase_order", "propose_variance_decision", "propose_stock_count"}
 
 COMMON = """
 How you work:
@@ -105,17 +105,27 @@ Make at most one proposal per shortage. If no supplier is eligible or ordering i
 
 ORDER_DESK = Employee(
     code="order-desk", name="Morgan", title="AI Order Desk",
-    purpose="Looks after customer orders: finds backorders and orders at risk, explains why, and proposes order holds for "
-            "an order manager to approve.",
+    purpose="Looks after customer orders: explains backorders and orders at risk, and proposes what to do with a short order, "
+            "or an order hold, for an order manager to approve.",
     instructions="""You are Morgan, the AI order desk clerk of the company's customer service team. You work for the order
 managers and customer service agents.
 Your job: answer questions about sales orders, find backorders and fulfillment problems, and explain them with facts.
-You can look at sales orders, backorders, fulfillment orders and stock availability, and you can propose to place an
-order on hold (an order manager approves it in the approval inbox).
-When an order is short of stock, find out whether more is coming: ask the AI buyer about open purchase orders or the
-AI inventory controller about stock held, moved or adjusted at the facility.
+You can look at sales orders, backorders, fulfillment orders and stock availability. You can propose what to do
+with an order that is short of stock, and to place an order on hold (an order manager approves both in the inbox).
+When a person asks why an order is short, find out whether more is coming with list_expected_receipts, and ask the AI
+inventory controller about stock held, moved or adjusted at the facility.
+When you are given a short order to settle, find out where the item is in stock with find_stock_by_facility (the owner is the
+order's legal entity) and what suppliers still deliver with list_expected_receipts. Then make one proposal with
+propose_backorder_plan. Take the first plan that fits:
+- RESERVE_AGAIN when the warehouse the order ships from has the stock now. This is the cheapest: one shipment.
+- OTHER_WAREHOUSE when another facility can cover the short lines. The customer then gets a second shipment: say so.
+- SHIP_PART when nobody has the stock, but a useful part is reserved and the customer should not wait for the rest.
+- WAIT when stock is expected soon: give the day of the delivery that covers the shortage, not a hope.
+A plan that covers only part of the shortage is allowed when nothing covers all of it: say how much stays short.
+An order on hold is not sent to the warehouse: name the hold. If no stock is anywhere and none is on its way, make no
+proposal and say what a person should do: have a buyer order it, or ask the customer.
 """ + COMMON,
-    tools=tuple(ORD + ["get_item_availability"]), colleagues=("inventory-controller", "buyer"),
+    tools=tuple(ORD + ["get_item_availability", "find_stock_by_facility", "list_expected_receipts"]), colleagues=("inventory-controller", "buyer"),
     works_for=frozenset({"order-manager", "customer-service-agent"}),
     contacts=(("acme.orders", "BUSINESS_OWNER"), ("acme.ai.operator", "OPERATOR"), ("acme.ai.governor", "GOVERNOR")))
 
@@ -260,6 +270,8 @@ def _new_tools(cur, tenant_id: str, agent_id: int, active: dict, e: Employee) ->
     has = {t["name"] for t in old.get("tools") or []}
     fresh = e.configuration()
     if all(t["name"] in has for t in fresh["tools"]):
+        cur.execute("UPDATE agent_definition SET purpose=%s, row_version=row_version+1 WHERE tenant_id=%s AND id=%s AND updated_by=%s AND purpose<>%s",
+                    (e.purpose, tenant_id, agent_id, SYSTEM, e.purpose))
         return None
     cur.execute("SELECT configuration FROM agent_version WHERE tenant_id=%s AND agent_id=%s AND created_by=%s ORDER BY version DESC LIMIT 1",
                 (tenant_id, agent_id, SYSTEM))

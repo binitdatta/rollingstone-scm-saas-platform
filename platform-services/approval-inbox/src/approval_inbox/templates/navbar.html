@@ -24,15 +24,15 @@
                         <li><h6 class="dropdown-header">This service</h6></li>
                         <li><a class="dropdown-item" href="/actuator/health" target="_blank" rel="noopener"><i class="bi bi-heart-pulse"></i>Health</a></li>
                         <li><hr class="dropdown-divider"></li>
-                        <li><h6 class="dropdown-header">Where the proposals come from</h6></li>
+                        {% if can_gateway %}<li><h6 class="dropdown-header">Where the proposals come from</h6></li>
                         <li><a class="dropdown-item" href="{{ ui['mcp-gateway'] }}/ui/proposals" target="_blank" rel="noopener"><i class="bi bi-robot"></i>MCP gateway (proposals, tool calls)</a></li>
-                        <li><hr class="dropdown-divider"></li>
+                        <li><hr class="dropdown-divider"></li>{% endif %}
                         <li><h6 class="dropdown-header">The services that carry them out</h6></li>
                         <li><a class="dropdown-item" href="{{ ui['purchase-order-service'] }}" target="_blank" rel="noopener"><i class="bi bi-cart-check"></i>Purchase orders</a></li>
                         <li><a class="dropdown-item" href="{{ ui['inventory-service'] }}" target="_blank" rel="noopener"><i class="bi bi-boxes"></i>Inventory</a></li>
                         <li><a class="dropdown-item" href="{{ ui['order-management-service'] }}" target="_blank" rel="noopener"><i class="bi bi-receipt"></i>Order management</a></li>
                         <li><hr class="dropdown-divider"></li>
-                        <li><a class="dropdown-item" href="{{ ui['platform'] }}" target="_blank" rel="noopener"><i class="bi bi-boxes"></i>Platform management (tenants)</a></li>
+                        {% if actor and actor.has_any(['platform-admin', 'platform-support', 'tenant-admin', 'tenant-viewer']) %}<li><a class="dropdown-item" href="{{ ui['platform'] }}" target="_blank" rel="noopener"><i class="bi bi-boxes"></i>Platform management (tenants)</a></li>{% endif %}
                         <li><a class="dropdown-item" href="{{ ui['audit'] }}" target="_blank" rel="noopener"><i class="bi bi-journal-check"></i>Audit (AI events)</a></li>
                     </ul>
                 </li>

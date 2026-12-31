@@ -249,6 +249,34 @@ public class StockQueries {
         return v;
     }
 
+    /** Where an item is in stock: per facility what is on hand and what an order can still reserve, the most first. */
+    public Map<String, Object> availabilityByFacility(String tenant, String owner, String item) {
+        String t = tenant(tenant);
+        String i = InventoryRefs.norm(item);
+        InventoryOwner o = owner == null || owner.isBlank() ? null : refs.owner(t, owner, "owner");
+        List<StockBalance> rows = o == null ? balances.findByTenantIdAndItemRef(t, i) : balances.findByTenantIdAndOwnerIdAndItemRef(t, o.getId(), i);
+        Map<String, Stock> byFacility = new TreeMap<>();
+        Map<Long, StockStatus> statusById = new LinkedHashMap<>();
+        for (StockBalance b : rows) {
+            if (b.getOnHand().signum() != 0) {
+                byFacility.computeIfAbsent(b.getFacilityRef(), k -> new Stock())
+                        .add(b, statusById.computeIfAbsent(b.getStatusId(), id -> statuses.findById(id).orElseThrow()));
+            }
+        }
+        Map<String, Object> v = new LinkedHashMap<>();
+        v.put("itemCode", i);
+        v.put("ownerCode", o == null ? null : o.getOwnerCode());
+        v.put("facilities", byFacility.entrySet().stream().sorted((a, b) -> b.getValue().allocatable.compareTo(a.getValue().allocatable)).map(e -> {
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("facilityCode", e.getKey());
+            m.put("onHand", StockViews.q(e.getValue().onHand));
+            m.put("allocatable", StockViews.q(e.getValue().allocatable));
+            return m;
+        }).toList());
+        v.put("asOf", Instant.now());
+        return v;
+    }
+
     private static Map<String, Object> row(String key, String code, Map<String, Object> quantities) {
         Map<String, Object> m = new LinkedHashMap<>();
         m.put(key, code);

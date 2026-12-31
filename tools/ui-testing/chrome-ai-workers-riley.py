@@ -126,7 +126,7 @@ async def main():
         await p.user("acme.ai.governor", B)
         await p.go(B + "/ui/watch?worker=buyer")
         await p.shows("What Riley watches")
-        assert await p.js("[...document.querySelectorAll('.nav-pills a')].length") == 2, "the governor cannot switch between Kai and Riley"
+        assert await p.js("[...document.querySelectorAll('.scm-workers a')].length") == 2, "the governor cannot switch between Kai and Riley"
         await p.fits(B + "/ui/watch?worker=buyer", "watch-governor")
         await p.fill(dailyTaskLimit="99")
         await p.click("Save")

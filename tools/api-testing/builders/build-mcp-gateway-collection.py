@@ -200,17 +200,17 @@ protocol = [
         {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "newman", "version": "1.0"}},
         [st(200), J, eq("j.result.serverInfo.name", "scm-inventory"), ok("!!j.result.capabilities.tools", "offers tools"),
          ok("typeof j.result.instructions === 'string' && j.result.instructions.length > 20", "server instructions for the model")]),
-    mcp("tools/list: inventory (10 tools)", "inventory", "aInv", "tools/list", None,
+    mcp("tools/list: inventory (11 tools)", "inventory", "aInv", "tools/list", None,
         [st(200), J, "const names = j.result.tools.map(t => t.name).sort();",
-         eq("names", sorted(["get_item_availability", "list_stock_balances", "list_inventory_holds", "list_inventory_transactions",
+         eq("names", sorted(["get_item_availability", "find_stock_by_facility", "list_stock_balances", "list_inventory_holds", "list_inventory_transactions",
                              "propose_inventory_adjustment", "list_count_variances", "get_count_variance", "get_inventory_reconciliation",
                              "propose_variance_decision", "propose_stock_count"])),
          "const adj = j.result.tools.find(t => t.name === 'propose_inventory_adjustment');",
          ok("adj.annotations.readOnlyHint === false", "propose_* is not read-only"),
          ok("adj.inputSchema.required.includes('rationale')", "a proposal needs a rationale"),
          ok("j.result.tools.find(t => t.name === 'list_stock_balances').annotations.readOnlyHint === true", "list_* is read-only")]),
-    mcp("tools/list: orders (5 tools)", "orders", "aDesk", "tools/list", None,
-        [st(200), J, eq("j.result.tools.length", 5)]),
+    mcp("tools/list: orders (6 tools)", "orders", "aDesk", "tools/list", None,
+        [st(200), J, eq("j.result.tools.length", 6)]),
     mcp("tools/list: procurement (5 tools)", "procurement", "aBuyer", "tools/list", None,
         [st(200), J, eq("j.result.tools.length", 5),
          ok("j.result.tools.find(t => t.name === 'propose_purchase_order').inputSchema.properties.lines.maxItems === 50", "1-50 PO lines")]),
@@ -286,6 +286,7 @@ denials = [
 ]
 
 # ----------------------------------------------------------------------------------------------- 4 proposals
+PLAN_WHY = "API test: the order is short and this is the plan for it."
 HOLD = {"order_number": "{{soOpen}}", "reason": "address check " + RUN, "rationale": "Ship-to differs from the customer's last 12 orders",
         "request_key": "hold-" + RUN}
 ADJ = {"facility": "DC-CHI", "owner": "{{stOwner}}", "item": "COLA-330-CAN", "location": "{{stLocation}}", "uom": "{{stUom}}",
@@ -298,6 +299,13 @@ PO = {"supplier": "SUP-CANCO", "facility": "DC-CHI", "need_by_date": "2099-01-15
       "lines": [{"item": "COLA-330-CAN", "quantity": 10, "uom": "CS24"}],
       "rationale": "Projected stock at DC-CHI falls below the reorder point within two weeks", "request_key": "po-" + RUN}
 proposals = [
+    call_ok("order desk finds which warehouse has an item", "inventory", "aDesk", "find_stock_by_facility", {"item": "COLA-330-CAN", "owner": "ACME-US"},
+            [ok("s.facilities.length >= 1 && s.facilities.some(f => f.facilityCode === 'DC-CHI' && f.allocatable > 0)", "DC-CHI has it")]),
+    call_err("plan for an order that is CLOSED", "orders", "aDesk", "propose_backorder_plan", {"order_number": "{{soClosed}}", "plan": "RESERVE_AGAIN", "rationale": PLAN_WHY}, "CLOSED"),
+    call_err("plan for an order that does not exist", "orders", "aDesk", "propose_backorder_plan", {"order_number": "SO-NOPE", "plan": "RESERVE_AGAIN", "rationale": PLAN_WHY}, "no sales order"),
+    call_err("another warehouse without naming it", "orders", "aDesk", "propose_backorder_plan", {"order_number": "SO-NOPE", "plan": "OTHER_WAREHOUSE", "rationale": PLAN_WHY}, "Give facility"),
+    call_err("wait until a day in the past", "orders", "aDesk", "propose_backorder_plan", {"order_number": "SO-NOPE", "plan": "WAIT", "expected_on": "2020-01-01", "rationale": PLAN_WHY}, "in the past"),
+    call_err("the buyer may not plan orders", "orders", "aBuyer", "propose_backorder_plan", {"order_number": "SO-NOPE", "plan": "RESERVE_AGAIN", "rationale": PLAN_WHY}, "NO_GRANT"),
     call_err("hold on a CLOSED order is refused", "orders", "aDesk", "propose_order_hold",
              dict(HOLD, order_number="{{soClosed}}", request_key="hold-closed-" + RUN), "CLOSED"),
     call_ok("order desk proposes a hold", "orders", "aDesk", "propose_order_hold", HOLD,
@@ -355,12 +363,12 @@ governance = [
     neg("no token", "GET", "/api/v1/servers", None, 401, "UNAUTHENTICATED"),
     req("Servers of ACME", "GET", "/api/v1/servers", "tViewer", None,
         [st(200), J, eq("j.map(s => s.serverCode)", ["inventory", "orders", "procurement"]),
-         ok("j.every(s => s.toolsActive === (s.serverCode === 'inventory' ? 10 : 5) && s.endpoint.uri.endsWith('/mcp/' + s.serverCode))", "10/5/5 tools on, endpoint per server"),
+         ok("j.every(s => s.toolsActive === (({inventory: 11, orders: 6})[s.serverCode] || 5) && s.endpoint.uri.endsWith('/mcp/' + s.serverCode))", "11/6/5 tools on, endpoint per server"),
          ok("j.every(s => s.endpoint.audience === 'scm-mcp-gateway')", "agents call every endpoint with audience scm-mcp-gateway"),
          eq("j.find(s => s.serverCode === 'orders').endpoint.credentialRef", "keycloak-token-exchange:scm-order-management-service"),
          ok("j.every(s => s.endpoint.transport === 'STREAMABLE_HTTP')", "Streamable HTTP")]),
     req("Server detail: inventory", "GET", "/api/v1/servers/inventory", "tViewer", None,
-        [st(200), J, eq("j.toolList.length", 10), ok("j.versions.length >= 1 && /^[0-9a-f]{64}$/.test(j.versions[0].manifestHash)", "versioned manifest")]),
+        [st(200), J, eq("j.toolList.length", 11), ok("j.versions.length >= 1 && /^[0-9a-f]{64}$/.test(j.versions[0].manifestHash)", "versioned manifest")]),
     neg("unknown server", "GET", "/api/v1/servers/payroll", "tViewer", 404, "SERVER_NOT_FOUND"),
     req("Tool detail: propose_purchase_order", "GET", "/api/v1/servers/procurement/tools/propose_purchase_order", "tViewer", None,
         [st(200), J, eq("j.effect", "PROPOSAL"), eq("j.policy.approvalRequired", True), eq("j.idempotent", False),

@@ -74,7 +74,7 @@ On start the gateway:
    separate from claude.ai; API usage is billed to that Console organization.
 3. If Claude Code warns that its own `/login` is expiring or has ended, run `/login` first. Otherwise Claude Code can
    switch to this sign-in without asking, and bill the conversation to that organization.
-4. Start the gateway with `SCM_LLM_PROVIDER_MODE=LIVE`. The navbar then shows "Claude API (live)".
+4. Start the gateway with `SCM_LLM_PROVIDER_MODE=LIVE`. The navbar then shows "Live".
 
 ## 3. Use it (the demo path)
 

@@ -473,6 +473,9 @@ setup = [
         {"comment": "x"}, ifmatch="{{typeEtag}}"),
     req("Approver approves it", "POST", "/api/v1/inbound-order-types/" + TYPE + "/approve", "tApprover", {"comment": "ok"},
         [st(200), J, eq("j.status", "ACTIVE")], ifmatch="{{typeEtag}}"),
+    req("Read {0} (its ETag)".format(TYPE), "GET", "/api/v1/inbound-order-types/" + TYPE, "tSteward", None, [st(200), setv("retireEtag", 'pm.response.headers.get("ETag")')]),
+    req("Clean up: retire " + TYPE + ", nobody should find it in a list to choose from", "POST", "/api/v1/inbound-order-types/" + TYPE + "/deactivate", "tSteward",
+        {"comment": "Retired: made by an automated test"}, [st(200), J, ok('j.status !== "ACTIVE"', "no longer active")], ifmatch="{{retireEtag}}"),
 ]
 
 # ----------------------------------------------------------------------------------------------- 10 audit

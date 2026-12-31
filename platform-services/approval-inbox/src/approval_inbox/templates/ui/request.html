@@ -44,8 +44,8 @@
                     <dt>Expires</dt><dd>{{ m.ts(r.expiresAt) }} UTC</dd>
                     {% if r.decidedAt %}<dt>Decided</dt><dd>{{ m.ts(r.decidedAt) }} UTC</dd>{% endif %}
                     <dt>Agent</dt><dd>{{ r.agentClientId }} · run <span class="scm-hash">{{ r.agentRunId }}</span></dd>
-                    <dt>At the gateway</dt><dd><a href="{{ r.links.proposal }}" target="_blank" rel="noopener">proposal</a>
-                        {% if r.links.toolCall %} · <a href="{{ r.links.toolCall }}" target="_blank" rel="noopener">tool call</a>{% endif %}</dd>
+                    {% if can_gateway %}<dt>At the gateway</dt><dd><a href="{{ r.links.proposal }}" target="_blank" rel="noopener">proposal</a>
+                        {% if r.links.toolCall %} · <a href="{{ r.links.toolCall }}" target="_blank" rel="noopener">tool call</a>{% endif %}</dd>{% endif %}
                 </dl>
             </div>
         </div>

@@ -12,6 +12,7 @@ that work in it. Every step names the person who does it, the page, what to clic
 | 4. People stay in charge | AI governance pauses an employee; the runtime refuses a tool the employee was not given | 5 min |
 | 5. The numbers | Every Claude call, tool call, approval and audit record, with their cost and time | 5-10 min |
 | 6. Live Claude reasoning | The same employees deciding by themselves | after the setup in part 6 |
+| 7. The AI employees find their own work | Kai, Riley and Morgan each find a case, advise, and follow it to its result | 5-10 min each |
 
 Parts 1 and 3 can be shown on their own. Part 1 is about the business; part 3 is about Agentic AI.
 
@@ -35,15 +36,16 @@ step: ask Claude Code to start the demo services and check that they are up. The
 | approval-inbox | <http://localhost:7118> | 3, 5 |
 | mcp-gateway (the tools) | <http://localhost:7117> | 2, 5 |
 | llm-gateway (Claude) | <http://localhost:7119> | 5 |
+| ai-workers (their own work) | <http://localhost:7122> | 7 |
 
 **Signing in.** Every page signs in through Keycloak. All demo people share the demo password.
 
-**Who you are.** The name at the top right of each tab is the person you are *in that tab*. Each service keeps its own
-sign-in, so two tabs can show two different people.
+**Who you are.** The name at the top right is the person you are, the same in every tab. When you change the person in
+one tab, the other tabs follow the next time you open a page there.
 
 **Changing the person in a tab.** Click the name at the top right, then **Sign out (ends Keycloak session)**, then
 **Sign in**, and enter the next person's user name. Do this whenever a step names a different person from the one at
-the top right of that tab. A tab you open for the first time signs in as the last person who signed in anywhere.
+the top right.
 
 Keep one tab per service. The people:
 
@@ -188,7 +190,7 @@ In the **agent-runtime** tab, as `acme.ai.operator`:
 
 1. Back in Riley's chat (**AI employees** → **Give a task** on Riley's card), on **Propose a purchase order**, click
    **Run this demo**.
-2. The live view stops at **Waiting for approval**: Riley proposed 10 cases of COLA-330-CAN from SUP-CANCO and waits.
+2. The live view stops at **Waiting for a person's decision in the approval inbox**: Riley proposed 10 cases of COLA-330-CAN from SUP-CANCO and waits.
    Nothing has been ordered yet.
 3. Click **Open it in the approval inbox**. A new tab opens the request.
 4. In that tab, check the name at the top right. It must be `acme.buyer` (Bianca Okafor): an AI operator may not
@@ -273,6 +275,21 @@ What changes in the demo:
   raw reasoning is never returned.
 - Riley may decide not to propose anything when the facts say no. That is the point: show the reasoning that led there.
 - Approving in the inbox works exactly as in part 3.2.
+
+---
+
+## 7. The AI employees find their own work
+
+Until now a person gave each task. In **ai-workers** <http://localhost:7122> the three find their own. Plain rules find the
+cases at no cost; Claude is asked only to judge one; a person decides; the case is followed to its result.
+
+| Worker | The story | Who decides | Steps |
+|---|---|---|---|
+| Kai | a count does not match the books | `acme.controller` | section E of the demo steps |
+| Riley | a warehouse falls below its reorder level | `acme.buyer` | section F |
+| Morgan | a customer order waits for stock that another warehouse has | `acme.orders` | section G |
+
+The steps, click by click, are in `demo-runbook-steps.md` and in section 5 of the System Guide.
 
 ---
 

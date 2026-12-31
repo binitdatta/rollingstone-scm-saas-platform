@@ -34,6 +34,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 import com.rollingstone.scm.audit.config.ScmAuditProperties;
 import com.rollingstone.scm.audit.event.AuditEvent;
+import com.rollingstone.scm.audit.event.AuditRecord;
 import com.rollingstone.scm.audit.event.AuditRecordHasher;
 import com.rollingstone.scm.audit.event.AuditStore;
 import com.rollingstone.scm.audit.event.AuditTypes;
@@ -113,12 +114,14 @@ public class ExportWorker {
                     if (page == null || page.isEmpty()) {
                         break;
                     }
-                    for (AuditEvent e : page) {
+                    List<AuditRecord> records = store.loadAll(page);
+                    for (int i = 0; i < page.size(); i++) {
+                        AuditEvent e = page.get(i);
                         if (++count > config.maxEvents()) {
                             throw new ExportTooLargeException();
                         }
                         Map<String, Object> line = new LinkedHashMap<>();
-                        line.put("record", store.load(e));
+                        line.put("record", records.get(i));
                         line.put("receivedAt", e.getReceivedAt().toString());
                         line.put("payloadSha256", AuditRecordHasher.hex(e.getPayloadSha256()));
                         out.write(mapper.writeValueAsString(line));

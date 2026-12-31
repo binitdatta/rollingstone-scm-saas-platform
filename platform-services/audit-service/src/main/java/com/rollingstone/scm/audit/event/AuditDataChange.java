@@ -1,5 +1,6 @@
 package com.rollingstone.scm.audit.event;
 
+import java.util.Collection;
 import java.util.List;
 
 import jakarta.persistence.Column;
@@ -72,6 +73,6 @@ public class AuditDataChange {
     public String getAfterRedacted() { return afterRedacted; }
 
     public interface Repository extends JpaRepository<AuditDataChange, Long> {
-        List<AuditDataChange> findByAuditIdOrderByChangeIdAsc(Long auditId);
+        List<AuditDataChange> findByAuditIdInOrderByChangeIdAsc(Collection<Long> auditIds);
     }
 }

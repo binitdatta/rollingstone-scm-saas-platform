@@ -43,6 +43,7 @@ It consumes `scm.mcp-gateway.events.v1` with the consumer group `approval-inbox-
 | `inventory.variance.decide` | inventory-service | `POST /api/v1/count-variances/{id}/accept` or `/reject` (recount) | \|difference\| when accepting, 0 for a recount |
 | `inventory.count.create` | inventory-service | `POST /api/v1/count-plans` | 0 |
 | `order.hold.place` | order-management-service | `POST /api/v1/orders/{n}/holds` | 0 |
+| `order.backorder.resolve` | order-management-service | `POST /api/v1/orders/{n}/reallocate`, `/release` or `/expected-supply` | base units short |
 
 The request then waits:
 - The tenant's matching policy picks its stages: of the ACTIVE policies for the command type, the one with the highest
@@ -67,13 +68,14 @@ The defaults below are written for every ACTIVE tenant, at start-up and when a t
 | Policy | Applies to | Stages |
 |---|---|---|
 | PO-STANDARD | purchase orders from 0 units | Buyer: procurement-buyer or procurement-manager, 1 |
-| PO-LARGE | purchase orders from 1,000 units | Buyer (1) → Procurement manager: procurement-manager (1) |
+| PO-LARGE | purchase orders from 1,000 units, counted in the unit of the order line (a pallet counts as 1) | Buyer (1) → Procurement manager: procurement-manager (1) |
 | ADJ-STANDARD | adjustments from 0 | inventory-controller, warehouse-manager or warehouse-supervisor (1) |
 | ADJ-LARGE | adjustments from 500 | inventory-controller or warehouse-supervisor (1) → warehouse-manager (1) |
 | VAR-STANDARD | count differences from 0 | inventory-controller, warehouse-manager or warehouse-supervisor (1) |
 | VAR-LARGE | accepting a count difference from 500 | inventory-controller or warehouse-supervisor (1) → warehouse-manager (1) |
 | COUNT-STANDARD | stock counts | inventory-controller, warehouse-manager or warehouse-supervisor (1) |
 | HOLD-STANDARD | order holds | order-manager or finance-analyst (1) |
+| BACKORDER-STANDARD | plans for orders that wait for stock | order-manager (1) |
 
 Rules for editing (`PUT /policies/{code}` or the policy page):
 - An edit writes a **new version** and archives the old one. Open requests keep the version they started with.

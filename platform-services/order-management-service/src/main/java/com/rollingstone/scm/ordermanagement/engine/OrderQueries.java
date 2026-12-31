@@ -203,6 +203,7 @@ public class OrderQueries {
                 m.put("quantity", b.getQuantity());
                 m.put("status", b.getStatus().name());
                 m.put("createdAt", b.getCreatedAt());
+                m.put("expectedSupplyAt", b.getExpectedSupplyAt());
                 boByLine.computeIfAbsent(b.getOrderLineId(), k -> new ArrayList<>()).add(m);
             }
         }
@@ -412,6 +413,7 @@ public class OrderQueries {
             m.put("quantity", b.getQuantity());
             m.put("status", b.getStatus().name());
             m.put("createdAt", b.getCreatedAt());
+            m.put("expectedSupplyAt", b.getExpectedSupplyAt());
             lines.findByTenantIdAndId(t, b.getOrderLineId()).ifPresent(l -> {
                 m.put("lineNumber", l.getLineNumber());
                 m.put("itemCode", l.getItemRef());

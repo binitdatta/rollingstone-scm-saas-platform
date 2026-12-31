@@ -111,3 +111,18 @@
 .scm-status-RECEIVED, .scm-status-COMPLETE, .scm-status-APPLIED, .scm-status-RECEIPT { background: #e3f3ea; color: #11713f; border-color: #bfe3cd; }
 .scm-status-OVERAGE, .scm-status-DAMAGE, .scm-status-SHORTAGE, .scm-status-RETURN { background: #fde2e1; color: #b42318; border-color: #f7c5c2; }
 .scm-status-WAIVED { background: #eceff6; color: #46506b; border-color: #d5dae8; }
+
+/* The whole top bar must fit a laptop screen, with the person's name at its end. */
+@media (min-width: 1200px) and (max-width: 1599.98px) {
+  .tc-navbar > .container-xxl { max-width: 100%; padding-inline: 1.25rem; }
+  .tc-navbar .navbar-nav > .nav-item > .nav-link { padding-inline: .5rem !important; font-size: .925rem; }
+  .tc-navbar .navbar-nav > .nav-item > .nav-link > .bi { display: none; }
+}
+@media (min-width: 1200px) and (max-width: 1399.98px) {
+  .tc-navbar .navbar-brand { font-size: 1.05rem; margin-right: .5rem; }
+  .tc-navbar .navbar-nav > .nav-item > .nav-link { padding-inline: .35rem !important; font-size: .86rem; }
+  .tc-navbar button.dropdown-toggle .scm-role { display: none !important; }
+}
+
+/* A table wider than its frame scrolls inside the frame; it never runs over what stands beside it. */
+.tc-table-wrap { overflow-x: auto; }

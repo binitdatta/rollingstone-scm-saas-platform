@@ -104,10 +104,12 @@ def load_settings() -> Settings:
         tenant_sync_enabled=_flag("SCM_TENANT_SYNC_ENABLED", True),
         outbox_relay_enabled=_flag("SCM_OUTBOX_RELAY_ENABLED", True),
         engine_enabled=_flag("SCM_AI_WORKERS_ENGINE_ENABLED", True),
-        db_names={"inventory": _env("SCM_AI_INVENTORY_DB", "scm_ai_inventory_db"), "procurement": _env("SCM_AI_PROCUREMENT_DB", "scm_ai_procurement_db")},
+        db_names={"inventory": _env("SCM_AI_INVENTORY_DB", "scm_ai_inventory_db"), "procurement": _env("SCM_AI_PROCUREMENT_DB", "scm_ai_procurement_db"),
+                  "fulfillment": _env("SCM_AI_FULFILLMENT_DB", "scm_ai_fulfillment_db")},
         peer_urls={
             "inventory-service": _env("SCM_INVENTORY_URL", "http://localhost:7111"),
             "purchase-order-service": _env("SCM_PURCHASE_ORDER_URL", "http://localhost:7112"),
+            "order-management-service": _env("SCM_ORDER_MANAGEMENT_URL", "http://localhost:7114"),
             "supplier-service": _env("SCM_SUPPLIER_URL", "http://localhost:7106"),
             "agent-runtime": _env("SCM_AGENT_RUNTIME_URL", "http://localhost:7120"),
             "llm-gateway": _env("SCM_LLM_GATEWAY_URL", "http://localhost:7119"),
@@ -116,6 +118,7 @@ def load_settings() -> Settings:
         ui_links={
             "inventory-service": _env("SCM_INVENTORY_UI_URL", "http://localhost:7111"),
             "purchase-order-service": _env("SCM_PURCHASE_ORDER_UI_URL", "http://localhost:7112"),
+            "order-management-service": _env("SCM_ORDER_MANAGEMENT_UI_URL", "http://localhost:7114"),
             "supplier-service": _env("SCM_SUPPLIER_UI_URL", "http://localhost:7106"),
             "ai-audit": _env("SCM_AI_AUDIT_UI_URL", "http://localhost:7121"),
             "agent-runtime": _env("SCM_AGENT_RUNTIME_UI_URL", "http://localhost:7120"),

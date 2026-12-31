@@ -3,8 +3,8 @@
     /actuator/health      health (public), like the Java services
     everything else       Flask: /api/v1 (REST, bearer) and the UI (/, /ui/*, sign-in)
 
-Each worker has its own database, tenant sync, outbox relay, case engine and service identity: Kai (stock differences) and
-Riley (shortages).
+Each worker has its own database, tenant sync, outbox relay, case engine and service identity: Kai (stock differences),
+Riley (shortages) and Morgan (customer orders that wait for stock).
 """
 from __future__ import annotations
 
@@ -33,6 +33,7 @@ from .errors import NotFound
 from .kai import Kai
 from .levels import Levels
 from .migrations import migrate
+from .morgan import Morgan
 from .outbox import OutboxRelay, iso
 from .peers import Peers
 from .queries import Queries
@@ -141,7 +142,7 @@ class Root:
 
 def build_app(settings: Settings | None = None, start_workers: bool = True, verifier=None):
     settings = settings or load_settings()
-    ctx = Context(settings, [Kai(), Riley()], verifier or JwtVerifier(settings))
+    ctx = Context(settings, [Kai(), Riley(), Morgan()], verifier or JwtVerifier(settings))
     state: dict = {}
 
     def prepare() -> None:

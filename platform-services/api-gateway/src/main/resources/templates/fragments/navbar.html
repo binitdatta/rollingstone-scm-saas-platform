@@ -34,8 +34,8 @@
                         <li><h6 class="dropdown-header">Service</h6></li>
                         <li><a class="dropdown-item" th:href="@{/swagger-ui.html}" target="_blank" rel="noopener"><i class="bi bi-braces"></i>OpenAPI / Swagger UI</a></li>
                         <li><a class="dropdown-item" th:href="@{/actuator/health}" target="_blank" rel="noopener"><i class="bi bi-heart-pulse"></i>Health</a></li>
-                        <li><a class="dropdown-item" th:href="${ui.platformUiUrl}" target="_blank" rel="noopener"><i class="bi bi-boxes"></i>Platform management UI</a></li>
-                        <li><a class="dropdown-item" th:href="${ui.auditUiUrl}" target="_blank" rel="noopener"><i class="bi bi-journal-check"></i>Audit UI (gateway events)</a></li>
+                        <li sec:authorize="hasAnyRole('PLATFORM_ADMIN','PLATFORM_SUPPORT','TENANT_ADMIN','TENANT_VIEWER')"><a class="dropdown-item" th:href="${ui.platformUiUrl}" target="_blank" rel="noopener"><i class="bi bi-boxes"></i>Platform management UI</a></li>
+                        <li sec:authorize="hasAnyRole('PLATFORM_ADMIN','SECURITY_ADMIN','AUDITOR','TENANT_ADMIN')"><a class="dropdown-item" th:href="${ui.auditUiUrl}" target="_blank" rel="noopener"><i class="bi bi-journal-check"></i>Audit UI (gateway events)</a></li>
                         <li sec:authorize="hasAnyRole('PLATFORM_ADMIN','SECURITY_ADMIN')"><a class="dropdown-item" th:href="${ui.keycloakAdminUrl}" target="_blank" rel="noopener"><i class="bi bi-shield-lock"></i>Keycloak admin console</a></li>
                     </ul>
                 </li>

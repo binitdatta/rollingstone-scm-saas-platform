@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Writes the migration files of ai-workers' databases, one folder per worker (db/<worker>/migration and db/<worker>/seed-dev).
-Kai: scm_ai_inventory_db, Riley: scm_ai_procurement_db. Each: the script in database/, the platform pseudo-tenant, append-only triggers, dev tenants.
+Kai: scm_ai_inventory_db, Riley: scm_ai_procurement_db, Morgan: scm_ai_fulfillment_db. Each: the script in database/, the platform pseudo-tenant, append-only triggers, dev tenants.
 Python standard library only.
 
     python3 tools/codegen/gen-ai-workers-migrations.py
@@ -11,7 +11,7 @@ ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), 
 PLATFORM = '00000000-0000-0000-0000-000000000000'
 ACME = '7c9e6679-7425-40de-944b-e07fc1f90ae7'
 GLOBEX = '3f2b8e1a-5d4c-4b9a-8e7f-1a2b3c4d5e6f'
-WORKERS = {'inventory': 'scm_ai_inventory_db', 'procurement': 'scm_ai_procurement_db'}
+WORKERS = {'inventory': 'scm_ai_inventory_db', 'procurement': 'scm_ai_procurement_db', 'fulfillment': 'scm_ai_fulfillment_db'}
 
 
 def trig(t, why):

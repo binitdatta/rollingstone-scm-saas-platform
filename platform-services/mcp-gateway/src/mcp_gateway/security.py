@@ -70,7 +70,7 @@ class Actor:
         return self.client_id or self.subject
 
     def has_any(self, roles: set[str]) -> bool:
-        return bool(self.roles & roles)
+        return bool(self.roles & set(roles))
 
     @staticmethod
     def from_claims(claims: dict[str, Any]) -> "Actor":
@@ -98,9 +98,9 @@ class JwtVerifier:
             options = {"require": ["exp", "iat", "iss", "sub"], "verify_aud": audience is not None}
             return jwt.decode(token, key, algorithms=["RS256"], audience=audience, issuer=self._s.issuer, leeway=30,
                               options=options)
-        except jwt.PyJWKClientError as e:
+        except jwt.PyJWKClientConnectionError as e:
             raise AuthError(503, "IDP_UNAVAILABLE", "Signing keys of the identity provider are not available") from e
-        except jwt.InvalidTokenError as e:
+        except (jwt.InvalidTokenError, jwt.PyJWKClientError) as e:      # also a token signed with no key, or with one Keycloak does not have
             raise AuthError(401, "INVALID_TOKEN", "The bearer token is not valid: " + type(e).__name__) from e
 
     def actor(self, token: str) -> Actor:

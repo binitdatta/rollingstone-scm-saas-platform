@@ -70,9 +70,9 @@
                         <li><a class="dropdown-item" th:href="@{/actuator/health}" target="_blank" rel="noopener"><i class="bi bi-heart-pulse"></i>Health</a></li>
                         <li><hr class="dropdown-divider"></li>
                         <li><h6 class="dropdown-header">Other services</h6></li>
-                        <li><a class="dropdown-item" th:href="${ui.platformUiUrl}" target="_blank" rel="noopener"><i class="bi bi-boxes"></i>Platform management (tenants)</a></li>
-                        <li><a class="dropdown-item" th:href="${ui.auditUiUrl}" target="_blank" rel="noopener"><i class="bi bi-journal-check"></i>Audit (reference events)</a></li>
-                        <li><a class="dropdown-item" th:href="${ui.gatewayUiUrl}" target="_blank" rel="noopener"><i class="bi bi-signpost-split"></i>API gateway</a></li>
+                        <li sec:authorize="hasAnyRole('PLATFORM_ADMIN','PLATFORM_SUPPORT','TENANT_ADMIN','TENANT_VIEWER')"><a class="dropdown-item" th:href="${ui.platformUiUrl}" target="_blank" rel="noopener"><i class="bi bi-boxes"></i>Platform management (tenants)</a></li>
+                        <li sec:authorize="hasAnyRole('PLATFORM_ADMIN','SECURITY_ADMIN','AUDITOR','TENANT_ADMIN')"><a class="dropdown-item" th:href="${ui.auditUiUrl}" target="_blank" rel="noopener"><i class="bi bi-journal-check"></i>Audit (reference events)</a></li>
+                        <li sec:authorize="hasAnyRole('PLATFORM_ADMIN','INTEGRATION_ADMIN','SECURITY_ADMIN','PLATFORM_SUPPORT','TENANT_ADMIN')"><a class="dropdown-item" th:href="${ui.gatewayUiUrl}" target="_blank" rel="noopener"><i class="bi bi-signpost-split"></i>API gateway</a></li>
                         <li sec:authorize="hasRole('PLATFORM_ADMIN')"><a class="dropdown-item" th:href="${ui.keycloakAdminUrl}" target="_blank" rel="noopener"><i class="bi bi-shield-lock"></i>Keycloak admin console</a></li>
                     </ul>
                 </li>

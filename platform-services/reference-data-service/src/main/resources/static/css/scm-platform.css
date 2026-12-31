@@ -84,3 +84,18 @@
 .scm-day-off { background: #eceff6; color: #6b7390; }
 .scm-result { background: #f6f8fd; border: 1px solid #dde2ee; border-radius: .6rem; padding: .8rem 1rem; }
 .scm-result .scm-big { font-size: 1.6rem; font-weight: 700; }
+
+/* The whole top bar must fit a laptop screen, with the person's name at its end. */
+@media (min-width: 1200px) and (max-width: 1599.98px) {
+  .tc-navbar > .container-xxl { max-width: 100%; padding-inline: 1.25rem; }
+  .tc-navbar .navbar-nav > .nav-item > .nav-link { padding-inline: .5rem !important; font-size: .925rem; }
+  .tc-navbar .navbar-nav > .nav-item > .nav-link > .bi { display: none; }
+}
+@media (min-width: 1200px) and (max-width: 1399.98px) {
+  .tc-navbar .navbar-brand { font-size: 1.05rem; margin-right: .5rem; }
+  .tc-navbar .navbar-nav > .nav-item > .nav-link { padding-inline: .35rem !important; font-size: .86rem; }
+  .tc-navbar button.dropdown-toggle .scm-role { display: none !important; }
+}
+
+/* A table wider than its frame scrolls inside the frame; it never runs over what stands beside it. */
+.tc-table-wrap { overflow-x: auto; }

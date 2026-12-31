@@ -2,6 +2,10 @@ package com.rollingstone.scm.audit.event;
 
 import java.time.Clock;
 import java.util.Arrays;
+import java.util.stream.Collectors;
+import java.util.function.Function;
+import java.util.Optional;
+import java.util.Map;
 import java.util.List;
 
 import org.springframework.stereotype.Component;
@@ -72,18 +76,39 @@ public class AuditStore {
     /** Rebuilds the normalized record from the stored rows. */
     @Transactional(readOnly = true)
     public AuditRecord load(AuditEvent e) {
-        Long id = e.getAuditId();
-        AuditRecord.HttpDetail http = httpDetails.findById(id).map(AuditHttpDetail::toRecord).orElse(null);
-        AuditRecord.SecurityDetail security = securityDetails.findById(id)
+        return loadAll(List.of(e)).getFirst();
+    }
+
+    /** The same for many events, in their order: one query per detail table instead of four per event (exports). */
+    @Transactional(readOnly = true)
+    public List<AuditRecord> loadAll(List<AuditEvent> events) {
+        List<Long> ids = events.stream().map(AuditEvent::getAuditId).toList();
+        Map<Long, AuditHttpDetail> http = byId(httpDetails.findAllById(ids), AuditHttpDetail::getAuditId);
+        Map<Long, AuditSecurityDetail> security = byId(securityDetails.findAllById(ids), AuditSecurityDetail::getAuditId);
+        Map<Long, AuditAiDetail> ai = byId(aiDetails.findAllById(ids), AuditAiDetail::getAuditId);
+        Map<Long, List<AuditDataChange>> changes = dataChanges.findByAuditIdInOrderByChangeIdAsc(ids).stream()
+                .collect(Collectors.groupingBy(AuditDataChange::getAuditId));
+        return events.stream().map(e -> record(e, http.get(e.getAuditId()), security.get(e.getAuditId()),
+                changes.getOrDefault(e.getAuditId(), List.of()), ai.get(e.getAuditId()))).toList();
+    }
+
+    private static <T> Map<Long, T> byId(List<T> rows, Function<T, Long> id) {
+        return rows.stream().collect(Collectors.toMap(id, Function.identity()));
+    }
+
+    private AuditRecord record(AuditEvent e, AuditHttpDetail httpRow, AuditSecurityDetail securityRow,
+                               List<AuditDataChange> changeRows, AuditAiDetail aiRow) {
+        AuditRecord.HttpDetail http = Optional.ofNullable(httpRow).map(AuditHttpDetail::toRecord).orElse(null);
+        AuditRecord.SecurityDetail security = Optional.ofNullable(securityRow)
                 .map(s -> new AuditRecord.SecurityDetail(s.getAuthenticationMethod(), s.getAuthorizationPolicy(),
                         s.getDecision(), AuditRecordHasher.hex(s.getTokenIdHash()), AuditRecordHasher.hex(s.getSessionIdHash()),
                         json.read(s.getRequestedScopes()), json.read(s.getGrantedScopes()), s.getFailureCode()))
                 .orElse(null);
-        List<AuditRecord.DataChange> changes = dataChanges.findByAuditIdOrderByChangeIdAsc(id).stream()
+        List<AuditRecord.DataChange> changes = changeRows.stream()
                 .map(c -> new AuditRecord.DataChange(c.getEntityType(), c.getEntityId(), c.getOperation(),
                         json.read(c.getChangedFields()), json.read(c.getBeforeRedacted()), json.read(c.getAfterRedacted())))
                 .toList();
-        AuditRecord.AiDetail ai = aiDetails.findById(id).map(AuditAiDetail::toRecord).orElse(null);
+        AuditRecord.AiDetail ai = Optional.ofNullable(aiRow).map(AuditAiDetail::toRecord).orElse(null);
         return new AuditRecord(e.getEventId(), e.getTenantId(), e.getCategory(), e.getEventType(), e.getSchemaVersion(),
                 e.getSourceService(), e.getSourceInstance(), e.getEnvironment(), e.getActorType(), e.getActorIssuer(),
                 e.getActorSubject(), e.getActorClientId(), e.getActionName(), e.getResourceType(), e.getResourceId(),

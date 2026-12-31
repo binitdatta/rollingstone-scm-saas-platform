@@ -65,6 +65,7 @@ def _apply_tokens(store: dict, tokens: dict) -> None:
     store["claims"] = claims
     store["access_token"] = tokens["access_token"]
     store["exp"] = int(claims.get("exp", 0))
+    store["checked"] = time.time()
     if tokens.get("refresh_token"):
         store["refresh_token"] = tokens["refresh_token"]
     if tokens.get("id_token"):
@@ -84,6 +85,22 @@ def _refresh(store: dict) -> bool:
         return False
 
 
+def _ended(store: dict) -> bool:
+    """Has this sign-in ended at Keycloak, for example because the person signed out in another service? Asked when a page is opened,
+    so nobody fills in a page as a person who has left. Keycloak being away is not an answer: the token here is still valid."""
+    if not store.get("refresh_token") or time.time() - store.get("checked", 0) < 10:
+        return False
+    s = scm().settings
+    try:
+        r = httpx.post(_token_endpoint("token"), data={"grant_type": "refresh_token", "refresh_token": store["refresh_token"]},
+                       auth=(s.web_client_id, s.web_client_secret), timeout=3)
+        if r.status_code == 200:
+            _apply_tokens(store, r.json())
+        return r.status_code == 400
+    except (httpx.HTTPError, AuthError, ValueError, KeyError):
+        return False
+
+
 @bp.before_app_request
 def load_user():
     g.actor = None
@@ -93,7 +110,8 @@ def load_user():
     sid = session.get("sid")
     store = _store(sid) if sid else None
     if store and store.get("claims"):
-        if store["exp"] - 60 < time.time() and not _refresh(store):
+        due = store["exp"] - 60 < time.time()
+        if (due and not _refresh(store)) or (not due and request.method == "GET" and _ended(store)):
             with _LOCK:
                 SESSIONS.pop(sid, None)
             session.clear()

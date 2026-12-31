@@ -27,6 +27,8 @@ import com.rollingstone.scm.ordermanagement.engine.InventoryDispatcher;
 import com.rollingstone.scm.ordermanagement.engine.OrderQueries;
 import com.rollingstone.scm.ordermanagement.engine.OrderRequests.CancelBody;
 import com.rollingstone.scm.ordermanagement.engine.OrderRequests.CancelLineBody;
+import com.rollingstone.scm.ordermanagement.engine.OrderRequests.ExpectedSupplyBody;
+import com.rollingstone.scm.ordermanagement.engine.OrderRequests.ReallocateBody;
 import com.rollingstone.scm.ordermanagement.engine.OrderRequests.CommentBody;
 import com.rollingstone.scm.ordermanagement.engine.OrderRequests.HoldBody;
 import com.rollingstone.scm.ordermanagement.engine.OrderRequests.OrderBody;
@@ -166,10 +168,19 @@ public class OrderController {
         return withVersion(v);
     }
 
+    @PostMapping("/orders/{number}/expected-supply")
+    @Operation(summary = "Record the day stock for the open backorders is expected (MANAGE)")
+    public ResponseEntity<Map<String, Object>> expectSupply(@PathVariable String number, @Valid @RequestBody ExpectedSupplyBody body,
+                                                            @RequestHeader(value = TENANT, required = false) String tenant) {
+        fulfillment.expectSupply(tenant, number, body);
+        return withVersion(queries.order(tenant, number));
+    }
+
     @PostMapping("/orders/{number}/reallocate")
-    @Operation(summary = "Ask inventory again for every open backorder (MANAGE)")
-    public ResponseEntity<Map<String, Object>> reallocate(@PathVariable String number, @RequestHeader(value = TENANT, required = false) String tenant) {
-        int n = fulfillment.reallocate(tenant, number);
+    @Operation(summary = "Ask inventory again for every open backorder, at its own facility or at shipFromFacilityCode (MANAGE)")
+    public ResponseEntity<Map<String, Object>> reallocate(@PathVariable String number, @Valid @RequestBody(required = false) ReallocateBody body,
+                                                          @RequestHeader(value = TENANT, required = false) String tenant) {
+        int n = fulfillment.reallocate(tenant, number, body);
         Map<String, Object> v = queries.order(tenant, number);
         v.put("reallocated", n);
         return withVersion(v);

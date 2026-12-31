@@ -19,10 +19,10 @@ inventory-service 7111 · order-management-service 7114 · purchase-order-servic
 
 ### MCP servers and tools (`catalog.py`, `tools.py`)
 
-| Server | Read tools | Proposal tool | Calls |
+| Server | Read tools | Proposal tools | Calls |
 |---|---|---|---|
-| `/mcp/inventory` | `get_item_availability`, `list_stock_balances`, `list_inventory_holds`, `list_inventory_transactions` | `propose_inventory_adjustment` | inventory-service |
-| `/mcp/orders` | `get_sales_order`, `list_sales_orders`, `list_backorders`, `list_fulfillment_orders` | `propose_order_hold` | order-management-service |
+| `/mcp/inventory` | `get_item_availability`, `find_stock_by_facility`, `list_stock_balances`, `list_inventory_holds`, `list_inventory_transactions`, `list_count_variances`, `get_count_variance`, `get_inventory_reconciliation` | `propose_inventory_adjustment`, `propose_variance_decision`, `propose_stock_count` | inventory-service |
+| `/mcp/orders` | `get_sales_order`, `list_sales_orders`, `list_backorders`, `list_fulfillment_orders` | `propose_order_hold`, `propose_backorder_plan` | order-management-service |
 | `/mcp/procurement` | `get_purchase_order`, `list_purchase_orders`, `list_expected_receipts`, `find_supply_options` | `propose_purchase_order` | purchase-order-service; `find_supply_options`: supplier-service |
 
 - Transport: Streamable HTTP, stateless, JSON responses.
@@ -67,6 +67,8 @@ inventory-service 7111 · order-management-service 7114 · purchase-order-servic
    - `propose_order_hold`: the order must exist and not be SHIPPED, CLOSED or CANCELLED, and must not already have an
      active hold of the same type (`hold_type` CREDIT, FRAUD, CUSTOMER or MANUAL, default MANUAL; `reason_code` default
      AGENT-REVIEW).
+   - `propose_backorder_plan`: the order must have an open backorder. One of four plans: reserve again, another warehouse
+     (which must have free stock), ship the reserved part, or wait until a day that is not in the past.
    - `propose_purchase_order`: 1-50 lines, no item and unit twice, need-by date not in the past. purchase-order-service
      needs a whole header, so what the agent leaves out (supplier site, organization, legal entity, currency, order type)
      is taken from the supplier's latest purchase order in the tenant, with its supplier SKUs and incoterm. Without a

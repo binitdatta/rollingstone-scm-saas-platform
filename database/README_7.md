@@ -81,6 +81,12 @@ The work list of the AI buyer (ai-workers, port 7122): the reorder levels buyers
 
 `scm_ai_procurement_db.sql` in this folder is the design. ai-workers creates the database itself on its first start. Purchase orders stay in `scm_purchase_order_db`, supplier facts in the supplier database. The table `reorder_level` may move when a replenishment service exists.
 
+## Phase 3: scm_ai_fulfillment_db
+
+The work list of the AI order desk (ai-workers, port 7122): one case per customer order that waits for stock, with what the AI was asked, saw and advised, what people decided and what came of it. `order_shortage` numbers each shortage of an order, because an order can run short again.
+
+`scm_ai_fulfillment_db.sql` in this folder is the design. ai-workers creates the database itself on its first start. Orders and reservations stay in `scm_order_management_db`.
+
 ## 71. scm_ai_cost_db
 
 AI usage normalization, pricing, budgets and financial reconciliation.

@@ -78,6 +78,17 @@ def _hold_result(p: dict, body: Any) -> tuple[str, str]:
     return f"{p.get('holdType', 'MANUAL')} hold on sales order {order}", f"/ui/orders/{order}"
 
 
+def _backorder_result(p: dict, body: Any) -> tuple[str, str]:
+    order, plan = p.get("orderNumber"), p.get("plan")
+    if plan == "SHIP_PART":
+        text = f"reserved part of sales order {order} sent to the warehouse"
+    elif plan == "WAIT":
+        text = f"sales order {order} waits for stock until {p.get('expectedOn')}"
+    else:
+        text = f"stock asked again for sales order {order}" + (f" at {p['facility']}" if p.get("facility") else "")
+    return text, f"/ui/orders/{order}"
+
+
 ACTIONS: dict[str, Action] = {
     "purchase-order.create": Action(
         "purchase-order.create", "purchase-order-service", "Purchase order", "POST", re.compile(r"^/api/v1/purchase-orders$"),
@@ -113,6 +124,14 @@ ACTIONS: dict[str, Action] = {
         scopes=lambda p: [("SALES_ORDER", str(p.get("orderNumber")))],
         impact=lambda p: ("SalesOrder", 0, "ORDER_HOLD", None),
         result=_hold_result, executor_roles=frozenset({"order-manager", "finance-analyst"})),
+    "order.backorder.resolve": Action(
+        "order.backorder.resolve", "order-management-service", "Short order", "POST",
+        re.compile(r"^/api/v1/orders/[A-Za-z0-9._%-]{1,64}/(reallocate|release|expected-supply)$"),
+        magnitude=lambda p: _d(p.get("shortBaseUnits")),
+        scopes=lambda p: [("SALES_ORDER", str(p.get("orderNumber")))] + ([("FACILITY", str(p["facility"]))] if p.get("facility") else [])
+        + [("ITEM", str(x.get("item"))) for x in (p.get("lines") or [])[:20]],
+        impact=lambda p: ("SalesOrder", 0, "SHORT_QUANTITY", _d(p.get("shortBaseUnits"))),
+        result=_backorder_result, executor_roles=frozenset({"order-manager"})),
 }
 
 
@@ -155,6 +174,8 @@ DEFAULTS: list[PolicySpec] = [
                (StageSpec("Inventory control", ("inventory-controller", "warehouse-manager", "warehouse-supervisor"), 1),)),
     PolicySpec("HOLD-STANDARD", "order.hold.place", "Order hold", "STANDARD", Decimal(0), 3 * DAY,
                (StageSpec("Order desk", ("order-manager", "finance-analyst"), 1),)),
+    PolicySpec("BACKORDER-STANDARD", "order.backorder.resolve", "Short order", "STANDARD", Decimal(0), 3 * DAY,
+               (StageSpec("Order manager", ("order-manager",), 1),)),
 ]
 BY_CODE = {p.code: p for p in DEFAULTS}
 

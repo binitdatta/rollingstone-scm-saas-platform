@@ -27,6 +27,9 @@
                         {% if w.code == 'buyer' %}
                         <li><a class="dropdown-item" href="{{ ui['purchase-order-service'] }}/ui/orders" target="_blank" rel="noopener"><i class="bi bi-receipt"></i>Purchase orders</a></li>
                         <li><a class="dropdown-item" href="{{ ui['supplier-service'] }}/" target="_blank" rel="noopener"><i class="bi bi-truck"></i>Suppliers</a></li>
+                        {% elif w.code == 'order-desk' %}
+                        <li><a class="dropdown-item" href="{{ ui['order-management-service'] }}/ui/backorders" target="_blank" rel="noopener"><i class="bi bi-hourglass-split"></i>Orders: backorders</a></li>
+                        <li><a class="dropdown-item" href="{{ ui['order-management-service'] }}/ui/orders" target="_blank" rel="noopener"><i class="bi bi-receipt"></i>Orders: customer orders</a></li>
                         {% else %}
                         <li><a class="dropdown-item" href="{{ ui['inventory-service'] }}/ui/counts" target="_blank" rel="noopener"><i class="bi bi-clipboard-check"></i>Inventory: counts</a></li>
                         <li><a class="dropdown-item" href="{{ ui['inventory-service'] }}/ui/adjustments" target="_blank" rel="noopener"><i class="bi bi-plus-slash-minus"></i>Inventory: corrections</a></li>
@@ -34,7 +37,7 @@
                         <li><hr class="dropdown-divider"></li>
                         <li><h6 class="dropdown-header">What the AI did</h6></li>
                         <li><a class="dropdown-item" href="{{ ui['agent-runtime'] }}/ui/agents/{{ w.code }}" target="_blank" rel="noopener"><i class="bi bi-robot"></i>{{ w.name }} at AI employees</a></li>
-                        <li><a class="dropdown-item" href="{{ ui['ai-audit'] }}/ui/runs" target="_blank" rel="noopener"><i class="bi bi-shield-check"></i>AI audit (runs, cost)</a></li>
+                        {% if can_audit %}<li><a class="dropdown-item" href="{{ ui['ai-audit'] }}/ui/runs" target="_blank" rel="noopener"><i class="bi bi-shield-check"></i>AI audit (runs, cost)</a></li>{% endif %}
                     </ul>
                 </li>
                 <li class="nav-item"><a class="nav-link {{ active('/ui/guide') }}" href="/ui/guide"><i class="bi bi-mortarboard me-1"></i>Intern guide</a></li>

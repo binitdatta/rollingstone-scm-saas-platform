@@ -38,6 +38,12 @@
             <dt>Orders in preparation</dt><dd>{{ m.qty(f.inPreparation) }}</dd>
             <dt>Together</dt><dd><strong>{{ m.qty(f.position) }}</strong>, the reorder point is {{ m.qty(f.reorderPoint) }}</dd>
             <dt>Missing to the target</dt><dd>{{ m.qty(f.shortBy) }} to reach {{ m.qty(f.targetLevel) }} (base units)</dd>
+        {% elif c.type == 'SHORT_ORDER' %}
+            <dt>Order</dt><dd>{{ f.orderNumber }}, customer {{ f.customer }}{% if f.onHold %}, <strong>on hold ({{ f.holds|join(', ') }})</strong>{% endif %}</dd>
+            {% for i in f['items'] %}<dt>{{ i.itemCode }}</dt><dd><strong>{{ m.qty(i.short) }} short</strong>. {{ i.shipFrom }} has {{ m.qty(i.here) }} free{% for x in i.elsewhere %}, {{ x.facilityCode }} {{ m.qty(x.available) }}{% endfor %}.
+                {% if i.expected %}Next delivery: {{ m.qty(i.expected[0].quantity) }} for {{ i.expected[0].facilityCode }}{% if i.expected[0].on %} on {{ i.expected[0].on }}{% endif %} ({{ i.expected[0].poNumber }}).{% else %}Nothing on order.{% endif %}</dd>{% endfor %}
+            <dt>Ready to ship now</dt><dd>{{ m.qty(f.readyToShip) }} (base units)</dd>
+            {% if f.wantedBy %}<dt>Customer wants it by</dt><dd>{{ f.wantedBy[:10] }}</dd>{% endif %}
         {% else %}
             <dt>We hold</dt><dd>{{ m.qty(f.local) }}</dd><dt>{{ f.sourceSystem }} holds</dt><dd>{{ m.qty(f.external) }}</dd>
             <dt>Difference</dt><dd><strong>{{ m.qty(f.difference, True) }}</strong></dd><dt>Where</dt><dd>{{ f.facilityCode }}, owner {{ f.ownerCode }}</dd>
@@ -50,7 +56,7 @@
         {% for e in a.evidence %}<details class="mb-1"><summary class="small"><code>{{ e.tool }}</code>{% if e.isError %} <span class="text-danger">refused</span>{% endif %} · {{ m.ts(e.at) }}</summary>
             {% if e.question %}<pre class="scm-json mt-1">{{ e.question|tojson(indent=2) }}</pre>{% endif %}<pre class="scm-json mt-1">{{ e.answer }}</pre></details>
         {% else %}<p class="small text-secondary mb-1">Nothing yet.</p>{% endfor %}
-        {% if a.runUrl %}<div class="small mt-2"><a href="{{ a.runUrl }}" target="_blank" rel="noopener">{{ w.name }}'s run, step by step</a> · <a href="{{ a.auditUrl }}" target="_blank" rel="noopener">Evidence and cost in AI audit</a></div>{% endif %}
+        {% if a.runUrl %}<div class="small mt-2"><a href="{{ a.runUrl }}" target="_blank" rel="noopener">{{ w.name }}'s run, step by step</a>{% if can_audit %} · <a href="{{ a.auditUrl }}" target="_blank" rel="noopener">Evidence and cost in AI audit</a>{% endif %}</div>{% endif %}
         {% else %}<p class="small text-secondary mb-0">{{ w.name }} has not been asked yet.</p>{% endif %}
     {% endcall %}
     {% call step(3, 'Recommendation', 'done' if p else 'later') %}

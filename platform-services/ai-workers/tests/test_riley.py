@@ -411,7 +411,7 @@ def test_people_who_see_both_workers_can_switch(w):
     assert "What Kai watches" in g.get("/ui/watch").text and "What Riley watches" in g.get("/ui/watch?worker=buyer").text
     assert "What Riley watches" in g.get("/ui/watch").text                                             # the last one used stays
     page = g.get("/ui/levels").text
-    assert "New reorder level" not in page and "AI worker" in page
+    assert "New reorder level" not in page and "Choose the AI worker" in g.get("/ui/dashboard").text
     k, _ = base.browser(w, "acme.inventory")
     assert k.get("/ui/levels").status_code == 403 and "Reorder levels" not in k.get("/ui/dashboard").text
     assert g.get("/ui/dashboard?worker=nobody").status_code == 404
@@ -419,3 +419,10 @@ def test_people_who_see_both_workers_can_switch(w):
     assert s.get("/ui/levels").status_code == 200
     v, _ = base.browser(w, "acme.viewer")
     assert v.get("/ui/dashboard").status_code == 403 and v.get("/").status_code == 200
+
+
+def test_nobody_gets_a_link_to_a_page_that_refuses_them(w):
+    buyer, _ = base.browser(w, "acme.buyer")
+    auditor, _ = base.browser(w, "acme.auditor")
+    assert "AI audit (runs, cost)" not in buyer.get("/ui/dashboard").text and "Cost per run in AI audit" not in buyer.get("/ui/dashboard").text
+    assert "AI audit (runs, cost)" in auditor.get("/ui/dashboard").text and "Cost per run in AI audit" in auditor.get("/ui/dashboard").text

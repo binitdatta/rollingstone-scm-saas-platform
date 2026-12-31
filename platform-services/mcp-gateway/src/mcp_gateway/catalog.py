@@ -67,6 +67,10 @@ TOOLS: list[ToolSpec] = [
     ToolSpec("inventory", "get_item_availability", "Item availability",
              "Available-to-allocate quantity of one item in one facility: on hand, allocated, held, allocatable, with a breakdown "
              "by inventory status and by owner. Leave owner out unless you need one owner's stock and know its exact code.", READ, (("availability", "read", "tenant"),)),
+    ToolSpec("inventory", "find_stock_by_facility", "Stock of an item in every facility",
+             "Where one item is in stock: per facility the quantity on hand and the quantity that can still be allocated, in base units, the "
+             "facility with most first. Use it to find another warehouse for an order that is short. Give the owner (the order's legal "
+             "entity): an order can only use its own company's stock.", READ, (("availability", "read", "tenant"),)),
     ToolSpec("inventory", "list_stock_balances", "Stock balances",
              "Stock balances (item, location, lot, status, on hand, allocated, held, available), filtered by facility, owner, "
              "item, location, lot or inventory status. Paged, at most 50 rows per page.", READ, (("stock-balance", "read", "tenant"),)),
@@ -124,6 +128,13 @@ TOOLS: list[ToolSpec] = [
              "A person with the order-manager or finance-analyst role decides in the approval inbox; the order is not touched "
              "until then.", PROPOSAL,
              (("sales-order", "hold", "tenant"),), command_type="order.hold.place", target_service="order-management-service"),
+    ToolSpec("orders", "propose_backorder_plan", "Propose what to do with a short order",
+             "Proposes one plan for a sales order that waits for stock (open backorders), with your rationale. RESERVE_AGAIN: ask stock again "
+             "at the warehouse the order ships from. OTHER_WAREHOUSE: reserve the short lines at another facility, which then ships that part "
+             "by itself. SHIP_PART: release what is reserved to the warehouse now, the rest keeps waiting. WAIT: nothing can be done before "
+             "stock arrives, record the day it is expected. An order manager decides in the approval inbox; the order is not touched until "
+             "then.", PROPOSAL,
+             (("backorder", "decide", "tenant"),), command_type="order.backorder.resolve", target_service="order-management-service"),
     # ---- procurement
     ToolSpec("procurement", "get_purchase_order", "Purchase order",
              "One purchase order by its number: status, supplier, ship-to facility, lines with ordered/received quantities, "
@@ -163,7 +174,8 @@ DEV_GRANTS: dict[str, dict[str, list[tuple[str, str]]]] = {
     "ACME": {
         "scm-agent-acme-inventory-controller": _INV,
         "scm-agent-acme-buyer": _PROC + [("inventory", "get_item_availability"), ("inventory", "list_stock_balances")],
-        "scm-agent-acme-order-desk": _ORD + [("inventory", "get_item_availability")],
+        "scm-agent-acme-order-desk": _ORD + [("inventory", "get_item_availability"), ("inventory", "find_stock_by_facility"),
+                                             ("procurement", "list_expected_receipts")],
     },
     "GLOBEX": {
         "scm-agent-globex-buyer": _PROC,

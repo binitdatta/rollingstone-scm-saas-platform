@@ -25,7 +25,10 @@ import org.springframework.security.oauth2.core.oidc.user.OidcUserAuthority;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationConverter;
 import org.springframework.security.oauth2.server.resource.authentication.JwtGrantedAuthoritiesConverter;
+import org.springframework.security.oauth2.client.web.HttpSessionOAuth2AuthorizedClientRepository;
+import org.springframework.security.oauth2.client.web.OAuth2AuthorizedClientRepository;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.access.intercept.AuthorizationFilter;
 import org.springframework.security.web.authentication.LoginUrlAuthenticationEntryPoint;
 import org.springframework.security.web.header.writers.ReferrerPolicyHeaderWriter;
 import org.springframework.security.web.header.writers.XXssProtectionHeaderWriter;
@@ -94,9 +97,15 @@ public class SecurityConfig {
         return http.build();
     }
 
+    /** The tokens of a sign-in belong to that browser session, not to everybody signed in under the same name. */
+    @Bean
+    OAuth2AuthorizedClientRepository authorizedClientRepository() {
+        return new HttpSessionOAuth2AuthorizedClientRepository();
+    }
+
     @Bean
     @Order(3)
-    SecurityFilterChain uiChain(HttpSecurity http, ClientRegistrationRepository clients) throws Exception {
+    SecurityFilterChain uiChain(HttpSecurity http, ClientRegistrationRepository clients, OAuth2AuthorizedClientRepository signIns) throws Exception {
         OidcClientInitiatedLogoutSuccessHandler logout = new OidcClientInitiatedLogoutSuccessHandler(clients);
         LoginUrlAuthenticationEntryPoint keycloakLogin = new LoginUrlAuthenticationEntryPoint("/oauth2/authorization/keycloak");
         logout.setPostLogoutRedirectUri("{baseUrl}/");
@@ -112,6 +121,7 @@ public class SecurityConfig {
                 // The session cookie is SameSite=Lax, so another site cannot sign a person out; a page of an ended session can.
                 .csrf(csrf -> csrf.ignoringRequestMatchers("/logout"))
                 .exceptionHandling(e -> e.accessDeniedHandler(SessionEnded.accessDenied()))
+                .addFilterBefore(new SignInCheck(signIns), AuthorizationFilter.class)
                 .sessionManagement(s -> s.sessionFixation(f -> f.changeSessionId()))
                 .headers(h -> h
                         .contentSecurityPolicy(csp -> csp.policyDirectives(SessionEnded.allowSignOut(CSP, clients)))

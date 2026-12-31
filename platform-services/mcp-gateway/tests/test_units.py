@@ -49,7 +49,7 @@ def test_catalog_and_mcp_servers_agree():
     servers = build_servers(None, settings, McpTokenVerifier(JwtVerifier(settings)))
     m = anyio.run(manifests, servers)
     assert set(m) == set(SERVERS) == {"inventory", "orders", "procurement"}
-    assert sum(len(v) for v in m.values()) == len(TOOLS) == 20
+    assert sum(len(v) for v in m.values()) == len(TOOLS) == 22
     by_name = {x.spec.name: x for v in m.values() for x in v}
     po = by_name["propose_purchase_order"].input_schema
     assert set(po["required"]) >= {"supplier", "facility", "need_by_date", "lines", "rationale"}

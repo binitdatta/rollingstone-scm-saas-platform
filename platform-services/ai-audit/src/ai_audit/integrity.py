@@ -50,64 +50,68 @@ def signature(settings: Settings, tenant: str, sequence: int, head: bytes) -> st
     return "hmac-sha256:" + hmac.new(settings.anchor_secret, msg, hashlib.sha256).hexdigest()
 
 
-def _chain(db: Database, tenant: str) -> dict | None:
-    return db.one("SELECT id, head_sequence, head_hash FROM audit_chain WHERE tenant_id = %s AND chain_code = %s", (tenant, CHAIN_CODE))
-
-
 def verify(db: Database, settings: Settings, tenant: str, by: str, actor: dict, corr: str, kind: str = "MANUAL") -> dict:
     """Walk the whole chain; record the check and its issues; publish the result. Returns the check."""
     started = time.monotonic()
-    chain = _chain(db, tenant)
-    if chain is None:
-        raise IntegrityError(409, "NO_EVIDENCE_YET", "No AI evidence has been received for this tenant yet: there is no chain to verify")
     issues: list[tuple[int, str, str]] = []
 
     def issue(seq: int, code: str, detail: str) -> None:
         if len(issues) < MAX_ISSUES:
             issues.append((seq, code, detail[:500]))
 
-    prev_hash, prev_seq, checked, last_seq, last_hash = GENESIS, 0, 0, 0, GENESIS
-    entries: dict[int, bytes] = {}
-    after = 0
-    while True:
-        rows = db.all("SELECT c.sequence_no, c.previous_hash, c.entry_hash, c.event_id, e.id AS eid, e.event_uuid, e.content_hash, e.evidence "
-                      "FROM chain_entry c LEFT JOIN audit_event e ON e.tenant_id = c.tenant_id AND e.id = c.event_id "
-                      "WHERE c.tenant_id = %s AND c.chain_id = %s AND c.sequence_no > %s ORDER BY c.sequence_no LIMIT %s",
-                      (tenant, chain["id"], after, BATCH))
-        if not rows:
-            break
-        for r in rows:
-            seq = r["sequence_no"]
-            checked += 1
-            if seq != prev_seq + 1:
-                issue(seq, "GAP", f"entries {prev_seq + 1} to {seq - 1} are missing")
-            if bytes(r["previous_hash"]) != prev_hash:
-                issue(seq, "BROKEN_LINK", "the entry does not point at the hash of the entry before it")
-            if r["eid"] is None:
-                issue(seq, "EVENT_MISSING", f"the event (id {r['event_id']}) of this entry is gone")
-            else:
-                recomputed = content_hash(r["evidence"])
-                if recomputed != bytes(r["content_hash"]):
-                    issue(seq, "CONTENT_CHANGED", f"event {uuid.UUID(bytes=bytes(r['event_uuid']))}: its evidence no longer matches its hash")
-                if entry_hash(bytes(r["previous_hash"]), bytes(r["content_hash"]), seq, bytes(r["event_uuid"])) != bytes(r["entry_hash"]):
-                    issue(seq, "ENTRY_CHANGED", "the entry's hash does not match what it covers")
-            prev_hash, prev_seq = bytes(r["entry_hash"]), seq
-            entries[seq] = prev_hash
-            last_seq, last_hash = seq, prev_hash
-        after = rows[-1]["sequence_no"]
-    if chain["head_sequence"] != last_seq or bytes(chain["head_hash"]) != last_hash:
-        issue(last_seq, "HEAD_MISMATCH", f"the chain says its head is entry {chain['head_sequence']}, the last entry is {last_seq}")
-    unchained = db.all("SELECT e.event_uuid FROM audit_event e LEFT JOIN chain_entry c ON c.tenant_id = e.tenant_id AND c.event_id = e.id "
-                       "WHERE e.tenant_id = %s AND c.id IS NULL LIMIT 20", (tenant,))
-    for u in unchained:
-        issue(0, "UNCHAINED_EVENT", f"event {uuid.UUID(bytes=bytes(u['event_uuid']))} is in no chain entry")
-    for a in db.all("SELECT sequence_no, anchor_hash, signature_ref FROM chain_anchor WHERE tenant_id = %s AND chain_id = %s ORDER BY sequence_no",
-                    (tenant, chain["id"])):
-        seq = a["sequence_no"]
-        if entries.get(seq) != bytes(a["anchor_hash"]):
-            issue(seq, "ANCHOR_MISMATCH", f"the anchor of entry {seq} does not match the chain")
-        if not hmac.compare_digest(signature(settings, tenant, seq, bytes(a["anchor_hash"])), a["signature_ref"]):
-            issue(seq, "ANCHOR_SIGNATURE", f"the signature of the anchor of entry {seq} is not valid")
+    # Events keep arriving during a check. All reads see one frozen moment, or a new event would look like tampering.
+    with db.tx() as snap:
+        def read(sql: str, args: tuple) -> list[dict]:
+            snap.execute(sql, args)
+            return list(snap.fetchall())
+
+        snap.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ")
+        snap.execute("START TRANSACTION WITH CONSISTENT SNAPSHOT, READ ONLY")
+        chain = next(iter(read("SELECT id, head_sequence, head_hash FROM audit_chain WHERE tenant_id = %s AND chain_code = %s", (tenant, CHAIN_CODE))), None)
+        if chain is None:
+            raise IntegrityError(409, "NO_EVIDENCE_YET", "No AI evidence has been received for this tenant yet: there is no chain to verify")
+        prev_hash, prev_seq, checked, last_seq, last_hash = GENESIS, 0, 0, 0, GENESIS
+        entries: dict[int, bytes] = {}
+        after = 0
+        while True:
+            rows = read("SELECT c.sequence_no, c.previous_hash, c.entry_hash, c.event_id, e.id AS eid, e.event_uuid, e.content_hash, e.evidence "
+                          "FROM chain_entry c LEFT JOIN audit_event e ON e.tenant_id = c.tenant_id AND e.id = c.event_id "
+                          "WHERE c.tenant_id = %s AND c.chain_id = %s AND c.sequence_no > %s ORDER BY c.sequence_no LIMIT %s",
+                          (tenant, chain["id"], after, BATCH))
+            if not rows:
+                break
+            for r in rows:
+                seq = r["sequence_no"]
+                checked += 1
+                if seq != prev_seq + 1:
+                    issue(seq, "GAP", f"entries {prev_seq + 1} to {seq - 1} are missing")
+                if bytes(r["previous_hash"]) != prev_hash:
+                    issue(seq, "BROKEN_LINK", "the entry does not point at the hash of the entry before it")
+                if r["eid"] is None:
+                    issue(seq, "EVENT_MISSING", f"the event (id {r['event_id']}) of this entry is gone")
+                else:
+                    recomputed = content_hash(r["evidence"])
+                    if recomputed != bytes(r["content_hash"]):
+                        issue(seq, "CONTENT_CHANGED", f"event {uuid.UUID(bytes=bytes(r['event_uuid']))}: its evidence no longer matches its hash")
+                    if entry_hash(bytes(r["previous_hash"]), bytes(r["content_hash"]), seq, bytes(r["event_uuid"])) != bytes(r["entry_hash"]):
+                        issue(seq, "ENTRY_CHANGED", "the entry's hash does not match what it covers")
+                prev_hash, prev_seq = bytes(r["entry_hash"]), seq
+                entries[seq] = prev_hash
+                last_seq, last_hash = seq, prev_hash
+            after = rows[-1]["sequence_no"]
+        if chain["head_sequence"] != last_seq or bytes(chain["head_hash"]) != last_hash:
+            issue(last_seq, "HEAD_MISMATCH", f"the chain says its head is entry {chain['head_sequence']}, the last entry is {last_seq}")
+        unchained = read("SELECT e.event_uuid FROM audit_event e LEFT JOIN chain_entry c ON c.tenant_id = e.tenant_id AND c.event_id = e.id "
+                           "WHERE e.tenant_id = %s AND c.id IS NULL LIMIT 20", (tenant,))
+        for u in unchained:
+            issue(0, "UNCHAINED_EVENT", f"event {uuid.UUID(bytes=bytes(u['event_uuid']))} is in no chain entry")
+        for a in read("SELECT sequence_no, anchor_hash, signature_ref FROM chain_anchor WHERE tenant_id = %s AND chain_id = %s ORDER BY sequence_no",
+                        (tenant, chain["id"])):
+            seq = a["sequence_no"]
+            if entries.get(seq) != bytes(a["anchor_hash"]):
+                issue(seq, "ANCHOR_MISMATCH", f"the anchor of entry {seq} does not match the chain")
+            if not hmac.compare_digest(signature(settings, tenant, seq, bytes(a["anchor_hash"])), a["signature_ref"]):
+                issue(seq, "ANCHOR_SIGNATURE", f"the signature of the anchor of entry {seq} is not valid")
     ms = int((time.monotonic() - started) * 1000)
     result = "PASSED" if not issues else "FAILED"
     check_uuid = uuid.uuid4()

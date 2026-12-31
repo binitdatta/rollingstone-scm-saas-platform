@@ -245,6 +245,11 @@ seeded = [
         [st(200), J, eq("j.ownerCode", None), ok("j.byOwner.some(o => o.ownerCode === 'ACME-US')", "ACME-US is one of them"),
          ok("Math.abs(j.byOwner.reduce((a, o) => a + Number(o.allocatable), 0) - Number(j.allocatable)) < 0.001", "the owners add up to the total"),
          ok("Math.abs(j.byStatus.reduce((a, x) => a + Number(x.onHand), 0) - Number(j.onHand)) < 0.001", "the statuses add up to the total")]),
+    req("Where an item is in stock, facility by facility", "GET", "/api/v1/availability/by-facility?owner=ACME-US&item=COLA-330-CAN", "tOrders", None,
+        [st(200), J, ok('j.facilities.some(f => f.facilityCode === "DC-CHI" && Number(f.onHand) >= Number(f.allocatable))', "DC-CHI is in the list"),
+         ok('j.facilities.every((f, i, a) => i === 0 || Number(a[i - 1].allocatable) >= Number(f.allocatable))', "the most first")]),
+    req("An item nobody has: an empty list", "GET", "/api/v1/availability/by-facility?item=NO-SUCH-ITEM", "tOrders", None, [st(200), J, num("j.facilities.length", 0)]),
+    neg("stock by facility of an unknown owner", "GET", "/api/v1/availability/by-facility?owner=NO-SUCH&item=COLA-330-CAN", "tOrders", 422, "UNKNOWN_OWNER"),
     neg("availability of an unknown owner is still an error", "GET", "/api/v1/availability?facility=DC-CHI&owner=NO-SUCH&item=COLA-330-CAN", "tOrders", 422, "UNKNOWN_OWNER"),
     req("Lot L-COLA-2611 (setup record)", "GET", "/api/v1/lots?q=L-COLA-2611", "tAssoc", None,
         [st(200), J, num("j.content.length", 1), setv("colaLotId", "j.content[0].id")]),
@@ -708,11 +713,17 @@ audit = [
          "pm.test('InventoryTemplateApplied recorded', () => pm.expect(types).to.include('InventoryTemplateApplied'));"], base="{{auditUrl}}"),
 ]
 
+clean_up = [
+    req("Read {0} (its ETag)".format(STATUS), "GET", "/api/v1/stock-statuses/" + STATUS, "tCtl", None, [st(200), setv("retireEtag", 'pm.response.headers.get("ETag")')]),
+    req("Clean up: retire " + STATUS + ", nobody should find it in a list to choose from", "POST", "/api/v1/stock-statuses/" + STATUS + "/deactivate", "tCtl",
+        {"comment": "Retired: made by an automated test"}, [st(200), J, ok('j.status !== "ACTIVE"', "no longer active")], ifmatch="{{retireEtag}}"),
+]
+
 folders = [("0 Tokens", tokens), ("1 Tenant scope & roles", scope), ("2 Read models (seeded stock)", seeded),
            ("3 Setup: statuses, owners, lots, pallets", setup), ("4 Receiving (DC-NJ)", receiving), ("5 Movements and pallets", movements),
            ("6 Allocation, issue, release", allocs), ("7 Holds and status changes", quality), ("8 Adjustments (four eyes)", adjust),
            ("9 Reversal, snapshot, reconciliation", control), ("10 Recall", recall), ("11 Count, and clean up DC-NJ", count),
-           ("12 Platform template", template), ("13 Audit evidence", audit)]
+           ("12 Platform template", template), ("13 Audit evidence", audit), ("14 Clean up", clean_up)]
 
 coll = {"info": {"name": "inventory-service",
                  "description": "Rollingstone SCM inventory: tenant scope and roles; the seeded stock (opening transactions, where is it, serials, ATP, lot trace, pallets); "

@@ -28,7 +28,7 @@
                         <li><a class="dropdown-item" href="{{ ui['mcp-gateway'] }}" target="_blank" rel="noopener"><i class="bi bi-plug"></i>MCP gateway (tools)</a></li>
                         <li><a class="dropdown-item" href="{{ ui['approval-inbox'] }}" target="_blank" rel="noopener"><i class="bi bi-inboxes"></i>Approval inbox</a></li>
                         <li><hr class="dropdown-divider"></li>
-                        <li><a class="dropdown-item" href="{{ ui['platform'] }}" target="_blank" rel="noopener"><i class="bi bi-boxes"></i>Platform management (tenants)</a></li>
+                        {% if actor and actor.has_any(['platform-admin', 'platform-support', 'tenant-admin', 'tenant-viewer']) %}<li><a class="dropdown-item" href="{{ ui['platform'] }}" target="_blank" rel="noopener"><i class="bi bi-boxes"></i>Platform management (tenants)</a></li>{% endif %}
                         <li><a class="dropdown-item" href="{{ ui['audit'] }}" target="_blank" rel="noopener"><i class="bi bi-journal-check"></i>Audit (AI events)</a></li>
                     </ul>
                 </li>
@@ -36,7 +36,7 @@
             </ul>
             {% endif %}
             <div class="ms-auto d-flex align-items-center gap-2">
-                <span class="scm-status scm-status-{{ 'LIVE' if settings.live else 'SIMULATED' }}" title="Provider mode">{{ 'Claude API (live)' if settings.live else 'Simulated Claude' }}</span>
+                <span class="scm-status scm-status-{{ 'LIVE' if settings.live else 'SIMULATED' }}" title="{{ 'Answers come from the Claude API and cost money' if settings.live else 'Answers come from a stand-in, no cost' }}">{{ 'Live' if settings.live else 'Simulated' }}</span>
                 {% if not actor %}
                 <a class="btn btn-sm tc-nav-btn" href="/oauth2/authorization/keycloak"><i class="bi bi-box-arrow-in-right me-1"></i>Sign in with Keycloak</a>
                 {% else %}

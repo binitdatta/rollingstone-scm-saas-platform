@@ -165,7 +165,7 @@ def poll(name, path, token, cond, tests=(), base="{{baseUrl}}", tries=20):
 
 
 R = "{{runId}}"
-A, B, C, D, E = ("SO-" + R + "-" + x for x in "ABCDE")
+A, B, C, D, E, G = ("SO-" + R + "-" + x for x in "ABCDEG")
 CH = "CH" + R
 ORD = "/api/v1/orders"
 INV = "{{inventoryUrl}}"
@@ -355,6 +355,15 @@ backorders = [
     post("Ask inventory again: still nothing more", ORD + "/" + B + "/reallocate", "tOrders",
          tests=[num("j.reallocated", 1), num(LINE0 + ".backorderedQty", 5, "still 5 backordered"),
                 ok(LINE0 + '.reservations.some(r => r.status === "NOT_AVAILABLE")', "the new reservation: NOT_AVAILABLE")]),
+    neg("stock expected: not in the past", "POST", ORD + "/" + B + "/expected-supply", "tOrders", 422, "DATE_IN_THE_PAST", {"expectedOn": "2020-01-01"}),
+    neg("stock expected: a day is needed", "POST", ORD + "/" + B + "/expected-supply", "tOrders", 400, "VALIDATION_FAILED", {}),
+    neg("an agent cannot set the expected day", "POST", ORD + "/" + B + "/expected-supply", "tAgent", 403, "MANAGE_ROLE_REQUIRED", {"expectedOn": "2099-01-31"}),
+    post("Stock is expected on 2099-01-31", ORD + "/" + B + "/expected-supply", "tOrders", {"expectedOn": "2099-01-31", "comment": "supplier confirmed"},
+         tests=[ok(LINE0 + '.backorders.some(b => b.status === "OPEN" && String(b.expectedSupplyAt).startsWith("2099-01-31"))', "the day is on the backorder")]),
+    req("Backorders list shows the day", "GET", "/api/v1/backorders?size=100", "tOrders", None,
+        [st(200), J, ok('j.content.some(b => b.orderNumber === "' + B + '" && String(b.expectedSupplyAt).startsWith("2099-01-31"))', "2099-01-31 on " + B)]),
+    neg("no such facility to reserve at", "POST", ORD + "/" + B + "/reallocate", "tOrders", 422, "INVALID_REFERENCE", {"shipFromFacilityCode": "DC-NOWHERE"}),
+    neg("line 9 is not short", "POST", ORD + "/" + B + "/reallocate", "tOrders", 422, "NOTHING_BACKORDERED", {"lineNumbers": [9]}),
     neg("cancel more than is open", "POST", ORD + "/" + B + "/cancel-line", "tOrders", 422, "CANCEL_MORE_THAN_OPEN",
         '{"lineNumber": 1, "quantity": 99999, "reasonCode": "CUSTOMER_REQUEST"}', idem="om-b-c0-" + R),
     post("Cancel the 5 backordered cloths (nothing to give back)", ORD + "/" + B + "/cancel-line", "tOrders",
@@ -397,6 +406,27 @@ credit = [
         [st(200), J, num("j.released", 24), num("j.open", 0)], base=INV),
 ]
 
+# ----------------------------------------------------------------------------------------------- 6b another warehouse
+other = [
+    req("DC-NJ has no COLA-330-CAN, DC-CHI has", "GET", "/api/v1/availability/by-facility?owner=ACME-US&item=COLA-330-CAN", "tInv", None,
+        [st(200), J, ok('j.facilities[0].facilityCode === "DC-CHI" && Number(j.facilities[0].allocatable) > 100', "DC-CHI has the most"),
+         ok('!j.facilities.some(f => f.facilityCode === "DC-NJ" && Number(f.allocatable) > 0)', "none at DC-NJ")], base=INV),
+    req("Agent takes " + G + ": 2 cases from DC-NJ", "POST", ORD, "tAgent",
+        order(G, "MW-100045", [line("COLA-330-CAN", 2, "CS24", 14.40)], deliveryGroups=[{"groupNumber": 1, "shipFromFacilityCode": "DC-NJ"}]),
+        [st(201), J, eq("j.deliveryGroups[0].shipFromFacilityCode", "DC-NJ")], idem="om-g1-" + R),
+    post("Place " + G, ORD + "/" + G + "/place", "tAgent"),
+    poll("DC-NJ has nothing: all of it is backordered", ORD + "/" + G, "tAgent", 'j.status === "BACKORDERED"', [num(LINE0 + ".backorderedQty", 2)]),
+    post("Reserve it at DC-CHI instead", ORD + "/" + G + "/reallocate", "tOrders", {"shipFromFacilityCode": "DC-CHI", "lineNumbers": [1], "comment": "DC-CHI has it"},
+         tests=[ok('j.deliveryGroups.some(g => g.shipFromFacilityCode === "DC-CHI")', "a delivery group at DC-CHI")]),
+    poll("Reserved at DC-CHI", ORD + "/" + G, "tOrders", 'j.status === "ALLOCATED"',
+         [num(LINE0 + ".backorderedQty", 0), ok(LINE0 + '.reservations.some(r => r.facilityCode === "DC-CHI" && Number(r.reserved) === 48)', "48 EA reserved at DC-CHI")]),
+    neg("nothing is short any more", "POST", ORD + "/" + G + "/reallocate", "tOrders", 422, "NOTHING_BACKORDERED", {"shipFromFacilityCode": "DC-CHI"}),
+    neg("nothing to wait for any more", "POST", ORD + "/" + G + "/expected-supply", "tOrders", 422, "NOTHING_BACKORDERED", {"expectedOn": "2099-01-31"}),
+    post("Order manager cancels " + G, ORD + "/" + G + "/cancel", "tOrders", {"reasonCode": "CUSTOMER_REQUEST", "comment": "test order"}),
+    poll("Cancelled; DC-CHI has its 48 EA back", ORD + "/" + G, "tOrders", 'j.status === "CANCELLED" && j.commandSummary.PENDING === 0',
+         [ok('j.inventoryCommands.some(c => c.commandType === "RELEASE" && c.status === "CONFIRMED" && Number(c.result) === 48)', "RELEASE 48 confirmed")]),
+]
+
 # ----------------------------------------------------------------------------------------------- 7 credit under review, drafts cancelled
 not_ready = [
     req("Agent drafts " + D + " for SD61-0001 (credit still under REVIEW in customer-master)", "POST", ORD, "tAgent",
@@ -420,7 +450,7 @@ lists = [
     req("Failed inventory commands (the order manager's work list)", "GET", "/api/v1/inventory-commands/failed", "tOrders", None, [st(200), J]),
     neg("nothing to resend on " + C, "POST", ORD + "/" + C + "/resend", "tOrders", 409, "NOTHING_TO_RESEND"),
     req("Orders of this run by status", "GET", ORD + "?q=SO-" + R + "&size=50", "tViewer", None,
-        [st(200), J, num("j.totalElements", 5), ok('j.content.some(o => o.orderNumber === "' + A + '" && ["RELEASED","PARTIALLY_SHIPPED","SHIPPED"].includes(o.status))',
+        [st(200), J, num("j.totalElements", 6), ok('j.content.some(o => o.orderNumber === "' + A + '" && ["RELEASED","PARTIALLY_SHIPPED","SHIPPED"].includes(o.status))',
                                                     A + " with the warehouse")]),
     neg("unknown status filter", "GET", ORD + "?status=LOST", "tViewer", 400, "INVALID_FILTER"),
     req("Dashboard after the run", "GET", "/api/v1/dashboard", "tOrders", None, [st(200), J, ok("j.fulfillmentOrders.RELEASED + j.fulfillmentOrders.SHIPPED >= 1", "fulfillment orders with the warehouse")]),
@@ -428,7 +458,7 @@ lists = [
 
 # ----------------------------------------------------------------------------------------------- 9 audit
 WANTED = ["OrderCreated", "OrderChanged", "OrderPlaced", "OrderStatusChanged", "OrderHoldPlaced", "OrderHoldReleased", "FulfillmentReleased",
-          "InventoryCommandConfirmed", "BackordersReallocated", "OrderLineCancelled", "OrderCancellationRequested",
+          "InventoryCommandConfirmed", "BackordersReallocated", "BackordersExpected", "OrderLineCancelled", "OrderCancellationRequested",
           "OrderCancelled"]
 audit = [
     req("Order events are audit evidence (polls audit-service)", "GET",
@@ -447,15 +477,21 @@ audit = [
         base="{{auditUrl}}"),
 ]
 
+clean_up = [
+    req("Read {0} (its ETag)".format(CH), "GET", "/api/v1/sales-channels/" + CH, "tSteward", None, [st(200), setv("retireEtag", 'pm.response.headers.get("ETag")')]),
+    req("Clean up: retire " + CH + ", nobody should find it in a list to choose from", "POST", "/api/v1/sales-channels/" + CH + "/deactivate", "tSteward",
+        {"comment": "Retired: made by an automated test"}, [st(200), J, ok('j.status !== "ACTIVE"', "no longer active")], ifmatch="{{retireEtag}}"),
+]
+
 folders = [("0 Tokens", tokens), ("1 Tenant scope & roles", scope), ("2 Sales channels", channels), ("3 Drafts", drafts),
-           ("4 Place, hold, release", place_ship), ("5 Backorders and cancellation", backorders), ("6 Credit hold", credit),
-           ("7 Credit review, draft cancel", not_ready), ("8 Lists", lists), ("9 Audit evidence", audit)]
+           ("4 Place, hold, release", place_ship), ("5 Backorders and cancellation", backorders), ("6 Another warehouse", other), ("6b Credit hold", credit),
+           ("7 Credit review, draft cancel", not_ready), ("8 Lists", lists), ("9 Audit evidence", audit), ("10 Clean up", clean_up)]
 
 coll = {"info": {"name": "order-management-service",
                  "description": "Rollingstone SCM order management: tenant scope and roles; sales channels (four eyes); drafts checked against the "
                                 "channel, customer-master, enterprise, reference and item (units), idempotent, ETag-guarded; placing with customer "
                                 "readiness, inventory reservations in base units through the command log, holds, release to the warehouse "
-                                "(hand-off to warehouse-outbound, resend); backorders, reallocation and cancellation giving stock back; "
+                                "(hand-off to warehouse-outbound, resend); backorders, reallocation (also at another warehouse), the day stock is expected, and cancellation giving stock back; "
                                 "a credit hold from customer-master; an account that cannot order; audit evidence. Run with "
                                 "tools/api-testing/run-order-management-service.sh (secrets from infrastructure/.env).",
                  "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"},

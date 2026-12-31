@@ -73,6 +73,12 @@ def build_servers(gw: Gateway, settings: Settings, verifier: McpTokenVerifier) -
         return await gw.read(ctx, "inventory", "get_item_availability", {"facility": facility, "owner": owner, "item": item},
                              "/api/v1/availability", {"facility": facility, "owner": owner, "item": item})
 
+    @tool("inventory", "find_stock_by_facility")
+    async def find_stock_by_facility(item: Annotated[Code, Field(description="Item code")], ctx: Context,
+                                     owner: Code | None = opt("Stock owner: the legal entity of the order")) -> dict[str, Any]:
+        p = {"item": item, "owner": owner}
+        return await gw.read(ctx, "inventory", "find_stock_by_facility", p, "/api/v1/availability/by-facility", p)
+
     @tool("inventory", "list_stock_balances")
     async def list_stock_balances(ctx: Context, facility: Code | None = opt("Facility code"), owner: Code | None = opt("Owner code"),
                                   item: Code | None = opt("Item code"), location: Code | None = opt("Location code"),
@@ -313,6 +319,67 @@ def build_servers(gw: Gateway, settings: Settings, verifier: McpTokenVerifier) -
                             rationale=rationale)
 
         return await gw.propose(ctx, "orders", "propose_order_hold", args, request_key, ground)
+
+    @tool("orders", "propose_backorder_plan")
+    async def propose_backorder_plan(order_number: Annotated[Code, Field(description="Sales order number")],
+                                     plan: Annotated[Literal["RESERVE_AGAIN", "OTHER_WAREHOUSE", "SHIP_PART", "WAIT"], Field(description="What to do")],
+                                     rationale: Rationale, ctx: Context,
+                                     facility: Code | None = opt("OTHER_WAREHOUSE only: the facility that has the stock"),
+                                     lines: Annotated[list[int] | None, Field(max_length=200, description="RESERVE_AGAIN and OTHER_WAREHOUSE: only these "
+                                                                              "order lines; leave out for all short lines")] = None,
+                                     expected_on: dt.date | None = opt("WAIT only: the day the stock is expected, YYYY-MM-DD"),
+                                     request_key: RequestKey = None) -> dict[str, Any]:
+        args = {"order_number": order_number, "plan": plan, "facility": facility, "lines": lines, "expected_on": expected_on and expected_on.isoformat(),
+                "rationale": rationale, "request_key": request_key}
+
+        async def ground(g: Gateway, call: Call) -> Proposal:
+            if (plan == "OTHER_WAREHOUSE") != (facility is not None):
+                raise ToolError("Give facility with OTHER_WAREHOUSE, and only then")
+            if (plan == "WAIT") != (expected_on is not None):
+                raise ToolError("Give expected_on with WAIT, and only then")
+            if lines is not None and plan not in ("RESERVE_AGAIN", "OTHER_WAREHOUSE"):
+                raise ToolError("lines goes with RESERVE_AGAIN and OTHER_WAREHOUSE only")
+            if expected_on and expected_on < dt.datetime.now(dt.timezone.utc).date():
+                raise ToolError(f"expected_on {expected_on.isoformat()} is in the past")
+            path = "/api/v1/orders/" + quote(order_number, safe="")
+            r = await g.fetch(call, path)
+            if r.status == 404:
+                raise ToolError(f"There is no sales order {order_number}")
+            if not r.ok:
+                raise ToolError(f"order-management-service answered {r.status} when checking the order: {r.problem()}")
+            o = r.body or {}
+            if o.get("status") in ("DRAFT", "SHIPPED", "CLOSED", "CANCELLED"):
+                raise ToolError(f"Sales order {order_number} is {o['status']}: nothing waits for stock")
+            short = {x["lineNumber"]: x for x in o.get("lines") or [] if float(x.get("backorderedQty") or 0) > 0}
+            if not short:
+                raise ToolError(f"Sales order {order_number} has no open backorders")
+            if lines is not None and (not lines or set(lines) - set(short)):
+                raise ToolError(f"Only lines {sorted(short)} of {order_number} are short")
+            chosen = [short[n] for n in sorted(set(lines or short))]
+            what = ", ".join(f"{float(x['backorderedQty']):g} {x.get('uomCode')} {x.get('itemCode')}" for x in chosen[:4]) + (f" and {len(chosen) - 4} more" if len(chosen) > 4 else "")
+            free = {x["lineNumber"]: float(x.get("allocatedQty") or 0) - float(x.get("releasedQty") or 0) for x in o.get("lines") or []}
+            ready = ", ".join(f"{free[x['lineNumber']]:g} {x.get('uomCode')} {x.get('itemCode')}" for x in o.get("lines") or [] if free[x["lineNumber"]] > 0)
+            if plan == "SHIP_PART":
+                if not ready:
+                    raise ToolError(f"{order_number} has no reserved stock that is not already with the warehouse, so there is no part to ship")
+                if o.get("onHold"):
+                    raise ToolError(f"{order_number} is on hold, so nothing can go to the warehouse until a person lifts the hold")
+                body, step, summary = {"comment": "Part first, the rest waits for stock"}, "release", f"Send the reserved part of sales order {order_number} to the warehouse: {ready}. Still waiting: {what}"
+            elif plan == "WAIT":
+                body, step = {"expectedOn": expected_on.isoformat()}, "expected-supply"
+                summary = f"Let sales order {order_number} wait for stock until {expected_on.isoformat()}: {what}"
+            else:
+                body, step = {"lineNumbers": sorted(set(lines)) if lines else None, "shipFromFacilityCode": facility}, "reallocate"
+                summary = f"Reserve {what} for sales order {order_number} " + (f"at {facility}, which ships it by itself" if facility else "again at the warehouse it ships from")
+            units = sum(float(x["backorderedQty"]) * float(x.get("baseUnitsPerUom") or 1) for x in chosen)
+            return Proposal(summary=summary,
+                            payload={"orderNumber": order_number, "orderStatusSeen": o.get("status"), "plan": plan, "facility": facility,
+                                     "expectedOn": expected_on and expected_on.isoformat(), "shortBaseUnits": units,
+                                     "lines": [{"line": x["lineNumber"], "item": x.get("itemCode"), "short": x["backorderedQty"], "uom": x.get("uomCode")} for x in chosen],
+                                     "intendedCall": {"method": "POST", "path": f"{path}/{step}", "body": {k: v for k, v in body.items() if v is not None}}},
+                            rationale=rationale)
+
+        return await gw.propose(ctx, "orders", "propose_backorder_plan", args, request_key, ground)
 
     # ---------------------------------------------------------------- procurement
     @tool("procurement", "get_purchase_order")

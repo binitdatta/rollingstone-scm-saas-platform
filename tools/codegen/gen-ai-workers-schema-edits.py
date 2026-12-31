@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""Schema edits for the databases of ai-workers: scm_ai_inventory_db (Kai) and scm_ai_procurement_db (Riley).
+"""Schema edits for the databases of ai-workers: scm_ai_inventory_db (Kai), scm_ai_procurement_db (Riley) and
+scm_ai_fulfillment_db (Morgan).
 
-The case tables are the same in both. What the supplied scripts need for the design the user approved (find count differences and mismatches with
+The case tables are the same in all. What the supplied scripts need for the design the user approved (find count differences and mismatches with
 other systems, open one case each, let Kai judge it, a person decides, follow it to the result):
 
   agent_objective   what the worker watches: switched on or off, how often, how many tasks a day, the smallest difference,
@@ -22,6 +23,10 @@ Riley's database also gets:
                     stock position the last look found.
   purchase_need     one shortage of a level, from the look that found it until stock and orders cover it again. It has a number of
                     its own because the same item runs short again and again, and each time is one case.
+Morgan's database also gets:
+  order_shortage    NEW: one shortage of a sales order, from the look that found it until something changed after its case. It has a
+                    number of its own because an order can run short again, and each time is one case.
+order_observation, sla_risk, sourcing_option and the tables after them stay as supplied and are not used yet.
 supplier_offer, purchase_option, po_risk, expedite_option, purchase_recommendation and po_outcome stay as supplied and are not
 used yet: what Riley compared is kept word for word in case_evidence.
 
@@ -145,12 +150,41 @@ def procurement(s):
     return s[:m.start()] + level + s[m.start():]
 
 
-for db, who, more in (('scm_ai_inventory_db', 'inventory controller', None), ('scm_ai_procurement_db', 'buyer', procurement)):
+def fulfillment(s):
+    return s.rstrip('\n') + """
+
+CREATE TABLE `order_shortage` (
+  tenant_id VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `order_number` VARCHAR(100) NOT NULL,
+  `open_key` VARCHAR(100) NULL,
+  `short_qty` DECIMAL(19,6) NOT NULL,
+  `found_at` DATETIME(6) NOT NULL,
+  `ended_at` DATETIME(6) NULL,
+  `end_reason` VARCHAR(64) NULL,
+  lifecycle_status ENUM('ACTIVE','INACTIVE','DRAFT','ARCHIVED') NOT NULL DEFAULT 'ACTIVE',
+  row_version BIGINT UNSIGNED NOT NULL DEFAULT 0,
+  created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+  created_by VARCHAR(255) NOT NULL,
+  updated_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6) ON UPDATE CURRENT_TIMESTAMP(6),
+  updated_by VARCHAR(255) NOT NULL,
+  PRIMARY KEY (tenant_id, id),
+  UNIQUE KEY (id),
+  UNIQUE KEY uq_shortage_open (tenant_id, `open_key`),
+  KEY ix_shortage_order (tenant_id, `order_number`),
+  FOREIGN KEY (tenant_id) REFERENCES tenant_registry(tenant_id),
+  CHECK (short_qty > 0)
+) ENGINE=InnoDB;
+"""
+
+
+for db, who, more in (('scm_ai_inventory_db', 'inventory controller', None), ('scm_ai_procurement_db', 'buyer', procurement),
+                      ('scm_ai_fulfillment_db', 'order desk', fulfillment)):
     s = open(P + db + '.sql').read()
     if 'uq_case_subject' in s:
         print(db, 'already edited')
         continue
-    s = cases('-- Edited 2026-12-29 for ai-workers (tools/codegen/gen-ai-workers-schema-edits.py): cases of the AI %s.\n' % who + s)
+    s = cases('-- Edited for ai-workers (tools/codegen/gen-ai-workers-schema-edits.py): cases of the AI %s.\n' % who + s)
     if more:
         s = more(s)
     open(P + db + '.sql', 'w').write(s)
