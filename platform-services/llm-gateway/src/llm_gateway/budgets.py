@@ -145,17 +145,17 @@ def open_period(cur, tenant_id: str, scope_id: int, kind: str, at: datetime, loc
     """The scope's current DAY or MONTH period (created on first use), locked FOR UPDATE, following the newest policy."""
     pol = _policy(cur, tenant_id, scope_id, kind)
     start, end = period_bounds(kind, at)
-    cur.execute("SELECT bp.id, bp.policy_id, bp.reserved_amount, bp.committed_amount, bp.limit_amount, bp.starts_at, bp.ends_at FROM budget_period bp "
-                "JOIN budget_policy p ON p.tenant_id=bp.tenant_id AND p.id=bp.policy_id "
-                "WHERE bp.tenant_id=%s AND p.scope_id=%s AND p.period_type=%s AND bp.starts_at=%s" + (" FOR UPDATE" if lock else ""),
-                (tenant_id, scope_id, kind, start))
+    find = ("SELECT bp.id, bp.policy_id, bp.reserved_amount, bp.committed_amount, bp.limit_amount, bp.starts_at, bp.ends_at FROM budget_period bp "
+            "JOIN budget_policy p ON p.tenant_id=bp.tenant_id AND p.id=bp.policy_id "
+            "WHERE bp.tenant_id=%s AND p.scope_id=%s AND p.period_type=%s AND bp.starts_at=%s" + (" FOR UPDATE" if lock else ""))
+    cur.execute(find, (tenant_id, scope_id, kind, start))
     per = cur.fetchone()
-    if per is None:
-        cur.execute("INSERT INTO budget_period (tenant_id, policy_id, starts_at, ends_at, reserved_amount, committed_amount, limit_amount, "
+    if per is None:             # the first call of the day; another one may be first in the same moment
+        cur.execute("INSERT IGNORE INTO budget_period (tenant_id, policy_id, starts_at, ends_at, reserved_amount, committed_amount, limit_amount, "
                     "created_by, updated_by) VALUES (%s,%s,%s,%s,0,0,%s,%s,%s)", (tenant_id, pol["id"], start, end, pol["limit_amount"], SYSTEM, SYSTEM))
-        per = {"id": cur.lastrowid, "policy_id": pol["id"], "reserved_amount": Decimal(0), "committed_amount": Decimal(0),
-               "limit_amount": Decimal(pol["limit_amount"]), "starts_at": start, "ends_at": end}
-    elif per["policy_id"] != pol["id"]:
+        cur.execute(find, (tenant_id, scope_id, kind, start))
+        per = cur.fetchone()
+    if per["policy_id"] != pol["id"]:
         cur.execute("UPDATE budget_period SET policy_id=%s, limit_amount=%s, row_version=row_version+1, updated_by=%s WHERE tenant_id=%s AND id=%s",
                     (pol["id"], pol["limit_amount"], SYSTEM, tenant_id, per["id"]))
         per["policy_id"], per["limit_amount"] = pol["id"], Decimal(pol["limit_amount"])

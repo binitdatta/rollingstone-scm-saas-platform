@@ -197,10 +197,10 @@ door = [
     req("Me (procurement buyer): may give the AI Buyer tasks, no one else", "GET", "/api/v1/me", "buyer", None,
         [st(200), J, eq("j.mayGiveTasksTo", ["buyer"]), eq("j.canGovern", False), eq("j.tenantId", ACME)]),
     req("Me (operator): may give every ACME employee tasks", "GET", "/api/v1/me", "op", None,
-        [st(200), J, eq("j.mayGiveTasksTo", ["buyer", "order-desk", "inventory-controller"])]),
+        [st(200), J, eq("j.mayGiveTasksTo", ["buyer", "order-desk", "inventory-controller", "wave-planner"])]),
     req("AI employees of ACME", "GET", "/api/v1/agents", "viewer", None,
-        [st(200), J, eq("j.map(a => a.code)", ["buyer", "order-desk", "inventory-controller"]),
-         eq("j.map(a => a.clientId)", ["scm-agent-acme-buyer", "scm-agent-acme-order-desk", "scm-agent-acme-inventory-controller"]),
+        [st(200), J, eq("j.map(a => a.code)", ["buyer", "order-desk", "inventory-controller", "wave-planner"]),
+         eq("j.map(a => a.clientId)", ["scm-agent-acme-buyer", "scm-agent-acme-order-desk", "scm-agent-acme-inventory-controller", "scm-agent-acme-wave-planner"]),
          ok("j.every(a => a.status === 'ACTIVE' || a.status === 'PAUSED')", "statuses"), eq("j.find(a => a.code === 'buyer').name", "Riley"),
          ok("j.find(a => a.code === 'buyer').tools.some(t => t.name === 'propose_purchase_order' && t.proposal)", "the buyer may propose purchase orders"),
          eq("j.find(a => a.code === 'buyer').colleagues", ["inventory-controller"]), eq("j.every(a => a.mayGiveTasks === false)", True, "a viewer gives no tasks")]),
@@ -211,7 +211,7 @@ door = [
     neg("unknown employee", "GET", "/api/v1/agents/nobody", "viewer", 404, "AGENT_NOT_FOUND"),
     req("GLOBEX has its own buyer only", "GET", "/api/v1/agents", "gxOp", None,
         [st(200), J, eq("j.map(a => a.clientId)", ["scm-agent-globex-buyer"])]),
-    req("Platform support reads ACME's employees with X-Tenant-Id", "GET", "/api/v1/agents", "pSupport", None, [st(200), J, eq("j.length", 3)], tenant=ACME),
+    req("Platform support reads ACME's employees with X-Tenant-Id", "GET", "/api/v1/agents", "pSupport", None, [st(200), J, eq("j.length", 4)], tenant=ACME),
 ]
 
 identity = [
@@ -219,7 +219,7 @@ identity = [
 ] + [req(f"{code}: Keycloak gives it both gateway audiences, ai-agent and its tenant", "POST", f"/api/v1/agents/{code}/identity-check", "gov", None,
          [st(200), J, eq("j.status", "HEALTHY"), eq("j.problems", []), ok("j.claims.aud.includes('scm-llm-gateway') && j.claims.aud.includes('scm-mcp-gateway')", "both audiences"),
           ok("j.claims.roles.includes('ai-agent')", "ai-agent"), eq("j.claims.tenant_id", ACME)])
-     for code in ("buyer", "order-desk", "inventory-controller")]
+     for code in ("buyer", "order-desk", "inventory-controller", "wave-planner")]
 
 # ----------------------------------------------------------------------------------------------- 2 a task with a tool
 tool_run = [
@@ -342,7 +342,7 @@ governance = [
     neg("bad status filter", "GET", "/api/v1/runs?status=NOPE", "viewer", 400, "VALIDATION_FAILED"),
     neg("page size too large", "GET", "/api/v1/runs?size=1000", "viewer", 400, "VALIDATION_FAILED"),
     req("Overview", "GET", "/api/v1/overview", "viewer", None,
-        [st(200), J, eq("j.agents.length", 3), ok("j.recent.length > 0", "recent runs"), ok("j.statuses24h.COMPLETED >= 1", "completed today")]),
+        [st(200), J, eq("j.agents.length", 4), ok("j.recent.length > 0", "recent runs"), ok("j.statuses24h.COMPLETED >= 1", "completed today")]),
     req("Platform support reads ACME's runs", "GET", "/api/v1/runs?size=1", "pSupport", None, [st(200), J, ok("j.totalElements >= 1", "rows")], tenant=ACME),
     req("Correlation id is echoed", "GET", "/api/v1/me", "viewer", None,
         ['pm.test("X-Correlation-Id echoed", () => pm.expect(pm.response.headers.get("X-Correlation-Id")).to.eql("nm-echo"));'], headers={"X-Correlation-Id": "nm-echo"}),

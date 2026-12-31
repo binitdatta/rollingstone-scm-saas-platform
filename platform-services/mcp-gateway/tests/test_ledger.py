@@ -603,8 +603,46 @@ async def test_tenant_lifecycle_from_platform_events(env):
     new = str(uuid.uuid4())
     assert apply_platform_event(db, s, m, platform_event("TenantCreated", new, "INITECH", "PROVISIONING", 1)) == "ignored: tenant not live yet"
     assert apply_platform_event(db, s, m, platform_event("TenantActivated", new, "INITECH", "ACTIVE", 2)) == "INITECH: None -> ACTIVE"
-    assert {x["serverCode"] for x in env["q"].servers(new)} == {"inventory", "orders", "procurement"}
+    assert {x["serverCode"] for x in env["q"].servers(new)} == {"inventory", "orders", "procurement", "warehouse"}
     assert env["q"].grants(new)["totalElements"] == 0
     assert apply_platform_event(db, s, m, "not json") == "ignored: not JSON"
     assert apply_platform_event(db, s, m, json.dumps({"eventId": str(uuid.uuid4()), "eventType": "UserCreated", "aggregateType": "User"})).startswith("ignored")
     assert apply_platform_event(db, s, m, platform_event("TenantDecommissioned", new, "INITECH", "DECOMMISSIONED", 9)) == "INITECH: ACTIVE -> OFFBOARDED"
+
+
+# ---------------------------------------------------------------------------------------------- waves
+
+async def test_a_wave_is_proposed_only_with_orders_that_can_go(env):
+    agent("scm-agent-acme-wave-planner")
+    row = {"orderNumber": "SO-1", "priority": 50, "shipBy": None, "lines": 2, "units": 12, "blocked": None}
+    rows = [dict(row, outboundNumber="OB-1", shipBy="2027-01-02T10:00:00Z"), dict(row, outboundNumber="OB-2", lines=5), dict(row, outboundNumber="OB-3", blocked="on hold: QA"),
+            dict(row, outboundNumber="OB-4")]
+    env["down"].routes["/api/v1/waves/candidates"] = [(200, {"facilityCode": "DC-1", "orders": rows, "limits": {"maxOrders": 50, "maxOrderLines": 500},
+                                                             "templates": [{"code": "SMALL", "maxOrders": 2, "maxOrderLines": 6}]})]
+    base = {"facility": "DC-1", "rationale": "Both leave today and the pickers have little to do"}
+
+    async def wave(*orders, **more):
+        return await call(env, "warehouse", "propose_wave", dict(base, orders=list(orders), **more))
+
+    for orders, more, text in ((("OB-9",), {}, "Not waiting at DC-1: OB-9"), (("OB-1", "OB-3"), {}, "on hold: QA"), (("OB-1",), {"template": "NOPE"}, "no active wave template"),
+                               (("OB-1", "OB-2"), {"template": "SMALL"}, "2 orders with 7 lines; the most is 2 orders and 6 lines")):
+        with pytest.raises(ToolError, match=text):
+            await wave(*orders, **more)
+    r = await wave("OB-1", "OB-2", "OB-1")                                      # named twice: in the wave once
+    p = env["q"].proposal(ACME, r["proposalId"])
+    assert p["payload"]["orderCount"] == 2 and p["payload"]["leftWaiting"] == 1
+    assert p["payload"]["intendedCall"] == {"method": "POST", "path": "/api/v1/waves/release",
+                                            "body": {"facilityCode": "DC-1", "outboundNumbers": ["OB-1", "OB-2"], "comment": "Proposed by the AI wave planner"}}
+    assert "Release 2 orders at DC-1 to picking as one wave: 7 lines, 24 units" in p["summary"]
+    assert all(x.method == "GET" for x in env["down"].seen if "/waves" in x.url.path)
+
+
+async def test_only_the_wave_planner_may_propose_a_wave(env):
+    agent("scm-agent-acme-buyer")
+    with pytest.raises(ToolError):
+        await call(env, "warehouse", "propose_wave", {"facility": "DC-1", "orders": ["OB-1"], "rationale": "The buyer has no grant for this"})
+
+
+def test_quantities_are_written_in_full():
+    from mcp_gateway.tools import qty
+    assert [qty(x) for x in (0, None, 24.0, 1234567.0, 215389.5, 1000000, -7.0, 0.6)] == ["0", "0", "24", "1234567", "215389.5", "1000000", "-7", "0.6"]

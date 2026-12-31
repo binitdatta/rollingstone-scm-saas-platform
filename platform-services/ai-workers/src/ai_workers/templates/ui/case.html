@@ -5,7 +5,7 @@
 {% macro step(no, title, state) %}<li class="card scm-step is-{{ state }}"><div class="card-body"><h2 class="h6 fw-bold d-flex gap-2 align-items-center"><span class="scm-step-no">{{ no }}</span>{{ title }}</h2>{{ caller() }}</div></li>{% endmacro %}
 {% block title %}{{ c.title }}{% endblock %}
 {% block refresh %}{% if c.status not in ('CLOSED', 'NEEDS_ATTENTION') %}<meta http-equiv="refresh" content="{{ 6 if c.status in ('OPEN', 'AI_WORKING') else 15 }}">{% endif %}{% endblock %}
-{% block band %}{% call m.band(c.title, 'bi-folder2-open', c.typeName ~ ' · ' ~ c.facility ~ ' · ' ~ c.source ~ (' · round ' ~ c.round if c.round else '')) %}<li class="breadcrumb-item"><a href="/ui/cases?worker={{ w.code }}&amp;status=ALL_OPEN">Cases</a></li>{% endcall %}{% endblock %}
+{% block band %}{% call m.band(c.title, 'bi-folder2-open', c.typeName ~ ' · ' ~ c.facility ~ (' · ' ~ c.source if c.source != c.facility else '') ~ (' · round ' ~ c.round if c.round else '')) %}<li class="breadcrumb-item"><a href="/ui/cases?worker={{ w.code }}&amp;status=ALL_OPEN">Cases</a></li>{% endcall %}{% endblock %}
 {% block content %}
 {{ m.scope_bar(scope, scopes, csrf, actor) }}
 <div class="card mb-3"><div class="card-body d-flex flex-wrap gap-3 align-items-center">
@@ -44,6 +44,11 @@
                 {% if i.expected %}Next delivery: {{ m.qty(i.expected[0].quantity) }} for {{ i.expected[0].facilityCode }}{% if i.expected[0].on %} on {{ i.expected[0].on }}{% endif %} ({{ i.expected[0].poNumber }}).{% else %}Nothing on order.{% endif %}</dd>{% endfor %}
             <dt>Ready to ship now</dt><dd>{{ m.qty(f.readyToShip) }} (base units)</dd>
             {% if f.wantedBy %}<dt>Customer wants it by</dt><dd>{{ f.wantedBy[:10] }}</dd>{% endif %}
+        {% elif c.type == 'WAITING_ORDERS' %}
+            <dt>Waiting</dt><dd><strong>{{ m.qty(f.free) }} order{{ 's' if f.free != 1 }}</strong> with {{ m.qty(f.lines) }} line{{ 's' if f.lines != 1 }} at {{ f.facilityCode }}</dd>
+            <dt>Due within 24 hours</dt><dd>{% if f.due %}<strong>{{ f.due|length }}</strong> ({{ f.due[:5]|join(', ') }}{{ ', ...' if f.due|length > 5 }}){% else %}none{% endif %}</dd>
+            {% if f.blocked %}<dt>Cannot go now</dt><dd>{{ f.blocked }}, on hold or already in a wave</dd>{% endif %}
+            <dt>Pick work still open</dt><dd>{{ f.pickWork.open }} not started, {{ f.pickWork.withPicker }} with a picker</dd>
         {% else %}
             <dt>We hold</dt><dd>{{ m.qty(f.local) }}</dd><dt>{{ f.sourceSystem }} holds</dt><dd>{{ m.qty(f.external) }}</dd>
             <dt>Difference</dt><dd><strong>{{ m.qty(f.difference, True) }}</strong></dd><dt>Where</dt><dd>{{ f.facilityCode }}, owner {{ f.ownerCode }}</dd>

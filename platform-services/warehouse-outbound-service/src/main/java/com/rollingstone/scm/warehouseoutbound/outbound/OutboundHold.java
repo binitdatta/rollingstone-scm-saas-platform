@@ -68,6 +68,8 @@ public class OutboundHold extends GovernedEntity {
     public interface Repository extends GovernedRepository<OutboundHold> {
         List<OutboundHold> findByTenantIdAndOrderIdOrderById(String tenantId, Long orderId);
 
+        List<OutboundHold> findByTenantIdAndOrderIdInAndStatus(String tenantId, java.util.Collection<Long> orderIds, Status status);
+
         boolean existsByTenantIdAndOrderIdAndStatus(String tenantId, Long orderId, Status status);
 
         long countByTenantIdAndStatus(String tenantId, Status status);

@@ -4,7 +4,7 @@
     everything else       Flask: /api/v1 (REST, bearer) and the UI (/, /ui/*, sign-in)
 
 Each worker has its own database, tenant sync, outbox relay, case engine and service identity: Kai (stock differences),
-Riley (shortages) and Morgan (customer orders that wait for stock).
+Riley (shortages), Morgan (customer orders that wait for stock) and Quinn (orders that wait to be picked).
 """
 from __future__ import annotations
 
@@ -22,12 +22,13 @@ from starlette.applications import Starlette
 from starlette.requests import Request
 from starlette.responses import JSONResponse
 from starlette.routing import Route
+from pymysql.err import MySQLError
 
 from . import SERVICE_NAME, VERSION
 from .api import bp as api_bp
 from .background import TenantSync
 from .config import Settings, load_settings
-from .db import Database
+from .db import conflict, Database
 from .engine import Engine
 from .errors import NotFound
 from .kai import Kai
@@ -37,6 +38,7 @@ from .morgan import Morgan
 from .outbox import OutboxRelay, iso
 from .peers import Peers
 from .queries import Queries
+from .quinn import Quinn
 from .riley import Riley
 from .security import JwtVerifier
 from .ui import bp as ui_bp
@@ -124,6 +126,14 @@ def create_flask(ctx: Context) -> Flask:
         from flask import render_template
         return render_template("error.html", status=404, title="Not found", detail=f"There is no page at {request.path}."), 404
 
+    @app.errorhandler(MySQLError)
+    def database_error(e):
+        faster = conflict(e)
+        if faster is None:
+            raise e          # the general error page, with the full error in the log
+        from flask import render_template
+        return render_template("error.html", status=409, title="Somebody was faster", detail=faster[1]), 409
+
     return app
 
 
@@ -142,7 +152,7 @@ class Root:
 
 def build_app(settings: Settings | None = None, start_workers: bool = True, verifier=None):
     settings = settings or load_settings()
-    ctx = Context(settings, [Kai(), Riley(), Morgan()], verifier or JwtVerifier(settings))
+    ctx = Context(settings, [Kai(), Riley(), Morgan(), Quinn()], verifier or JwtVerifier(settings))
     state: dict = {}
 
     def prepare() -> None:

@@ -236,3 +236,34 @@ If a case says that Riley got the most tasks you allow: AI workers as `acme.ai.g
 ### To put the stock back
 154. Switch user to `acme.orders`. **Orders** → **Customer orders** → open `MOR-<n>`.
 155. Next to **Cancel order**, type `Demo done` → **Cancel order**. Refresh once. It says **CANCELLED**.
+
+## H. Quinn sends urgent orders to picking
+
+### Order management: http://localhost:7114
+156. Switch user to `acme.agent`.
+157. **Orders** → **New order**.
+158. Order `QUI-<n>`, channel `WEB`, customer `MW-100045`, legal entity `ACME-US`, currency `USD`, ship from `DC-CHI`, service level `EXPRESS`.
+159. Ship to: `Midwest Grocers DC`, `2400 Channahon Rd`, `Joliet`, `US-IL`, `60436`, `US`.
+160. Line 1: `COLA-330-CAN`, `1`, `EA`, price `0.60`.
+161. Click **Save draft**, then **Place order**. Refresh once. It says **ALLOCATED**.
+162. Switch user to `acme.orders`. **Orders** → **Customer orders** → open `QUI-<n>` → **Release to warehouse**.
+
+### Warehouse outbound: http://localhost:7115
+163. Switch user to `acme.supervisor`.
+164. **Outbound** → **Waves** → in the row of `DC-CHI`, **Plan a wave**. `QUI-<n>` waits there with priority 10. Only look: Quinn is to plan this one.
+
+### AI workers: http://localhost:7122
+165. Switch user to `acme.supervisor`. At **Choose the AI worker**, click **Quinn, AI Wave Planner**. (A supervisor also sees Kai, who is shown first.)
+166. **Overview** → **Look now**. The page says **1 new case**.
+167. Click the case that starts with `DC-CHI:`.
+168. Wait about a minute until the button **Decide in the approval inbox** appears. Read **Recommendation**: which orders go now, which wait, and why.
+169. Click **Decide in the approval inbox**.
+
+### Approval inbox: opens by itself
+170. Click **Approve**.
+
+### AI workers: http://localhost:7122
+171. Go back to the case. Within a minute it says **Wave released to picking**.
+
+### Warehouse outbound: http://localhost:7115
+172. **Outbound** → **Waves** → open the wave at the top. It shows its orders and how far the pickers are.

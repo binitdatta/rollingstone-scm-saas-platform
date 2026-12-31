@@ -196,7 +196,7 @@ public class RemoteServices {
         if (c != null && Instant.now().isBefore(c.until())) {
             return c.value();
         }
-        JsonNode i = getOrNull(Owner.ITEM, tenantId, "/api/v1/items/" + itemCode);
+        JsonNode i = getOrNull(Owner.ITEM, tenantId, "/api/v1/items/" + enc(itemCode));
         if (i == null) {
             throw new ApiException.BusinessRule("UNKNOWN_ITEM", field + ": item '" + itemCode + "' does not exist in the item master");
         }
@@ -224,7 +224,7 @@ public class RemoteServices {
         if (c != null && Instant.now().isBefore(c.until())) {
             return c.value();
         }
-        JsonNode p = getOrNull(Owner.SUPPLIER, tenantId, "/api/v1/suppliers/" + supplierCode + "/profile");
+        JsonNode p = getOrNull(Owner.SUPPLIER, tenantId, "/api/v1/suppliers/" + enc(supplierCode) + "/profile");
         if (p == null) {
             throw new ApiException.BusinessRule("INVALID_REFERENCE", field + ": supplier '" + supplierCode + "' does not exist in the supplier master");
         }
@@ -267,7 +267,7 @@ public class RemoteServices {
         if (!config.validationEnabled()) {
             return new Price(false, null, null, false, false, null);
         }
-        JsonNode p = getOrNull(Owner.SUPPLIER, tenantId, "/api/v1/suppliers/" + supplierCode + "/items/" + supplierSku + "/price?quantity="
+        JsonNode p = getOrNull(Owner.SUPPLIER, tenantId, "/api/v1/suppliers/" + enc(supplierCode) + "/items/" + enc(supplierSku) + "/price?quantity="
                 + quantity.toPlainString() + "&on=" + day);
         if (p == null) {
             return new Price(false, null, null, false, false, null);
@@ -309,7 +309,7 @@ public class RemoteServices {
                         .retrieve().body(JsonNode.class);
             } catch (RestClientResponseException e) {
                 int s = e.getStatusCode().value();
-                if (s == 404) {
+                if (s == 404 || s == 400) { // 400: a name the owner cannot even have
                     return null;
                 }
                 if (s == 401 && attempt == 0) {
@@ -380,5 +380,10 @@ public class RemoteServices {
         m.put("supplierUrl", config.supplierUrl());
         m.put("clientId", config.clientId());
         return m;
+    }
+
+    /** A name as part of a path or query: a scanned barcode may hold a space, a slash or an accent. */
+    private static String enc(String s) {
+        return org.springframework.web.util.UriUtils.encode(s == null ? "" : s, java.nio.charset.StandardCharsets.UTF_8);
     }
 }

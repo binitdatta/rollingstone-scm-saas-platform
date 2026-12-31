@@ -219,7 +219,7 @@ public class OwnerServices {
         if (!config.validationEnabled()) {
             return java.util.Optional.empty();
         }
-        JsonNode p = get(Owner.ITEM, tenantId, "/api/v1/items/" + itemCode + "/profile");
+        JsonNode p = get(Owner.ITEM, tenantId, "/api/v1/items/" + enc(itemCode) + "/profile");
         Map<String, java.math.BigDecimal> packs = new LinkedHashMap<>();
         Map<String, java.math.BigDecimal> levels = new LinkedHashMap<>();
         for (JsonNode pk : p.path("packaging")) {
@@ -240,7 +240,7 @@ public class OwnerServices {
         if (!config.validationEnabled()) {
             return java.util.Optional.empty();
         }
-        JsonNode f = get(Owner.ENTERPRISE, tenantId, "/api/v1/facilities/" + facilityCode);
+        JsonNode f = get(Owner.ENTERPRISE, tenantId, "/api/v1/facilities/" + enc(facilityCode));
         return java.util.Optional.of(new FacilityInfo(f.path("code").asString(facilityCode), f.path("name").asString(null),
                 f.path("facilityTypeCode").asString(null), f.path("timeZone").asString(null), f.path("status").asString(null)));
     }
@@ -302,5 +302,10 @@ public class OwnerServices {
         m.put("itemUrl", config.itemUrl());
         m.put("clientId", config.clientId());
         return m;
+    }
+
+    /** A name as part of a path or query: a scanned barcode may hold a space, a slash or an accent. */
+    private static String enc(String s) {
+        return org.springframework.web.util.UriUtils.encode(s == null ? "" : s, java.nio.charset.StandardCharsets.UTF_8);
     }
 }

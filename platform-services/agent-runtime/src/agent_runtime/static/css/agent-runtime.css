@@ -30,6 +30,7 @@
 .scm-avatar.is-lg { width: 4rem; height: 4rem; font-size: 1.8rem; }
 .scm-avatar-buyer { background: linear-gradient(135deg, #1c7ed6, #1864ab); }
 .scm-avatar-order-desk { background: linear-gradient(135deg, #e8590c, #c92a2a); }
+.scm-avatar-wave-planner { background: linear-gradient(135deg, #7048e8, #4263eb); }
 .scm-avatar-inventory-controller { background: linear-gradient(135deg, #2b8a3e, #087f5b); }
 .scm-employee { border-top: 3px solid #3b5bdb; }
 .scm-tool { display: inline-block; font-family: var(--bs-font-monospace); font-size: .72rem; background: #f1f3f9; color: #343a55; border: 1px solid #dde2ee;

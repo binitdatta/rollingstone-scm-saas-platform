@@ -36,6 +36,7 @@
                         <dt class="col-sm-5">Method / service</dt><dd class="col-sm-7" th:text="|${o['orderType']} / ${o['serviceLevel'] ?: '-'}|">SHIP</dd>
                         <dt class="col-sm-5">Priority</dt><dd class="col-sm-7 tc-num" th:text="${o['priority']}">50</dd>
                         <dt class="col-sm-5">Ship by</dt><dd class="col-sm-7"><span th:replace="~{fragments/components :: ts(${o['shipBy']})}"></span></dd>
+                        <dt class="col-sm-5" th:if="${wave != null}">Wave</dt><dd class="col-sm-7" th:if="${wave != null}"><a th:href="@{/ui/waves/{w}(w=${wave})}" th:text="${wave}">WV</a></dd>
                         <dt class="col-sm-5">Received</dt><dd class="col-sm-7"><span th:replace="~{fragments/components :: ts(${o['createdAt']})}"></span></dd>
                         <dt class="col-sm-5">Hand-off command</dt><dd class="col-sm-7"><code class="small" th:text="${o['sourceCommandId']}">uuid</code></dd>
                     </dl>

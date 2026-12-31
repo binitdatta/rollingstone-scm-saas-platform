@@ -127,7 +127,7 @@ if args.pages is None or args.pages:
                "pending": link("/ui/proposals?status=PENDING_APPROVAL", "/ui/proposals/")}
     pages = args.pages or [
         "/", "/ui/dashboard", "/ui/guide", "/ui/me",
-        "/ui/servers", "/ui/servers/inventory", "/ui/servers/orders", "/ui/servers/procurement",
+        "/ui/servers", "/ui/servers/inventory", "/ui/servers/orders", "/ui/servers/procurement", "/ui/servers/warehouse", "/ui/servers/warehouse/tools/propose_wave",
         "/ui/servers/inventory/tools/list_stock_balances", "/ui/servers/inventory/tools/propose_inventory_adjustment",
         "/ui/servers/orders/tools/propose_order_hold", "/ui/servers/procurement/tools/propose_purchase_order",
         "/ui/grants", "/ui/grants?status=ALL", "/ui/grants?status=REVOKED", "/ui/grants?agent=scm-agent-acme-buyer", "/ui/grants?server=orders",

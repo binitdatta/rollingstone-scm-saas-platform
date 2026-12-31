@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org" xmlns:layout="http://www.ultraq.net.nz/thymeleaf/layout"
+      layout:decorate="~{layout/main}">
+<head><title th:text="${w['waveNumber']}">Wave</title></head>
+<body>
+<header layout:fragment="band" th:replace="~{fragments/components :: band(${w['waveNumber']}, 'bi-collection', ${'Wave at ' + w['facilityCode']})}"></header>
+<div layout:fragment="content" th:with="st=${w['status']}, n=${w['waveNumber']}">
+    <div th:replace="~{fragments/components :: scope}"></div>
+    <div class="alert alert-warning" th:if="${st == 'RELEASING'}">The release stopped before every order was done (inventory did not answer). Release the wave again: it goes on with the orders that are left.</div>
+    <div class="row g-3 mb-3">
+        <div class="col-lg-6">
+            <div class="card h-100">
+                <div class="card-header d-flex align-items-center gap-2">Wave <span th:replace="~{fragments/components :: status(${st})}"></span>
+                    <a class="ms-auto small" th:href="@{/api/v1/waves/{n}(n=${n})}" target="_blank">JSON</a></div>
+                <div class="card-body">
+                    <dl class="row mb-0 small">
+                        <dt class="col-sm-5">Facility</dt><dd class="col-sm-7" th:text="${w['facilityCode']}">DC-CHI</dd>
+                        <dt class="col-sm-5">Template / type</dt><dd class="col-sm-7" th:text="|${w['plan'].path('template').asString('none')} / ${w['waveType']}|">none</dd>
+                        <dt class="col-sm-5">Orders / lines when planned</dt><dd class="col-sm-7 tc-num" th:text="|${w['plan'].path('orders').asInt(0)} / ${w['plan'].path('lines').asInt(0)}|">1 / 1</dd>
+                        <dt class="col-sm-5">First ship-by (UTC)</dt><dd class="col-sm-7"><span th:replace="~{fragments/components :: ts(${w['shipBy']})}"></span></dd>
+                        <dt class="col-sm-5">Planned by</dt><dd class="col-sm-7" th:text="${w['createdBy']}">who</dd>
+                        <dt class="col-sm-5">Comment</dt><dd class="col-sm-7 text-break" th:text="${w['plan'].path('comment').asString('-')}">-</dd>
+                        <dt class="col-sm-5" th:if="${w['release'] != null}">Released by</dt><dd class="col-sm-7" th:if="${w['release'] != null}" th:text="${w['release']['requestedBy']}">who</dd>
+                        <dt class="col-sm-5">Picked and staged</dt><dd class="col-sm-7 tc-num" th:text="|${w['picked']} of ${w['orderCounts']['RELEASED']} (${w['progressPercent']} %)|">0 of 0</dd>
+                    </dl>
+                    <div class="d-flex flex-column gap-2 mt-3" th:if="${(st == 'PLANNED' or st == 'RELEASING') and canRelease}">
+                        <form th:action="@{/ui/waves/{n}/release(n=${n})}" method="post" class="d-flex gap-2">
+                            <input class="form-control form-control-sm" name="comment" placeholder="Comment (optional)" aria-label="Comment">
+                            <button class="btn btn-sm btn-primary text-nowrap" type="submit"><i class="bi bi-play-circle me-1"></i>Release the wave</button></form>
+                        <form th:action="@{/ui/waves/{n}/cancel(n=${n})}" method="post" class="d-flex gap-2">
+                            <input class="form-control form-control-sm" name="comment" placeholder="Why cancel? (required)" required aria-label="Why cancel">
+                            <button class="btn btn-sm btn-outline-danger text-nowrap" type="submit">Cancel the wave</button></form>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div class="col-lg-6">
+            <div class="card h-100">
+                <div class="card-header"><i class="bi bi-clock-history me-1"></i>History</div>
+                <div class="tc-table-wrap">
+                    <table class="table table-tc align-middle mb-0">
+                        <thead><tr><th>When (UTC)</th><th>Status</th><th>Why</th><th>Who</th></tr></thead>
+                        <tbody><tr th:each="h : ${w['history']}">
+                            <td class="small"><span th:replace="~{fragments/components :: ts(${h['at']})}"></span></td>
+                            <td><span th:replace="~{fragments/components :: status(${h['to']})}"></span></td>
+                            <td class="small" th:text="${h['reason'] ?: '-'}">-</td><td class="small text-break" th:text="${h['by']}">who</td></tr></tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="card">
+        <div class="card-header">Orders of this wave</div>
+        <div class="tc-table-wrap">
+            <table class="table table-tc align-middle mb-0">
+                <thead><tr><th>Outbound</th><th>In the wave</th><th>Order now</th><th>Order</th><th>Customer</th><th>Service</th><th class="text-end">Priority</th>
+                    <th>Ship by (UTC)</th><th class="text-end">Lines</th><th class="text-end">Units</th><th></th></tr></thead>
+                <tbody>
+                <tr th:each="o : ${w['orders']}">
+                    <td><a class="fw-semibold" th:href="@{/ui/outbound/{x}(x=${o['outboundNumber']})}" th:text="${o['outboundNumber']}">OB</a>
+                        <div class="small text-danger" th:if="${o['refusal'] != null}" th:text="${o['refusal']}">why</div></td>
+                    <td><span th:replace="~{fragments/components :: status(${o['status']})}"></span></td>
+                    <td><span th:replace="~{fragments/components :: status(${o['orderStatus']})}"></span></td>
+                    <td class="small" th:text="${o['orderNumber']}">SO</td>
+                    <td class="small" th:text="${o['customerCode'] ?: '-'}">acct</td>
+                    <td class="small" th:text="${o['serviceLevel'] ?: '-'}">STANDARD</td>
+                    <td class="tc-num text-end" th:text="${o['priority']}">50</td>
+                    <td class="small"><span th:replace="~{fragments/components :: ts(${o['shipBy']})}"></span></td>
+                    <td class="tc-num text-end" th:text="${o['lines']}">1</td>
+                    <td class="tc-num text-end" th:text="${o['units'].toPlainString()}">1</td>
+                    <td><form th:if="${st == 'PLANNED' and o['status'] == 'PLANNED' and canRelease and w['orderCounts']['PLANNED'] > 1}" method="post"
+                              th:action="@{/ui/waves/{n}/orders/{x}/remove(n=${n},x=${o['outboundNumber']})}">
+                        <button class="btn btn-sm btn-outline-secondary text-nowrap" type="submit">Take out</button></form></td>
+                </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+</body>
+</html>

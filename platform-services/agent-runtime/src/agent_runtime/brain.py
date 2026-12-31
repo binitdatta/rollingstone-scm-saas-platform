@@ -13,6 +13,8 @@ import time
 from dataclasses import dataclass, field
 from typing import Any
 
+import anthropic                                # loaded at the start, not by the first run: that takes seconds
+
 from .config import Settings
 
 
@@ -61,8 +63,6 @@ class ClaudeBrain:
         self._s = settings
 
     def think(self, turn: Turn) -> Reply:
-        import anthropic
-
         client = anthropic.Anthropic(base_url=self._s.llm_gateway_url, api_key=turn.token, max_retries=2,
                                      timeout=float(self._s.llm_timeout_seconds),
                                      default_headers={"X-Agent-Run-Id": turn.run_uuid, "X-Correlation-Id": turn.correlation_id,

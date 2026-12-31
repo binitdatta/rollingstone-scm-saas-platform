@@ -211,7 +211,7 @@ public class OwnerServices {
         if (!config.validationEnabled()) {
             return java.util.Optional.empty();
         }
-        JsonNode p = get(Owner.ITEM, tenantId, "/api/v1/items/" + itemCode + "/profile");
+        JsonNode p = get(Owner.ITEM, tenantId, "/api/v1/items/" + enc(itemCode) + "/profile");
         Map<String, java.math.BigDecimal> packs = new LinkedHashMap<>();
         for (JsonNode pk : p.path("packaging")) {
             if ("ACTIVE".equals(pk.path("status").asString(""))) {
@@ -278,5 +278,10 @@ public class OwnerServices {
         m.put("itemUrl", config.itemUrl());
         m.put("clientId", config.clientId());
         return m;
+    }
+
+    /** A name as part of a path or query: a scanned barcode may hold a space, a slash or an accent. */
+    private static String enc(String s) {
+        return org.springframework.web.util.UriUtils.encode(s == null ? "" : s, java.nio.charset.StandardCharsets.UTF_8);
     }
 }

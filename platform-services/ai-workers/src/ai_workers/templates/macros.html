@@ -64,10 +64,10 @@
 
 {% macro case_status(value, names) %}<span class="scm-status scm-status-{{ value }}">{{ names.get(value, value) }}</span>{% endmacro %}
 
-{% macro case_head() %}<thead><tr><th>Case</th><th class="text-end">Units</th><th>Status</th><th>Advice or result</th><th>Waiting for</th><th>Opened (UTC)</th></tr></thead>{% endmacro %}
+{% macro case_head(w) %}<thead><tr><th>Case</th><th class="text-end">{{ "Orders" if w.code == "wave-planner" else "Units" }}</th><th>Status</th><th>Advice or result</th><th>Waiting for</th><th>Opened (UTC)</th></tr></thead>{% endmacro %}
 
 {% macro case_row(c, names) %}
-<tr><td><a href="/ui/cases/{{ c.caseId }}">{{ c.title }}</a><div class="small text-secondary">{{ c.typeName }} · {{ c.facility }} · {{ c.source }}{{ ' · round ' ~ c.round if c.round }}</div></td>
+<tr><td><a href="/ui/cases/{{ c.caseId }}">{{ c.title }}</a><div class="small text-secondary">{{ c.typeName }} · {{ c.facility }}{{ ' · ' ~ c.source if c.source != c.facility }}{{ ' · round ' ~ c.round if c.round }}</div></td>
     <td class="text-end tc-num">{{ qty(c.units) }}</td>
     <td>{{ case_status(c.status, names) }}</td>
     <td class="small">{{ c.resolutionName or c.adviceName or '-' }}</td>

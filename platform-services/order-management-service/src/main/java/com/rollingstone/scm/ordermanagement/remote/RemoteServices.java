@@ -2,7 +2,6 @@ package com.rollingstone.scm.ordermanagement.remote;
 
 import java.math.BigDecimal;
 import java.net.URI;
-import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
@@ -292,7 +291,7 @@ public class RemoteServices {
         }
     }
 
-    /** GET; null for 404, 503 for anything else that is not an answer. */
+    /** GET; null when there is no such record, 503 for anything else that is not an answer. */
     private JsonNode getOrNull(Owner owner, String tenantId, String path) {
         for (int attempt = 0; ; attempt++) {
             try {
@@ -303,7 +302,7 @@ public class RemoteServices {
                         .retrieve().body(JsonNode.class);
             } catch (RestClientResponseException e) {
                 int s = e.getStatusCode().value();
-                if (s == 404) {
+                if (s == 404 || s == 400) { // 400: a name the owner cannot even have
                     return null;
                 }
                 if (s == 401 && attempt == 0) {
@@ -341,7 +340,7 @@ public class RemoteServices {
     }
 
     private static String enc(String s) {
-        return URLEncoder.encode(s == null ? "" : s, StandardCharsets.UTF_8);
+        return org.springframework.web.util.UriUtils.encode(s == null ? "" : s, StandardCharsets.UTF_8); // also right inside a path
     }
 
     private String base(Owner owner) {

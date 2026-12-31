@@ -173,7 +173,7 @@ public class RemoteServices {
         if (c != null && Instant.now().isBefore(c.until())) {
             return c.value();
         }
-        JsonNode i = getOrNull(Owner.ITEM, tenantId, "/api/v1/items/" + itemCode);
+        JsonNode i = getOrNull(Owner.ITEM, tenantId, "/api/v1/items/" + enc(itemCode));
         if (i == null) {
             throw new ApiException.BusinessRule("UNKNOWN_ITEM", "itemCode: item '" + itemCode + "' does not exist in the item master");
         }
@@ -200,7 +200,7 @@ public class RemoteServices {
         if (!config.validationEnabled()) {
             return LocationInfo.unchecked(barcode);
         }
-        JsonNode l = getOrNull(Owner.WAREHOUSE, tenantId, "/api/v1/locations/by-barcode/" + barcode);
+        JsonNode l = getOrNull(Owner.WAREHOUSE, tenantId, "/api/v1/locations/by-barcode/" + enc(barcode));
         if (l == null) {
             throw new ApiException.BusinessRule("UNKNOWN_LOCATION", field + ": there is no location with barcode '" + barcode
                     + "' in the warehouse configuration");
@@ -228,7 +228,7 @@ public class RemoteServices {
         if (c != null && Instant.now().isBefore(c.until())) {
             return c.value();
         }
-        JsonNode w = getOrNull(Owner.WAREHOUSE, tenantId, "/api/v1/warehouses/" + warehouseCode);
+        JsonNode w = getOrNull(Owner.WAREHOUSE, tenantId, "/api/v1/warehouses/" + enc(warehouseCode));
         String facility = w == null ? null : w.path("facilityCode").asString(null);
         if (facility != null) {
             warehouseFacility.put(key, new Cached<>(facility, Instant.now().plus(WAREHOUSE_TTL)));
@@ -268,7 +268,7 @@ public class RemoteServices {
                         .retrieve().body(JsonNode.class);
             } catch (RestClientResponseException e) {
                 int s = e.getStatusCode().value();
-                if (s == 404) {
+                if (s == 404 || s == 400) { // 400: a name the owner cannot even have
                     return null;
                 }
                 if (s == 401 && attempt == 0) {
@@ -339,5 +339,10 @@ public class RemoteServices {
         m.put("warehouseUrl", config.warehouseUrl());
         m.put("clientId", config.clientId());
         return m;
+    }
+
+    /** A name as part of a path or query: a scanned barcode may hold a space, a slash or an accent. */
+    private static String enc(String s) {
+        return org.springframework.web.util.UriUtils.encode(s == null ? "" : s, java.nio.charset.StandardCharsets.UTF_8);
     }
 }

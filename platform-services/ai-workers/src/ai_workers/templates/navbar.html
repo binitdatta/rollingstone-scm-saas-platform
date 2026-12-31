@@ -30,6 +30,9 @@
                         {% elif w.code == 'order-desk' %}
                         <li><a class="dropdown-item" href="{{ ui['order-management-service'] }}/ui/backorders" target="_blank" rel="noopener"><i class="bi bi-hourglass-split"></i>Orders: backorders</a></li>
                         <li><a class="dropdown-item" href="{{ ui['order-management-service'] }}/ui/orders" target="_blank" rel="noopener"><i class="bi bi-receipt"></i>Orders: customer orders</a></li>
+                        {% elif w.code == 'wave-planner' %}
+                        <li><a class="dropdown-item" href="{{ ui['warehouse-outbound-service'] }}/ui/waves" target="_blank" rel="noopener"><i class="bi bi-collection"></i>Warehouse: waves</a></li>
+                        <li><a class="dropdown-item" href="{{ ui['warehouse-outbound-service'] }}/ui/pick-work" target="_blank" rel="noopener"><i class="bi bi-basket"></i>Warehouse: pick work</a></li>
                         {% else %}
                         <li><a class="dropdown-item" href="{{ ui['inventory-service'] }}/ui/counts" target="_blank" rel="noopener"><i class="bi bi-clipboard-check"></i>Inventory: counts</a></li>
                         <li><a class="dropdown-item" href="{{ ui['inventory-service'] }}/ui/adjustments" target="_blank" rel="noopener"><i class="bi bi-plus-slash-minus"></i>Inventory: corrections</a></li>

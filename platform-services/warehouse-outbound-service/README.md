@@ -1,6 +1,6 @@
 # warehouse-outbound-service
 
-Port **7115** · databases **scm_warehouse_outbound_order_db** and **scm_picking_db** (one datasource, one transaction,
+Port **7115** · databases **scm_warehouse_outbound_order_db**, **scm_picking_db** and **scm_wave_db** (one datasource, one transaction,
 same MySQL) · Kafka **scm.warehouse-outbound.events.v1** (owner), consumes **scm.order.events.v1**,
 **scm.shipping.events.v1** and **scm.platform.events.v1**, publishes audit envelopes to **scm.audit.events.v1** · reads from **enterprise-service**
 (7104) and **warehouse-config-service** (7107) · reads allocations from, and sends issues and give-backs to,
@@ -48,6 +48,27 @@ refusal is recorded (`release_eligibility`, eligible = false) after the refusing
 Holds (MANUAL, QUALITY, CUSTOMER, CARRIER, INVENTORY; one active per type) stop release, picking and shipping.
 Cancelling (a line's quantity, or the whole order) is allowed only before release: a RELEASE command gives the
 reservation back, then `OutboundShorted` kind CANCELLED tells order management.
+
+### Waves (`wave/WaveService`)
+
+A **wave** is a set of waiting orders of one facility that go to picking together (`WV-<date>-<code>`).
+
+- **What can go**: RECEIVED, not on hold, not in another open wave. The most urgent first: late or due within 24 hours,
+  then priority, then ship-by, then the oldest.
+- **Plan**: named orders, or the most urgent ones up to a limit. At most 50 orders and 500 lines; a wave template of the
+  warehouse (warehouse-config) can set lower limits. The orders are locked and looked at again, so two people planning at
+  once cannot take the same order (`ORDER_NOT_FREE`). An order in an open wave is released only with its wave
+  (`ORDER_IN_WAVE`).
+- **Before release**: orders can be taken out, the wave can be cancelled.
+- **Release**: each order is released as described above, in its own transaction. An order that cannot go (a hold came in
+  between) is REFUSED with the reason and is free again; the others go. When inventory cannot be reached the wave stays
+  RELEASING, and releasing it again goes on with the orders that are left. No order went: the wave is CANCELLED.
+- **Plan and release in one step** (`POST /api/v1/waves/release`): what an approved proposal of Quinn, the AI wave planner
+  (ai-workers), does. An order that was held, cancelled or released in the meantime is refused with the reason; the others go.
+  The same Idempotency-Key never makes a second wave.
+- **Progress**: how many of its orders are picked. A wave is complete when all released orders are.
+
+Events: `WavePlanned`, `WaveOrderRemoved`, `WaveReleased`, `WaveCancelled`. History and plan revisions are append-only.
 
 ### Picking (`engine/PickingService`)
 
@@ -118,14 +139,15 @@ of a short pick, inventory's `release` takes an optional `balanceId` (added with
 
 ## POC shortcuts (documented on purpose)
 
-- **Core pick flow only.** The schemas also have tables for waves and work (`wave_assignment_projection`,
+- **Core pick flow only.** The schemas also have tables for work (`wave_assignment_projection`,
   `work_projection`), packing (`packing_projection`), instructions and service requirements (`outbound_instruction`,
   `outbound_line_instruction`, `outbound_service_requirement`), exceptions and reconciliation (`outbound_exception`,
   `outbound_reconciliation`, `outbound_reconciliation_line`), and in picking destinations, RF sessions and scans
   (`pick_destination`, `pick_session`, `pick_scan`), serials, weights, verification (`pick_serial`, `pick_weight`,
   `pick_verification`), reallocation, reversals and metrics (`pick_reallocation`, `pick_reversal`, `pick_metric`).
   They exist for later and are not used.
-- **DISCRETE only**: one order per run, one batch per run.
+- **DISCRETE only**: one order per run, one batch per run. A wave releases orders together; it does not pick them in one walk.
+- In `scm_wave_db` the tables for capacity, shortages, rules and metrics exist for later and are not used.
 - **Shipping is shipping-service's**: carrier booking, labels and manifests live there; this service only announces the
   staged order and applies `ShipmentShipped`.
 - **Stock is issued at pick**, not at ship; a short pick gives back that balance only. Nothing is re-allocated here: order

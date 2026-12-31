@@ -155,7 +155,7 @@ def test_api_approve_flow_and_staff_read_only(web):
 
 
 def test_api_policies_and_dashboard(web):
-    assert len(api(web, "GET", "/api/v1/policies", "acme.viewer").json) == 9
+    assert len(api(web, "GET", "/api/v1/policies", "acme.viewer").json) == 10
     body = {"name": "Order hold", "minMagnitude": 0, "timeoutSeconds": 7200, "stages": [{"name": "Desk", "roles": ["order-manager"], "quorum": 1}]}
     assert api(web, "PUT", "/api/v1/policies/HOLD-STANDARD", "acme.buyer", body).status_code == 403
     assert api(web, "PUT", "/api/v1/policies/HOLD-STANDARD", "platform.support", body, {"X-Tenant-Id": ACME}).status_code == 403

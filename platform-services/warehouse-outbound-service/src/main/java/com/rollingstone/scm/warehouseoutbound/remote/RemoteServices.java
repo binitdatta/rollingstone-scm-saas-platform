@@ -71,6 +71,10 @@ public class RemoteServices {
         }
     }
 
+    /** A wave template of a warehouse: how many orders and lines one wave may have (null = no limit set). */
+    public record WaveTemplateInfo(String code, String warehouseCode, String fulfillmentType, Integer maxOrders, Integer maxOrderLines) {
+    }
+
     /** One reserved stock balance of an allocation: where it is, which lot / LPN, and how much is still reserved there. */
     public record Reserved(long balanceId, String locationCode, String lotCode, String lpn, BigDecimal open) {
     }
@@ -144,7 +148,7 @@ public class RemoteServices {
         if (!config.validationEnabled()) {
             return LocationInfo.unchecked(barcode);
         }
-        JsonNode l = getOrNull(Owner.WAREHOUSE, tenantId, "/api/v1/locations/by-barcode/" + barcode);
+        JsonNode l = getOrNull(Owner.WAREHOUSE, tenantId, "/api/v1/locations/by-barcode/" + enc(barcode));
         if (l == null) {
             throw new ApiException.BusinessRule("UNKNOWN_LOCATION", field + ": there is no location with barcode '" + barcode
                     + "' in the warehouse configuration");
@@ -171,12 +175,37 @@ public class RemoteServices {
         if (c != null && Instant.now().isBefore(c.until())) {
             return c.value();
         }
-        JsonNode w = getOrNull(Owner.WAREHOUSE, tenantId, "/api/v1/warehouses/" + warehouseCode);
+        JsonNode w = getOrNull(Owner.WAREHOUSE, tenantId, "/api/v1/warehouses/" + enc(warehouseCode));
         String facility = w == null ? null : w.path("facilityCode").asString(null);
         if (facility != null) {
             warehouseFacility.put(key, new Cached<>(facility, Instant.now().plus(WAREHOUSE_TTL)));
         }
         return facility;
+    }
+
+    /** The ACTIVE wave templates of the warehouses in a facility; empty when there are none (or validation is off). */
+    public List<WaveTemplateInfo> waveTemplates(String tenantId, String facilityCode) {
+        if (!config.validationEnabled()) {
+            return List.of();
+        }
+        List<WaveTemplateInfo> out = new ArrayList<>();
+        for (int page = 0; ; page++) {
+            JsonNode a = getOrNull(Owner.WAREHOUSE, tenantId, "/api/v1/wave-templates?status=ACTIVE&size=100&page=" + page);
+            if (a == null) {
+                return out;
+            }
+            for (JsonNode t : a.path("content")) {
+                String warehouse = t.path("warehouseCode").asString(null);
+                if (warehouse != null && facilityCode.equals(warehouseFacility(tenantId, warehouse))) {
+                    out.add(new WaveTemplateInfo(t.path("code").asString(null), warehouse, t.path("fulfillmentType").asString("MIXED"),
+                            t.path("maxOrders").isNumber() ? t.path("maxOrders").asInt() : null,
+                            t.path("maxOrderLines").isNumber() ? t.path("maxOrderLines").asInt() : null));
+                }
+            }
+            if (page + 1 >= a.path("totalPages").asInt(1)) {
+                return out;
+            }
+        }
     }
 
     // ------------------------------------------------------------------ inventory (read)
@@ -186,7 +215,7 @@ public class RemoteServices {
      * no such allocation; 503 when it cannot answer.
      */
     public AllocationInfo allocation(String tenantId, String allocationKey) {
-        JsonNode a = getOrNull(Owner.INVENTORY, tenantId, "/api/v1/allocations/" + allocationKey);
+        JsonNode a = getOrNull(Owner.INVENTORY, tenantId, "/api/v1/allocations/" + enc(allocationKey));
         if (a == null) {
             throw new ApiException.BusinessRule("UNKNOWN_ALLOCATION", "Inventory has no allocation " + allocationKey);
         }
@@ -270,7 +299,7 @@ public class RemoteServices {
         }
     }
 
-    /** GET; null for 404, 503 for anything else that is not an answer. */
+    /** GET; null when there is no such record, 503 for anything else that is not an answer. */
     private JsonNode getOrNull(Owner owner, String tenantId, String path) {
         for (int attempt = 0; ; attempt++) {
             try {
@@ -281,7 +310,7 @@ public class RemoteServices {
                         .retrieve().body(JsonNode.class);
             } catch (RestClientResponseException e) {
                 int s = e.getStatusCode().value();
-                if (s == 404) {
+                if (s == 404 || s == 400) { // 400: a name the owner cannot even have
                     return null;
                 }
                 if (s == 401 && attempt == 0) {
@@ -382,5 +411,10 @@ public class RemoteServices {
         m.put("inventoryUrl", config.inventoryUrl());
         m.put("clientId", config.clientId());
         return m;
+    }
+
+    /** A name as part of a path or query: a scanned barcode may hold a space, a slash or an accent. */
+    private static String enc(String s) {
+        return org.springframework.web.util.UriUtils.encode(s == null ? "" : s, java.nio.charset.StandardCharsets.UTF_8);
     }
 }

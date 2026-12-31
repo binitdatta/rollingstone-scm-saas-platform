@@ -15,9 +15,9 @@
     <div class="flex-grow-1"><label class="form-label small" for="q">{{ w.texts.search }}</label><input id="q" name="q" maxlength="100" class="form-control form-control-sm" value="{{ f.q or '' }}"></div>
     <button class="btn btn-sm btn-primary" type="submit"><i class="bi bi-funnel me-1"></i>Filter</button><a class="btn btn-sm btn-outline-secondary" href="/ui/cases?worker={{ w.code }}">Clear</a>
 </div></form>
-<div class="card"><div class="tc-table-wrap"><table class="table table-tc align-middle mb-0">{{ m.case_head() }}<tbody>
+<div class="card"><div class="tc-table-wrap"><table class="table table-tc align-middle mb-0">{{ m.case_head(w) }}<tbody>
     {% for c in p.content %}{{ m.case_row(c, status_names) }}{% else %}{{ m.empty(6, 'No cases match.') }}{% endfor %}</tbody></table></div>
-    <div class="card-footer small text-secondary">Largest first by units. Items have no unit cost in this system yet, so the order says nothing about money.</div></div>
+    <div class="card-footer small text-secondary">{% if w.code == 'wave-planner' %}Ranked by the number of waiting orders.{% else %}Largest first by units. Items have no unit cost in this system yet, so the order says nothing about money.{% endif %}</div></div>
 {{ m.pager(p, base) }}
 {% endif %}
 {% endblock %}

@@ -113,6 +113,9 @@ def load_settings() -> Settings:
                                      _env("SCM_PURCHASE_ORDER_UI_URL", "http://localhost:7112")),
         "supplier": Downstream("supplier", "supplier-service", "scm-supplier-service",
                                _env("SCM_SUPPLIER_URL", "http://localhost:7106"), _env("SCM_SUPPLIER_UI_URL", "http://localhost:7106")),
+        "warehouse-outbound": Downstream("warehouse-outbound", "warehouse-outbound-service", "scm-warehouse-outbound-service",
+                                         _env("SCM_WAREHOUSE_OUTBOUND_URL", "http://localhost:7115"),
+                                         _env("SCM_WAREHOUSE_OUTBOUND_UI_URL", "http://localhost:7115")),
     }
     return Settings(
         port=port,
@@ -144,5 +147,6 @@ def load_settings() -> Settings:
             "inventory": downstreams["inventory"].ui_url,
             "order-management": downstreams["order-management"].ui_url,
             "purchase-order": downstreams["purchase-order"].ui_url,
+            "warehouse-outbound": downstreams["warehouse-outbound"].ui_url,
         },
     )

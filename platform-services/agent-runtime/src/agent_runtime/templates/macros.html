@@ -71,7 +71,7 @@
 
 {% macro empty(cols, text) %}<tr><td colspan="{{ cols }}" class="scm-empty">{{ text }}</td></tr>{% endmacro %}
 
-{% macro avatar(code, size='') %}<span class="scm-avatar scm-avatar-{{ code }} {{ size }}" aria-hidden="true"><i class="bi {{ {'buyer': 'bi-cart3', 'order-desk': 'bi-headset', 'inventory-controller': 'bi-box-seam'}.get(code, 'bi-person-workspace') }}"></i></span>{% endmacro %}
+{% macro avatar(code, size='') %}<span class="scm-avatar scm-avatar-{{ code }} {{ size }}" aria-hidden="true"><i class="bi {{ {'buyer': 'bi-cart3', 'order-desk': 'bi-headset', 'inventory-controller': 'bi-box-seam', 'wave-planner': 'bi-collection'}.get(code, 'bi-person-workspace') }}"></i></span>{% endmacro %}
 
 {% macro who(a) %}{% if a %}<span class="d-inline-flex align-items-center gap-2">{{ avatar(a.code, 'is-sm') }}<span><strong>{{ a.name }}</strong> <span class="text-secondary small">{{ a.title }}</span></span></span>{% endif %}{% endmacro %}
 

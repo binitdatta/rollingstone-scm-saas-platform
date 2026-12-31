@@ -32,10 +32,11 @@ class Database:
         self._slots = threading.Semaphore(size)
 
     def _connect(self, database: str | None) -> pymysql.connections.Connection:
+        # READ COMMITTED: after waiting for a lock, look again and see what the other one did; MySQL's default would show the old picture
         return pymysql.connect(host=self._s.db_host, port=self._s.db_port, user=self._s.db_user, password=self._s.db_password,
                                database=database, charset="utf8mb4", cursorclass=DictCursor, autocommit=False,
-                               ssl=_ssl_context(), init_command="SET time_zone = '+00:00'", connect_timeout=10,
-                               read_timeout=60, write_timeout=60)
+                               ssl=_ssl_context(), init_command="SET time_zone = '+00:00', SESSION transaction_isolation = 'READ-COMMITTED'",
+                               connect_timeout=10, read_timeout=60, write_timeout=60)
 
     def create_database_if_missing(self) -> None:
         """Local profile only (the Java services' createDatabaseIfNotExist)."""
@@ -109,3 +110,13 @@ class Database:
                 return
             except Exception:
                 continue
+
+
+def conflict(e: Exception) -> tuple[str, str] | None:
+    """(code, text) when another request of the same moment was faster: it took the same key, or both waited for each other. Nothing was saved."""
+    number = e.args[0] if isinstance(e, pymysql.err.MySQLError) and e.args else None
+    if number == 1062:
+        return "DATA_INTEGRITY_VIOLATION", "Another request saved the same record at this moment. Look again, then try again if it is still needed."
+    if number in (1205, 1213):
+        return "CONCURRENT_MODIFICATION", "Another request changed the same data at this moment. Nothing was saved: try again."
+    return None

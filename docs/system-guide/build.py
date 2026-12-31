@@ -29,7 +29,7 @@ def fig(name, caption, cls=""):
 
 # ---- steps ----------------------------------------------------------------------------------------------------------
 src = (DOCS / "demo-runbook-steps.md").read_text()
-parts = {m[0]: m[1] for m in re.findall(r"^## ([A-G])\. [^\n]*\n(.*?)(?=^## |\Z)", src, re.S | re.M)}
+parts = {m[0]: m[1] for m in re.findall(r"^## ([A-H])\. [^\n]*\n(.*?)(?=^## |\Z)", src, re.S | re.M)}
 B = parts["B"]
 for step, mark in ((r"66\. ", "@@run"), (r"68\. ", "@@inbox"), (r"70\. ", "@@order")):
     B, k = re.subn(rf"(?m)^({step}.*)$", rf"\1\n{mark}", B)
@@ -64,7 +64,7 @@ def steps(text):
     if open_: out.append("</ol>")
     return "\n".join(out)
 
-SA = steps(parts["A"]); SB = steps(B); SC = steps(parts["C"]); SD = steps(D); SE = steps(parts["E"]); SF = steps(parts["F"]); SG = steps(parts["G"])
+SA = steps(parts["A"]); SB = steps(B); SC = steps(parts["C"]); SD = steps(D); SE = steps(parts["E"]); SF = steps(parts["F"]); SG = steps(parts["G"]); SH = steps(parts["H"])
 
 # ---- content --------------------------------------------------------------------------------------------------------
 F = [("platform-management-service", 7101, "The control plane: tenants and their status. Every other service uses the tenant id published here."),
@@ -82,34 +82,34 @@ F = [("platform-management-service", 7101, "The control plane: tenants and their
 P1 = [("purchase-order-service", 7112, "Purchase orders: submit, approve, issue to the supplier, change, receive and close."),
  ("inbound-service", 7113, "Supplier shipping notices, receipts at the dock and putaway into storage."),
  ("order-management-service", 7114, "Customer orders: draft, place with stock reserved, hold, backorder, release and close."),
- ("warehouse-outbound-service", 7115, "Released orders: pick work, picking into totes and hand-off to shipping."),
+ ("warehouse-outbound-service", 7115, "Released orders: waves, pick work, picking into totes and hand-off to shipping."),
  ("shipping-service", 7116, "Shipments: weigh, book a carrier, print labels, and ship by closing the manifest. Carriers are simulated.")]
 P2 = [("mcp-gateway", 7117, "The only door AI employees use to reach the business services. Checks the grant and records every tool call."),
  ("approval-inbox", 7118, "Where people approve or reject what AI employees propose. Approved changes are carried out as the person who approved."),
  ("llm-gateway", 7119, "The only door to Claude. Checks budgets, picks the model and records the tokens and cost of every call."),
  ("agent-runtime", 7120, "Where AI employees work: tasks, live runs, questions to colleagues, schedules and pause."),
  ("ai-audit", 7121, "Tamper-evident evidence of every AI run, put back together from the events of the other services.")]
-P3 = [("ai-workers", 7122, "The daily work of Kai, Riley and Morgan. Plain rules find the cases, the AI employee advises, a person decides, and the service follows each case to its result.")]
+P3 = [("ai-workers", 7122, "The daily work of Kai, Riley, Morgan and Quinn. Plain rules find the cases, the AI employee advises, a person decides, and the service follows each case to its result.")]
 svc = lambda rows: table(["Service", "Port", "What it does"], [(f"**{a}**", b, c) for a, b, c in rows], [28, 8, 64])
 
 DBS = [("platform-management-service","scm_platform_db",20),("audit-service","scm_audit_db",12),("api-gateway","scm_gateway_db",17),("reference-data-service","scm_reference_db",24),
  ("enterprise-service","scm_enterprise_db",25),("item-service","scm_item_db",24),("supplier-service","scm_supplier_db",24),("warehouse-config-service","scm_warehouse_config_db",28),
  ("customer-master-service","scm_customer_db",26),("carrier-master-service","scm_carrier_db",29),("store-master-service","scm_store_db",27),("inventory-service","scm_inventory_db",34),
  ("purchase-order-service","scm_purchase_order_db",31),("inbound-service","scm_inbound_db",32),("inbound-service","scm_asn_db",27),("order-management-service","scm_order_management_db",34),
- ("warehouse-outbound-service","scm_warehouse_outbound_order_db",30),("warehouse-outbound-service","scm_picking_db",29),("shipping-service","scm_shipping_db",36),("mcp-gateway","scm_mcp_registry_db",32),
+ ("warehouse-outbound-service","scm_warehouse_outbound_order_db",30),("warehouse-outbound-service","scm_picking_db",29),("warehouse-outbound-service","scm_wave_db",37),("shipping-service","scm_shipping_db",36),("mcp-gateway","scm_mcp_registry_db",32),
  ("approval-inbox","scm_ai_hitl_db",32),("llm-gateway","scm_llm_gateway_db",32),("llm-gateway","scm_ai_cost_db",32),("agent-runtime","scm_ai_agent_registry_db",33),("agent-runtime","scm_ai_orchestration_db",36),("ai-audit","scm_ai_audit_db",32),
- ("ai-workers","scm_ai_inventory_db",32),("ai-workers","scm_ai_procurement_db",33),("ai-workers","scm_ai_fulfillment_db",33)]
-assert len(DBS) == 29
+ ("ai-workers","scm_ai_inventory_db",32),("ai-workers","scm_ai_procurement_db",33),("ai-workers","scm_ai_fulfillment_db",33),("ai-workers","scm_ai_wave_db",33)]
+assert len(DBS) == 31
 
 PAGES = json.loads((HERE / "pages.json").read_text()) if (HERE / "pages.json").exists() else {}
 toc = [("s1", "1", "Phases", 0), ("s2", "2", "Services in each phase", 0), ("s3", "3", "Architecture", 0), ("s4", "4", "Layers", 0),
  ("s4a", "4.A", "Keycloak", 1), ("s4b", "4.B", "MySQL databases", 1), ("s4c", "4.C", "Spring Boot services", 1), ("s4d", "4.D", "Python MCP servers", 1), ("s4e", "4.E", "Python agentic UI", 1), ("s4f", "4.F", "Other parts", 1),
- ("s5", "5", "Testing the whole system in the browser", 0), ("s5a", "5.A", "Procure to ship", 1), ("s5b", "5.B", "The AI employees complete tasks", 1), ("s5c", "5.C", "The numbers", 1), ("s5d", "5.D", "What the AI did, and the proof", 1), ("s5e", "5.E", "Kai and a stock difference", 1), ("s5f", "5.F", "Riley and a shortage", 1), ("s5g", "5.G", "Morgan and an order that waits for stock", 1)]
+ ("s5", "5", "Testing the whole system in the browser", 0), ("s5a", "5.A", "Procure to ship", 1), ("s5b", "5.B", "The AI employees complete tasks", 1), ("s5c", "5.C", "The numbers", 1), ("s5d", "5.D", "What the AI did, and the proof", 1), ("s5e", "5.E", "Kai and a stock difference", 1), ("s5f", "5.F", "Riley and a shortage", 1), ("s5g", "5.G", "Morgan and an order that waits for stock", 1), ("s5h", "5.H", "Quinn and the orders to pick", 1)]
 TOC = "".join(f'<a class="toc l{l}" href="#{i}"><span>{num}</span><b>{t}</b><i></i><em>{PAGES.get(i, "")}</em></a>' for i, num, t, l in toc)
 
 BODY = f"""
 <section class="cover"><div class="brand">Rollingstone SCM</div><h1>System Guide</h1><p class="sub">Phases, services, architecture, layers, and a step-by-step test of the whole system in the browser</p>
-<div class="facts"><div><b>23</b>services</div><div><b>29</b>databases</div><div><b>3</b>AI employees</div><div><b>22</b>AI tools</div></div><p class="date">31 December 2026<br>Phases 1, 2 and 3 built</p></section>
+<div class="facts"><div><b>23</b>services</div><div><b>31</b>databases</div><div><b>4</b>AI employees</div><div><b>26</b>AI tools</div></div><p class="date">31 December 2026<br>Phases 1, 2 and 3 built, Phase 4 started</p></section>
 
 <section><h2 class="plain">Contents</h2>{TOC}</section>
 
@@ -121,7 +121,7 @@ BODY = f"""
  ("**Phase 2: AI workforce foundation**", "AI employees that work with Claude, propose changes, wait for a person's approval and leave evidence. 5 services.", "Complete. Signed off 29 December 2026 with live Claude."),
  ("**Phase 3: AI workers**", "The AI inventory controller, AI buyer and AI order desk clerk take on full daily work: they find their own cases and follow them to the result. 1 service.", "Complete. Signed off 31 December 2026 with live Claude."),
  ("**Phase 4: Backlog**", "AI wave planner, returns, transportation, store replenishment, demand planning, cycle counting and quality; then billing, EDI and portals. Ranked again every month.", "Planned")], [27, 50, 23])}
-<p>In Phase 2 the three AI employees do a task when a person gives it to them. In Phase 3 they also find their own work.</p></section>
+<p>In Phase 2 three AI employees do a task when a person gives it to them. In Phase 3 they also find their own work. Phase 4 adds a fourth, Quinn, who plans the waves for the pickers.</p></section>
 
 <section id="s2"><h2><span>2</span>Services in each phase</h2>
 <h3>Foundation</h3>{svc(F)}
@@ -144,7 +144,7 @@ BODY = f"""
 <li><b>The approver's own rights apply.</b> The change is made as the person who approved, so they can only approve what they may do.</li>
 <li><b>Spending has a hard stop.</b> llm-gateway refuses a Claude call that would go over the daily or monthly budget.</li></ul>
 <h3>How an AI worker follows a case</h3>
-{table(["Worker", "Finds", "Proposes", "Who decides"], [("**Kai**, stock","Counts that differ from the books, and differences with another system","Accept the count, count again, or reject it","Inventory controller"),("**Riley**, buying","Stock below the reorder level the buyers set","A purchase order with the best supplier for that warehouse","Buyer"),("**Morgan**, orders","Customer orders that wait for stock","Reserve again, ship from another warehouse, ship the reserved part, or wait until a day","Order manager")], [16, 30, 34, 20])}
+{table(["Worker", "Finds", "Proposes", "Who decides"], [("**Kai**, stock","Counts that differ from the books, and differences with another system","Accept the count, count again, or reject it","Inventory controller"),("**Riley**, buying","Stock below the reorder level the buyers set","A purchase order with the best supplier for that warehouse","Buyer"),("**Morgan**, orders","Customer orders that wait for stock","Reserve again, ship from another warehouse, ship the reserved part, or wait until a day","Order manager"),("**Quinn**, waves","Orders that wait at a warehouse to be picked","Which orders go to picking together now","Warehouse supervisor or manager")], [16, 30, 34, 20])}
 <ul><li><b>Finding costs nothing.</b> Plain rules find the cases. Claude is asked only once a case needs judgement.</li>
 <li><b>One problem, one case.</b> A case is followed until the stock, the purchase order or the customer order shows the result.</li>
 <li><b>Nothing is forced.</b> When no proposal makes sense, the AI worker says so and what a person should do.</li></ul>
@@ -161,7 +161,7 @@ BODY = f"""
 <p>The people used in section 5, all of tenant ACME:</p>
 {table(["User name", "Name", "Role"], [("`acme.buyer`","Bianca Okafor","Buyer"),("`acme.buyer2`","Daniel Reyes","Buyer (second person)"),("`acme.associate`","Arjun Mehta","Warehouse associate"),("`acme.supervisor`","Grace Okafor","Warehouse supervisor"),("`acme.agent`","Avery Agent","Customer service agent"),("`acme.orders`","Priya Nair","Order manager"),("`acme.ai.operator`","Omar Haddad","AI operator: gives AI employees tasks"),("`acme.ai.governor`","Grace Okafor","AI governance: budgets, grants, pause"),("`acme.controller`","Tom Hughes","Inventory controller"),("`acme.auditor`","Priya Nair","Auditor")], [28, 27, 45], "tight")}
 <h3 id="s4b" class="new">B. MySQL databases</h3>
-<p>One MySQL server holds 29 databases with {sum(d[2] for d in DBS)} tables. Each database belongs to one service. Each service creates and updates its own tables when it starts.</p>
+<p>One MySQL server holds {len(DBS)} databases with {sum(d[2] for d in DBS)} tables. Each database belongs to one service. Each service creates and updates its own tables when it starts.</p>
 {table(["Service", "Database", "Tables"], [(a, f"`{b}`", c) for a, b, c in DBS], [42, 46, 12], "tight")}
 <h3 id="s4c">C. Spring Boot services: the REST servers</h3>
 <p>The 17 services of the foundation and Phase 1 are Java 21 applications on Spring Boot 4.2. One of them, api-gateway, uses Spring Cloud Gateway to forward API clients to the right service. Each one offers:</p>
@@ -170,12 +170,12 @@ BODY = f"""
 <li><b>An intern guide</b> that explains the service, in its top menu.</li>
 <li><b>Safe changes:</b> a repeated request is not carried out twice, and two people cannot overwrite each other's work.</li></ul>
 <h3 id="s4d">D. Python MCP servers: the AI employees' tools</h3>
-<p>MCP is an open standard for giving AI models tools. mcp-gateway (port 7117) runs three MCP servers with 22 tools. Sixteen tools only read. Six propose a change, which goes to the approval inbox.</p>
-{table(["Server", "Reads", "Proposes"], [("**inventory**","`get_item_availability` `list_stock_balances` `list_inventory_holds` `list_inventory_transactions` `find_stock_by_facility` `list_count_variances` `get_count_variance` `get_inventory_reconciliation`","`propose_inventory_adjustment` `propose_variance_decision` `propose_stock_count`"),("**orders**","`get_sales_order` `list_sales_orders` `list_backorders` `list_fulfillment_orders`","`propose_order_hold` `propose_backorder_plan`"),("**procurement**","`get_purchase_order` `list_purchase_orders` `list_expected_receipts` `find_supply_options`","`propose_purchase_order`")], [15, 53, 32])}
+<p>MCP is an open standard for giving AI models tools. mcp-gateway (port 7117) runs four MCP servers with 26 tools. Nineteen tools only read. Seven propose a change, which goes to the approval inbox.</p>
+{table(["Server", "Reads", "Proposes"], [("**inventory**","`get_item_availability` `list_stock_balances` `list_inventory_holds` `list_inventory_transactions` `find_stock_by_facility` `list_count_variances` `get_count_variance` `get_inventory_reconciliation`","`propose_inventory_adjustment` `propose_variance_decision` `propose_stock_count`"),("**orders**","`get_sales_order` `list_sales_orders` `list_backorders` `list_fulfillment_orders`","`propose_order_hold` `propose_backorder_plan`"),("**procurement**","`get_purchase_order` `list_purchase_orders` `list_expected_receipts` `find_supply_options`","`propose_purchase_order`"),("**warehouse**","`list_waiting_orders` `list_waves` `get_wave`","`propose_wave`")], [15, 53, 32])}
 <p>An AI employee can use a tool only if it was granted to that employee. Governance staff can switch a tool or a grant off.</p>
 <h3 id="s4e">E. Python agentic UI: where people work with AI employees</h3>
 <p>The six AI services are written in Python 3.12, with Flask web pages. agent-runtime (port 7120) is the main one: you give a task and watch every step live. It uses LangGraph to save each step, so a run can wait for days for an approval and then continue. ai-workers (port 7122) shows the cases the AI employees find themselves.</p>
-{table(["AI employee", "Job", "May ask", "Proposes"], [("**Riley**, AI Buyer","Checks stock, purchase orders and expected receipts","Kai","Purchase orders"),("**Morgan**, AI Order Desk","Finds backorders and orders at risk, and explains why","Kai, Riley","Order holds, plans for orders that wait for stock"),("**Kai**, AI Inventory Controller","Keeps stock records right: lots, holds, transactions","Riley","Inventory adjustments, answers to count differences")], [27, 39, 14, 20])}
+{table(["AI employee", "Job", "May ask", "Proposes"], [("**Riley**, AI Buyer","Checks stock, purchase orders and expected receipts","Kai","Purchase orders"),("**Morgan**, AI Order Desk","Finds backorders and orders at risk, and explains why","Kai, Riley","Order holds, plans for orders that wait for stock"),("**Kai**, AI Inventory Controller","Keeps stock records right: lots, holds, transactions","Riley","Inventory adjustments, answers to count differences"),("**Quinn**, AI Wave Planner","Decides which waiting orders are picked together, and why","-","Waves")], [27, 39, 14, 20])}
 <p>Tenant GLOBEX has its own AI buyer, which sees only GLOBEX data.</p>
 {fig("employees.jpg", "The AI employees page of agent-runtime.", "shot")}
 <h3 id="s4f">F. Other parts</h3>
@@ -189,7 +189,8 @@ BODY = f"""
 <h3 id="s5d">D. What the AI did, and the proof</h3>{SD}
 <h3 id="s5e" class="new">E. Kai and a stock difference</h3>{SE}
 <h3 id="s5f">F. Riley and a shortage</h3>{SF}
-<h3 id="s5g">G. Morgan and an order that waits for stock</h3>{SG}</section>
+<h3 id="s5g">G. Morgan and an order that waits for stock</h3>{SG}
+<h3 id="s5h">H. Quinn and the orders to pick</h3>{SH}</section>
 """
 CSS = """
 @page{size:Letter;margin:19mm 17mm 18mm}@page:first{margin:0}

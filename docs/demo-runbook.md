@@ -7,12 +7,12 @@ that work in it. Every step names the person who does it, the page, what to clic
 |---|---|---|
 | 0. Before you start | | 5 min, once |
 | 1. Procure to ship | One case of Cola Zero bought, received, sold, picked and shipped by six people in six services | 20-25 min |
-| 2. Meet the AI employees | Who Riley, Morgan and Kai are, and MCP: the only door through which they reach the business | 5 min |
+| 2. Meet the AI employees | Who Riley, Morgan, Kai and Quinn are, and MCP: the only door through which they reach the business | 5 min |
 | 3. An AI employee at work | Riley looks something up, proposes a purchase order, a person approves it, Riley reports the result; Riley asks a colleague | 10-15 min |
 | 4. People stay in charge | AI governance pauses an employee; the runtime refuses a tool the employee was not given | 5 min |
 | 5. The numbers | Every Claude call, tool call, approval and audit record, with their cost and time | 5-10 min |
 | 6. Live Claude reasoning | The same employees deciding by themselves | after the setup in part 6 |
-| 7. The AI employees find their own work | Kai, Riley and Morgan each find a case, advise, and follow it to its result | 5-10 min each |
+| 7. The AI employees find their own work | Kai, Riley, Morgan and Quinn each find a case, advise, and follow it to its result | 5-10 min each |
 
 Parts 1 and 3 can be shown on their own. Part 1 is about the business; part 3 is about Agentic AI.
 
@@ -154,7 +154,7 @@ In a new tab open **agent-runtime** <http://localhost:7120> and sign in as `acme
 
 | Click | The audience sees |
 |---|---|
-| **AI employees** | Riley (AI Buyer), Morgan (AI Order Desk), Kai (AI Inventory Controller): job, status, tools, colleagues |
+| **AI employees** | Riley (AI Buyer), Morgan (AI Order Desk), Kai (AI Inventory Controller), Quinn (AI Wave Planner): job, status, tools, colleagues |
 | **Riley** | **What Riley may do**: the tools Riley was given. Tools marked *propose* change nothing by themselves: they create a proposal for a person. Below it, **Instructions**: what Claude is told Riley is |
 | the **Identity check** line on the left | HEALTHY: Riley has a login of its own in Keycloak, like a person, with access to the tools and to Claude |
 
@@ -280,7 +280,7 @@ What changes in the demo:
 
 ## 7. The AI employees find their own work
 
-Until now a person gave each task. In **ai-workers** <http://localhost:7122> the three find their own. Plain rules find the
+Until now a person gave each task. In **ai-workers** <http://localhost:7122> the four find their own. Plain rules find the
 cases at no cost; Claude is asked only to judge one; a person decides; the case is followed to its result.
 
 | Worker | The story | Who decides | Steps |
@@ -288,6 +288,7 @@ cases at no cost; Claude is asked only to judge one; a person decides; the case 
 | Kai | a count does not match the books | `acme.controller` | section E of the demo steps |
 | Riley | a warehouse falls below its reorder level | `acme.buyer` | section F |
 | Morgan | a customer order waits for stock that another warehouse has | `acme.orders` | section G |
+| Quinn | orders wait at the warehouse to be picked | `acme.supervisor` | section H |
 
 The steps, click by click, are in `demo-runbook-steps.md` and in section 5 of the System Guide.
 

@@ -140,7 +140,7 @@ public class OutboundController {
     // ------------------------------------------------------------------ pick work
 
     @GetMapping("/pick-work")
-    @Operation(summary = "Pick work, most urgent first. status OPEN = free to take; mine=true = the caller's own; worker = a username")
+    @Operation(summary = "Pick work: what is still to do, most urgent first, then what is finished, newest first. status OPEN = free to take; mine=true = the caller's own; worker = a username")
     public PageResponse<Map<String, Object>> works(@RequestParam(required = false) String status, @RequestParam(required = false) String facility,
                                                    @RequestParam(required = false) String worker, @RequestParam(defaultValue = "false") boolean mine,
                                                    @RequestParam(required = false) String q,

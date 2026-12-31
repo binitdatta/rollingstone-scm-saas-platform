@@ -16,6 +16,10 @@ import time
 from dataclasses import dataclass, field
 from typing import Any
 
+import httpx2                                   # loaded at the start, not by the first run: that takes seconds
+from mcp import Client
+from mcp.client.streamable_http import streamable_http_client
+
 from .config import Settings
 
 COLLEAGUE_TOOL = "ask_colleague"
@@ -75,10 +79,6 @@ class McpTools:
         return f"{self._s.mcp_gateway_url.rstrip('/')}/mcp/{server}"
 
     async def _list(self, server: str, caller: Caller) -> list[dict]:
-        import httpx2
-        from mcp import Client
-        from mcp.client.streamable_http import streamable_http_client
-
         async with httpx2.AsyncClient(headers=caller.headers(), timeout=self._s.tool_timeout_seconds) as http:
             async with Client(streamable_http_client(self._url(server), http_client=http)) as client:
                 tools = await client.list_tools()
@@ -102,10 +102,6 @@ class McpTools:
         return out
 
     async def _call(self, server: str, name: str, args: dict, caller: Caller):
-        import httpx2
-        from mcp import Client
-        from mcp.client.streamable_http import streamable_http_client
-
         async with httpx2.AsyncClient(headers=caller.headers(), timeout=self._s.tool_timeout_seconds) as http:
             async with Client(streamable_http_client(self._url(server), http_client=http)) as client:
                 return await client.call_tool(name, args)

@@ -4,11 +4,11 @@
 #
 #   Prerequisites: Kafka, MySQL, Keycloak (order-management additions imported), audit-service :7102, reference-data-service :7103,
 #                  enterprise-service :7104, item-service :7105, warehouse-config-service :7107, customer-master-service :7108, inventory-service :7111 (with the
-#                  trusted service path for allocate / release / issue), order-management-service :7114, `npm install` here.
+#                  trusted service path for allocate / release / issue), order-management-service :7114, warehouse-outbound-service :7115, `npm install` here.
 #   Usage:         ./run-order-management-service.sh   (--env-var baseUrl=... / inventoryUrl=... for other ports)
 #   Report:        reports/order-management-service.html
-#   Re-runnable:   everything carries a per-run id. Each run ships 2 CS24 + 6 EA of COLA-330-CAN from DC-CHI (54 cans issued
-#                  in inventory), gives every other reservation back, and leaves a sales channel CH<run>.
+#   Re-runnable:   everything carries a per-run id. Each run releases 2 CS24 + 6 EA of COLA-330-CAN to the warehouse at DC-CHI, cancels
+#                  them there at the end, gives every other reservation back, and leaves a sales channel CH<run>.
 set -euo pipefail
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
@@ -52,6 +52,7 @@ npx newman run "$COLLECTION_DIR/order-management-service.postman_collection.json
   --env-var "platformAdminSecret=$(value SCM_TEST_OM_PLATFORM_ADMIN_SECRET)" \
   --env-var "platformStewardSecret=$(value SCM_TEST_OM_PLATFORM_STEWARD_SECRET)" \
   --env-var "platformSupportSecret=$(value SCM_TEST_OM_PLATFORM_SUPPORT_SECRET)" \
+  --env-var "woSupervisorSecret=$(value SCM_TEST_WO_ACME_SUPERVISOR_SECRET)" \
   --env-var "invAssociateSecret=$(value SCM_TEST_INVENTORY_ACME_ASSOCIATE_SECRET)" \
   --env-var "auditSecurityAdminSecret=$(value SCM_TEST_SECURITY_ADMIN_SECRET)" \
   --reporters cli,htmlextra \

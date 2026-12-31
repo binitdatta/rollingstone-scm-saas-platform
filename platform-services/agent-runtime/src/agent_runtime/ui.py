@@ -649,6 +649,11 @@ def scripted_demos(code: str) -> list[dict]:
             ("Check availability", "Kai checks COLA-330-CAN at DC-CHI: on hand, allocated and available.",
              "How much COLA-330-CAN is available at DC-CHI?", tool("get_item_availability", {"facility": "DC-CHI", "owner": "ACME-US", "item": "COLA-330-CAN"})),
         ],
+        "wave-planner": [
+            ("Look something up", "Quinn lists the orders that wait to be picked at DC-CHI through mcp-gateway.", "Which orders wait at DC-CHI?",
+             tool("list_waiting_orders", {"facility": "DC-CHI"})),
+            ("Look at past waves", "Quinn lists the latest waves of DC-CHI.", "Show me the latest waves of DC-CHI.", tool("list_waves", {"facility": "DC-CHI", "size": 5})),
+        ],
     }
     return [{"label": label, "explain": explain, "task": question + "\n" + script} for label, explain, question, script in demos.get(code, [])]
 
@@ -664,4 +669,7 @@ EXAMPLES = {  # codes from the ACME demo data
     "inventory-controller": ["What is the stock of COLA-330-CAN at DC-CHI by location, status and lot? Explain why available is lower than on hand.",
                              "List the active inventory holds and what caused them.",
                              "Show the last 10 inventory transactions at DC-CHI and point out anything unusual."],
+    "wave-planner": ["Which orders wait to be picked at DC-CHI, and which of them must leave within 24 hours? Do not propose anything.",
+                     "How far is the latest wave at DC-CHI?",
+                     "Would a wave at DC-CHI make sense now, given the pick work that is still open? Propose one if so."],
 }

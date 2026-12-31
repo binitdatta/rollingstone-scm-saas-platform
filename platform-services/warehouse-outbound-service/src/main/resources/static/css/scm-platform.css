@@ -137,3 +137,7 @@
 
 /* A table wider than its frame scrolls inside the frame; it never runs over what stands beside it. */
 .tc-table-wrap { overflow-x: auto; }
+.scm-status-RELEASING { background: #fff4dd; color: #8a5a00; border-color: #f3dca8; }
+.scm-status-PICKED, .scm-status-STAGED { background: #e3f3ea; color: #11713f; border-color: #bfe3cd; }
+.scm-status-SHORTED, .scm-status-REFUSED { background: #fde2e1; color: #b42318; border-color: #f7c5c2; }
+.scm-status-REMOVED { background: #eceff6; color: #46506b; border-color: #d5dbe8; }

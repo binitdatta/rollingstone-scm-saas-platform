@@ -223,7 +223,7 @@ def test_health_and_the_employees_are_provisioned(rt):
     from agent_runtime.background import check_identities
     assert set(check_identities(rt["ctx"].registry, rt["ctx"].tokens).values()) == {"HEALTHY"}
     agents = api(rt, "GET", "/api/v1/agents", "acme.viewer").json()
-    assert [a["code"] for a in agents] == ["buyer", "order-desk", "inventory-controller"]
+    assert [a["code"] for a in agents] == ["buyer", "order-desk", "inventory-controller", "wave-planner"]
     buyer = agents[0]
     assert buyer["name"] == "Riley" and buyer["clientId"] == "scm-agent-acme-buyer" and buyer["status"] == "ACTIVE" and buyer["version"] == 1
     assert {"propose_purchase_order", "get_item_availability"} <= {t["name"] for t in buyer["tools"]}
@@ -475,7 +475,7 @@ def test_who_may_do_what(rt):
     ev = api(rt, "GET", f"/api/v1/runs/{acme_run}/events?after=2", "acme.viewer").json()
     assert all(e["seq"] > 2 for e in ev["events"])
     o = api(rt, "GET", "/api/v1/overview", "acme.viewer").json()
-    assert len(o["agents"]) == 3 and o["recent"]
+    assert len(o["agents"]) == 4 and o["recent"]
     assert api(rt, "GET", "/api/v1/tenants", "platform.support").status_code == 200
     r = api(rt, "GET", "/api/v1/nothing", "acme.viewer")
     assert r.status_code == 404 and r.headers["content-type"].startswith("application/problem+json")
@@ -628,7 +628,7 @@ def test_when_a_schedule_is_due_next():
 def test_seeded_schedules_are_switched_off_and_follow_the_active_version(rt):
     items = api(rt, "GET", "/api/v1/schedules", "acme.viewer").json()
     assert [(s["agent"]["code"], s["name"]) for s in items] == [("buyer", "Morning stock check"), ("order-desk", "Backorder review"),
-                                                               ("inventory-controller", "Holds review")]
+                                                               ("inventory-controller", "Holds review"), ("wave-planner", "Waiting orders review")]
     assert all(not s["enabled"] and s["nextRunAt"] is None and s["lastOutcome"] is None for s in items)
     assert items[0]["when"] == "Weekdays (Mon-Fri) at 08:00 (America/Chicago)"
     assert api(rt, "GET", "/api/v1/schedules", "globex.operator").json() == []

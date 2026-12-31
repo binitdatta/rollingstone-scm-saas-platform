@@ -28,6 +28,7 @@ import uuid
 from dataclasses import dataclass, field
 from typing import Any, AsyncIterator
 
+import anthropic                                # loaded at the start: the first call would hold up everybody for seconds
 import anyio
 
 from .config import Settings
@@ -64,8 +65,6 @@ class AnthropicProvider:
 
     def client(self):
         if self._client is None:
-            import anthropic
-
             kwargs: dict[str, Any] = {"max_retries": 0, "timeout": float(self._s.provider_timeout_seconds)}
             if self._s.anthropic_base_url:
                 kwargs["base_url"] = self._s.anthropic_base_url
@@ -86,8 +85,6 @@ class AnthropicProvider:
         return kw
 
     async def call(self, body: dict[str, Any], betas: list[str]) -> Outcome:
-        import anthropic
-
         kw = self._kwargs(body, betas)
         messages = self.client().beta.messages
         try:

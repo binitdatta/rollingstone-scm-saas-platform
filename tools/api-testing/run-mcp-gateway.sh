@@ -45,6 +45,7 @@ npx newman run "$COLLECTION_DIR/mcp-gateway.postman_collection.json" \
   --env-var "agentInvSecret=$(value SCM_AGENT_ACME_INVENTORY_CONTROLLER_SECRET)" \
   --env-var "agentBuyerSecret=$(value SCM_AGENT_ACME_BUYER_SECRET)" \
   --env-var "agentDeskSecret=$(value SCM_AGENT_ACME_ORDER_DESK_SECRET)" \
+  --env-var "agentWaveSecret=$(value SCM_AGENT_ACME_WAVE_PLANNER_SECRET)" \
   --env-var "agentUngrantedSecret=$(value SCM_AGENT_ACME_UNGRANTED_SECRET)" \
   --env-var "agentNoRoleSecret=$(value SCM_AGENT_ACME_NO_ROLE_SECRET)" \
   --env-var "agentGlobexSecret=$(value SCM_AGENT_GLOBEX_BUYER_SECRET)" \

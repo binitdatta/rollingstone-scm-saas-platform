@@ -8,7 +8,7 @@ Edit the requests here, not in the JSON: the JSON is overwritten.
 
 The run takes orders from ACME's seeded customers and checks every hand-off in inventory-service: reservations
 (allocations) for placed lines in base units, the shortfall backordered and stock given back on cancel. Order A
-(2 CS24 + 6 EA of COLA-330-CAN at DC-CHI, 54 cans) is released to warehouse-outbound and stays RELEASED here: picking,
+(2 CS24 + 6 EA of COLA-330-CAN at DC-CHI, 54 cans) is released to warehouse-outbound and cancelled at the end: picking,
 short picks and shipping are tested by the warehouse-outbound collection, which runs the whole loop through both
 services. CLOTH-MICROFIBER-3PK stock is left as it was found. Building blocks as in the inbound builder. Python standard library only.
 """
@@ -115,6 +115,8 @@ TOKENS = [  # (label, var, client id, secret var, role, tenant, audience)
     ("platform admin", "tPAdmin", "scm-test-om-platform-admin", "platformAdminSecret", "platform-admin", None, OM),
     ("platform steward", "tPSteward", "scm-test-om-platform-steward", "platformStewardSecret", "mdm-data-steward", None, OM),
     ("platform support", "tPSupport", "scm-test-om-platform-support", "platformSupportSecret", "platform-support", None, OM),
+    ("warehouse supervisor (clears the test's order at the end)", "tWarehouse", "scm-test-wo-acme-supervisor", "woSupervisorSecret", "warehouse-supervisor", ACME,
+     "scm-warehouse-outbound-service"),
     ("inventory associate (reads stock)", "tInv", "scm-test-inventory-acme-associate", "invAssociateSecret", "warehouse-associate", ACME,
      "scm-inventory-service"),
 ]
@@ -481,6 +483,12 @@ clean_up = [
     req("Read {0} (its ETag)".format(CH), "GET", "/api/v1/sales-channels/" + CH, "tSteward", None, [st(200), setv("retireEtag", 'pm.response.headers.get("ETag")')]),
     req("Clean up: retire " + CH + ", nobody should find it in a list to choose from", "POST", "/api/v1/sales-channels/" + CH + "/deactivate", "tSteward",
         {"comment": "Retired: made by an automated test"}, [st(200), J, ok('j.status !== "ACTIVE"', "no longer active")], ifmatch="{{retireEtag}}"),
+    poll("Clean up: " + A + " waits at the warehouse", "/api/v1/outbound-orders?q=" + A, "tWarehouse", "j.content.length === 1",
+         [ok("j.content.length === 1", "one outbound order"), setv("obA", "j.content[0].outboundNumber")], base="{{outboundUrl}}"),
+    post("Clean up: the warehouse cancels it before picking", "/api/v1/outbound-orders/{{obA}}/cancel", "tWarehouse", {"reasonCode": "OTHER", "comment": "end of a test"},
+         base="{{outboundUrl}}"),
+    poll("Clean up: its lines wait for stock again", ORD + "/" + A, "tOrders", 'j.status === "BACKORDERED"', [eq("j.status", "BACKORDERED")]),
+    post("Clean up: " + A + " is cancelled", ORD + "/" + A + "/cancel", "tOrders", {"reasonCode": "CUSTOMER_REQUEST", "comment": "end of a test"}, tests=[eq("j.status", "CANCELLED")]),
 ]
 
 folders = [("0 Tokens", tokens), ("1 Tenant scope & roles", scope), ("2 Sales channels", channels), ("3 Drafts", drafts),
@@ -502,6 +510,7 @@ env = {"name": "order-management-service local", "values": [
     {"key": "baseUrl", "value": "http://localhost:7114", "enabled": True},
     {"key": "inventoryUrl", "value": "http://localhost:7111", "enabled": True},
     {"key": "auditUrl", "value": "http://localhost:7102", "enabled": True},
+    {"key": "outboundUrl", "value": "http://localhost:7115", "enabled": True},
     {"key": "tokenUrl", "value": "http://localhost:8080/realms/rollingstone-scm/protocol/openid-connect/token", "enabled": True}]
     + [{"key": t[3], "value": "", "type": "secret", "enabled": True} for t in TOKENS]
     + [{"key": "auditSecurityAdminSecret", "value": "", "type": "secret", "enabled": True}]}

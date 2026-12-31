@@ -89,6 +89,15 @@ def _backorder_result(p: dict, body: Any) -> tuple[str, str]:
     return text, f"/ui/orders/{order}"
 
 
+def _wave_result(p: dict, body: Any) -> tuple[str, str]:
+    b = body if isinstance(body, dict) else {}
+    number, n = b.get("waveNumber"), b.get("orderCounts") or {}
+    if not number:
+        return "wave released", "/ui/waves"
+    refused = f", {n['REFUSED']} refused" if n.get("REFUSED") else ""
+    return f"wave {number} ({b.get('status')}): {n.get('RELEASED', 0)} of {p.get('orderCount')} orders to picking{refused}", f"/ui/waves/{number}"
+
+
 ACTIONS: dict[str, Action] = {
     "purchase-order.create": Action(
         "purchase-order.create", "purchase-order-service", "Purchase order", "POST", re.compile(r"^/api/v1/purchase-orders$"),
@@ -132,6 +141,12 @@ ACTIONS: dict[str, Action] = {
         + [("ITEM", str(x.get("item"))) for x in (p.get("lines") or [])[:20]],
         impact=lambda p: ("SalesOrder", 0, "SHORT_QUANTITY", _d(p.get("shortBaseUnits"))),
         result=_backorder_result, executor_roles=frozenset({"order-manager"})),
+    "warehouse.wave.release": Action(
+        "warehouse.wave.release", "warehouse-outbound-service", "Wave", "POST", re.compile(r"^/api/v1/waves/release$"),
+        magnitude=lambda p: _d(p.get("orderCount")),
+        scopes=lambda p: [("FACILITY", str(p.get("facility")))] + [("OUTBOUND_ORDER", str(x.get("order"))) for x in (p.get("orders") or [])[:20]],
+        impact=lambda p: ("Wave", 0, "ORDERS_TO_PICKING", _d(p.get("orderCount"))),
+        result=_wave_result, executor_roles=frozenset({"warehouse-supervisor", "warehouse-manager"})),
 }
 
 
@@ -176,6 +191,8 @@ DEFAULTS: list[PolicySpec] = [
                (StageSpec("Order desk", ("order-manager", "finance-analyst"), 1),)),
     PolicySpec("BACKORDER-STANDARD", "order.backorder.resolve", "Short order", "STANDARD", Decimal(0), 3 * DAY,
                (StageSpec("Order manager", ("order-manager",), 1),)),
+    PolicySpec("WAVE-STANDARD", "warehouse.wave.release", "Wave", "STANDARD", Decimal(0), DAY,
+               (StageSpec("Warehouse supervisor", ("warehouse-supervisor", "warehouse-manager"), 1),)),
 ]
 BY_CODE = {p.code: p for p in DEFAULTS}
 

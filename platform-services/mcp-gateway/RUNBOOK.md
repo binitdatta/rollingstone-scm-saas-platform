@@ -22,7 +22,7 @@ New clients:
   - the requester of standard token exchange (attribute `standard.token.exchange.enabled`);
   - audience mappers for the three domain services.
 - `scm-mcp-gateway-web`: the UI login, for ports 7117 and 17117.
-- 6 agent identities (client credentials, 5-minute tokens, audience `scm-mcp-gateway`, `tenant_id` on the service
+- 6 agent identities, and Quinn's (`scm-agent-acme-wave-planner`) from the ai-workers Quinn additions (client credentials, 5-minute tokens, audience `scm-mcp-gateway`, `tenant_id` on the service
   account):
 
   | Client | Role | Tenant | Purpose |

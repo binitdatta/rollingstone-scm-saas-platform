@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org" xmlns:layout="http://www.ultraq.net.nz/thymeleaf/layout"
+      layout:decorate="~{layout/main}">
+<head><title>Waves</title></head>
+<body>
+<header layout:fragment="band" th:replace="~{fragments/components :: band('Waves', 'bi-collection', 'Orders of one facility that go to picking together. Plan a wave from the orders waiting for release, look at it, then release it.')}"></header>
+<div layout:fragment="content">
+    <div th:replace="~{fragments/components :: scope}"></div>
+    <div class="card mb-3">
+        <div class="card-header"><i class="bi bi-inbox me-1"></i>Waiting for release</div>
+        <div class="tc-table-wrap">
+            <table class="table table-tc align-middle mb-0">
+                <thead><tr><th>Facility</th><th class="text-end">Orders waiting</th><th>Oldest (UTC)</th><th>First ship-by (UTC)</th><th></th></tr></thead>
+                <tbody>
+                <tr th:each="f : ${waiting}">
+                    <td class="fw-semibold" th:text="${f['facilityCode']}">DC-CHI</td>
+                    <td class="tc-num text-end" th:text="${f['waiting']}">0</td>
+                    <td class="small"><span th:replace="~{fragments/components :: ts(${f['oldestReceivedAt']})}"></span></td>
+                    <td class="small"><span th:replace="~{fragments/components :: ts(${f['firstShipBy']})}"></span></td>
+                    <td class="text-end"><a class="btn btn-sm btn-primary text-nowrap" th:href="@{/ui/waves/plan(facility=${f['facilityCode']})}">
+                        <i class="bi bi-plus-circle me-1"></i><span th:text="${canRelease} ? 'Plan a wave' : 'See the orders'">Plan a wave</span></a></td>
+                </tr>
+                <tr th:if="${#lists.isEmpty(waiting)}"><td colspan="5" class="scm-empty">No outbound order waits for release.</td></tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+    <div class="card mb-3">
+        <div class="card-body">
+            <form class="row g-2 align-items-end scm-filter" method="get" th:action="@{/ui/waves}">
+                <div class="col-md-3">
+                    <label class="form-label" for="status">Status</label>
+                    <select class="form-select form-select-sm" id="status" name="status">
+                        <option value="" th:selected="${status == null or status == ''}">Any</option>
+                        <option th:each="s : ${statuses}" th:value="${s}" th:text="${s}" th:selected="${s.name() == status}">PLANNED</option>
+                    </select>
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label" for="facility">Facility</label>
+                    <input class="form-control form-control-sm" id="facility" name="facility" th:value="${facility}" placeholder="DC-CHI">
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label" for="q">Wave number contains</label>
+                    <input class="form-control form-control-sm" id="q" name="q" th:value="${q}">
+                </div>
+                <div class="col-md-2"><button class="btn btn-sm btn-primary" type="submit"><i class="bi bi-funnel me-1"></i>Filter</button></div>
+            </form>
+        </div>
+    </div>
+    <div class="card">
+        <div class="tc-table-wrap">
+            <table class="table table-tc align-middle">
+                <thead><tr><th>Wave</th><th>Status</th><th>Facility</th><th class="text-end">Planned</th><th class="text-end">Released</th><th class="text-end">Refused</th>
+                    <th class="text-end">Picked and staged</th><th>Created (UTC)</th></tr></thead>
+                <tbody>
+                <tr th:each="w : ${page.content()}">
+                    <td><a class="fw-semibold" th:href="@{/ui/waves/{n}(n=${w['waveNumber']})}" th:text="${w['waveNumber']}">WV</a></td>
+                    <td><span th:replace="~{fragments/components :: status(${w['status']})}"></span></td>
+                    <td class="small" th:text="${w['facilityCode']}">DC-CHI</td>
+                    <td class="tc-num text-end" th:text="${w['orderCounts']['PLANNED']}">0</td>
+                    <td class="tc-num text-end" th:text="${w['orderCounts']['RELEASED']}">0</td>
+                    <td class="tc-num text-end" th:text="${w['orderCounts']['REFUSED']}">0</td>
+                    <td class="tc-num text-end" th:text="|${w['progressPercent']} %|">0 %</td>
+                    <td class="small"><span th:replace="~{fragments/components :: ts(${w['createdAt']})}"></span></td>
+                </tr>
+                <tr th:if="${#lists.isEmpty(page.content())}"><td colspan="8" class="scm-empty">No waves match.</td></tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+    <div th:replace="~{fragments/components :: apager(${page}, ${'/ui/waves?status=' + (status ?: '') + '&facility=' + (facility ?: '') + '&q=' + (q ?: '')})}"></div>
+</div>
+</body>
+</html>

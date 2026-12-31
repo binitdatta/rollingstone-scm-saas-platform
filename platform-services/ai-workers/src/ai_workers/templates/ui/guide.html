@@ -2,8 +2,9 @@
 {% import "macros.html" as m %}
 {% set riley = w.code == 'buyer' %}
 {% set morgan = w.code == 'order-desk' %}
+{% set quinn = w.code == 'wave-planner' %}
 {% block title %}Intern guide{% endblock %}
-{% block band %}{{ m.band('Intern guide', 'bi-mortarboard', 'How a shortage becomes an order at the supplier.' if riley else 'How a customer order that waits for stock gets its answer.' if morgan else 'How a count difference becomes corrected stock.') }}{% endblock %}
+{% block band %}{{ m.band('Intern guide', 'bi-mortarboard', 'How a shortage becomes an order at the supplier.' if riley else 'How a customer order that waits for stock gets its answer.' if morgan else 'How waiting orders go to picking together.' if quinn else 'How a count difference becomes corrected stock.') }}{% endblock %}
 {% block content %}
 {{ m.worker_bar(my_workers, w, "/ui/guide") }}
 <div class="row g-3"><div class="col-lg-7"><div class="card"><div class="card-body"><h2 class="h5 fw-bold">The life of a case</h2>
@@ -23,6 +24,13 @@
         <li><strong>Decided.</strong> An order manager approves or rejects it in the approval inbox.</li>
         <li><strong>Carried out.</strong> The approval does exactly that one step in order management. Releasing the order to the warehouse and cancelling stay with people.</li>
         <li><strong>Closed.</strong> When the stock is reserved, the part is on its way or the day is agreed. If somebody else took the stock first, the case comes back to a person.</li>
+    {% elif quinn %}
+        <li><strong>Found.</strong> Orders are at a warehouse, their stock is reserved, and nobody has released them to picking. A plain rule opens one case per warehouse. A warehouse never has two open cases.</li>
+        <li><strong>Judged.</strong> Quinn looks at when each order must leave, its priority, its size, and how much pick work the warehouse still has.</li>
+        <li><strong>Advised.</strong> Quinn proposes one wave: the orders that go to picking together, and says which ones stay behind and why. If no wave should go now, Quinn says what a person should do.</li>
+        <li><strong>Decided.</strong> A warehouse supervisor or manager approves or rejects it in the approval inbox.</li>
+        <li><strong>Carried out.</strong> The approval plans the wave and releases it. Each order gets its pick work. An order that was put on hold meanwhile stays behind, with the reason.</li>
+        <li><strong>Closed.</strong> When the wave is released. The wave itself shows how far picking is.</li>
     {% else %}
         <li><strong>Found.</strong> A count found another quantity than the system holds, or another system reports another quantity. A plain rule opens one case. The same difference never opens a second one.</li>
         <li><strong>Judged.</strong> Kai reads the count, the movements around it and the same item elsewhere, and names the likely cause.</li>
@@ -37,10 +45,12 @@
         <dt>AI workers (here)</dt><dd>keeps the reorder levels, finds the cases and follows them; orders nothing</dd>
         {% elif morgan %}<dt>order management</dt><dd>owns the orders and what is reserved for them</dd><dt>inventory</dt><dd>says how much is free, warehouse by warehouse</dd><dt>purchase orders</dt><dd>says what suppliers still deliver, and when</dd>
         <dt>AI workers (here)</dt><dd>finds the cases and follows them; changes no order</dd>
+        {% elif quinn %}<dt>warehouse outbound</dt><dd>owns the orders at the warehouse, the waves and the pick work</dd><dt>warehouse configuration</dt><dd>says how large a wave may be</dd><dt>inventory</dt><dd>says where the reserved stock lies</dd>
+        <dt>AI workers (here)</dt><dd>finds the cases and follows them; releases no order</dd>
         {% else %}<dt>inventory</dt><dd>owns the stock, the counts and the corrections</dd><dt>AI workers (here)</dt><dd>finds the cases and follows them; changes no stock</dd>{% endif %}
         <dt>AI employees</dt><dd>runs {{ w.name }}</dd><dt>LLM gateway</dt><dd>calls Claude and keeps the budget</dd><dt>Approval inbox</dt><dd>where people decide</dd><dt>AI audit</dt><dd>keeps the evidence and the cost</dd></dl></div></div>
 <div class="card"><div class="card-body small"><h2 class="h6 fw-bold">When something is missing</h2>
     <dl class="scm-kv mb-0"><dt>A service stops</dt><dd>the case waits and goes on by itself</dd><dt>{{ w.name }} is paused</dt><dd>new cases wait until {{ w.name }} works again</dd><dt>The budget is used up</dt><dd>the case is tried again every hour, or when you press Look now</dd>
         <dt>A run fails</dt><dd>two more tries, then a person is asked</dd><dt>No proposal</dt><dd>the case needs attention: ask again or close it with a note</dd>
-        {% if riley %}<dt>You reject the advice</dt><dd>the item stays quiet for 7 days, or until a buyer saves its reorder level again</dd>{% elif morgan %}<dt>You reject the advice</dt><dd>the order stays quiet for 7 days, or until it runs short of something else</dd><dt>You agree to wait</dt><dd>the order becomes a case again when the day has passed or stock arrives earlier</dd>{% endif %}</dl></div></div></div></div>
+        {% if riley %}<dt>You reject the advice</dt><dd>the item stays quiet for 7 days, or until a buyer saves its reorder level again</dd>{% elif morgan %}<dt>You reject the advice</dt><dd>the order stays quiet for 7 days, or until it runs short of something else</dd><dt>You agree to wait</dt><dd>the order becomes a case again when the day has passed or stock arrives earlier</dd>{% elif quinn %}<dt>You reject the advice</dt><dd>the warehouse stays quiet for 24 hours, or until a new order comes in or one becomes due</dd><dt>The release stops halfway</dt><dd>open the wave in the warehouse and release it again; it goes on with the orders that are left</dd>{% endif %}</dl></div></div></div></div>
 {% endblock %}

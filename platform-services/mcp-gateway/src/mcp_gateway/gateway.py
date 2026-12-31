@@ -310,12 +310,15 @@ class Gateway:
                 reason = "IDEMPOTENCY_KEY_REUSED" if bytes(row["request_hash"]) != call.argument_hash else "IDEMPOTENCY_IN_PROGRESS"
                 self._exception(cur, call, reason, "request_key " + key)
                 self._event(cur, call, "ToolCallFailed", outcome="FAILURE", severity="WARNING", reason=reason)
-            else:
-                cur.execute("INSERT INTO idempotency_request (tenant_id, client_subject_hash, operation_code, request_key, request_hash, state, "
-                            "created_at, expires_at) VALUES (%s,%s,%s,%s,%s,'IN_PROGRESS',%s,%s)",
-                            (call.tenant_id, subject, call.spec.name, key, call.argument_hash, now, now + timedelta(hours=24)))
+            elif cur.execute("INSERT IGNORE INTO idempotency_request (tenant_id, client_subject_hash, operation_code, request_key, request_hash, state, "
+                             "created_at, expires_at) VALUES (%s,%s,%s,%s,%s,'IN_PROGRESS',%s,%s)",
+                             (call.tenant_id, subject, call.spec.name, key, call.argument_hash, now, now + timedelta(hours=24))):
                 return None
-        if bytes(row["request_hash"]) != call.argument_hash:
+            else:                    # the same call arrived twice in one moment: the other one goes on
+                self._close(cur, call, "FAILED", failure=True)
+                self._exception(cur, call, "IDEMPOTENCY_IN_PROGRESS", "request_key " + key)
+                self._event(cur, call, "ToolCallFailed", outcome="FAILURE", severity="WARNING", reason="IDEMPOTENCY_IN_PROGRESS")
+        if row and bytes(row["request_hash"]) != call.argument_hash:
             raise ToolError("IDEMPOTENCY_KEY_REUSED: this request_key was already used for different arguments; use a new key")
         raise ToolError("IDEMPOTENCY_IN_PROGRESS: a call with this request_key is still being recorded; retry in a moment")
 

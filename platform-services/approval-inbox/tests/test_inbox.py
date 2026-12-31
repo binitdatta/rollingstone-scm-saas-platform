@@ -131,7 +131,7 @@ def adj_payload(delta: int = -5) -> dict:
 
 TARGET = {"purchase-order.create": "purchase-order-service", "order.hold.place": "order-management-service",
           "inventory.adjustment.create": "inventory-service", "inventory.variance.decide": "inventory-service",
-          "inventory.count.create": "inventory-service"}
+          "inventory.count.create": "inventory-service", "warehouse.wave.release": "warehouse-outbound-service"}
 
 
 def var_payload(decision: str = "ACCEPT", variance: int = -5, path: str | None = None) -> dict:
@@ -200,12 +200,12 @@ def test_action_hash_matches_mcp_gateway():
 def test_defaults_are_provisioned_once(env):
     pols = env["q"].policies(ACME)
     assert [p["code"] for p in pols] == ["ADJ-STANDARD", "ADJ-LARGE", "COUNT-STANDARD", "VAR-STANDARD", "VAR-LARGE", "BACKORDER-STANDARD", "HOLD-STANDARD",
-                                         "PO-STANDARD", "PO-LARGE"]
+                                         "PO-STANDARD", "PO-LARGE", "WAVE-STANDARD"]
     large = next(p for p in pols if p["code"] == "PO-LARGE")
     assert [(s["name"], s["roles"], s["quorum"]) for s in large["stages"]] == [
         ("Buyer", ["procurement-buyer", "procurement-manager"], 1), ("Procurement manager", ["procurement-manager"], 1)]
     provision_all(env["db"])
-    assert len(env["q"].policies(ACME)) == 9 and len(env["q"].policies(GLOBEX)) == 9
+    assert len(env["q"].policies(ACME)) == 10 and len(env["q"].policies(GLOBEX)) == 10
 
 
 def test_intake_is_idempotent_and_picks_the_policy_by_size(env):
@@ -478,7 +478,7 @@ def test_a_new_tenant_gets_the_default_policies(env):
           "payload": {"tenantId": tid, "tenantCode": "INITECH", "status": "ACTIVE"}}
     assert apply_platform_event(env["db"], json.dumps(ev)) == "INITECH: None -> ACTIVE"
     assert apply_platform_event(env["db"], json.dumps(ev)) == "duplicate"
-    assert len(env["q"].policies(tid)) == 9
+    assert len(env["q"].policies(tid)) == 10
 
 
 def test_dashboard_and_metrics_add_up(env):
@@ -490,3 +490,27 @@ def test_dashboard_and_metrics_add_up(env):
         assert x["approved"] + x["rejected"] <= x["requests"]
     comment = env["inbox"].comment(ACME, d["recent"][0]["approvalId"], ORDERS, "Looked at this", "c")
     assert env["q"].request(ACME, d["recent"][0]["approvalId"])["comments"][-1]["id"] == comment["id"]
+
+
+def test_a_supervisor_approves_a_wave_and_a_stopped_release_goes_on(env):
+    payload = {"facility": "DC1", "template": None, "orderCount": 2, "lineCount": 3, "units": 20, "leftWaiting": 1, "orders": [{"order": "OB-1"}, {"order": "OB-2"}],
+               "intendedCall": {"method": "POST", "path": "/api/v1/waves/release", "body": {"facilityCode": "DC1", "outboundNumbers": ["OB-1", "OB-2"]}}}
+    r = submit(env, "warehouse.wave.release", payload, agent="scm-agent-acme-wave-planner")
+    assert r["policy"]["code"] == "WAVE-STANDARD" and r["magnitude"] == 2 and {"type": "OUTBOUND_ORDER", "ref": "OB-2"} in r["scopes"]
+    with pytest.raises(InboxError) as e:
+        decide(env, r, ORDERS)
+    assert e.value.code == "NOT_AN_APPROVER"
+    path = ("POST", "/api/v1/waves/release")
+    env["domain"].routes[path] = [(503, {"errorCode": "REMOTE_UNAVAILABLE", "detail": "inventory-service cannot be reached"}),
+                                  (200, {"waveNumber": "WV-1", "status": "RELEASED", "orderCounts": {"RELEASED": 1, "REFUSED": 1}})]
+    supervisor = person("acme.supervisor", "warehouse-supervisor")
+    seen = len(env["domain"].seen)
+    out = decide(env, r, supervisor)
+    assert out["status"] == "EXECUTION_FAILED"
+    out = env["inbox"].retry(ACME, r["approvalId"], MANAGER, "token", "corr-2")
+    assert out["status"] == "EXECUTED" and out["resultRef"] == "wave WV-1 (RELEASED): 1 of 2 orders to picking, 1 refused"
+    keys = {x.headers["Idempotency-Key"] for x in env["domain"].seen[seen:]}
+    assert len(keys) == 1 and env["exchanger"].calls[-1][-1] == "scm-warehouse-outbound-service"
+    assert env["q"].request(ACME, r["approvalId"])["links"]["result"].endswith("/ui/waves/WV-1")
+    sneaky = dict(payload, intendedCall=dict(payload["intendedCall"], path="/api/v1/waves/WV-9/cancel"))
+    assert submit(env, "warehouse.wave.release", sneaky)["status"] == "INVALID"

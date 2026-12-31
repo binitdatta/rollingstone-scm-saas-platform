@@ -124,7 +124,7 @@ public class RemoteServices {
         if (!config.validationEnabled()) {
             return new LocationInfo(barcode, barcode, null, null, true, null, false);
         }
-        JsonNode l = getOrNull(Owner.WAREHOUSE, tenantId, "/api/v1/locations/by-barcode/" + barcode);
+        JsonNode l = getOrNull(Owner.WAREHOUSE, tenantId, "/api/v1/locations/by-barcode/" + enc(barcode));
         if (l == null) {
             throw new ApiException.BusinessRule("UNKNOWN_LOCATION", field + ": there is no location with barcode '" + barcode
                     + "' in the warehouse configuration");
@@ -151,7 +151,7 @@ public class RemoteServices {
         if (c != null && Instant.now().isBefore(c.until())) {
             return c.value();
         }
-        JsonNode w = getOrNull(Owner.WAREHOUSE, tenantId, "/api/v1/warehouses/" + warehouseCode);
+        JsonNode w = getOrNull(Owner.WAREHOUSE, tenantId, "/api/v1/warehouses/" + enc(warehouseCode));
         String facility = w == null ? null : w.path("facilityCode").asString(null);
         if (facility != null) {
             warehouseFacility.put(key, new Cached<>(facility, Instant.now().plus(WAREHOUSE_TTL)));
@@ -163,7 +163,7 @@ public class RemoteServices {
 
     /** The order as purchase-order-service shows it (lines, schedules, tolerances). 422 UNKNOWN_PURCHASE_ORDER if none. */
     public JsonNode purchaseOrder(String tenantId, String poNumber, String field) {
-        JsonNode po = getOrNull(Owner.PURCHASE_ORDER, tenantId, "/api/v1/purchase-orders/" + poNumber);
+        JsonNode po = getOrNull(Owner.PURCHASE_ORDER, tenantId, "/api/v1/purchase-orders/" + enc(poNumber));
         if (po == null) {
             throw new ApiException.BusinessRule("UNKNOWN_PURCHASE_ORDER", field + ": there is no purchase order " + poNumber);
         }
@@ -230,7 +230,7 @@ public class RemoteServices {
         }
     }
 
-    /** GET; null for 404, 503 for anything else that is not an answer. */
+    /** GET; null when there is no such record, 503 for anything else that is not an answer. */
     private JsonNode getOrNull(Owner owner, String tenantId, String path) {
         for (int attempt = 0; ; attempt++) {
             try {
@@ -241,7 +241,7 @@ public class RemoteServices {
                         .retrieve().body(JsonNode.class);
             } catch (RestClientResponseException e) {
                 int s = e.getStatusCode().value();
-                if (s == 404) {
+                if (s == 404 || s == 400) { // 400: a name the owner cannot even have
                     return null;
                 }
                 if (s == 401 && attempt == 0) {
@@ -310,5 +310,10 @@ public class RemoteServices {
         m.put("purchaseOrderUrl", config.purchaseOrderUrl());
         m.put("clientId", config.clientId());
         return m;
+    }
+
+    /** A name as part of a path or query: a scanned barcode may hold a space, a slash or an accent. */
+    private static String enc(String s) {
+        return org.springframework.web.util.UriUtils.encode(s == null ? "" : s, java.nio.charset.StandardCharsets.UTF_8);
     }
 }

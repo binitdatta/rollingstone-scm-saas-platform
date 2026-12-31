@@ -15,7 +15,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class PickingTenantMirror {
 
     private static final String SQL = """
-            INSERT INTO scm_picking_db.tenant_registry (tenant_id, tenant_code, status, source_version, synchronized_at)
+            INSERT INTO %s.tenant_registry (tenant_id, tenant_code, status, source_version, synchronized_at)
             SELECT tenant_id, tenant_code, status, source_version, synchronized_at FROM tenant_registry
             ON DUPLICATE KEY UPDATE tenant_code = VALUES(tenant_code), status = VALUES(status),
                                     source_version = VALUES(source_version), synchronized_at = VALUES(synchronized_at)""";
@@ -28,7 +28,8 @@ public class PickingTenantMirror {
 
     @Transactional
     public int syncAll() {
-        return jdbc.update(SQL);
+        jdbc.update(SQL.formatted("scm_wave_db"));
+        return jdbc.update(SQL.formatted("scm_picking_db"));
     }
 
     @EventListener(ApplicationReadyEvent.class)

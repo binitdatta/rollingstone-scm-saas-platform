@@ -15,6 +15,7 @@ import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 import com.rollingstone.scm.shipping.common.error.ApiException;
 import com.rollingstone.scm.shipping.common.security.Actor;
 import com.rollingstone.scm.shipping.common.security.CurrentActor;
+import com.rollingstone.scm.shipping.common.web.ApiExceptionHandler;
 import com.rollingstone.scm.shipping.common.web.CorrelationIdFilter;
 import com.rollingstone.scm.shipping.config.ScmShippingProperties;
 
@@ -65,6 +66,16 @@ public class UiSupport {
         model.addAttribute("correlationId", CorrelationIdFilter.current());
         common(model, request);
         return "error";
+    }
+
+    @ExceptionHandler({org.springframework.dao.DataAccessException.class, jakarta.persistence.PersistenceException.class})
+    String databaseError(RuntimeException ex, Model model, HttpServletRequest request, HttpServletResponse response) {
+        ApiException known = ApiExceptionHandler.impossibleCharacters(ex) ? new ApiException.BadRequest("INVALID_CHARACTERS", ApiExceptionHandler.IMPOSSIBLE_CHARACTERS)
+                : ApiExceptionHandler.conflict(ex);
+        if (known == null) {
+            throw ex; // the general error page, with the full error in the log
+        }
+        return apiError(known, model, request, response);
     }
 
     /** For POST handlers: turn a business error into a flash message and go back to the page. */

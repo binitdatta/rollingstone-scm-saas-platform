@@ -11,7 +11,14 @@ import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
 import jakarta.persistence.IdClass;
+import jakarta.persistence.PostLoad;
+import jakarta.persistence.PostPersist;
 import jakarta.persistence.Table;
+import jakarta.persistence.Transient;
+
+import com.fasterxml.jackson.annotation.JsonIgnore;
+
+import org.springframework.data.domain.Persistable;
 
 /**
  * Remembers the outcome of a command sent with an {@code Idempotency-Key}, scoped by tenant, actor and operation.
@@ -21,7 +28,7 @@ import jakarta.persistence.Table;
 @Entity
 @Table(name = "idempotency_record")
 @IdClass(IdempotencyRecord.Key.class)
-public class IdempotencyRecord {
+public class IdempotencyRecord implements Persistable<IdempotencyRecord.Key> {
 
     public enum Status { PROCESSING, COMPLETED, FAILED }
 
@@ -60,8 +67,24 @@ public class IdempotencyRecord {
     @Column(name = "expires_at", nullable = false)
     private Instant expiresAt;
 
+    /** True until it is in the database: then save() inserts, and of two that arrive together the primary key refuses the second. */
+    @Transient
+    private boolean fresh = true;
+
     protected IdempotencyRecord() {
     }
+
+    @Override
+    @JsonIgnore
+    public Key getId() { return new Key(tenantPublicId, actorKeyHash, operationCode, idempotencyKey); }
+
+    @Override
+    @JsonIgnore
+    public boolean isNew() { return fresh; }
+
+    @PostLoad
+    @PostPersist
+    void stored() { fresh = false; }
 
     public IdempotencyRecord(Key key, byte[] requestHash, Instant now, Instant expiresAt) {
         this.tenantPublicId = key.tenantPublicId;

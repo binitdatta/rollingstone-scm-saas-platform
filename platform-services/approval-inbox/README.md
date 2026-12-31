@@ -76,6 +76,7 @@ The defaults below are written for every ACTIVE tenant, at start-up and when a t
 | COUNT-STANDARD | stock counts | inventory-controller, warehouse-manager or warehouse-supervisor (1) |
 | HOLD-STANDARD | order holds | order-manager or finance-analyst (1) |
 | BACKORDER-STANDARD | plans for orders that wait for stock | order-manager (1) |
+| WAVE-STANDARD | waves of orders to picking | warehouse-supervisor or warehouse-manager (1) |
 
 Rules for editing (`PUT /policies/{code}` or the policy page):
 - An edit writes a **new version** and archives the old one. Open requests keep the version they started with.

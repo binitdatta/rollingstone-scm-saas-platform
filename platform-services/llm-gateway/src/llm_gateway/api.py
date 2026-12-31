@@ -102,6 +102,11 @@ def unexpected(e: Exception):
 
     if isinstance(e, HTTPException):
         return problem(e.code or 500, "HTTP_" + str(e.code), e.description or "")
+    from .db import conflict
+
+    if faster := conflict(e):
+        current_app.logger.warning("Lost against a request of the same moment: %s", e)
+        return problem(409, *faster)
     current_app.logger.exception("Unexpected API error (correlation %s)", getattr(g, "corr", "-"))
     return problem(500, "INTERNAL_ERROR", "Unexpected error; quote the correlation id to support")
 

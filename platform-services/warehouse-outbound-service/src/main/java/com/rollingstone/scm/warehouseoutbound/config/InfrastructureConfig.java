@@ -18,6 +18,8 @@ public class InfrastructureConfig {
 
     /** The picking database this service also owns (same MySQL server); its entities name it as their catalog. */
     public static final String PICKING_SCHEMA = "scm_picking_db";
+    /** The wave database, owned the same way. */
+    public static final String WAVE_SCHEMA = "scm_wave_db";
 
     /** Injected everywhere time matters, so tests can control "now". Always UTC. */
     @Bean
@@ -26,20 +28,22 @@ public class InfrastructureConfig {
     }
 
     /**
-     * Two databases, one service: scm_picking_db is migrated first (classpath:db/picking, its own flyway_schema_history),
-     * then scm_warehouse_outbound_order_db (spring.flyway.*; its dev seed writes picking rows too).
+     * Three databases, one service: scm_picking_db and scm_wave_db are migrated first (classpath:db/picking and db/wave,
+     * each with its own flyway_schema_history), then scm_warehouse_outbound_order_db (spring.flyway.*; its dev seed writes picking rows too).
      */
     @Bean
     FlywayMigrationStrategy pickingThenOutbound() {
         return outbound -> {
-            Flyway.configure(outbound.getConfiguration().getClassLoader())
-                    .dataSource(outbound.getConfiguration().getDataSource())
-                    .schemas(PICKING_SCHEMA)
-                    .defaultSchema(PICKING_SCHEMA)
-                    .locations("classpath:db/picking")
-                    .validateMigrationNaming(true)
-                    .load()
-                    .migrate();
+            for (String[] db : new String[][] {{PICKING_SCHEMA, "classpath:db/picking"}, {WAVE_SCHEMA, "classpath:db/wave"}}) {
+                Flyway.configure(outbound.getConfiguration().getClassLoader())
+                        .dataSource(outbound.getConfiguration().getDataSource())
+                        .schemas(db[0])
+                        .defaultSchema(db[0])
+                        .locations(db[1])
+                        .validateMigrationNaming(true)
+                        .load()
+                        .migrate();
+            }
             outbound.migrate();
         };
     }

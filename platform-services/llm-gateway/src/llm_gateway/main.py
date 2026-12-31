@@ -25,13 +25,14 @@ from starlette.applications import Starlette
 from starlette.requests import Request
 from starlette.responses import JSONResponse
 from starlette.routing import Route
+from pymysql.err import MySQLError
 
 from . import SERVICE_NAME, VERSION
 from . import budgets as B
 from .api import bp as api_bp
 from .background import Sweeper, TenantSync, anthropic_versions, provision_all
 from .config import Settings, load_settings
-from .db import Database
+from .db import conflict, Database
 from .migrations import migrate
 from .models import Prices
 from .outbox import OutboxRelay
@@ -124,6 +125,14 @@ def create_flask(ctx: Context) -> Flask:
             return problem(404, "NOT_FOUND", f"No resource at {request.path}")
         from flask import render_template
         return render_template("error.html", status=404, title="Not found", detail=f"There is no page at {request.path}."), 404
+
+    @app.errorhandler(MySQLError)
+    def database_error(e):
+        faster = conflict(e)
+        if faster is None:
+            raise e          # the general error page, with the full error in the log
+        from flask import render_template
+        return render_template("error.html", status=409, title="Somebody was faster", detail=faster[1]), 409
 
     return app
 

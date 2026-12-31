@@ -8,7 +8,7 @@ come from infrastructure/.env (SCM_DEMO_USER_PASSWORD and the client secrets): n
 
 --chat gives Riley (the AI Buyer) a task through the chat form, follows the live view until the run ends, and checks
 the timeline. Only against a SIMULATED llm-gateway (checked): the task carries a "simulate:" line, no cost.
---demos clicks every "Run this demo" button on the three chat pages (simulated Claude only, checked) and follows each run;
+--demos clicks every "Run this demo" button on the four chat pages (simulated Claude only, checked) and follows each run;
 the purchase order proposal is approved in the approval inbox with scm-test-hitl-acme-buyer, as a buyer would, and the run
 must then finish with a link to the purchase order (one DRAFT PO per crawl).
 --forms CHANGES DATA and puts it back (as acme.ai.governor): pauses and resumes Morgan (order desk) through the
@@ -151,7 +151,7 @@ if args.tenant and args.tenant != "ACME":
     ids = {"run": m.group(1) if m else None, "child": None, "waited": None, "failed": None, "schedule": m2.group(1) if m2 else None}
 staff = args.user.startswith("platform.")
 acme = not args.tenant or args.tenant == "ACME"
-employees = ["buyer", "order-desk", "inventory-controller"] if acme else ["buyer"]
+employees = ["buyer", "order-desk", "inventory-controller", "wave-planner"] if acme else ["buyer"]
 pages = args.pages or (["/", "/ui/dashboard", "/ui/agents"] + [f"/ui/agents/{e}" for e in employees] + [f"/ui/chat/{e}" for e in employees]
                        + ["/ui/runs", "/ui/runs?agent=buyer", "/ui/runs?status=COMPLETED", "/ui/runs?status=ACTIVE", "/ui/runs?mine=1", "/ui/runs?page=1",
                           "/ui/runs/{run}", "/ui/runs/{child}", "/ui/runs/{waited}", "/ui/runs/{failed}", "/ui/runs/{run}/live.json?after=0",
@@ -257,7 +257,7 @@ def follow(rid, stop=("COMPLETED", "FAILED", "CANCELLED", "TIMED_OUT", "WAITING_
 if args.demos:
     simulated_or_exit("--demos")
     inbox_token = client_token("scm-test-hitl-acme-buyer", "SCM_TEST_HITL_ACME_BUYER_SECRET")
-    for emp in ("buyer", "order-desk", "inventory-controller"):
+    for emp in ("buyer", "order-desk", "inventory-controller", "wave-planner"):
         body = main.get(f"{BASE}/ui/chat/{emp}")[2]
         labels = re.findall(r'<form method="post" action="/ui/chat/' + emp + r'" class="scm-example mb-2">.*?<div class="fw-semibold">([^<]+)</div>', body, re.S)
         check(f"{emp}: scripted demos offered ({len(labels)})", len(labels) >= 2)

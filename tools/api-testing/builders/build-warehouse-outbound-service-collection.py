@@ -497,7 +497,9 @@ cancel = om_release(B, [line("COLA-330-CAN", 3, "EA", 0.65, 1)], "fB", "obB", "b
 # ----------------------------------------------------------------------------------------------- 8 lists
 lists = [
     req("My pick work (associate)", "GET", PW + "?mine=true&size=100", "tAssoc", None,
-        [st(200), J, ok('j.content.some(w => w.workNumber === pm.collectionVariables.get("wS"))', "the work the associate claimed")]),
+        [st(200), J, ok('j.content.some(w => w.workNumber === pm.collectionVariables.get("wS"))', "the work the associate claimed"),
+         ok('(d => d.lastIndexOf(false) < (d.indexOf(true) < 0 ? d.length : d.indexOf(true)))(j.content.map(w => ["COMPLETED", "CANCELLED"].includes(w.status)))',
+            "work still to do stands above finished work")]),
     req("Failed inventory commands (supervisor)", "GET", "/api/v1/inventory-commands/failed", "tSup", None, [st(200), J]),
     neg("nothing to resend on A", "POST", OB + "/{{obA}}/resend", "tSup", 409, "NOTHING_TO_RESEND"),
     neg("an associate cannot resend", "POST", OB + "/{{obA}}/resend", "tAssoc", 403, "SUPERVISE_ROLE_REQUIRED"),

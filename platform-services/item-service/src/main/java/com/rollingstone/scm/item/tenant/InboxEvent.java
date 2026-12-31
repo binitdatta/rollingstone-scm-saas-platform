@@ -9,15 +9,21 @@ import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.IdClass;
+import jakarta.persistence.PostLoad;
+import jakarta.persistence.PostPersist;
 import jakarta.persistence.Table;
+import jakarta.persistence.Transient;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
+
+import org.springframework.data.domain.Persistable;
 import org.springframework.data.jpa.repository.JpaRepository;
 
 /** Inbox: the ids of events already applied, written in the same transaction as their effect (exactly-once effect). */
 @Entity
 @Table(name = "inbox_event")
 @IdClass(InboxEvent.Key.class)
-public class InboxEvent {
+public class InboxEvent implements Persistable<InboxEvent.Key> {
 
     @Id
     @Column(name = "tenant_id", length = 64)
@@ -34,8 +40,24 @@ public class InboxEvent {
     @Column(name = "processed_at", nullable = false)
     private Instant processedAt;
 
+    /** True until it is in the database: then save() inserts, and of two that arrive together the primary key refuses the second. */
+    @Transient
+    private boolean fresh = true;
+
     protected InboxEvent() {
     }
+
+    @Override
+    @JsonIgnore
+    public Key getId() { return new Key(tenantId, consumerName, eventId); }
+
+    @Override
+    @JsonIgnore
+    public boolean isNew() { return fresh; }
+
+    @PostLoad
+    @PostPersist
+    void stored() { fresh = false; }
 
     public InboxEvent(String tenantId, String consumerName, UUID eventId, Instant processedAt) {
         this.tenantId = tenantId;

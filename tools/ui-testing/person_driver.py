@@ -87,7 +87,10 @@ async def main(steps):
         except Exception: pass
         print("FAIL",type(e).__name__,e); return 1
     finally:
-        print("notes:",sorted(set(h.notes))); ch.terminate(); ch.wait(10); shutil.rmtree(prof,ignore_errors=True)
+        print("notes:",sorted(set(h.notes))); ch.terminate()
+        try: ch.wait(10)
+        except subprocess.TimeoutExpired: ch.kill(); ch.wait(10)       # a busy machine
+        shutil.rmtree(prof,ignore_errors=True)
     return 0
 
 # ------------------------------------------------ forms, menus and tabs

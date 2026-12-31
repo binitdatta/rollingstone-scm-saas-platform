@@ -24,12 +24,12 @@
     {% endfor %}
 </div>
 <div class="card mb-3"><div class="card-header fw-semibold d-flex"><span>Open cases, largest first</span><a class="ms-auto small" href="/ui/cases?worker={{ w.code }}&amp;status=ALL_OPEN">All open cases</a></div>
-    <div class="tc-table-wrap"><table class="table table-tc align-middle mb-0">{{ m.case_head() }}<tbody>
+    <div class="tc-table-wrap"><table class="table table-tc align-middle mb-0">{{ m.case_head(w) }}<tbody>
     {% for c in d.largest %}{{ m.case_row(c, status_names) }}{% else %}{{ m.empty(6, 'No open cases.') }}{% endfor %}</tbody></table></div>
-    <div class="card-footer small text-secondary">Ranked by units, not by money: items have no unit cost in this system yet, so a small difference in a costly item can stand below a large one in a cheap item.</div></div>
+    <div class="card-footer small text-secondary">{% if w.code == 'wave-planner' %}Ranked by the number of waiting orders.{% else %}Ranked by units, not by money: items have no unit cost in this system yet, so a small difference in a costly item can stand below a large one in a cheap item.{% endif %}</div></div>
 <div class="row g-3">
     <div class="col-xl-8"><div class="card h-100"><div class="card-header fw-semibold">Closed lately</div>
-        <div class="tc-table-wrap"><table class="table table-tc align-middle mb-0">{{ m.case_head() }}<tbody>
+        <div class="tc-table-wrap"><table class="table table-tc align-middle mb-0">{{ m.case_head(w) }}<tbody>
         {% for c in d.closed %}{{ m.case_row(c, status_names) }}{% else %}{{ m.empty(6, 'No case is closed yet.') }}{% endfor %}</tbody></table></div></div></div>
     <div class="col-xl-4"><div class="card h-100"><div class="card-body"><h2 class="h6 fw-bold">What came of it</h2>
         <dl class="scm-kv small mb-0">{% for r in d.results %}<dt>{{ r.name }}</dt><dd>{{ r.cases }}</dd>{% endfor %}

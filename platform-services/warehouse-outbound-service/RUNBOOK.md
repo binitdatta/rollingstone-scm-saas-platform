@@ -82,6 +82,8 @@ Open <http://localhost:7115> and sign in.
   holds, cancellations, shortages, pick runs with work and containers, inventory commands, shipments and history; hold,
   lift, cancel a line, cancel, release to picking, hand off a container, resend - each shown only to the roles that
   may use it. A STAGED or SHIPPED order links to its shipment in shipping-service.
+- **Waves** (under Outbound): what waits per facility; plan a wave from the waiting orders, take one out, release or cancel; one
+  wave with its orders, why one was refused, and how far picking is.
 - **Picking**: open pick work, *My work*, one work with its pick lines (location, lot, LPN); take, pick into a container,
   report short, unassign. Work assigned to someone else shows no forms.
 - **Failed commands**: the supervisor's work list.
@@ -95,10 +97,11 @@ cd tools/api-testing && ./run-warehouse-outbound-service.sh
 ```
 
 The collection drives order-management-service (7114) and shipping-service (7116, with carrier-master 7109): all must be up. The collection is generated: edit
-`tools/api-testing/builders/build-warehouse-outbound-service-collection.py`, not the JSON.
+`tools/api-testing/builders/build-warehouse-outbound-service-collection.py`, not the JSON, then run
+`tools/api-testing/builders/add-waves-to-warehouse-outbound-collection.py`, which writes folder 7b.
 
-**Coverage** (126 requests in the collection, about 135-140 executed with polls and the pick loop, about 359 assertions,
-`postman/warehouse-outbound-service`; run on 2026-12-21 with shipping-service: 139 executed, 359 assertions, 0 failed):
+**Coverage** (`postman/warehouse-outbound-service`; run on 2026-12-31 with shipping-service: 212 requests executed with polls
+and the pick loop, 498 assertions, 0 failed):
 - tokens for 14 test clients, the order-management order manager, an inventory associate, shipping's associate and
   supervisor, and the audit reader;
 - scope and roles: no token, `me` per role, the dashboard, GLOBEX sees none of ACME's orders;
@@ -121,7 +124,9 @@ The collection drives order-management-service (7114) and shipping-service (7116
 - cancel before picking (order B, 3 EA): wrong role, more than open, 1 EA cancelled (RELEASE confirmed, order management
   backorders 1 EA), the rest cancelled, a cancelled order not released, inventory released all 3, the fulfillment order
   CANCELLED there, order B cancelled there;
-- lists: my work, failed commands, nothing to resend, wrong role, this run's orders, an unknown filter, the dashboard;
+- waves (orders C, D and E): what waits, limits, wrong roles, unknown order, facility and template, one open wave per order, an
+  order taken out, a held order refused while the other goes, cancelled, planned and released in one step, the same request twice;
+- lists: my work (what is still to do stands above what is finished), failed commands, nothing to resend, wrong role, this run's orders, an unknown filter, the dashboard;
 - the audit trail (polls audit-service): every outbound event type, inventory naming `scm-warehouse-outbound-service`,
   order management's FulfillmentAccepted / Picked / Shorted / Shipped.
 

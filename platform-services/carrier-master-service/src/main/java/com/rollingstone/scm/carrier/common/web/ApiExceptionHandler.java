@@ -17,7 +17,12 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.security.access.AccessDeniedException;
+import org.springframework.web.HttpMediaTypeNotAcceptableException;
+import org.springframework.web.HttpMediaTypeNotSupportedException;
 import org.springframework.web.HttpRequestMethodNotSupportedException;
+import org.springframework.web.bind.MissingServletRequestParameterException;
+import org.springframework.web.bind.ServletRequestBindingException;
+import org.springframework.web.multipart.support.MissingServletRequestPartException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.MissingRequestHeaderException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -104,6 +109,22 @@ public class ApiExceptionHandler {
         return problem(HttpStatus.FORBIDDEN, "ACCESS_DENIED", "You are not allowed to perform this operation", request, null);
     }
 
+    @ExceptionHandler({ServletRequestBindingException.class, MissingServletRequestPartException.class})
+    ResponseEntity<ProblemDetail> handleMissingInput(Exception ex, HttpServletRequest request) {
+        return problem(HttpStatus.BAD_REQUEST, "MISSING_PARAMETER", ex instanceof MissingServletRequestParameterException p
+                ? "Required parameter '" + p.getParameterName() + "' is missing" : "The request lacks a required part", request, null);
+    }
+
+    @ExceptionHandler(HttpMediaTypeNotSupportedException.class)
+    ResponseEntity<ProblemDetail> handleContentType(HttpMediaTypeNotSupportedException ex, HttpServletRequest request) {
+        return problem(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "UNSUPPORTED_MEDIA_TYPE", "This endpoint takes application/json", request, null);
+    }
+
+    @ExceptionHandler(HttpMediaTypeNotAcceptableException.class)
+    ResponseEntity<ProblemDetail> handleAccept(HttpMediaTypeNotAcceptableException ex, HttpServletRequest request) {
+        return problem(HttpStatus.NOT_ACCEPTABLE, "NOT_ACCEPTABLE", "This endpoint answers in application/json", request, null);
+    }
+
     @ExceptionHandler(HttpRequestMethodNotSupportedException.class)
     ResponseEntity<ProblemDetail> handleMethod(HttpRequestMethodNotSupportedException ex, HttpServletRequest request) {
         return problem(HttpStatus.METHOD_NOT_ALLOWED, "METHOD_NOT_ALLOWED", ex.getMessage(), request, null);
@@ -114,8 +135,49 @@ public class ApiExceptionHandler {
         return problem(HttpStatus.NOT_FOUND, "ENDPOINT_NOT_FOUND", "No endpoint " + request.getRequestURI(), request, null);
     }
 
+    public static final String IMPOSSIBLE_CHARACTERS = "A code or number contains characters that codes here never have (for example an accent or a symbol)";
+
+    /**
+     * Another request was faster in the same moment: it took the same code or number, changed the same record, or both waited for each other.
+     * The database refused this one as a whole, so nothing of it was saved. Null when the error is something else.
+     */
+    public static ApiException.Conflict conflict(Throwable ex) {
+        for (Throwable t = ex; t != null; t = t.getCause()) {
+            if (t instanceof java.sql.SQLException sql) {
+                if (sql.getErrorCode() == 1062 || sql.getErrorCode() == 1451 || sql.getErrorCode() == 1452) {
+                    return new ApiException.Conflict("DATA_INTEGRITY_VIOLATION", "The change conflicts with existing data (duplicate key or invalid reference)");
+                }
+                if (sql.getErrorCode() == 1205 || sql.getErrorCode() == 1213) {
+                    return new ApiException.Conflict("CONCURRENT_MODIFICATION", "Another request changed the same data at this moment. Nothing was saved: try again.");
+                }
+            }
+            if (t instanceof jakarta.persistence.OptimisticLockException || t instanceof org.hibernate.StaleStateException) {
+                return new ApiException.Conflict("CONCURRENT_MODIFICATION", "The resource was changed by a concurrent request. Reload and retry.");
+            }
+        }
+        return null;
+    }
+
+    /** MySQL cannot compare a code column (plain ASCII) with such a text. The caller's text is wrong, not the service. */
+    public static boolean impossibleCharacters(Throwable ex) {
+        for (Throwable t = ex; t != null; t = t.getCause()) {
+            if (t instanceof java.sql.SQLException sql && (sql.getErrorCode() == 1267 || sql.getErrorCode() == 3988)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     @ExceptionHandler(Exception.class)
     ResponseEntity<ProblemDetail> handleUnexpected(Exception ex, HttpServletRequest request) {
+        if (impossibleCharacters(ex)) {
+            return problem(HttpStatus.BAD_REQUEST, "INVALID_CHARACTERS", IMPOSSIBLE_CHARACTERS, request, null);
+        }
+        ApiException.Conflict faster = conflict(ex);
+        if (faster != null) {
+            log.warn("{} {} lost against a request of the same moment: {}", request.getMethod(), request.getRequestURI(), ex.getMessage());
+            return problem(HttpStatus.CONFLICT, faster.errorCode(), faster.getMessage(), request, null);
+        }
         log.error("Unhandled error on {} {}", request.getMethod(), request.getRequestURI(), ex);
         return problem(HttpStatus.INTERNAL_SERVER_ERROR, "INTERNAL_ERROR",
                 "An unexpected error occurred. Quote the correlationId when contacting support.", request, null);

@@ -44,7 +44,7 @@ def _flag(name: str, default: bool) -> bool:
 @dataclass(frozen=True)
 class Target:
     """A domain service that carries out approved actions."""
-    service: str           # purchase-order-service | inventory-service | order-management-service
+    service: str           # purchase-order-service | inventory-service | order-management-service | warehouse-outbound-service
     audience: str          # Keycloak client id its tokens must name
     base_url: str
     ui_url: str
@@ -108,6 +108,9 @@ def load_settings() -> Settings:
         "order-management-service": Target("order-management-service", "scm-order-management-service",
                                            _env("SCM_ORDER_MANAGEMENT_URL", "http://localhost:7114"),
                                            _env("SCM_ORDER_MANAGEMENT_UI_URL", "http://localhost:7114")),
+        "warehouse-outbound-service": Target("warehouse-outbound-service", "scm-warehouse-outbound-service",
+                                             _env("SCM_WAREHOUSE_OUTBOUND_URL", "http://localhost:7115"),
+                                             _env("SCM_WAREHOUSE_OUTBOUND_UI_URL", "http://localhost:7115")),
     }
     return Settings(
         port=port,
@@ -138,5 +141,6 @@ def load_settings() -> Settings:
             "purchase-order-service": targets["purchase-order-service"].ui_url,
             "inventory-service": targets["inventory-service"].ui_url,
             "order-management-service": targets["order-management-service"].ui_url,
+            "warehouse-outbound-service": targets["warehouse-outbound-service"].ui_url,
         },
     )

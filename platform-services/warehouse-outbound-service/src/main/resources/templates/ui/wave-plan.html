@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org" xmlns:layout="http://www.ultraq.net.nz/thymeleaf/layout"
+      layout:decorate="~{layout/main}">
+<head><title>Plan a wave</title></head>
+<body>
+<header layout:fragment="band" th:replace="~{fragments/components :: band(${'Plan a wave at ' + c['facilityCode']}, 'bi-collection', 'The orders waiting for release, most urgent first. Tick the ones that go to picking together. Nothing is picked before the wave is released.')}"></header>
+<div layout:fragment="content">
+    <div th:replace="~{fragments/components :: scope}"></div>
+    <div class="alert alert-light border small">
+        <b th:text="${c['waiting']}">0</b> order(s) wait here, <b th:text="${c['free']}">0</b> can go into a wave now.
+        Pick work not finished: <b th:text="${c['pickWork']['OPEN']}">0</b> open, <b th:text="${c['pickWork']['ASSIGNED'] + c['pickWork']['IN_PROGRESS']}">0</b> with a picker.
+        A wave has at most <b th:text="${c['limits']['maxOrders']}">50</b> orders and <b th:text="${c['limits']['maxOrderLines']}">500</b> lines.
+    </div>
+    <form method="post" th:action="@{/ui/waves/plan}">
+        <input type="hidden" name="facility" th:value="${c['facilityCode']}">
+        <input type="hidden" name="formKey" th:value="${formKey}">
+        <div class="card mb-3">
+            <div class="tc-table-wrap">
+                <table class="table table-tc align-middle mb-0">
+                    <thead><tr><th></th><th>Outbound</th><th>Order</th><th>Customer</th><th>Service</th><th class="text-end">Priority</th><th>Ship by (UTC)</th>
+                        <th>Received (UTC)</th><th class="text-end">Lines</th><th class="text-end">Units</th></tr></thead>
+                    <tbody>
+                    <tr th:each="o : ${c['orders']}" th:with="free=${o.blocked() == null}">
+                        <td><input class="form-check-input" type="checkbox" name="orders" th:value="${o.outboundNumber()}" th:disabled="${!free or !canRelease}"
+                                   th:attr="aria-label=${'Take ' + o.outboundNumber()}"></td>
+                        <td><a class="fw-semibold" th:href="@{/ui/outbound/{n}(n=${o.outboundNumber()})}" th:text="${o.outboundNumber()}">OB</a>
+                            <div class="small text-danger" th:if="${!free}" th:text="${'Not now: ' + o.blocked()}">why</div></td>
+                        <td class="small" th:text="${o.orderNumber()}">SO</td>
+                        <td class="small" th:text="${o.customerCode() ?: '-'}">acct</td>
+                        <td class="small" th:text="${o.serviceLevel() ?: '-'}">STANDARD</td>
+                        <td class="tc-num text-end" th:text="${o.priority()}">50</td>
+                        <td class="small"><span th:replace="~{fragments/components :: ts(${o.shipBy()})}"></span></td>
+                        <td class="small"><span th:replace="~{fragments/components :: ts(${o.receivedAt()})}"></span></td>
+                        <td class="tc-num text-end" th:text="${o.lines()}">1</td>
+                        <td class="tc-num text-end" th:text="${o.units().toPlainString()}">1</td>
+                    </tr>
+                    <tr th:if="${#lists.isEmpty(c['orders'])}"><td colspan="10" class="scm-empty">No order waits for release here.</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+        <div class="card" th:if="${canRelease and !#lists.isEmpty(c['orders'])}">
+            <div class="card-body row g-2 align-items-end">
+                <div class="col-md-4"><label class="form-label" for="templateCode">Wave template (its limits then hold)</label>
+                    <select class="form-select form-select-sm" id="templateCode" name="templateCode">
+                        <option value="">None</option>
+                        <option th:each="t : ${c['templates']}" th:value="${t.code()}" th:text="|${t.code()} (${t.fulfillmentType()}, at most ${t.maxOrders() ?: '-'} orders, ${t.maxOrderLines() ?: '-'} lines)|">T</option>
+                    </select></div>
+                <div class="col-md-5"><label class="form-label" for="comment">Comment</label>
+                    <input class="form-control form-control-sm" id="comment" name="comment" maxlength="1000" placeholder="Optional"></div>
+                <div class="col-md-3"><button class="btn btn-sm btn-primary w-100" type="submit"><i class="bi bi-collection me-1"></i>Plan the wave</button></div>
+            </div>
+        </div>
+    </form>
+</div>
+</body>
+</html>

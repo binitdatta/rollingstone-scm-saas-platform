@@ -1,6 +1,6 @@
 """One process, one port (7117): three MCP servers, the REST API and the UI.
 
-    /mcp/inventory | /mcp/orders | /mcp/procurement      MCP Streamable HTTP (stateless, JSON), bearer tokens of agents
+    /mcp/inventory | /mcp/orders | /mcp/procurement | /mcp/warehouse      MCP Streamable HTTP (stateless, JSON), bearer tokens of agents
     /.well-known/oauth-protected-resource/mcp/<server>   OAuth protected resource metadata (RFC 9728) of each server
     /actuator/health                                     health (public), like the Java services
     everything else                                      Flask: /api/v1 (REST, bearer) and the UI (/, /ui/*, sign-in)
@@ -25,13 +25,14 @@ from starlette.applications import Starlette
 from starlette.requests import Request
 from starlette.responses import JSONResponse
 from starlette.routing import Route
+from pymysql.err import MySQLError
 
 from . import SERVICE_NAME, VERSION
 from .api import bp as api_bp
 from .background import ApprovalSync, Monitors, RunSync, TenantSync, provision_all
 from .catalog import SERVERS
 from .config import Settings, load_settings
-from .db import Database
+from .db import conflict, Database
 from .downstream import DownstreamClient, TokenExchanger
 from .gateway import Gateway
 from .governance import Governance
@@ -105,6 +106,14 @@ def create_flask(ctx: Context) -> Flask:
             return problem(404, "NOT_FOUND", f"No resource at {request.path}")
         from flask import render_template
         return render_template("error.html", status=404, title="Not found", detail=f"There is no page at {request.path}."), 404
+
+    @app.errorhandler(MySQLError)
+    def database_error(e):
+        faster = conflict(e)
+        if faster is None:
+            raise e          # the general error page, with the full error in the log
+        from flask import render_template
+        return render_template("error.html", status=409, title="Somebody was faster", detail=faster[1]), 409
 
     return app
 

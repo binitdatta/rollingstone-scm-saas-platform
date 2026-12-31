@@ -11,8 +11,14 @@ import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
 import jakarta.persistence.IdClass;
+import jakarta.persistence.PostLoad;
+import jakarta.persistence.PostPersist;
 import jakarta.persistence.Table;
+import jakarta.persistence.Transient;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
+
+import org.springframework.data.domain.Persistable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
@@ -25,7 +31,7 @@ import org.springframework.data.repository.query.Param;
 @Entity
 @Table(name = "idempotency_request")
 @IdClass(IdempotencyRequest.Key.class)
-public class IdempotencyRequest {
+public class IdempotencyRequest implements Persistable<IdempotencyRequest.Key> {
 
     public enum State { IN_PROGRESS, COMPLETED }
 
@@ -64,8 +70,24 @@ public class IdempotencyRequest {
     @Column(name = "expires_at", nullable = false)
     private Instant expiresAt;
 
+    /** True until it is in the database: then save() inserts, and of two that arrive together the primary key refuses the second. */
+    @Transient
+    private boolean fresh = true;
+
     protected IdempotencyRequest() {
     }
+
+    @Override
+    @JsonIgnore
+    public Key getId() { return new Key(tenantId, clientSubjectHash, operationCode, requestKey); }
+
+    @Override
+    @JsonIgnore
+    public boolean isNew() { return fresh; }
+
+    @PostLoad
+    @PostPersist
+    void stored() { fresh = false; }
 
     public IdempotencyRequest(Key key, byte[] requestHash, Instant now, Instant expiresAt) {
         this.tenantId = key.tenantId;

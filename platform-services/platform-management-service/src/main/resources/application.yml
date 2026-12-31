@@ -39,6 +39,7 @@ spring:
       maximum-pool-size: 20
       minimum-idle: 2
       connection-timeout: 5000
+      transaction-isolation: TRANSACTION_READ_COMMITTED   # after waiting for a lock, look again and see what the other one did; MySQL's default would show the old picture
   jpa:
     open-in-view: false
     hibernate:

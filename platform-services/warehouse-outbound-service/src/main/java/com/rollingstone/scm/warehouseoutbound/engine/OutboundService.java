@@ -41,6 +41,8 @@ import com.rollingstone.scm.warehouseoutbound.remote.RemoteServices;
 import com.rollingstone.scm.warehouseoutbound.remote.RemoteServices.AllocationInfo;
 import com.rollingstone.scm.warehouseoutbound.remote.RemoteServices.Reserved;
 import com.rollingstone.scm.warehouseoutbound.tenant.TenantContext;
+import com.rollingstone.scm.warehouseoutbound.wave.Wave;
+import com.rollingstone.scm.warehouseoutbound.wave.WaveOrder;
 
 /**
  * Commands on an outbound order: holds, cancelling what is not yet released to picking, release to picking (which
@@ -78,6 +80,7 @@ public class OutboundService {
     private final PickWork.Repository works;
     private final PickLine.Repository pickLines;
     private final PickInventoryCommand.Repository commands;
+    private final WaveOrder.Repository waveOrders;
 
     public OutboundService(CommandRunner runner, TenantContext tenants, RemoteServices remote, OutboundState state, OutboundJournal journal,
                            CommandLog log, InventoryDispatcher dispatcher, Numbers numbers, BodyCheck check, PlatformTransactionManager txm,
@@ -85,7 +88,7 @@ public class OutboundService {
                            OutboundCancellation.Repository cancellations, OutboundShortage.Repository shortages,
                            ReleaseEligibility.Repository eligibility, ReleaseRequest.Repository releases, ReleaseLine.Repository releaseLines,
                            PickStrategy.Repository strategies, PickRun.Repository runs, PickBatch.Repository batches, PickWork.Repository works,
-                           PickLine.Repository pickLines, PickInventoryCommand.Repository commands) {
+                           PickLine.Repository pickLines, PickInventoryCommand.Repository commands, WaveOrder.Repository waveOrders) {
         this.runner = runner;
         this.tenants = tenants;
         this.remote = remote;
@@ -112,6 +115,7 @@ public class OutboundService {
         this.works = works;
         this.pickLines = pickLines;
         this.commands = commands;
+        this.waveOrders = waveOrders;
     }
 
     private OutboundOrder locked(CommandRunner.Ctx ctx, String number) {
@@ -271,6 +275,11 @@ public class OutboundService {
      * (NOT_RESERVED) and reported to order management. Refused while on hold.
      */
     public long release(String tenant, String number, String comment) {
+        return release(tenant, number, comment, (Long) null);
+    }
+
+    /** The same for an order of a wave: its pick run carries the wave's id. */
+    public long release(String tenant, String number, String comment, Long waveId) {
         TenantContext.Scope scope = tenants.operate(tenant, Permission.RELEASE);
         List<String> keys = tx.execute(s -> {
             OutboundOrder o = orders.findByTenantIdAndOutboundNumber(scope.tenantId(), number)
@@ -285,7 +294,7 @@ public class OutboundService {
         Refusal[] refused = new Refusal[1];
         long id;
         try {
-            id = release(tenant, number, comment, held, refused);
+            id = release(tenant, number, comment, waveId, held, refused);
         } catch (ApiException e) {
             if (refused[0] != null) {
                 recordRefusal(refused[0]); // after the rollback: the order's row lock is gone
@@ -295,13 +304,27 @@ public class OutboundService {
         return id;
     }
 
+    /** An order planned in a wave is released with that wave only; a wave releases only orders still planned in it. */
+    private void requireOwnWave(CommandRunner.Ctx ctx, OutboundOrder o, Long waveId) {
+        Wave in = waveOrders.inOpenWaves(ctx.tenantId(), List.of(o.getId()), WaveOrder.Status.PLANNED, List.of(Wave.Status.PLANNED, Wave.Status.RELEASING))
+                .stream().map(r -> (Wave) r[1]).findFirst().orElse(null);
+        if (waveId == null && in != null) {
+            throw new ApiException.Conflict("ORDER_IN_WAVE", "Outbound order " + o.getOutboundNumber() + " is planned in wave " + in.getWaveNumber()
+                    + ": release that wave, or take the order out of it first");
+        }
+        if (waveId != null && (in == null || !in.getId().equals(waveId))) {
+            throw new ApiException.Conflict("NOT_IN_WAVE", "Outbound order " + o.getOutboundNumber() + " is not planned in this wave any more");
+        }
+    }
+
     /** A refused release, recorded (ReleaseEligibility eligible = false) once the refusing transaction has rolled back. */
     private record Refusal(String tenantId, long orderId, String reason, String who, java.time.Instant at) {
     }
 
-    private long release(String tenant, String number, String comment, Map<String, AllocationInfo> held, Refusal[] refused) {
+    private long release(String tenant, String number, String comment, Long waveId, Map<String, AllocationInfo> held, Refusal[] refused) {
         return runner.decide(tenant, Permission.RELEASE, number, comment, ctx -> {
             OutboundOrder o = locked(ctx, number);
+            requireOwnWave(ctx, o, waveId);
             String refusal = o.getStatus() != OutboundOrder.Status.RECEIVED ? "WRONG_STATUS" : onHold(o) ? "ON_HOLD" : null;
             List<OutboundLine> open = lines.findByTenantIdAndOrderIdOrderByLineNumber(ctx.tenantId(), o.getId()).stream()
                     .filter(l -> OutboundState.open(l).signum() > 0).toList();
@@ -323,7 +346,7 @@ public class OutboundService {
             ReleaseEligibility ok = new ReleaseEligibility(ctx.tenantId(), o.getId(), ctx.now(), true, null, RELEASE_POLICY);
             ok.initialize(GovernedEntity.Lifecycle.ACTIVE, ctx.who(), ctx.now());
             eligibility.save(ok);
-            ReleaseRequest rr = new ReleaseRequest(ctx.tenantId(), o.getId(), "REL-" + UUID.randomUUID().toString().replace("-", ""), "MANUAL", ctx.now());
+            ReleaseRequest rr = new ReleaseRequest(ctx.tenantId(), o.getId(), "REL-" + UUID.randomUUID().toString().replace("-", ""), waveId == null ? "MANUAL" : "WAVE", ctx.now());
             rr.setStatus("ACCEPTED");
             rr.setAcceptedAt(ctx.now());
             rr.initialize(GovernedEntity.Lifecycle.ACTIVE, ctx.who(), ctx.now());
@@ -357,7 +380,13 @@ public class OutboundService {
                 }
             }
             if (!plan.stops.isEmpty()) {
-                buildRun(ctx, o, rr, strategy, plan);
+                buildRun(ctx, o, rr, strategy, plan, waveId);
+            }
+            if (waveId != null) {
+                WaveOrder w = waveOrders.findByTenantIdAndWaveIdAndOutboundOrderRef(ctx.tenantId(), waveId, o.getId()).orElseThrow();
+                w.setStatus(WaveOrder.Status.RELEASED);
+                w.touch(ctx.who(), ctx.now());
+                waveOrders.save(w);
             }
             o.touch(ctx.who(), ctx.now());
             orders.saveAndFlush(o);
@@ -427,9 +456,9 @@ public class OutboundService {
         return new Plan(stops, toPick);
     }
 
-    private void buildRun(CommandRunner.Ctx ctx, OutboundOrder o, ReleaseRequest rr, PickStrategy strategy, Plan plan) {
+    private void buildRun(CommandRunner.Ctx ctx, OutboundOrder o, ReleaseRequest rr, PickStrategy strategy, Plan plan, Long waveId) {
         String runNumber = numbers.next("PR");
-        PickRun run = new PickRun(ctx.tenantId(), o.getFacilityRef(), null, strategy.getId(), o.getId(), rr.getId(), runNumber);
+        PickRun run = new PickRun(ctx.tenantId(), o.getFacilityRef(), waveId, strategy.getId(), o.getId(), rr.getId(), runNumber);
         run.setStatus(PickRun.Status.OPEN);
         run.initialize(GovernedEntity.Lifecycle.ACTIVE, ctx.who(), ctx.now());
         runs.saveAndFlush(run);

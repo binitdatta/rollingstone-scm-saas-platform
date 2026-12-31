@@ -117,6 +117,8 @@ public class OutboundLine extends GovernedEntity {
     public interface Repository extends GovernedRepository<OutboundLine> {
         List<OutboundLine> findByTenantIdAndOrderIdOrderByLineNumber(String tenantId, Long orderId);
 
+        List<OutboundLine> findByTenantIdAndOrderIdIn(String tenantId, java.util.Collection<Long> orderIds);
+
         Optional<OutboundLine> findByTenantIdAndId(String tenantId, Long id);
 
         Optional<OutboundLine> findByTenantIdAndOrderIdAndLineNumber(String tenantId, Long orderId, Integer lineNumber);

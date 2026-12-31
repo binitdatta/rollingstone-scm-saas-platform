@@ -80,6 +80,7 @@ class Governance:
             t = resolve_tool(cur, tenant_id, server, tool)
             if t is None:
                 raise ApiError(404, "TOOL_NOT_FOUND", f"No tool {server}.{tool}")
+            cur.execute("SELECT id FROM tool_definition WHERE tenant_id = %s AND id = %s FOR UPDATE", (tenant_id, t["tool_id"]))     # one grant of a tool at a time
             cur.execute("SELECT g.id FROM tool_grant g JOIN tool_version v ON v.tenant_id = g.tenant_id AND v.id = g.version_id WHERE g.tenant_id = %s "
                         "AND g.agent_client_id = %s AND v.tool_id = %s AND g.lifecycle_status = 'ACTIVE' "
                         "AND (g.valid_until IS NULL OR g.valid_until > UTC_TIMESTAMP(6)) FOR UPDATE", (tenant_id, agent, t["tool_id"]))

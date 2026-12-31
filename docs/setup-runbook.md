@@ -172,9 +172,9 @@ Back in the first terminal, in the repository folder:
 python3 infrastructure/keycloak/render-realm.py
 ```
 
-It writes 25 files to `infrastructure/keycloak/generated/`, with the secrets from `.env` filled in (mode 600,
-git-ignored: never commit them). Check: the last line names `rollingstone-scm-ai-workers-morgan-additions.json`, and
-`ls infrastructure/keycloak/generated | wc -l` shows `24`.
+It writes 26 files to `infrastructure/keycloak/generated/`, with the secrets from `.env` filled in (mode 600,
+git-ignored: never commit them). Check: the last line names `rollingstone-scm-ai-workers-quinn-additions.json`, and
+`ls infrastructure/keycloak/generated | wc -l` shows `26`.
 
 ### 3.5 Create the realm
 
@@ -216,9 +216,10 @@ and click **Import**. Only for file 23 choose **Overwrite**.
 | 22 | `rollingstone-scm-ai-workers-additions.json` | 19 added |
 | 23 | `rollingstone-scm-ai-workers-riley-additions.json`, with **Overwrite** | 6 added, 1 overwritten (the gateway may now read suppliers for Riley) |
 | 24 | `rollingstone-scm-ai-workers-morgan-additions.json`, with **Skip** | 6 added |
+| 25 | `rollingstone-scm-ai-workers-quinn-additions.json`, with **Overwrite** | 8 added, 2 overwritten (the gateway and the inbox may now reach the warehouse for Quinn) |
 
 Files 1-10 are kept so that a realm created from an older base file still gets everything. The order matters for
-files 17-24.
+files 17-25.
 
 Check: **Clients** in realm rollingstone-scm lists `scm-agent-acme-buyer`, and **Users** finds `acme.ai.operator`.
 
@@ -319,13 +320,13 @@ Each Python service serves its own UI from the same process (Flask, under Starle
 | 7119 | llm-gateway | Claude calls, models, budgets and cost |
 | 7120 | agent-runtime | the AI employees: chat, live runs, governance |
 | 7121 | ai-audit | tamper-evident evidence of every AI run: timeline, Claude and tool calls, refusals, the hash chain |
-| 7122 | ai-workers | the cases AI employees work on by themselves: Kai and the stock differences, Riley and the shortages, Morgan and the orders that wait for stock |
+| 7122 | ai-workers | the cases AI employees work on by themselves: Kai and the stock differences, Riley and the shortages, Morgan and the orders that wait for stock, Quinn and the orders that wait to be picked |
 
 ```bash
 tools/scm-services.sh start approval-inbox llm-gateway agent-runtime ai-audit ai-workers
 ```
 
-Check: <http://localhost:7120>, signed in as `acme.ai.operator`, shows Riley, Morgan and Kai, each with identity check
+Check: <http://localhost:7120>, signed in as `acme.ai.operator`, shows Riley, Morgan, Kai and Quinn, each with identity check
 **HEALTHY**.
 And <http://localhost:7121>, signed in as `acme.auditor`, shows **Overview** with the AI evidence chain. On its first start
 ai-audit reads the whole audit topic, so the AI runs that already happened appear within a minute.
@@ -357,6 +358,10 @@ cd tools/api-testing && npm install && cd ../..
 tools/api-testing/run-agent-runtime.sh          # one service's API tests; there is a run-<service>.sh per service
 tools/run-demo.sh                               # the procure-to-ship demo through the APIs
 python3 tools/api-testing/check-security.py     # tries to get past the doors of all 23 services
+python3 tools/api-testing/check-bad-requests.py # thousands of wrong requests: each must be answered as the caller's mistake
+python3 tools/api-testing/test-same-request-together.py  # the same request eight times at once: one record
+python3 tools/api-testing/test-waves-together.py     # several people plan and release waves at once; stops inventory for a moment
+uv run --no-project --with websockets python tools/ui-testing/chrome-waves.py   # the wave pages by clicks in real Chrome
 python3 tools/api-testing/test-load-and-failure.py   # many at once; stops inventory, orders and Kafka, so only when nobody works
 U="uv run --no-project --with websockets python tools/ui-testing"
 $U/check-sign-out.py                            # signed out once, signed out everywhere

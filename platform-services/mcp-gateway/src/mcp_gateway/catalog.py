@@ -60,6 +60,10 @@ SERVERS: dict[str, ServerSpec] = {
         "procurement", "Procurement", "Purchase orders and expected receipts from purchase-order-service, supply options from supplier-service.", "purchase-order",
         "Read-only access to purchase orders, expected receipts and what suppliers offer. To buy, call propose_purchase_order: it records a proposal "
         "that a buyer approves or rejects in the approval inbox; no purchase order exists until then."),
+    "warehouse": ServerSpec(
+        "warehouse", "Warehouse", "Outbound orders waiting at a warehouse and waves from warehouse-outbound-service.", "warehouse-outbound",
+        "Read-only access to the orders a warehouse still has to pick and to its waves. To send orders to picking together, call "
+        "propose_wave: it records a proposal for a person to decide; no order goes to picking until then."),
 }
 
 TOOLS: list[ToolSpec] = [
@@ -161,6 +165,20 @@ TOOLS: list[ToolSpec] = [
              "latest order. A buyer approves or rejects it in the approval inbox; approval creates a DRAFT purchase order that "
              "goes through purchase-order-service's own submit and approval.", PROPOSAL,
              (("purchase-order", "create", "tenant"),), command_type="purchase-order.create", target_service="purchase-order-service"),
+    ToolSpec("warehouse", "list_waiting_orders", "Orders waiting to be picked",
+             "The outbound orders of a facility that are not yet released to picking (at most 200), most urgent first: due within 24 hours, then "
+             "priority (a lower number is more urgent), then ship-by date and age. blocked says why an order cannot go now (null: it can). Also the "
+             "wave templates of the warehouse with their limits, and the pick work already released and not finished.", READ,
+             (("outbound-order", "read", "tenant"),)),
+    ToolSpec("warehouse", "list_waves", "Waves", "Waves of a facility, newest first, with how many of their orders were released, refused and picked. "
+             "Paged.", READ, (("wave", "read", "tenant"),)),
+    ToolSpec("warehouse", "get_wave", "One wave", "A wave with its orders, how far each one is, and why an order was refused.", READ,
+             (("wave", "read", "tenant"),)),
+    ToolSpec("warehouse", "propose_wave", "Propose a wave",
+             "Proposes to release 1-50 waiting outbound orders of one facility to picking together, with your rationale. Name each order by its "
+             "outboundNumber from list_waiting_orders; orders with blocked set are refused. template is optional: its limits then hold. A warehouse "
+             "supervisor approves or rejects it in the approval inbox; approval plans the wave and releases it to picking at once.", PROPOSAL,
+             (("wave", "release", "tenant"),), command_type="warehouse.wave.release", target_service="warehouse-outbound-service"),
 ]
 
 TOOLS_BY_KEY: dict[tuple[str, str], ToolSpec] = {(t.server, t.name): t for t in TOOLS}
@@ -170,12 +188,14 @@ TOOLS_BY_KEY: dict[tuple[str, str], ToolSpec] = {(t.server, t.name): t for t in 
 _INV = [("inventory", t.name) for t in TOOLS if t.server == "inventory"]
 _ORD = [("orders", t.name) for t in TOOLS if t.server == "orders"]
 _PROC = [("procurement", t.name) for t in TOOLS if t.server == "procurement"]
+_WH = [("warehouse", t.name) for t in TOOLS if t.server == "warehouse"]
 DEV_GRANTS: dict[str, dict[str, list[tuple[str, str]]]] = {
     "ACME": {
         "scm-agent-acme-inventory-controller": _INV,
         "scm-agent-acme-buyer": _PROC + [("inventory", "get_item_availability"), ("inventory", "list_stock_balances")],
         "scm-agent-acme-order-desk": _ORD + [("inventory", "get_item_availability"), ("inventory", "find_stock_by_facility"),
                                              ("procurement", "list_expected_receipts")],
+        "scm-agent-acme-wave-planner": _WH,
     },
     "GLOBEX": {
         "scm-agent-globex-buyer": _PROC,

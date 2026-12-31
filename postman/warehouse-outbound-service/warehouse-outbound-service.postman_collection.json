@@ -5199,6 +5199,3011 @@
    ]
   },
   {
+   "name": "7b Waves",
+   "item": [
+    {
+     "name": "order-management: draft SO-{{runId}}-WC",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Idempotency-Key",
+        "value": "wo-om-c-{{runId}}"
+       },
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tOrders}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{omUrl}}/api/v1/orders",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"orderNumber\": \"SO-{{runId}}-WC\",\n  \"channelCode\": \"WEB\",\n  \"customerAccountNumber\": \"MW-100045\",\n  \"legalEntityCode\": \"ACME-US\",\n  \"currencyCode\": \"USD\",\n  \"shipTo\": {\n    \"name\": \"Midwest Grocers DC\",\n    \"line1\": \"2400 Channahon Rd\",\n    \"city\": \"Joliet\",\n    \"subdivision\": \"US-IL\",\n    \"postalCode\": \"60436\",\n    \"countryCode\": \"US\"\n  },\n  \"lines\": [\n    {\n      \"itemCode\": \"COLA-330-CAN\",\n      \"quantity\": 1,\n      \"uomCode\": \"EA\",\n      \"unitPrice\": 0.65,\n      \"lineNumber\": 1\n    }\n  ]\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 201\", () => pm.response.to.have.status(201));",
+         "const j = pm.response.json();"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "order-management: place SO-{{runId}}-WC",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tOrders}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{omUrl}}/api/v1/orders/SO-{{runId}}-WC/place",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"comment\": \"warehouse-outbound run\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "order-management: inventory reserved SO-{{runId}}-WC",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tOrders}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{omUrl}}/api/v1/orders/SO-{{runId}}-WC"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "const done = (j.status === \"ALLOCATED\");",
+         "const n = Number(pm.collectionVariables.get('polls') || 0);",
+         "if (!done && n < 25) { pm.collectionVariables.set('polls', n + 1); const until = Date.now() + 1000; while (Date.now() < until) {} pm.execution.setNextRequest(pm.info.requestName); return; }",
+         "pm.collectionVariables.set('polls', 0);",
+         "pm.test(\"reached: j.status === \\\"ALLOCATED\\\"\", () => pm.expect(done).to.be.true);"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "order-management: release SO-{{runId}}-WC to the warehouse",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tOrders}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{omUrl}}/api/v1/orders/SO-{{runId}}-WC/release",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"comment\": \"go\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "pm.test(\"j.status = RELEASED\", () => pm.expect(j.status).to.eql(\"RELEASED\"));",
+         "pm.test(\"hand-off WAITING until the warehouse answers\", () => pm.expect(j.fulfillments[0].handoff[0].status).to.eql(\"WAITING\"));",
+         "pm.collectionVariables.set(\"fC\", j.fulfillments[0].fulfillmentNumber);"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "warehouse-outbound made the outbound order for SO-{{runId}}-WC (FulfillmentReleased over Kafka)",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tViewer}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/outbound-orders?q={{fC}}"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "const done = (j.totalElements === 1);",
+         "const n = Number(pm.collectionVariables.get('polls') || 0);",
+         "if (!done && n < 25) { pm.collectionVariables.set('polls', n + 1); const until = Date.now() + 1000; while (Date.now() < until) {} pm.execution.setNextRequest(pm.info.requestName); return; }",
+         "pm.collectionVariables.set('polls', 0);",
+         "pm.test(\"reached: j.totalElements === 1\", () => pm.expect(done).to.be.true);",
+         "pm.collectionVariables.set(\"obC\", j.content[0].outboundNumber);",
+         "pm.test(\"j.content[0].status = RECEIVED\", () => pm.expect(j.content[0].status).to.eql(\"RECEIVED\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "order-management: draft SO-{{runId}}-WD",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Idempotency-Key",
+        "value": "wo-om-d-{{runId}}"
+       },
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tOrders}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{omUrl}}/api/v1/orders",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"orderNumber\": \"SO-{{runId}}-WD\",\n  \"channelCode\": \"WEB\",\n  \"customerAccountNumber\": \"MW-100045\",\n  \"legalEntityCode\": \"ACME-US\",\n  \"currencyCode\": \"USD\",\n  \"shipTo\": {\n    \"name\": \"Midwest Grocers DC\",\n    \"line1\": \"2400 Channahon Rd\",\n    \"city\": \"Joliet\",\n    \"subdivision\": \"US-IL\",\n    \"postalCode\": \"60436\",\n    \"countryCode\": \"US\"\n  },\n  \"lines\": [\n    {\n      \"itemCode\": \"COLA-330-CAN\",\n      \"quantity\": 1,\n      \"uomCode\": \"EA\",\n      \"unitPrice\": 0.65,\n      \"lineNumber\": 1\n    }\n  ]\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 201\", () => pm.response.to.have.status(201));",
+         "const j = pm.response.json();"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "order-management: place SO-{{runId}}-WD",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tOrders}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{omUrl}}/api/v1/orders/SO-{{runId}}-WD/place",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"comment\": \"warehouse-outbound run\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "order-management: inventory reserved SO-{{runId}}-WD",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tOrders}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{omUrl}}/api/v1/orders/SO-{{runId}}-WD"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "const done = (j.status === \"ALLOCATED\");",
+         "const n = Number(pm.collectionVariables.get('polls') || 0);",
+         "if (!done && n < 25) { pm.collectionVariables.set('polls', n + 1); const until = Date.now() + 1000; while (Date.now() < until) {} pm.execution.setNextRequest(pm.info.requestName); return; }",
+         "pm.collectionVariables.set('polls', 0);",
+         "pm.test(\"reached: j.status === \\\"ALLOCATED\\\"\", () => pm.expect(done).to.be.true);"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "order-management: release SO-{{runId}}-WD to the warehouse",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tOrders}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{omUrl}}/api/v1/orders/SO-{{runId}}-WD/release",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"comment\": \"go\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "pm.test(\"j.status = RELEASED\", () => pm.expect(j.status).to.eql(\"RELEASED\"));",
+         "pm.test(\"hand-off WAITING until the warehouse answers\", () => pm.expect(j.fulfillments[0].handoff[0].status).to.eql(\"WAITING\"));",
+         "pm.collectionVariables.set(\"fD\", j.fulfillments[0].fulfillmentNumber);"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "warehouse-outbound made the outbound order for SO-{{runId}}-WD (FulfillmentReleased over Kafka)",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tViewer}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/outbound-orders?q={{fD}}"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "const done = (j.totalElements === 1);",
+         "const n = Number(pm.collectionVariables.get('polls') || 0);",
+         "if (!done && n < 25) { pm.collectionVariables.set('polls', n + 1); const until = Date.now() + 1000; while (Date.now() < until) {} pm.execution.setNextRequest(pm.info.requestName); return; }",
+         "pm.collectionVariables.set('polls', 0);",
+         "pm.test(\"reached: j.totalElements === 1\", () => pm.expect(done).to.be.true);",
+         "pm.collectionVariables.set(\"obD\", j.content[0].outboundNumber);",
+         "pm.test(\"j.content[0].status = RECEIVED\", () => pm.expect(j.content[0].status).to.eql(\"RECEIVED\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "order-management: draft SO-{{runId}}-WE",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Idempotency-Key",
+        "value": "wo-om-e-{{runId}}"
+       },
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tOrders}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{omUrl}}/api/v1/orders",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"orderNumber\": \"SO-{{runId}}-WE\",\n  \"channelCode\": \"WEB\",\n  \"customerAccountNumber\": \"MW-100045\",\n  \"legalEntityCode\": \"ACME-US\",\n  \"currencyCode\": \"USD\",\n  \"shipTo\": {\n    \"name\": \"Midwest Grocers DC\",\n    \"line1\": \"2400 Channahon Rd\",\n    \"city\": \"Joliet\",\n    \"subdivision\": \"US-IL\",\n    \"postalCode\": \"60436\",\n    \"countryCode\": \"US\"\n  },\n  \"lines\": [\n    {\n      \"itemCode\": \"COLA-330-CAN\",\n      \"quantity\": 1,\n      \"uomCode\": \"EA\",\n      \"unitPrice\": 0.65,\n      \"lineNumber\": 1\n    }\n  ]\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 201\", () => pm.response.to.have.status(201));",
+         "const j = pm.response.json();"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "order-management: place SO-{{runId}}-WE",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tOrders}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{omUrl}}/api/v1/orders/SO-{{runId}}-WE/place",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"comment\": \"warehouse-outbound run\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "order-management: inventory reserved SO-{{runId}}-WE",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tOrders}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{omUrl}}/api/v1/orders/SO-{{runId}}-WE"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "const done = (j.status === \"ALLOCATED\");",
+         "const n = Number(pm.collectionVariables.get('polls') || 0);",
+         "if (!done && n < 25) { pm.collectionVariables.set('polls', n + 1); const until = Date.now() + 1000; while (Date.now() < until) {} pm.execution.setNextRequest(pm.info.requestName); return; }",
+         "pm.collectionVariables.set('polls', 0);",
+         "pm.test(\"reached: j.status === \\\"ALLOCATED\\\"\", () => pm.expect(done).to.be.true);"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "order-management: release SO-{{runId}}-WE to the warehouse",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tOrders}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{omUrl}}/api/v1/orders/SO-{{runId}}-WE/release",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"comment\": \"go\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "pm.test(\"j.status = RELEASED\", () => pm.expect(j.status).to.eql(\"RELEASED\"));",
+         "pm.test(\"hand-off WAITING until the warehouse answers\", () => pm.expect(j.fulfillments[0].handoff[0].status).to.eql(\"WAITING\"));",
+         "pm.collectionVariables.set(\"fE\", j.fulfillments[0].fulfillmentNumber);"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "warehouse-outbound made the outbound order for SO-{{runId}}-WE (FulfillmentReleased over Kafka)",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tViewer}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/outbound-orders?q={{fE}}"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "const done = (j.totalElements === 1);",
+         "const n = Number(pm.collectionVariables.get('polls') || 0);",
+         "if (!done && n < 25) { pm.collectionVariables.set('polls', n + 1); const until = Date.now() + 1000; while (Date.now() < until) {} pm.execution.setNextRequest(pm.info.requestName); return; }",
+         "pm.collectionVariables.set('polls', 0);",
+         "pm.test(\"reached: j.totalElements === 1\", () => pm.expect(done).to.be.true);",
+         "pm.collectionVariables.set(\"obE\", j.content[0].outboundNumber);",
+         "pm.test(\"j.content[0].status = RECEIVED\", () => pm.expect(j.content[0].status).to.eql(\"RECEIVED\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Orders waiting per facility",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": "{{baseUrl}}/api/v1/waves/waiting",
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tViewer}}",
+         "type": "string"
+        }
+       ]
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "const f = j.find(x => x.facilityCode === \"DC-CHI\");",
+         "pm.test(\"DC-CHI has at least the 3 orders of this run waiting\", () => pm.expect(f && f.waiting).to.be.at.least(3));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "What can go into a wave at DC-CHI",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": "{{baseUrl}}/api/v1/waves/candidates?facility=DC-CHI",
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tViewer}}",
+         "type": "string"
+        }
+       ]
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "const mine = [\"obC\",\"obD\",\"obE\"].map(k => pm.collectionVariables.get(k));",
+         "pm.test(\"the 3 orders of this run are free\", () => pm.expect(j.orders.filter(o => mine.includes(o.outboundNumber) && o.blocked === null && o.lines === 1 && Number(o.units) === 1).length).to.eql(3));",
+         "pm.test(\"the warehouse's wave templates with their limits\", () => pm.expect(j.templates.find(t => t.code === \"ECOM-AM\").maxOrders).to.be.a(\"number\"));",
+         "pm.test(\"pick work not finished is counted\", () => pm.expect(j.pickWork.OPEN).to.be.a(\"number\"));",
+         "const p = j.orders.map(o => o.priority);",
+         "pm.test(\"no order without ship-by stands before a more urgent one\", () => { const n = j.orders.filter(o => !o.shipBy).map(o => o.priority); pm.expect(n).to.eql([...n].sort((a, b) => a - b)); });"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "NEG candidates without a facility",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": "{{baseUrl}}/api/v1/waves/candidates",
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tViewer}}",
+         "type": "string"
+        }
+       ]
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 400\", () => pm.response.to.have.status(400));",
+         "const j = pm.response.json();",
+         "pm.test(\"errorCode MISSING_PARAMETER\", () => pm.expect(j.errorCode).to.eql(\"MISSING_PARAMETER\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "NEG a viewer cannot plan a wave",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Idempotency-Key",
+        "value": "wv-n1-{{runId}}"
+       },
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "url": "{{baseUrl}}/api/v1/waves",
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tViewer}}",
+         "type": "string"
+        }
+       ]
+      },
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"facilityCode\": \"DC-CHI\",\n  \"outboundNumbers\": [\n    \"{{obC}}\"\n  ]\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 403\", () => pm.response.to.have.status(403));",
+         "const j = pm.response.json();",
+         "pm.test(\"errorCode ACCESS_DENIED\", () => pm.expect(j.errorCode).to.eql(\"ACCESS_DENIED\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "NEG an associate cannot plan a wave",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Idempotency-Key",
+        "value": "wv-n2-{{runId}}"
+       },
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "url": "{{baseUrl}}/api/v1/waves",
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tAssoc}}",
+         "type": "string"
+        }
+       ]
+      },
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"facilityCode\": \"DC-CHI\",\n  \"outboundNumbers\": [\n    \"{{obC}}\"\n  ]\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 403\", () => pm.response.to.have.status(403));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "NEG a wave needs an Idempotency-Key",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "url": "{{baseUrl}}/api/v1/waves",
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tSup}}",
+         "type": "string"
+        }
+       ]
+      },
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"facilityCode\": \"DC-CHI\",\n  \"outboundNumbers\": [\n    \"{{obC}}\"\n  ]\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 428 or 400\", () => pm.expect(pm.response.code).to.be.oneOf([400, 428]));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "NEG a wave needs a facility",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Idempotency-Key",
+        "value": "wv-n3-{{runId}}"
+       },
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "url": "{{baseUrl}}/api/v1/waves",
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tSup}}",
+         "type": "string"
+        }
+       ]
+      },
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"facilityCode\": \"\",\n  \"outboundNumbers\": [\n    \"{{obC}}\"\n  ]\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 400\", () => pm.response.to.have.status(400));",
+         "const j = pm.response.json();",
+         "pm.test(\"errorCode VALIDATION_FAILED\", () => pm.expect(j.errorCode).to.eql(\"VALIDATION_FAILED\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "NEG more than 50 orders asked",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Idempotency-Key",
+        "value": "wv-n4-{{runId}}"
+       },
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "url": "{{baseUrl}}/api/v1/waves",
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tSup}}",
+         "type": "string"
+        }
+       ]
+      },
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"facilityCode\": \"DC-CHI\",\n  \"maxOrders\": 51\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 400\", () => pm.response.to.have.status(400));",
+         "const j = pm.response.json();",
+         "pm.test(\"errorCode VALIDATION_FAILED\", () => pm.expect(j.errorCode).to.eql(\"VALIDATION_FAILED\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "NEG an outbound order that does not exist",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Idempotency-Key",
+        "value": "wv-n5-{{runId}}"
+       },
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "url": "{{baseUrl}}/api/v1/waves",
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tSup}}",
+         "type": "string"
+        }
+       ]
+      },
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"facilityCode\": \"DC-CHI\",\n  \"outboundNumbers\": [\n    \"OB-NOPE\"\n  ]\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 422\", () => pm.response.to.have.status(422));",
+         "const j = pm.response.json();",
+         "pm.test(\"errorCode UNKNOWN_ORDER\", () => pm.expect(j.errorCode).to.eql(\"UNKNOWN_ORDER\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "NEG an order of another facility",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Idempotency-Key",
+        "value": "wv-n6-{{runId}}"
+       },
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "url": "{{baseUrl}}/api/v1/waves",
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tSup}}",
+         "type": "string"
+        }
+       ]
+      },
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"facilityCode\": \"DC-NJ\",\n  \"outboundNumbers\": [\n    \"{{obC}}\"\n  ]\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 422\", () => pm.response.to.have.status(422));",
+         "const j = pm.response.json();",
+         "pm.test(\"errorCode OTHER_FACILITY\", () => pm.expect(j.errorCode).to.eql(\"OTHER_FACILITY\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "NEG a wave template the warehouse does not have",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Idempotency-Key",
+        "value": "wv-n7-{{runId}}"
+       },
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "url": "{{baseUrl}}/api/v1/waves",
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tSup}}",
+         "type": "string"
+        }
+       ]
+      },
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"facilityCode\": \"DC-CHI\",\n  \"outboundNumbers\": [\n    \"{{obC}}\"\n  ],\n  \"templateCode\": \"NOPE\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 422\", () => pm.response.to.have.status(422));",
+         "const j = pm.response.json();",
+         "pm.test(\"errorCode UNKNOWN_TEMPLATE\", () => pm.expect(j.errorCode).to.eql(\"UNKNOWN_TEMPLATE\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "NEG a facility where nothing waits",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Idempotency-Key",
+        "value": "wv-n8-{{runId}}"
+       },
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "url": "{{baseUrl}}/api/v1/waves",
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tSup}}",
+         "type": "string"
+        }
+       ]
+      },
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"facilityCode\": \"NO-SUCH-DC\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 409\", () => pm.response.to.have.status(409));",
+         "const j = pm.response.json();",
+         "pm.test(\"errorCode NOTHING_TO_PLAN\", () => pm.expect(j.errorCode).to.eql(\"NOTHING_TO_PLAN\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Supervisor plans a wave of C, D and E",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Idempotency-Key",
+        "value": "wv-1-{{runId}}"
+       },
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "url": "{{baseUrl}}/api/v1/waves",
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tSup}}",
+         "type": "string"
+        }
+       ]
+      },
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"facilityCode\": \"DC-CHI\",\n  \"outboundNumbers\": [\n    \"{{obC}}\",\n    \"{{obD}}\",\n    \"{{obE}}\"\n  ],\n  \"templateCode\": \"ECOM-AM\",\n  \"comment\": \"API test\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 201\", () => pm.response.to.have.status(201));",
+         "const j = pm.response.json();",
+         "pm.test(\"PLANNED with 3 orders\", () => pm.expect([j.status, j.orderCounts.PLANNED]).to.eql([\"PLANNED\", 3]));",
+         "pm.test(\"the template's type\", () => pm.expect(j.waveType).to.eql(\"ECOMMERCE\"));",
+         "pm.collectionVariables.set(\"wv1\", j.waveNumber);"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Same request again (same key): one wave",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Idempotency-Key",
+        "value": "wv-1-{{runId}}"
+       },
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "url": "{{baseUrl}}/api/v1/waves",
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tSup}}",
+         "type": "string"
+        }
+       ]
+      },
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"facilityCode\": \"DC-CHI\",\n  \"outboundNumbers\": [\n    \"{{obC}}\",\n    \"{{obD}}\",\n    \"{{obE}}\"\n  ],\n  \"templateCode\": \"ECOM-AM\",\n  \"comment\": \"API test\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "pm.test(\"the same wave\", () => pm.expect(j.waveNumber).to.eql(pm.collectionVariables.get(\"wv1\")));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "NEG an order is in one open wave only",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Idempotency-Key",
+        "value": "wv-2-{{runId}}"
+       },
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "url": "{{baseUrl}}/api/v1/waves",
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tSup}}",
+         "type": "string"
+        }
+       ]
+      },
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"facilityCode\": \"DC-CHI\",\n  \"outboundNumbers\": [\n    \"{{obC}}\"\n  ]\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 409\", () => pm.response.to.have.status(409));",
+         "const j = pm.response.json();",
+         "pm.test(\"errorCode ORDER_NOT_FREE\", () => pm.expect(j.errorCode).to.eql(\"ORDER_NOT_FREE\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "NEG an order of a planned wave is not released on its own",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "url": "{{baseUrl}}/api/v1/outbound-orders/{{obC}}/release",
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tSup}}",
+         "type": "string"
+        }
+       ]
+      },
+      "body": {
+       "mode": "raw",
+       "raw": "{}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 409\", () => pm.response.to.have.status(409));",
+         "const j = pm.response.json();",
+         "pm.test(\"errorCode ORDER_IN_WAVE\", () => pm.expect(j.errorCode).to.eql(\"ORDER_IN_WAVE\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "NEG GLOBEX cannot see the wave",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": "{{baseUrl}}/api/v1/waves/{{wv1}}",
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tGlobex}}",
+         "type": "string"
+        }
+       ]
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 404\", () => pm.response.to.have.status(404));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "NEG GLOBEX cannot release the wave",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "url": "{{baseUrl}}/api/v1/waves/{{wv1}}/release",
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tGlobex}}",
+         "type": "string"
+        }
+       ]
+      },
+      "body": {
+       "mode": "raw",
+       "raw": "{}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 404\", () => pm.response.to.have.status(404));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "NEG an associate cannot release the wave",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "url": "{{baseUrl}}/api/v1/waves/{{wv1}}/release",
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tAssoc}}",
+         "type": "string"
+        }
+       ]
+      },
+      "body": {
+       "mode": "raw",
+       "raw": "{}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 403\", () => pm.response.to.have.status(403));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Supervisor takes E out of the wave",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "url": "{{baseUrl}}/api/v1/waves/{{wv1}}/orders/{{obE}}/remove",
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tSup}}",
+         "type": "string"
+        }
+       ]
+      },
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"comment\": \"ships later\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "pm.test(\"2 planned, 1 removed\", () => pm.expect([j.orderCounts.PLANNED, j.orderCounts.REMOVED]).to.eql([2, 1]));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "NEG E is not in the wave any more",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "url": "{{baseUrl}}/api/v1/waves/{{wv1}}/orders/{{obE}}/remove",
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tSup}}",
+         "type": "string"
+        }
+       ]
+      },
+      "body": {
+       "mode": "raw",
+       "raw": "{}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 409\", () => pm.response.to.have.status(409));",
+         "const j = pm.response.json();",
+         "pm.test(\"errorCode NOT_IN_WAVE\", () => pm.expect(j.errorCode).to.eql(\"NOT_IN_WAVE\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Supervisor puts C on hold",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "url": "{{baseUrl}}/api/v1/outbound-orders/{{obC}}/holds",
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tSup}}",
+         "type": "string"
+        }
+       ]
+      },
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"holdType\": \"QUALITY\",\n  \"reasonCode\": \"CHECK\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Supervisor releases the wave: D goes, C is refused because of its hold",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "url": "{{baseUrl}}/api/v1/waves/{{wv1}}/release",
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tSup}}",
+         "type": "string"
+        }
+       ]
+      },
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"comment\": \"go\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "pm.test(\"RELEASED: 1 released, 1 refused\", () => pm.expect([j.status, j.orderCounts.RELEASED, j.orderCounts.REFUSED, j.orderCounts.PLANNED]).to.eql([\"RELEASED\", 1, 1, 0]));",
+         "const c = j.orders.find(o => o.outboundNumber === pm.collectionVariables.get(\"obC\"));",
+         "pm.test(\"the reason is with the order\", () => pm.expect(c.refusal).to.match(/hold/i));",
+         "pm.test(\"the history shows every step\", () => pm.expect(j.history.map(h => h.to)).to.eql([\"PLANNED\", \"RELEASING\", \"RELEASED\"]));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "NEG released twice",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "url": "{{baseUrl}}/api/v1/waves/{{wv1}}/release",
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tSup}}",
+         "type": "string"
+        }
+       ]
+      },
+      "body": {
+       "mode": "raw",
+       "raw": "{}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 409\", () => pm.response.to.have.status(409));",
+         "const j = pm.response.json();",
+         "pm.test(\"errorCode INVALID_TRANSITION\", () => pm.expect(j.errorCode).to.eql(\"INVALID_TRANSITION\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "NEG a released wave is not cancelled",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "url": "{{baseUrl}}/api/v1/waves/{{wv1}}/cancel",
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tSup}}",
+         "type": "string"
+        }
+       ]
+      },
+      "body": {
+       "mode": "raw",
+       "raw": "{}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 409\", () => pm.response.to.have.status(409));",
+         "const j = pm.response.json();",
+         "pm.test(\"errorCode INVALID_TRANSITION\", () => pm.expect(j.errorCode).to.eql(\"INVALID_TRANSITION\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "D is released to picking",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": "{{baseUrl}}/api/v1/outbound-orders/{{obD}}",
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tViewer}}",
+         "type": "string"
+        }
+       ]
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "pm.test(\"RELEASED with a pick run\", () => pm.expect([j.status, j.pickRuns.length]).to.eql([\"RELEASED\", 1]));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "NEG an order on hold goes into no wave",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Idempotency-Key",
+        "value": "wv-3-{{runId}}"
+       },
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "url": "{{baseUrl}}/api/v1/waves",
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tSup}}",
+         "type": "string"
+        }
+       ]
+      },
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"facilityCode\": \"DC-CHI\",\n  \"outboundNumbers\": [\n    \"{{obC}}\"\n  ]\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 409\", () => pm.response.to.have.status(409));",
+         "const j = pm.response.json();",
+         "pm.test(\"errorCode ORDER_NOT_FREE\", () => pm.expect(j.errorCode).to.eql(\"ORDER_NOT_FREE\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "The hold of C is lifted",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "url": "{{baseUrl}}/api/v1/outbound-orders/{{obC}}/holds/QUALITY/release",
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tSup}}",
+         "type": "string"
+        }
+       ]
+      },
+      "body": {
+       "mode": "raw",
+       "raw": "{}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Two orders planned again: C and E",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Idempotency-Key",
+        "value": "wv-4-{{runId}}"
+       },
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "url": "{{baseUrl}}/api/v1/waves",
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tSup}}",
+         "type": "string"
+        }
+       ]
+      },
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"facilityCode\": \"DC-CHI\",\n  \"outboundNumbers\": [\n    \"{{obC}}\",\n    \"{{obE}}\"\n  ]\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 201\", () => pm.response.to.have.status(201));",
+         "const j = pm.response.json();",
+         "pm.test(\"2 orders\", () => pm.expect(j.orderCounts.PLANNED).to.eql(2));",
+         "pm.collectionVariables.set(\"wv2\", j.waveNumber);"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Supervisor cancels that wave",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "url": "{{baseUrl}}/api/v1/waves/{{wv2}}/cancel",
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tSup}}",
+         "type": "string"
+        }
+       ]
+      },
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"comment\": \"not today\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "pm.test(\"CANCELLED, both orders out\", () => pm.expect([j.status, j.orderCounts.REMOVED]).to.eql([\"CANCELLED\", 2]));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "A wave of one order: E",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Idempotency-Key",
+        "value": "wv-5-{{runId}}"
+       },
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "url": "{{baseUrl}}/api/v1/waves",
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tSup}}",
+         "type": "string"
+        }
+       ]
+      },
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"facilityCode\": \"DC-CHI\",\n  \"outboundNumbers\": [\n    \"{{obE}}\"\n  ]\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 201\", () => pm.response.to.have.status(201));",
+         "const j = pm.response.json();",
+         "pm.collectionVariables.set(\"wv3\", j.waveNumber);"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "NEG the last order does not leave a wave",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "url": "{{baseUrl}}/api/v1/waves/{{wv3}}/orders/{{obE}}/remove",
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tSup}}",
+         "type": "string"
+        }
+       ]
+      },
+      "body": {
+       "mode": "raw",
+       "raw": "{}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 409\", () => pm.response.to.have.status(409));",
+         "const j = pm.response.json();",
+         "pm.test(\"errorCode LAST_ORDER\", () => pm.expect(j.errorCode).to.eql(\"LAST_ORDER\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "That wave is cancelled too",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "url": "{{baseUrl}}/api/v1/waves/{{wv3}}/cancel",
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tSup}}",
+         "type": "string"
+        }
+       ]
+      },
+      "body": {
+       "mode": "raw",
+       "raw": "{}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "pm.test(\"CANCELLED\", () => pm.expect(j.status).to.eql(\"CANCELLED\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "D's pick work",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": "{{baseUrl}}/api/v1/outbound-orders/{{obD}}",
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tAssoc}}",
+         "type": "string"
+        }
+       ]
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "pm.collectionVariables.set(\"wD\", j.pickRuns[0].work[0].workNumber);",
+         "pm.test(\"one pick work\", () => pm.expect(j.pickRuns[0].work.length).to.eql(1));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Associate claims D's pick work",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "url": "{{baseUrl}}/api/v1/pick-work/{{wD}}/claim",
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tAssoc}}",
+         "type": "string"
+        }
+       ]
+      },
+      "body": {
+       "mode": "raw",
+       "raw": "{}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "pm.collectionVariables.set(\"plD\", j.pickLines[0].id);"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Associate reports it short (nothing leaves the shelf in this test)",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "url": "{{baseUrl}}/api/v1/pick-work/{{wD}}/short",
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tAssoc}}",
+         "type": "string"
+        }
+       ]
+      },
+      "body": {
+       "mode": "raw",
+       "raw": "{\"pickLineId\": {{plD}}, \"reasonCode\": \"OTHER\", \"comment\": \"API test: nothing to pick\"}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "The wave is complete",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": "{{baseUrl}}/api/v1/waves/{{wv1}}",
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tViewer}}",
+         "type": "string"
+        }
+       ]
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "const done = (j.complete === true);",
+         "const n = Number(pm.collectionVariables.get('polls') || 0);",
+         "if (!done && n < 25) { pm.collectionVariables.set('polls', n + 1); const until = Date.now() + 1000; while (Date.now() < until) {} pm.execution.setNextRequest(pm.info.requestName); return; }",
+         "pm.collectionVariables.set('polls', 0);",
+         "pm.test(\"reached: j.complete === true\", () => pm.expect(done).to.be.true);",
+         "pm.test(\"100 percent\", () => pm.expect(j.progressPercent).to.eql(100));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "NEG a viewer cannot plan and release",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Idempotency-Key",
+        "value": "wv-r0-{{runId}}"
+       },
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "url": "{{baseUrl}}/api/v1/waves/release",
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tViewer}}",
+         "type": "string"
+        }
+       ]
+      },
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"facilityCode\": \"DC-CHI\",\n  \"outboundNumbers\": [\n    \"{{obE}}\"\n  ]\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 403\", () => pm.response.to.have.status(403));",
+         "const j = pm.response.json();",
+         "pm.test(\"errorCode ACCESS_DENIED\", () => pm.expect(j.errorCode).to.eql(\"ACCESS_DENIED\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Plan and release in one step (what an approval of the AI wave planner does)",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Idempotency-Key",
+        "value": "wv-r1-{{runId}}"
+       },
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "url": "{{baseUrl}}/api/v1/waves/release",
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tSup}}",
+         "type": "string"
+        }
+       ]
+      },
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"facilityCode\": \"DC-CHI\",\n  \"outboundNumbers\": [\n    \"{{obE}}\"\n  ],\n  \"comment\": \"API test\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "pm.test(\"RELEASED with 1 order\", () => pm.expect([j.status, j.orderCounts.RELEASED]).to.eql([\"RELEASED\", 1]));",
+         "pm.collectionVariables.set(\"wv4\", j.waveNumber);"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Same request again (same key): the same wave, released once",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Idempotency-Key",
+        "value": "wv-r1-{{runId}}"
+       },
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "url": "{{baseUrl}}/api/v1/waves/release",
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tSup}}",
+         "type": "string"
+        }
+       ]
+      },
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"facilityCode\": \"DC-CHI\",\n  \"outboundNumbers\": [\n    \"{{obE}}\"\n  ],\n  \"comment\": \"API test\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "pm.test(\"the same wave\", () => pm.expect(j.waveNumber).to.eql(pm.collectionVariables.get(\"wv4\")));",
+         "pm.test(\"one release\", () => pm.expect(j.history.map(h => h.to)).to.eql([\"PLANNED\", \"RELEASING\", \"RELEASED\"]));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "NEG the same key for another wave",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Idempotency-Key",
+        "value": "wv-r1-{{runId}}"
+       },
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "url": "{{baseUrl}}/api/v1/waves/release",
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tSup}}",
+         "type": "string"
+        }
+       ]
+      },
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"facilityCode\": \"DC-CHI\",\n  \"outboundNumbers\": [\n    \"{{obC}}\"\n  ],\n  \"comment\": \"API test\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 409 or 422\", () => pm.expect(pm.response.code).to.be.oneOf([409, 422]));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Approved too late: the only order is with the pickers already, so the wave has nothing to release",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Idempotency-Key",
+        "value": "wv-r2-{{runId}}"
+       },
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "url": "{{baseUrl}}/api/v1/waves/release",
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tSup}}",
+         "type": "string"
+        }
+       ]
+      },
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"facilityCode\": \"DC-CHI\",\n  \"outboundNumbers\": [\n    \"{{obE}}\"\n  ]\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "pm.test(\"CANCELLED, 1 refused\", () => pm.expect([j.status, j.orderCounts.REFUSED]).to.eql([\"CANCELLED\", 1]));",
+         "pm.test(\"the reason\", () => pm.expect(j.orders[0].refusal).to.match(/RELEASED/));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "E's pick work",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": "{{baseUrl}}/api/v1/outbound-orders/{{obE}}",
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tAssoc}}",
+         "type": "string"
+        }
+       ]
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "pm.collectionVariables.set(\"wE\", j.pickRuns[0].work[0].workNumber);",
+         "pm.test(\"one pick work\", () => pm.expect(j.pickRuns[0].work.length).to.eql(1));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Associate claims E's pick work",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "url": "{{baseUrl}}/api/v1/pick-work/{{wE}}/claim",
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tAssoc}}",
+         "type": "string"
+        }
+       ]
+      },
+      "body": {
+       "mode": "raw",
+       "raw": "{}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "pm.collectionVariables.set(\"plE\", j.pickLines[0].id);"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Associate reports E short too",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "url": "{{baseUrl}}/api/v1/pick-work/{{wE}}/short",
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tAssoc}}",
+         "type": "string"
+        }
+       ]
+      },
+      "body": {
+       "mode": "raw",
+       "raw": "{\"pickLineId\": {{plE}}, \"reasonCode\": \"OTHER\", \"comment\": \"API test: nothing to pick\"}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Clean up: C cancelled at the warehouse",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tSup}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/outbound-orders/{{obC}}/cancel",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"reasonCode\": \"CUSTOMER_REQUEST\",\n  \"comment\": \"customer cancelled\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "pm.test(\"j.status = CANCELLED\", () => pm.expect(j.status).to.eql(\"CANCELLED\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Waves of DC-CHI, newest first",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": "{{baseUrl}}/api/v1/waves?facility=DC-CHI&size=5",
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tViewer}}",
+         "type": "string"
+        }
+       ]
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "pm.test(\"the last wave of this run is first or near it\", () => pm.expect(j.content.map(w => w.waveNumber)).to.include(pm.collectionVariables.get(\"wv3\")));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "NEG unknown wave status",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": "{{baseUrl}}/api/v1/waves?status=NOPE",
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tViewer}}",
+         "type": "string"
+        }
+       ]
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 400\", () => pm.response.to.have.status(400));",
+         "const j = pm.response.json();",
+         "pm.test(\"errorCode INVALID_FILTER\", () => pm.expect(j.errorCode).to.eql(\"INVALID_FILTER\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "NEG unknown wave",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": "{{baseUrl}}/api/v1/waves/WV-NOPE",
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tViewer}}",
+         "type": "string"
+        }
+       ]
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 404\", () => pm.response.to.have.status(404));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "order-management: C came back from the warehouse",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": "{{omUrl}}/api/v1/orders/SO-{{runId}}-WC",
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tOrders}}",
+         "type": "string"
+        }
+       ]
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "const done = (j.status === \"BACKORDERED\");",
+         "const n = Number(pm.collectionVariables.get('polls') || 0);",
+         "if (!done && n < 25) { pm.collectionVariables.set('polls', n + 1); const until = Date.now() + 1000; while (Date.now() < until) {} pm.execution.setNextRequest(pm.info.requestName); return; }",
+         "pm.collectionVariables.set('polls', 0);",
+         "pm.test(\"reached: j.status === \\\"BACKORDERED\\\"\", () => pm.expect(done).to.be.true);"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "order-management: cancel order C",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tOrders}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{omUrl}}/api/v1/orders/SO-{{runId}}-WC/cancel",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"reasonCode\": \"CUSTOMER_REQUEST\",\n  \"comment\": \"cancelled at the warehouse\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "pm.test(\"CANCELLED\", () => pm.expect([\"CANCELLED\"].includes(j.status)).to.be.true);"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "order-management: D came back from the warehouse",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": "{{omUrl}}/api/v1/orders/SO-{{runId}}-WD",
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tOrders}}",
+         "type": "string"
+        }
+       ]
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "const done = (j.status === \"BACKORDERED\");",
+         "const n = Number(pm.collectionVariables.get('polls') || 0);",
+         "if (!done && n < 25) { pm.collectionVariables.set('polls', n + 1); const until = Date.now() + 1000; while (Date.now() < until) {} pm.execution.setNextRequest(pm.info.requestName); return; }",
+         "pm.collectionVariables.set('polls', 0);",
+         "pm.test(\"reached: j.status === \\\"BACKORDERED\\\"\", () => pm.expect(done).to.be.true);"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "order-management: cancel order D",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tOrders}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{omUrl}}/api/v1/orders/SO-{{runId}}-WD/cancel",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"reasonCode\": \"CUSTOMER_REQUEST\",\n  \"comment\": \"cancelled at the warehouse\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "pm.test(\"CANCELLED\", () => pm.expect([\"CANCELLED\"].includes(j.status)).to.be.true);"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "order-management: E came back from the warehouse",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": "{{omUrl}}/api/v1/orders/SO-{{runId}}-WE",
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tOrders}}",
+         "type": "string"
+        }
+       ]
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "const done = (j.status === \"BACKORDERED\");",
+         "const n = Number(pm.collectionVariables.get('polls') || 0);",
+         "if (!done && n < 25) { pm.collectionVariables.set('polls', n + 1); const until = Date.now() + 1000; while (Date.now() < until) {} pm.execution.setNextRequest(pm.info.requestName); return; }",
+         "pm.collectionVariables.set('polls', 0);",
+         "pm.test(\"reached: j.status === \\\"BACKORDERED\\\"\", () => pm.expect(done).to.be.true);"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "order-management: cancel order E",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tOrders}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{omUrl}}/api/v1/orders/SO-{{runId}}-WE/cancel",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"reasonCode\": \"CUSTOMER_REQUEST\",\n  \"comment\": \"cancelled at the warehouse\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "pm.test(\"CANCELLED\", () => pm.expect([\"CANCELLED\"].includes(j.status)).to.be.true);"
+        ]
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
    "name": "8 Lists",
    "item": [
     {
@@ -5226,7 +8231,8 @@
         "exec": [
          "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
          "const j = pm.response.json();",
-         "pm.test(\"the work the associate claimed\", () => pm.expect(j.content.some(w => w.workNumber === pm.collectionVariables.get(\"wS\"))).to.be.true);"
+         "pm.test(\"the work the associate claimed\", () => pm.expect(j.content.some(w => w.workNumber === pm.collectionVariables.get(\"wS\"))).to.be.true);",
+         "pm.test(\"work still to do stands above finished work\", () => pm.expect((d => d.lastIndexOf(false) < (d.indexOf(true) < 0 ? d.length : d.indexOf(true)))(j.content.map(w => [\"COMPLETED\", \"CANCELLED\"].includes(w.status)))).to.be.true);"
         ]
        }
       }
@@ -5347,7 +8353,7 @@
         "exec": [
          "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
          "const j = pm.response.json();",
-         "pm.test(\"j.totalElements = 2\", () => pm.expect(Number(j.totalElements)).to.eql(2));",
+         "pm.test(\"j.totalElements = 5\", () => pm.expect(Number(j.totalElements)).to.eql(5));",
          "pm.test(\"one SHIPPED, one CANCELLED\", () => pm.expect(j.content.some(o => o.status === \"SHIPPED\") && j.content.some(o => o.status === \"CANCELLED\")).to.be.true);"
         ]
        }
@@ -5445,7 +8451,7 @@
         "exec": [
          "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
          "const types = (pm.response.json().content || []).map(i => i.eventType);",
-         "const wanted = [\"OutboundAccepted\", \"OutboundHoldPlaced\", \"OutboundHoldReleased\", \"OutboundReleasedToPicking\", \"PickWorkAssigned\", \"PickConfirmed\", \"PickShorted\", \"OutboundPicked\", \"OutboundShorted\", \"ContainerHandedOff\", \"OutboundStaged\", \"OutboundShipped\", \"OutboundStatusChanged\"];",
+         "const wanted = [\"OutboundAccepted\", \"OutboundHoldPlaced\", \"OutboundHoldReleased\", \"OutboundReleasedToPicking\", \"PickWorkAssigned\", \"PickConfirmed\", \"PickShorted\", \"OutboundPicked\", \"OutboundShorted\", \"ContainerHandedOff\", \"OutboundStaged\", \"OutboundShipped\", \"OutboundStatusChanged\", \"WavePlanned\", \"WaveOrderRemoved\", \"WaveReleased\", \"WaveCancelled\"];",
          "const missing = wanted.filter(w => !types.includes(w));",
          "const polls = Number(pm.collectionVariables.get('auditPolls') || 0);",
          "if (missing.length && polls < 15) { pm.collectionVariables.set('auditPolls', polls + 1); const until = Date.now() + 1000; while (Date.now() < until) {} pm.execution.setNextRequest(pm.info.requestName); return; }",

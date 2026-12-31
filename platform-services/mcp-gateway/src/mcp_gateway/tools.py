@@ -1,4 +1,4 @@
-"""The three MCP servers and their tools.
+"""The four MCP servers and their tools.
 
 Each tool function only describes its inputs (the MCP SDK turns the signature into the input schema) and says which GET
 of the domain service answers it; Gateway.read / Gateway.propose do the authorization, token exchange, calls and the
@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import datetime as dt
 from typing import Annotated, Any, Literal
+from decimal import Decimal
 from urllib.parse import quote
 
 from mcp.server.auth.settings import AuthSettings
@@ -31,6 +32,12 @@ Rationale = Annotated[str, Field(min_length=10, max_length=2000,
 RequestKey = Annotated[str | None, Field(max_length=128, pattern=r"^[A-Za-z0-9._:\-]+$",
                                          description="Optional idempotency key: the same key with the same arguments returns the "
                                                      "first proposal instead of making a second one")]
+
+
+def qty(v) -> str:
+    """A quantity as people write it, never rounded and never 1e+06."""
+    d = Decimal(str(v or 0))
+    return f"{d.quantize(Decimal(1)) if d == d.to_integral_value() else d.normalize():f}"
 
 
 class PoLine(BaseModel):
@@ -138,7 +145,7 @@ def build_servers(gw: Gateway, settings: Settings, verifier: McpTokenVerifier) -
                                 + ". Check the codes with list_stock_balances.")
             if len(rows) > 1:
                 options = "; ".join(f"lot {x.get('lotCode') or '-'} / status {x.get('statusCode')} / lpn {x.get('lpn') or '-'}: "
-                                    f"{float(x.get('onHand') or 0):g} on hand" for x in rows[:10])
+                                    f"{qty(float(x.get('onHand') or 0))} on hand" for x in rows[:10])
                 raise ToolError(f"{len(rows)} balances match ({options}). An adjustment changes exactly one: give lot, status "
                                 "and/or lpn so that only one matches.")
             b = rows[0]
@@ -147,8 +154,8 @@ def build_servers(gw: Gateway, settings: Settings, verifier: McpTokenVerifier) -
             on_hand = float(b.get("onHand") or 0)
             available = float(b.get("available") if b.get("available") is not None else on_hand)
             if quantity_delta < 0 and -quantity_delta > available:
-                raise ToolError(f"Cannot remove {-quantity_delta:g} {uom}: the balance has {on_hand:g} on hand, of which only "
-                                f"{available:g} is available (not allocated or held)")
+                raise ToolError(f"Cannot remove {qty(-quantity_delta)} {uom}: the balance has {qty(on_hand)} on hand, of which only "
+                                f"{qty(available)} is available (not allocated or held)")
             where = ", ".join(f"{k} {v}" for k, v in (("lot", b.get("lotCode")), ("status", b.get("statusCode")), ("lpn", b.get("lpn"))) if v)
             return Proposal(
                 summary=f"Adjust {item} at {location} ({facility}, owner {owner}{', ' + where if where else ''}) by {quantity_delta:+g} "
@@ -206,14 +213,14 @@ def build_servers(gw: Gateway, settings: Settings, verifier: McpTokenVerifier) -
                     raise ToolError(f"Correction {v['adjustmentPending']} of the same stock still waits for approval; it must be decided first")
                 free = float((v.get("stockNow") or {}).get("available") or 0)
                 if diff < 0 and -diff > free:
-                    raise ToolError(f"Accepting would remove {-diff:g}, but only {free:g} is free now (the rest is allocated or held). "
+                    raise ToolError(f"Accepting would remove {qty(-diff)}, but only {qty(free)} is free now (the rest is allocated or held). "
                                     "Say so, and propose RECOUNT or explain what must be released first")
             elif not v.get("canRecount"):
                 raise ToolError(f"Count {v.get('planNumber')} is {v.get('planStatus')}: nobody can recount in it any more. Use propose_stock_count "
                                 "for a new count of the location")
             where = f"{v.get('itemCode')} at {v.get('locationCode')} ({v.get('facilityCode')}, owner {v.get('ownerCode')}" \
                     + (f", lot {v['lotCode']}" if v.get("lotCode") else "") + ")"
-            facts = f"counted {float(v.get('counted') or 0):g}, system {float(v.get('systemQty') or 0):g}"
+            facts = f"counted {qty(float(v.get('counted') or 0))}, system {qty(float(v.get('systemQty') or 0))}"
             return Proposal(
                 summary=(f"Accept the count of {where}: {facts}, correct stock by {diff:+g} {v.get('uom')}" if decision == "ACCEPT"
                          else f"Recount {where}: {facts}, difference {diff:+g} {v.get('uom')}"),
@@ -356,9 +363,9 @@ def build_servers(gw: Gateway, settings: Settings, verifier: McpTokenVerifier) -
             if lines is not None and (not lines or set(lines) - set(short)):
                 raise ToolError(f"Only lines {sorted(short)} of {order_number} are short")
             chosen = [short[n] for n in sorted(set(lines or short))]
-            what = ", ".join(f"{float(x['backorderedQty']):g} {x.get('uomCode')} {x.get('itemCode')}" for x in chosen[:4]) + (f" and {len(chosen) - 4} more" if len(chosen) > 4 else "")
+            what = ", ".join(f"{qty(float(x['backorderedQty']))} {x.get('uomCode')} {x.get('itemCode')}" for x in chosen[:4]) + (f" and {len(chosen) - 4} more" if len(chosen) > 4 else "")
             free = {x["lineNumber"]: float(x.get("allocatedQty") or 0) - float(x.get("releasedQty") or 0) for x in o.get("lines") or []}
-            ready = ", ".join(f"{free[x['lineNumber']]:g} {x.get('uomCode')} {x.get('itemCode')}" for x in o.get("lines") or [] if free[x["lineNumber"]] > 0)
+            ready = ", ".join(f"{qty(free[x['lineNumber']])} {x.get('uomCode')} {x.get('itemCode')}" for x in o.get("lines") or [] if free[x["lineNumber"]] > 0)
             if plan == "SHIP_PART":
                 if not ready:
                     raise ToolError(f"{order_number} has no reserved stock that is not already with the warehouse, so there is no part to ship")
@@ -380,6 +387,66 @@ def build_servers(gw: Gateway, settings: Settings, verifier: McpTokenVerifier) -
                             rationale=rationale)
 
         return await gw.propose(ctx, "orders", "propose_backorder_plan", args, request_key, ground)
+
+    # ---------------------------------------------------------------- warehouse
+    @tool("warehouse", "list_waiting_orders")
+    async def list_waiting_orders(facility: Annotated[Code, Field(description="Facility code, e.g. DC-CHI")], ctx: Context) -> dict[str, Any]:
+        return await gw.read(ctx, "warehouse", "list_waiting_orders", {"facility": facility}, "/api/v1/waves/candidates", {"facility": facility})
+
+    @tool("warehouse", "list_waves")
+    async def list_waves(ctx: Context, facility: Code | None = opt("Facility code"),
+                         status: Annotated[Literal["PLANNED", "RELEASING", "RELEASED", "CANCELLED"] | None, Field(description="Wave status")] = None,
+                         page: Page = 0, size: Size = 25) -> dict[str, Any]:
+        p = {"facility": facility, "status": status, "page": page, "size": size}
+        return await gw.read(ctx, "warehouse", "list_waves", p, "/api/v1/waves", p)
+
+    @tool("warehouse", "get_wave")
+    async def get_wave(wave_number: Annotated[Code, Field(description="Wave number, e.g. WV-261231-7K3QF2")], ctx: Context) -> dict[str, Any]:
+        return await gw.read(ctx, "warehouse", "get_wave", {"wave_number": wave_number}, "/api/v1/waves/" + quote(wave_number, safe=""), {})
+
+    @tool("warehouse", "propose_wave")
+    async def propose_wave(facility: Annotated[Code, Field(description="Facility code, e.g. DC-CHI")],
+                           orders: Annotated[list[Code], Field(min_length=1, max_length=50, description="The outboundNumber of each order of the wave")],
+                           rationale: Rationale, ctx: Context, template: Code | None = opt("Wave template whose limits hold"),
+                           request_key: RequestKey = None) -> dict[str, Any]:
+        args = {"facility": facility, "orders": orders, "template": template, "rationale": rationale, "request_key": request_key}
+
+        async def ground(g: Gateway, call: Call) -> Proposal:
+            names = list(dict.fromkeys(orders))
+            r = await g.fetch(call, "/api/v1/waves/candidates", {"facility": facility})
+            if not r.ok:
+                raise ToolError(f"warehouse-outbound-service answered {r.status} when checking the orders: {r.problem()}")
+            b = r.body or {}
+            rows = {o["outboundNumber"]: o for o in b.get("orders") or []}
+            if missing := [n for n in names if n not in rows]:
+                raise ToolError(f"Not waiting at {facility}: {', '.join(missing[:10])}. Take the numbers from list_waiting_orders.")
+            if blocked := [f"{n} ({rows[n]['blocked']})" for n in names if rows[n].get("blocked")]:
+                raise ToolError("These orders cannot go now: " + "; ".join(blocked[:10]))
+            chosen = [rows[n] for n in names]
+            limits, own = b.get("limits") or {}, None
+            if template:
+                own = next((t for t in b.get("templates") or [] if t.get("code") == template), None)
+                if own is None:
+                    raise ToolError(f"The warehouse of {facility} has no active wave template {template}")
+            most = min(limits.get("maxOrders") or 50, (own or {}).get("maxOrders") or 50)
+            most_lines = min(limits.get("maxOrderLines") or 500, (own or {}).get("maxOrderLines") or 500)
+            lines = sum(int(o.get("lines") or 0) for o in chosen)
+            if len(chosen) > most or lines > most_lines:
+                raise ToolError(f"This wave has {len(chosen)} orders with {lines} lines; the most is {most} orders and {most_lines} lines")
+            left = sum(1 for o in rows.values() if not o.get("blocked")) - len(chosen)
+            units = sum(float(o.get("units") or 0) for o in chosen)
+            first = min((o["shipBy"] for o in chosen if o.get("shipBy")), default=None)
+            many = "" if len(chosen) == 1 else "s"
+            return Proposal(summary=f"Release {len(chosen)} order{many} at {facility} to picking as one wave: {lines} line{'' if lines == 1 else 's'}, {qty(units)} unit{'' if units == 1 else 's'}"
+                                    + (f", first ship-by {first[:16].replace('T', ' ')} UTC" if first else "") + (f". {left} waiting order{'' if left == 1 else 's'} stay behind" if left else ""),
+                            payload={"facility": facility, "template": template, "orderCount": len(chosen), "lineCount": lines, "units": units, "leftWaiting": left,
+                                     "orders": [{"order": o["outboundNumber"], "salesOrder": o.get("orderNumber"), "priority": o.get("priority"), "shipBy": o.get("shipBy"),
+                                                 "lines": o.get("lines"), "units": o.get("units")} for o in chosen],
+                                     "intendedCall": {"method": "POST", "path": "/api/v1/waves/release", "body": {k: v for k, v in {
+                                         "facilityCode": facility, "templateCode": template, "outboundNumbers": names, "comment": "Proposed by the AI wave planner"}.items() if v}}},
+                            rationale=rationale)
+
+        return await gw.propose(ctx, "warehouse", "propose_wave", args, request_key, ground)
 
     # ---------------------------------------------------------------- procurement
     @tool("procurement", "get_purchase_order")
@@ -485,7 +552,7 @@ def build_servers(gw: Gateway, settings: Settings, verifier: McpTokenVerifier) -
             if last.get("incotermCode") and header["supplierSiteCode"] == last.get("supplierSiteCode"):
                 body["incotermCode"] = last["incotermCode"]
             return Proposal(summary=f"Purchase order to {supplier} for {facility}, need by {need_by_date.isoformat()}: "
-                                    + ", ".join(f"{x['quantity']:g} {x['uom']} {x['item']}" + (f" at {x['unit_price']:g}" if x.get("unit_price") else "")
+                                    + ", ".join(f"{qty(x['quantity'])} {x['uom']} {x['item']}" + (f" at {qty(x['unit_price'])}" if x.get("unit_price") else "")
                                                 for x in plain[:5])
                                     + (f" and {len(plain) - 5} more line(s)" if len(plain) > 5 else ""),
                             payload={"supplier": supplier, "facility": facility, "needByDate": need_by_date.isoformat(), "lines": plain,

@@ -7,6 +7,7 @@ Port **7122**. Phase 3: AI employees that find their own work. One service for a
 | **Kai**, inventory controller | `inventory-controller` | stock differences | `scm_ai_inventory_db` | `scm-ai-workers-<tenant>` |
 | **Riley**, buyer | `buyer` | shortages | `scm_ai_procurement_db` | `scm-ai-workers-procurement-<tenant>` |
 | **Morgan**, order desk | `order-desk` | customer orders that wait for stock | `scm_ai_fulfillment_db` | `scm-ai-workers-fulfillment-<tenant>` |
+| **Quinn**, wave planner | `wave-planner` | orders that wait to be picked | `scm_ai_wave_db` | `scm-ai-workers-wave-<tenant>` |
 
 ## What Kai does
 
@@ -53,6 +54,21 @@ Placing an order reserves its stock. What cannot be reserved is a backorder. Mor
 An order becomes a case again only when something changed: a new backorder, more stock that could cover it, the agreed day has
 passed, or 7 days went by. After a rejection more stock alone does not reopen it.
 
+## What Quinn does
+
+Orders that reached the warehouse wait until somebody releases them to picking. Quinn advises which of them go together, as one wave.
+
+1. **Found.** A plain rule reads the waiting orders and opens one case per warehouse. This costs nothing.
+2. **Judged.** Quinn weighs priority, ship-by time, customer, size and the pick work the warehouse still has. Only now Claude is used.
+3. **Advised.** One wave: these orders now, those later, and why. Or no wave now.
+4. **Decided.** A warehouse supervisor or manager approves in the approval inbox.
+5. **Carried out.** The approval plans the wave and releases it to picking in warehouse-outbound-service. An order that was held,
+   cancelled or released in the meantime is refused with the reason; the others go.
+6. **Closed.** The case shows the wave and how many orders went.
+
+A warehouse becomes a case again when a new order arrives or one becomes due within 24 hours; otherwise 4 hours after a wave and
+24 hours after a rejection. Orders on hold or already in a wave do not count.
+
 ## Who owns what
 
 | | Owner |
@@ -61,6 +77,7 @@ passed, or 7 days went by. After a rejection more stock alone does not reopen it
 | Suppliers, prices, lead times | supplier-service |
 | Purchase orders | purchase-order-service |
 | Customer orders, reservations, the day stock is expected | order-management-service |
+| Orders at the warehouse, waves, pick work | warehouse-outbound-service |
 | Reorder levels | ai-workers (until there is a replenishment service) |
 | Cases: found, asked, advised, decided, result | ai-workers |
 | The AI employees' thinking and instructions | agent-runtime |
@@ -84,7 +101,7 @@ person can go on (ask again, or close with a note).
 | A service stops | the case waits, says for what, and goes on by itself |
 | The AI employee is paused | new cases wait |
 | The AI budget is used up | tried again every hour, or on **Look now** |
-| The daily task limit is reached | the case waits for room; a governor can raise the limit under **What Kai watches**, **What Riley watches** or **What Morgan watches** |
+| The daily task limit is reached | the case waits for room; a governor can raise the limit under **What Kai watches** (or Riley, Morgan, Quinn) |
 | A run fails | two more tries, then `NEEDS_ATTENTION` |
 | An answer is lost | the same `Idempotency-Key` is sent again, so no second run starts |
 
@@ -95,6 +112,7 @@ person can go on (ask again, or close with a note).
 | inventory-controller, warehouse-supervisor, warehouse-manager | Kai | yes | yes | no | - |
 | procurement-buyer, procurement-manager | Riley | yes | yes | no | enter, change |
 | order-manager, customer-service-agent | Morgan | yes | yes | no | - |
+| warehouse-supervisor, warehouse-manager | Quinn | yes | yes | no | - |
 | ai-agent-operator | all | yes | yes | no | read |
 | ai-governance-admin | all | yes | yes | yes | read |
 | tenant-admin | all | yes | yes | yes | enter, change |
@@ -104,7 +122,7 @@ person can go on (ask again, or close with a note).
 ## Settings per tenant
 
 Automatic check (off at first: with live Claude each case costs money), interval, most tasks in 24 hours (10), smallest
-difference or shortage (1 unit), and for Kai and Morgan from when on counts and short orders are watched.
+difference or shortage (1 unit; for Quinn: fewest waiting orders), and for Kai, Morgan and Quinn from when on counts and orders are watched.
 
 ## REST (`/api/v1`)
 
@@ -128,4 +146,6 @@ Events on Kafka and in audit-service: `AiCaseOpened`, `AiCaseGivenToEmployee`, `
   reject the request. Approving it anyway creates a draft nobody needs; the inbox itself does not warn.
 - A tenant-viewer can still open Kai's runs in agent-runtime and see the quantities of a blind count there.
 - One look of Morgan reads at most 200 short orders and says so when there are more.
+- Quinn sees the 60 most urgent orders one by one and is told how many more wait. A wave holds at most 50 orders and 500 lines.
+- Quinn does not know how many pickers are at work today, only how much pick work is open.
 - With simulated Claude the advice follows a simple rule. The pages say so.

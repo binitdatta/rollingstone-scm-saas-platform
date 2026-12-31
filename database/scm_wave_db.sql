@@ -1,5 +1,8 @@
 -- Rollingstone SCM SaaS | 23 | scm_wave_db
 -- Wave and continuous release planning, capacity, allocations and orchestration. Inventory and tasks have independent authorities.
+-- References to other services hold their codes (facility, item, owner, destination, locations); outbound_*_ref are the ids in
+-- scm_warehouse_outbound_order_db (same service, warehouse-outbound-service, 2026-12-31). In use now: wave, wave_revision,
+-- wave_order, wave_release, wave_state_history. The other tables are kept for later (capacity, cartons, continuous release).
 -- MySQL 8.0.16+ / 8.4; run once on empty schema. UTC; external references are logical.
 CREATE DATABASE IF NOT EXISTS `scm_wave_db` CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;
 USE `scm_wave_db`;
@@ -18,7 +21,7 @@ CREATE TABLE tenant_registry (
 CREATE TABLE `wave_template_projection` (
   tenant_id VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
   id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
-  `facility_ref` BIGINT UNSIGNED NOT NULL,
+  `facility_ref` VARCHAR(64) NOT NULL,
   `template_ref` BIGINT UNSIGNED NOT NULL,
   `template_code` VARCHAR(64) NOT NULL,
   `source_version` BIGINT UNSIGNED NOT NULL,
@@ -42,7 +45,7 @@ CREATE TABLE `wave_template_projection` (
 CREATE TABLE `wave` (
   tenant_id VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
   id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
-  `facility_ref` BIGINT UNSIGNED NOT NULL,
+  `facility_ref` VARCHAR(64) NOT NULL,
   `wave_number` VARCHAR(64) NOT NULL,
   `template_id` BIGINT UNSIGNED NULL,
   `wave_type` VARCHAR(64) NOT NULL,
@@ -122,7 +125,7 @@ CREATE TABLE `wave_candidate` (
   `run_id` BIGINT UNSIGNED NOT NULL,
   `outbound_order_ref` BIGINT UNSIGNED NOT NULL,
   `outbound_line_ref` BIGINT UNSIGNED NOT NULL,
-  `item_ref` BIGINT UNSIGNED NOT NULL,
+  `item_ref` VARCHAR(64) NOT NULL,
   `eligible_qty` DECIMAL(20,6) NOT NULL,
   `selected_qty` DECIMAL(20,6) NOT NULL,
   `eligibility_status` VARCHAR(64) NOT NULL,
@@ -148,11 +151,12 @@ CREATE TABLE `wave_order` (
   `wave_id` BIGINT UNSIGNED NOT NULL,
   `outbound_order_ref` BIGINT UNSIGNED NOT NULL,
   `destination_type` VARCHAR(64) NOT NULL,
-  `destination_ref` BIGINT UNSIGNED NULL,
-  `route_ref` BIGINT UNSIGNED NULL,
+  `destination_ref` VARCHAR(64) NULL,
+  `route_ref` VARCHAR(64) NULL,
   `priority` INT UNSIGNED NOT NULL,
   `ship_by` DATETIME(6) NULL,
   `status` VARCHAR(64) NOT NULL,
+  `refusal` VARCHAR(500) NULL,
   lifecycle_status ENUM('ACTIVE','INACTIVE','DRAFT','ARCHIVED') NOT NULL DEFAULT 'ACTIVE',
   row_version BIGINT UNSIGNED NOT NULL DEFAULT 0,
   created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
@@ -174,8 +178,8 @@ CREATE TABLE `wave_line` (
   `wave_id` BIGINT UNSIGNED NOT NULL,
   `wave_order_id` BIGINT UNSIGNED NOT NULL,
   `outbound_line_ref` BIGINT UNSIGNED NOT NULL,
-  `item_ref` BIGINT UNSIGNED NOT NULL,
-  `owner_ref` BIGINT UNSIGNED NOT NULL,
+  `item_ref` VARCHAR(64) NOT NULL,
+  `owner_ref` VARCHAR(64) NOT NULL,
   `requested_qty` DECIMAL(20,6) NOT NULL,
   `planned_qty` DECIMAL(20,6) NOT NULL,
   `released_qty` DECIMAL(20,6) NOT NULL,
@@ -251,8 +255,8 @@ CREATE TABLE `wave_inventory_requirement` (
   tenant_id VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
   id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
   `wave_id` BIGINT UNSIGNED NOT NULL,
-  `owner_ref` BIGINT UNSIGNED NOT NULL,
-  `item_ref` BIGINT UNSIGNED NOT NULL,
+  `owner_ref` VARCHAR(64) NOT NULL,
+  `item_ref` VARCHAR(64) NOT NULL,
   `required_qty` DECIMAL(20,6) NOT NULL,
   `available_snapshot_qty` DECIMAL(20,6) NOT NULL,
   `shortage_qty` DECIMAL(20,6) NOT NULL,
@@ -276,7 +280,7 @@ CREATE TABLE `wave_allocation_plan` (
   id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
   `wave_id` BIGINT UNSIGNED NOT NULL,
   `wave_line_id` BIGINT UNSIGNED NOT NULL,
-  `source_location_ref` BIGINT UNSIGNED NULL,
+  `source_location_ref` VARCHAR(64) NULL,
   `source_balance_ref` BIGINT UNSIGNED NULL,
   `planned_qty` DECIMAL(20,6) NOT NULL,
   `strategy_code` VARCHAR(64) NOT NULL,
@@ -357,8 +361,8 @@ CREATE TABLE `wave_replenishment` (
   `wave_line_id` BIGINT UNSIGNED NULL,
   `demand_ref` BIGINT UNSIGNED NULL,
   `request_key` VARCHAR(64) NOT NULL,
-  `pick_location_ref` BIGINT UNSIGNED NOT NULL,
-  `item_ref` BIGINT UNSIGNED NOT NULL,
+  `pick_location_ref` VARCHAR(64) NOT NULL,
+  `item_ref` VARCHAR(64) NOT NULL,
   `required_qty` DECIMAL(20,6) NOT NULL,
   `status` VARCHAR(64) NOT NULL,
   lifecycle_status ENUM('ACTIVE','INACTIVE','DRAFT','ARCHIVED') NOT NULL DEFAULT 'ACTIVE',
@@ -738,7 +742,7 @@ CREATE TABLE `wave_close_reconciliation` (
 CREATE TABLE `continuous_release_policy` (
   tenant_id VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
   id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
-  `facility_ref` BIGINT UNSIGNED NOT NULL,
+  `facility_ref` VARCHAR(64) NOT NULL,
   `policy_code` VARCHAR(64) NOT NULL,
   `channel_code` VARCHAR(64) NOT NULL,
   `max_open_work` INT UNSIGNED NOT NULL,

@@ -145,6 +145,16 @@ public class OutboundOrder extends GovernedEntity {
 
         long countByTenantIdAndStatus(String tenantId, Status status);
 
+        long countByTenantIdAndFacilityRefAndStatus(String tenantId, String facilityRef, Status status);
+
+        /** [facility, how many, the oldest, the first ship-by] of the orders with a status. */
+        @Query("select e.facilityRef, count(e), min(e.createdAt), min(e.shipBy) from OutboundOrder e where e.tenantId = :tenantId and e.status = :status group by e.facilityRef order by e.facilityRef")
+        java.util.List<Object[]> waitingByFacility(@Param("tenantId") String tenantId, @Param("status") Status status);
+
+        /** Due before {@code due} first, then by priority, ship-by and age. */
+        @Query("select e from OutboundOrder e where e.tenantId = :tenantId and e.facilityRef = :facility and e.status = :status order by case when e.shipBy is not null and e.shipBy <= :due then 0 else 1 end, e.priority, case when e.shipBy is null then 1 else 0 end, e.shipBy, e.id")
+        java.util.List<OutboundOrder> mostUrgent(@Param("tenantId") String tenantId, @Param("facility") String facility, @Param("status") Status status, @Param("due") java.time.Instant due, Pageable pageable);
+
         @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
         @Query("select e from OutboundOrder e where e.id = :id")
         OutboundOrder lockById(@Param("id") Long id);

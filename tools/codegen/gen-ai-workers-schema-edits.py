@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Schema edits for the databases of ai-workers: scm_ai_inventory_db (Kai), scm_ai_procurement_db (Riley) and
-scm_ai_fulfillment_db (Morgan).
+"""Schema edits for the databases of ai-workers: scm_ai_inventory_db (Kai), scm_ai_procurement_db (Riley),
+scm_ai_fulfillment_db (Morgan) and scm_ai_wave_db (Quinn).
 
 The case tables are the same in all. What the supplied scripts need for the design the user approved (find count differences and mismatches with
 other systems, open one case each, let Kai judge it, a person decides, follow it to the result):
@@ -26,6 +26,11 @@ Riley's database also gets:
 Morgan's database also gets:
   order_shortage    NEW: one shortage of a sales order, from the look that found it until something changed after its case. It has a
                     number of its own because an order can run short again, and each time is one case.
+Quinn's database also gets:
+  wave_need         NEW: orders of one warehouse that wait to go to picking, from the look that found them until something changed after
+                    their case. It has a number of its own because a warehouse has waiting orders again and again.
+wave_observation, wave_issue, capacity_observation, wave_simulation, wave_option, wave_recommendation and wave_outcome stay as
+supplied and are not used yet: what Quinn looked at is kept word for word in case_evidence.
 order_observation, sla_risk, sourcing_option and the tables after them stay as supplied and are not used yet.
 supplier_offer, purchase_option, po_risk, expedite_option, purchase_recommendation and po_outcome stay as supplied and are not
 used yet: what Riley compared is kept word for word in case_evidence.
@@ -178,8 +183,37 @@ CREATE TABLE `order_shortage` (
 """
 
 
+
+def wave(s):
+    return s.rstrip('\n') + """
+
+CREATE TABLE `wave_need` (
+  tenant_id VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `facility_code` VARCHAR(64) NOT NULL,
+  `open_key` VARCHAR(64) NULL,
+  `order_count` INT UNSIGNED NOT NULL,
+  `found_at` DATETIME(6) NOT NULL,
+  `ended_at` DATETIME(6) NULL,
+  `end_reason` VARCHAR(64) NULL,
+  lifecycle_status ENUM('ACTIVE','INACTIVE','DRAFT','ARCHIVED') NOT NULL DEFAULT 'ACTIVE',
+  row_version BIGINT UNSIGNED NOT NULL DEFAULT 0,
+  created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+  created_by VARCHAR(255) NOT NULL,
+  updated_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6) ON UPDATE CURRENT_TIMESTAMP(6),
+  updated_by VARCHAR(255) NOT NULL,
+  PRIMARY KEY (tenant_id, id),
+  UNIQUE KEY (id),
+  UNIQUE KEY uq_wave_need_open (tenant_id, `open_key`),
+  KEY ix_wave_need_facility (tenant_id, `facility_code`),
+  FOREIGN KEY (tenant_id) REFERENCES tenant_registry(tenant_id),
+  CHECK (order_count > 0)
+) ENGINE=InnoDB;
+"""
+
+
 for db, who, more in (('scm_ai_inventory_db', 'inventory controller', None), ('scm_ai_procurement_db', 'buyer', procurement),
-                      ('scm_ai_fulfillment_db', 'order desk', fulfillment)):
+                      ('scm_ai_fulfillment_db', 'order desk', fulfillment), ('scm_ai_wave_db', 'wave planner', wave)):
     s = open(P + db + '.sql').read()
     if 'uq_case_subject' in s:
         print(db, 'already edited')

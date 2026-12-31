@@ -101,12 +101,16 @@ public class PickWork extends GovernedEntity {
 
         List<PickWork> findByTenantIdAndBatchIdInOrderBySequenceNo(String tenantId, Collection<Long> batchIds);
 
+        long countByTenantIdAndFacilityRefAndStatus(String tenantId, String facilityRef, Status status);
+
         long countByTenantIdAndStatus(String tenantId, Status status);
 
         @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
         @Query("select e from PickWork e where e.id = :id")
         PickWork lockById(@Param("id") Long id);
-        @Query("select e from PickWork e where e.tenantId = :tenantId and (:status is null or e.status = :status) and (:facility is null or e.facilityRef = :facility) and (:worker is null or e.workerSubject = :worker) and (:q is null or lower(e.workNumber) like :q or lower(e.sourceLocationRef) like :q)")
+        /** The work still to do first, most urgent first; then what is finished, newest first. */
+        @Query("select e from PickWork e where e.tenantId = :tenantId and (:status is null or e.status = :status) and (:facility is null or e.facilityRef = :facility) and (:worker is null or e.workerSubject = :worker) and (:q is null or lower(e.workNumber) like :q or lower(e.sourceLocationRef) like :q) "
+                + "order by case when e.completedAt is not null or e.status in (COMPLETED, CANCELLED) then 1 else 0 end, e.completedAt desc, e.priority, e.id")
         Page<PickWork> search(@Param("tenantId") String tenantId, @Param("status") Status status, @Param("facility") String facility, @Param("worker") String worker, @Param("q") String q, Pageable pageable);
     }
 }

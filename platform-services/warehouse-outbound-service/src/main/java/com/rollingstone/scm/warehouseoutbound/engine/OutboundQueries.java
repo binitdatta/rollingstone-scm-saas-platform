@@ -46,7 +46,6 @@ import com.rollingstone.scm.warehouseoutbound.tenant.TenantContext;
 public class OutboundQueries {
 
     private static final Sort NEWEST = Sort.by(Sort.Direction.DESC, "id");
-    private static final Sort WALK = Sort.by(Sort.Order.asc("priority"), Sort.Order.asc("id"));
 
     private final TenantContext tenants;
     private final OutboundOrder.Repository orders;
@@ -320,7 +319,7 @@ public class OutboundQueries {
     public PageResponse<Map<String, Object>> works(String tenant, String status, String facility, String worker, String q, int page, int size) {
         String t = tenants.read(tenant).tenantId();
         return PageResponse.of(works.search(t, parse(PickWork.Status.class, status, "status"), upper(facility), blankToNull(worker), like(q),
-                Paging.of(page, size, WALK)), this::workSummary);
+                Paging.of(page, size, Sort.unsorted())), this::workSummary);
     }
 
     Map<String, Object> workSummary(PickWork w) {

@@ -98,7 +98,7 @@ public class PlatformUiController {
     public String outbox(@RequestParam(required = false) OutboxEvent.Status status, @RequestParam(defaultValue = "0") int page,
                          Model model) {
         model.addAttribute("stats", outbox.stats());
-        model.addAttribute("page", outbox.search(status, null, PageRequest.of(Math.max(page, 0), 25)));
+        model.addAttribute("page", outbox.search(status, null, PageRequest.of(Math.min(Math.max(page, 0), Integer.MAX_VALUE / 25), 25)));
         model.addAttribute("status", status);
         model.addAttribute("statuses", OutboxEvent.Status.values());
         return "ui/operations/outbox";

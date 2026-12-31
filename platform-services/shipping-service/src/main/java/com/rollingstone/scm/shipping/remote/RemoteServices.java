@@ -88,7 +88,7 @@ public class RemoteServices {
         if (!config.validationEnabled()) {
             return CarrierInfo.unchecked(carrierCode, serviceCode);
         }
-        JsonNode c = getOrNull(tenantId, "/api/v1/carriers/" + carrierCode + "/profile");
+        JsonNode c = getOrNull(tenantId, "/api/v1/carriers/" + enc(carrierCode) + "/profile");
         if (c == null) {
             return null;
         }
@@ -113,7 +113,7 @@ public class RemoteServices {
 
     // ------------------------------------------------------------------ http
 
-    /** GET; null for 404, 503 for anything else that is not an answer. */
+    /** GET; null when there is no such record, 503 for anything else that is not an answer. */
     private JsonNode getOrNull(String tenantId, String path) {
         for (int attempt = 0; ; attempt++) {
             try {
@@ -124,7 +124,7 @@ public class RemoteServices {
                         .retrieve().body(JsonNode.class);
             } catch (RestClientResponseException e) {
                 int s = e.getStatusCode().value();
-                if (s == 404) {
+                if (s == 404 || s == 400) { // 400: a name the owner cannot even have
                     return null;
                 }
                 if (s == 401 && attempt == 0) {
@@ -192,5 +192,10 @@ public class RemoteServices {
         m.put("carrierUrl", config.carrierUrl());
         m.put("clientId", config.clientId());
         return m;
+    }
+
+    /** A name as part of a path or query: a scanned barcode may hold a space, a slash or an accent. */
+    private static String enc(String s) {
+        return org.springframework.web.util.UriUtils.encode(s == null ? "" : s, java.nio.charset.StandardCharsets.UTF_8);
     }
 }

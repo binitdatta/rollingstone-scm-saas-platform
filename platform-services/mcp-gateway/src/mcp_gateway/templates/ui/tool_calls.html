@@ -10,7 +10,7 @@
     <div class="col-sm-4 col-lg-3"><label class="form-label small" for="agent">Agent</label>
         <select class="form-select form-select-sm" id="agent" name="agent"><option value="">Any</option>{% for a in agents %}<option {{ 'selected' if a.agentClientId == f.agent }}>{{ a.agentClientId }}</option>{% endfor %}</select></div>
     <div class="col-sm-3 col-lg-2"><label class="form-label small" for="server">Server</label>
-        <select class="form-select form-select-sm" id="server" name="server"><option value="">Any</option>{% for s in ['inventory', 'orders', 'procurement'] %}<option {{ 'selected' if s == f.server }}>{{ s }}</option>{% endfor %}</select></div>
+        <select class="form-select form-select-sm" id="server" name="server"><option value="">Any</option>{% for s in ['inventory', 'orders', 'procurement', 'warehouse'] %}<option {{ 'selected' if s == f.server }}>{{ s }}</option>{% endfor %}</select></div>
     <div class="col-sm-4 col-lg-3"><label class="form-label small" for="tool">Tool</label>
         <input class="form-control form-control-sm" id="tool" name="tool" value="{{ f.tool or '' }}" placeholder="list_stock_balances"></div>
     <div class="col-auto"><button class="btn btn-sm btn-primary" type="submit"><i class="bi bi-funnel me-1"></i>Filter</button>

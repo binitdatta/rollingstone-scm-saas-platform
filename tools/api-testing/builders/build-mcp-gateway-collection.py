@@ -7,7 +7,7 @@ Edit the requests here, not in the JSON: the JSON is overwritten.
     cd tools/api-testing && ./run-mcp-gateway.sh
 
 Two kinds of requests:
-  MCP      JSON-RPC 2.0 over Streamable HTTP to /mcp/inventory, /mcp/orders, /mcp/procurement, with AI agents' tokens
+  MCP      JSON-RPC 2.0 over Streamable HTTP to /mcp/inventory, /mcp/orders, /mcp/procurement, /mcp/warehouse, with AI agents' tokens
            (client credentials of scm-agent-*). A tool call that the gateway refuses is an MCP result with isError true
            (HTTP 200); only a missing/invalid token (401) or a token without the ai-agent role (403) is an HTTP error.
   REST     /api/v1 with people's tokens (governor, operator, viewer, platform staff): registry, grants, policies, tool
@@ -126,6 +126,7 @@ TOKENS = [  # (label, var, client id, secret var, role, tenant)
     ("agent ACME inventory controller", "aInv", "scm-agent-acme-inventory-controller", "agentInvSecret", "ai-agent", ACME),
     ("agent ACME buyer", "aBuyer", "scm-agent-acme-buyer", "agentBuyerSecret", "ai-agent", ACME),
     ("agent ACME order desk", "aDesk", "scm-agent-acme-order-desk", "agentDeskSecret", "ai-agent", ACME),
+    ("agent ACME wave planner", "aWave", "scm-agent-acme-wave-planner", "agentWaveSecret", "ai-agent", ACME),
     ("agent ACME without grants", "aNoGrant", "scm-agent-acme-ungranted", "agentUngrantedSecret", "ai-agent", ACME),
     ("ACME client without the ai-agent role", "aNoRole", "scm-agent-acme-no-role", "agentNoRoleSecret", "tenant-viewer", ACME),
     ("agent GLOBEX buyer", "aGlobex", "scm-agent-globex-buyer", "agentGlobexSecret", "ai-agent", GLOBEX),
@@ -214,6 +215,9 @@ protocol = [
     mcp("tools/list: procurement (5 tools)", "procurement", "aBuyer", "tools/list", None,
         [st(200), J, eq("j.result.tools.length", 5),
          ok("j.result.tools.find(t => t.name === 'propose_purchase_order').inputSchema.properties.lines.maxItems === 50", "1-50 PO lines")]),
+    mcp("tools/list: warehouse (4 tools)", "warehouse", "aWave", "tools/list", None,
+        [st(200), J, eq("j.result.tools.length", 4),
+         ok("j.result.tools.find(t => t.name === 'propose_wave').inputSchema.properties.orders.maxItems === 50", "1-50 orders in a wave")]),
 ]
 
 # ----------------------------------------------------------------------------------------------- 2 reads (token exchange)
@@ -278,6 +282,11 @@ denials = [
     call_err("GLOBEX agent on an inventory tool (grants are per tenant)", "inventory", "aGlobex", "list_stock_balances", {"size": 1},
              "DENIED [NO_GRANT]"),
     call_ok("GLOBEX buyer reads GLOBEX purchase orders", "procurement", "aGlobex", "list_purchase_orders", {"size": 5}),
+    call_ok("wave planner: orders that wait at DC-CHI", "warehouse", "aWave", "list_waiting_orders", {"facility": "DC-CHI"}, [ok("Object.keys(s).length > 0", "an answer")]),
+    call_ok("wave planner: waves", "warehouse", "aWave", "list_waves", {"facility": "DC-CHI", "size": 5}, [ok("Array.isArray(s.content)", "a page of waves")]),
+    call_err("wave planner: a wave with an order that does not wait", "warehouse", "aWave", "propose_wave",
+             {"facility": "DC-CHI", "orders": ["OB-NOT-THERE"], "rationale": "API test: this order does not exist"}, "Not waiting at DC-CHI"),
+    call_err("the wave planner has no business in procurement", "procurement", "aWave", "list_purchase_orders", {"size": 5}, "grant"),
     call_err("unknown tool", "procurement", "aBuyer", "delete_everything", {}, "delete_everything"),
     req("The denial is on the record", "GET", "/api/v1/tool-calls?agent=scm-agent-acme-ungranted&status=DENIED&size=1", "tViewer", None,
         [st(200), J, "const c = j.content[0];", eq("c.reason", "NO_GRANT"), eq("c.decision", "DENY"), setv("deniedCall", "c.invocationId")]),
@@ -362,8 +371,8 @@ governance = [
     neg("order manager has no gateway role", "GET", "/api/v1/servers", "tOrders", 403, "FORBIDDEN"),
     neg("no token", "GET", "/api/v1/servers", None, 401, "UNAUTHENTICATED"),
     req("Servers of ACME", "GET", "/api/v1/servers", "tViewer", None,
-        [st(200), J, eq("j.map(s => s.serverCode)", ["inventory", "orders", "procurement"]),
-         ok("j.every(s => s.toolsActive === (({inventory: 11, orders: 6})[s.serverCode] || 5) && s.endpoint.uri.endsWith('/mcp/' + s.serverCode))", "11/6/5 tools on, endpoint per server"),
+        [st(200), J, eq("j.map(s => s.serverCode)", ["inventory", "orders", "procurement", "warehouse"]),
+         ok("j.every(s => s.toolsActive === ({inventory: 11, orders: 6, procurement: 5, warehouse: 4})[s.serverCode] && s.endpoint.uri.endsWith('/mcp/' + s.serverCode))", "11/6/5/4 tools on, endpoint per server"),
          ok("j.every(s => s.endpoint.audience === 'scm-mcp-gateway')", "agents call every endpoint with audience scm-mcp-gateway"),
          eq("j.find(s => s.serverCode === 'orders').endpoint.credentialRef", "keycloak-token-exchange:scm-order-management-service"),
          ok("j.every(s => s.endpoint.transport === 'STREAMABLE_HTTP')", "Streamable HTTP")]),
@@ -428,7 +437,7 @@ governance = [
 # ----------------------------------------------------------------------------------------------- 6 tenancy
 tenancy = [
     neg("platform support must name the tenant", "GET", "/api/v1/servers", "tPSupport", 400, "TENANT_REQUIRED"),
-    req("platform support reads ACME", "GET", "/api/v1/servers", "tPSupport", None, [st(200), J, eq("j.length", 3)], tenant=ACME),
+    req("platform support reads ACME", "GET", "/api/v1/servers", "tPSupport", None, [st(200), J, eq("j.length", 4)], tenant=ACME),
     neg("platform support does not grant", "POST", "/api/v1/grants", "tPSupport", 403, "FORBIDDEN",
         {"agentClientId": "scm-agent-acme-ungranted", "server": "inventory", "tool": "list_stock_balances"}, tenant=ACME),
     req("Tenants (platform support)", "GET", "/api/v1/tenants", "tPSupport", None,

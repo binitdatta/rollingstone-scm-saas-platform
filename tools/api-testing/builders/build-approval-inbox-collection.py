@@ -214,7 +214,7 @@ access = [
     req("me: platform support", "GET", "/api/v1/me", "hPSupport", None, [st(200), J, eq("j.platformStaff", True), eq("j.tenantId", None)]),
     req("Policies of ACME (viewer)", "GET", "/api/v1/policies", "hViewer", None,
         [st(200), J, "const codes = j.map(p => p.code);",
-         ok("['PO-STANDARD','PO-LARGE','ADJ-STANDARD','ADJ-LARGE','VAR-STANDARD','VAR-LARGE','COUNT-STANDARD','HOLD-STANDARD'].every(c => codes.includes(c))", "the eight default policies"),
+         ok("['PO-STANDARD','PO-LARGE','ADJ-STANDARD','ADJ-LARGE','VAR-STANDARD','VAR-LARGE','COUNT-STANDARD','HOLD-STANDARD','BACKORDER-STANDARD','WAVE-STANDARD'].every(c => codes.includes(c))", "the ten default policies"),
          "const large = j.find(p => p.code === 'PO-LARGE');",
          eq("large.stages.length", 2), eq("large.stages[1].roles", ["procurement-manager"]), eq("large.minMagnitude", 1000)]),
 ]
@@ -432,7 +432,7 @@ views = [
     neg("platform staff have no inbox of their own", "GET", "/api/v1/requests?mine=true", "hPSupport", 400, "INVALID_PARAMETER", tenant=ACME),
     req("Dashboard", "GET", "/api/v1/dashboard", "hOrders", None,
         [st(200), J, ok("j.counts.EXECUTED >= 4 && j.counts.REJECTED >= 1 && j.counts.EXECUTION_FAILED >= 1", "counts"),
-         ok("Object.keys(j.targets).length === 3", "health of the three target services"), ok("Array.isArray(j.myQueue.content)", "my queue")]),
+         ok("Object.keys(j.targets).length === 4", "health of the four target services"), ok("Array.isArray(j.myQueue.content)", "my queue")]),
     req("Metrics (24 h)", "GET", "/api/v1/metrics?hours=24", "hViewer", None,
         [st(200), J, "const m = Object.fromEntries(j.policies.map(p => [p.policy, p]));",
          ok("m['PO-STANDARD'].executed >= 1 && m['HOLD-STANDARD'].failed >= 1 && m['HOLD-STANDARD'].rejected >= 1", "per policy"),

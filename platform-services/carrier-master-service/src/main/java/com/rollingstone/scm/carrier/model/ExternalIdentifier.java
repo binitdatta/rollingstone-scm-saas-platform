@@ -9,8 +9,14 @@ import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.IdClass;
+import jakarta.persistence.PostLoad;
+import jakarta.persistence.PostPersist;
 import jakarta.persistence.Table;
+import jakarta.persistence.Transient;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
+
+import org.springframework.data.domain.Persistable;
 import org.springframework.data.jpa.repository.JpaRepository;
 
 /**
@@ -21,7 +27,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 @Entity
 @Table(name = "external_identifier")
 @IdClass(ExternalIdentifier.Key.class)
-public class ExternalIdentifier {
+public class ExternalIdentifier implements Persistable<ExternalIdentifier.Key> {
 
     @Id
     @Column(name = "tenant_id", length = 64)
@@ -45,8 +51,24 @@ public class ExternalIdentifier {
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
 
+    /** True until it is in the database: then save() inserts, and of two that arrive together the primary key refuses the second. */
+    @Transient
+    private boolean fresh = true;
+
     protected ExternalIdentifier() {
     }
+
+    @Override
+    @JsonIgnore
+    public Key getId() { return new Key(tenantId, entityType, sourceSystem, externalId); }
+
+    @Override
+    @JsonIgnore
+    public boolean isNew() { return fresh; }
+
+    @PostLoad
+    @PostPersist
+    void stored() { fresh = false; }
 
     public ExternalIdentifier(String tenantId, String entityType, Long entityId, String sourceSystem, String externalId, Instant now) {
         this.tenantId = tenantId;

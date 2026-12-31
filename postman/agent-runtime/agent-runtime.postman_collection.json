@@ -1150,7 +1150,7 @@
         "exec": [
          "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
          "const j = pm.response.json();",
-         "pm.test(\"j.mayGiveTasksTo = ['buyer', 'order-desk', 'inventory-controller']\", () => pm.expect(j.mayGiveTasksTo).to.eql([\"buyer\", \"order-desk\", \"inventory-controller\"]));"
+         "pm.test(\"j.mayGiveTasksTo = ['buyer', 'order-desk', 'inventory-controller', 'wave-planner']\", () => pm.expect(j.mayGiveTasksTo).to.eql([\"buyer\", \"order-desk\", \"inventory-controller\", \"wave-planner\"]));"
         ]
        }
       }
@@ -1181,8 +1181,8 @@
         "exec": [
          "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
          "const j = pm.response.json();",
-         "pm.test(\"j.map(a => a.code) = ['buyer', 'order-desk', 'inventory-controller']\", () => pm.expect(j.map(a => a.code)).to.eql([\"buyer\", \"order-desk\", \"inventory-controller\"]));",
-         "pm.test(\"j.map(a => a.clientId) = ['scm-agent-acme-buyer', 'scm-agent-acme-order-desk', 'scm-agent-acme-inventory-controller']\", () => pm.expect(j.map(a => a.clientId)).to.eql([\"scm-agent-acme-buyer\", \"scm-agent-acme-order-desk\", \"scm-agent-acme-inventory-controller\"]));",
+         "pm.test(\"j.map(a => a.code) = ['buyer', 'order-desk', 'inventory-controller', 'wave-planner']\", () => pm.expect(j.map(a => a.code)).to.eql([\"buyer\", \"order-desk\", \"inventory-controller\", \"wave-planner\"]));",
+         "pm.test(\"j.map(a => a.clientId) = ['scm-agent-acme-buyer', 'scm-agent-acme-order-desk', 'scm-agent-acme-inventory-controller', 'scm-agent-acme-wave-planner']\", () => pm.expect(j.map(a => a.clientId)).to.eql([\"scm-agent-acme-buyer\", \"scm-agent-acme-order-desk\", \"scm-agent-acme-inventory-controller\", \"scm-agent-acme-wave-planner\"]));",
          "pm.test(\"statuses\", () => pm.expect(j.every(a => a.status === 'ACTIVE' || a.status === 'PAUSED')).to.be.true);",
          "pm.test(\"j.find(a => a.code === 'buyer').name = Riley\", () => pm.expect(j.find(a => a.code === 'buyer').name).to.eql(\"Riley\"));",
          "pm.test(\"the buyer may propose purchase orders\", () => pm.expect(j.find(a => a.code === 'buyer').tools.some(t => t.name === 'propose_purchase_order' && t.proposal)).to.be.true);",
@@ -1319,7 +1319,7 @@
         "exec": [
          "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
          "const j = pm.response.json();",
-         "pm.test(\"j.length = 3\", () => pm.expect(j.length).to.eql(3));"
+         "pm.test(\"j.length = 4\", () => pm.expect(j.length).to.eql(4));"
         ]
        }
       }
@@ -1447,6 +1447,41 @@
        ]
       },
       "url": "{{baseUrl}}/api/v1/agents/inventory-controller/identity-check"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "pm.test(\"j.status = HEALTHY\", () => pm.expect(j.status).to.eql(\"HEALTHY\"));",
+         "pm.test(\"j.problems = []\", () => pm.expect(j.problems).to.eql([]));",
+         "pm.test(\"both audiences\", () => pm.expect(j.claims.aud.includes('scm-llm-gateway') && j.claims.aud.includes('scm-mcp-gateway')).to.be.true);",
+         "pm.test(\"ai-agent\", () => pm.expect(j.claims.roles.includes('ai-agent')).to.be.true);",
+         "pm.test(\"j.claims.tenant_id = 7c9e6679-7425-40de-944b-e07fc1f90ae7\", () => pm.expect(j.claims.tenant_id).to.eql(\"7c9e6679-7425-40de-944b-e07fc1f90ae7\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "wave-planner: Keycloak gives it both gateway audiences, ai-agent and its tenant",
+     "request": {
+      "method": "POST",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{gov}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/agents/wave-planner/identity-check"
      },
      "event": [
       {
@@ -3763,7 +3798,7 @@
         "exec": [
          "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
          "const j = pm.response.json();",
-         "pm.test(\"j.agents.length = 3\", () => pm.expect(j.agents.length).to.eql(3));",
+         "pm.test(\"j.agents.length = 4\", () => pm.expect(j.agents.length).to.eql(4));",
          "pm.test(\"recent runs\", () => pm.expect(j.recent.length > 0).to.be.true);",
          "pm.test(\"completed today\", () => pm.expect(j.statuses24h.COMPLETED >= 1).to.be.true);"
         ]

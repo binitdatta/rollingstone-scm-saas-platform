@@ -137,7 +137,7 @@ public class StockQueries {
     }
 
     private static PageRequest page(int page, int size) {
-        return PageRequest.of(Math.max(page, 0), Math.min(Math.max(size, 1), 100));
+        return PageRequest.of(Math.min(Math.max(page, 0), Integer.MAX_VALUE / 100), Math.min(Math.max(size, 1), 100));
     }
 
     private static String like(String q) {

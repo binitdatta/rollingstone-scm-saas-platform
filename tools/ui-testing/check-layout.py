@@ -9,7 +9,7 @@ Exit code 1 when a page has a fault.
 import asyncio, json, os, re, subprocess, sys, urllib.parse
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-WHO = {"platform.admin": [7100, 7101, 7103], "acme.admin": [7104, 7105, 7106, 7107], "acme.supervisor": [7113, 7115], "acme.auditor": [7102, 7121],
+WHO = {"platform.admin": [7100, 7101, 7103], "acme.admin": [7104, 7105, 7106, 7107], "acme.supervisor": [7113, 7115, 7122], "acme.auditor": [7102, 7121],
        "acme.orders": [7108, 7109, 7110, 7114, 7116], "acme.controller": [7111, 7122], "acme.procurement": [7112], "acme.buyer": [7118], "acme.ai.governor": [7117, 7119, 7120]}
 GROUPS = [["platform.admin", "acme.controller"], ["acme.admin", "acme.supervisor"], ["acme.orders", "acme.auditor"], ["acme.procurement", "acme.buyer", "acme.ai.governor"]]
 SKIP = re.compile(r"logout|/oauth2/|/login|/download|\.(css|js|png|svg|ico|csv|gz|json|pdf)$|/events/stream|^/api/|^/v3/|swagger|/actuator|[?&]page=-1\b")

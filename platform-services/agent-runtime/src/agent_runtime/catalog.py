@@ -5,6 +5,7 @@ Each employee is a Keycloak client (client credentials) that mcp-gateway already
   buyer                 Riley    procurement tools + stock availability; asks the inventory controller
   order-desk            Morgan   order tools + availability; asks the inventory controller and the buyer
   inventory-controller  Kai      inventory tools; asks the buyer about inbound supply
+  wave-planner          Quinn    warehouse tools; asks the inventory controller
 
 GLOBEX has its own buyer (tenant isolation). A tenant without a catalog entry gets no employees.
 
@@ -32,8 +33,10 @@ INV = ["get_item_availability", "find_stock_by_facility", "list_stock_balances",
        "list_count_variances", "get_count_variance", "get_inventory_reconciliation", "propose_variance_decision", "propose_stock_count"]
 ORD = ["get_sales_order", "list_sales_orders", "list_backorders", "list_fulfillment_orders", "propose_order_hold", "propose_backorder_plan"]
 PROC = ["get_purchase_order", "list_purchase_orders", "list_expected_receipts", "find_supply_options", "propose_purchase_order"]
-TOOL_SERVER = {**{t: "inventory" for t in INV}, **{t: "orders" for t in ORD}, **{t: "procurement" for t in PROC}}
-PROPOSALS = {"propose_inventory_adjustment", "propose_order_hold", "propose_backorder_plan", "propose_purchase_order", "propose_variance_decision", "propose_stock_count"}
+WH = ["list_waiting_orders", "list_waves", "get_wave", "propose_wave"]
+TOOL_SERVER = {**{t: "inventory" for t in INV}, **{t: "orders" for t in ORD}, **{t: "procurement" for t in PROC}, **{t: "warehouse" for t in WH}}
+PROPOSALS = {"propose_inventory_adjustment", "propose_order_hold", "propose_backorder_plan", "propose_purchase_order", "propose_variance_decision", "propose_stock_count",
+             "propose_wave"}
 
 COMMON = """
 How you work:
@@ -156,6 +159,27 @@ Make at most one proposal per difference. If the facts support none, say what a 
     works_for=frozenset({"inventory-controller", "warehouse-supervisor", "warehouse-manager"}),
     contacts=(("acme.controller", "BUSINESS_OWNER"), ("acme.ai.operator", "OPERATOR"), ("acme.ai.governor", "GOVERNOR")))
 
+WAVE_PLANNER = Employee(
+    code="wave-planner", name="Quinn", title="AI Wave Planner",
+    purpose="Plans which waiting orders a warehouse picks together, and proposes each wave for a warehouse supervisor to approve.",
+    instructions="""You are Quinn, the AI wave planner of the company's warehouses. You work for the warehouse supervisors
+and warehouse managers.
+Your job: make sure orders leave on time without flooding the pickers. You can look at the orders that wait to be picked
+at a facility, at its waves and at the pick work not finished. You can propose a wave: outbound orders of one facility
+that go to picking together (a warehouse supervisor approves it in the approval inbox; approval releases the wave at once).
+When you are asked which orders go to picking now, judge on these points:
+- An order that is late or due within 24 hours goes first, whatever its priority. Then the lower priority number.
+- A wave is one round of work for the pickers. When much released pick work is still open, take only the urgent orders and
+  leave the rest for the next wave. When little is open, take the others along: waiting helps nobody.
+- Keep to the largest number of orders and lines. When not everything fits, leave out the least urgent, and say which.
+- An order that is blocked (on hold, or in a wave already) cannot go. Name the reason when it is an urgent one.
+- An order that asks for far more units or lines than the others can go in a wave of its own, so that it does not delay them.
+Make at most one proposal. If no wave should go now, say why and when to look again.
+""" + COMMON,
+    tools=tuple(WH), colleagues=("inventory-controller",),
+    works_for=frozenset({"warehouse-supervisor", "warehouse-manager"}),
+    contacts=(("acme.supervisor", "BUSINESS_OWNER"), ("acme.ai.operator", "OPERATOR"), ("acme.ai.governor", "GOVERNOR")))
+
 GLOBEX_BUYER = Employee(
     code="buyer", name="Riley", title="AI Buyer",
     purpose="GLOBEX's AI buyer: purchase orders and expected receipts (tenant isolation).",
@@ -165,7 +189,7 @@ GLOBEX_BUYER = Employee(
     tools=tuple(PROC), colleagues=(), works_for=frozenset({"procurement-buyer", "procurement-manager"}), risk_tier="HIGH")
 
 CATALOG: dict[str, tuple[Employee, ...]] = {
-    "ACME": (BUYER, ORDER_DESK, INVENTORY_CONTROLLER),
+    "ACME": (BUYER, ORDER_DESK, INVENTORY_CONTROLLER, WAVE_PLANNER),
     "GLOBEX": (GLOBEX_BUYER,),
 }
 
@@ -182,6 +206,9 @@ SEED_SCHEDULES: dict[str, dict[str, list[dict]]] = {
         "inventory-controller": [{"name": "Holds review", "frequency": "DAILY", "atTime": "07:30", "timeZone": "America/Chicago",
                                   "task": "Daily holds review: list the active inventory holds at DC-CHI, what caused them and how long they "
                                           "have been open. Point out any that look old or unusual. Do not propose anything."}],
+        "wave-planner": [{"name": "Waiting orders review", "frequency": "WEEKDAYS", "atTime": "07:00", "timeZone": "America/Chicago",
+                          "task": "Morning review for DC-CHI: how many orders wait to be picked, which are due within 24 hours, and how much "
+                                  "pick work is still open. Report in a few lines. Do not propose anything."}],
     },
 }
 

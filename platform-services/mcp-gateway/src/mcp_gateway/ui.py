@@ -323,7 +323,7 @@ def dashboard():
     if t is None:
         return render_template("ui/dashboard.html", scope=None, scopes=scm().queries.tenants(), d=None)
     return render_template("ui/dashboard.html", d=scm().queries.dashboard(t["tenantId"], scm().live_health()),
-                           endpoints={c: f"{scm().settings.public_url}/mcp/{c}" for c in ("inventory", "orders", "procurement")}, **_ctx(t))
+                           endpoints={c: f"{scm().settings.public_url}/mcp/{c}" for c in ("inventory", "orders", "procurement", "warehouse")}, **_ctx(t))
 
 
 @bp.get("/ui/servers")

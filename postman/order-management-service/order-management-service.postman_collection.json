@@ -804,6 +804,62 @@
      ]
     },
     {
+     "name": "Token: warehouse supervisor (clears the test's order at the end)",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/x-www-form-urlencoded"
+       }
+      ],
+      "body": {
+       "mode": "urlencoded",
+       "urlencoded": [
+        {
+         "key": "grant_type",
+         "value": "client_credentials"
+        },
+        {
+         "key": "client_id",
+         "value": "scm-test-wo-acme-supervisor"
+        },
+        {
+         "key": "client_secret",
+         "value": "{{woSupervisorSecret}}"
+        }
+       ]
+      },
+      "url": {
+       "raw": "{{tokenUrl}}",
+       "host": [
+        "{{tokenUrl}}"
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      },
+      "description": "client_credentials token for `scm-test-wo-acme-supervisor`. The secret is injected from infrastructure/.env by tools/api-testing/run-order-management-service.sh."
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const t = pm.response.json().access_token;",
+         "pm.collectionVariables.set(\"tWarehouse\", t);",
+         "const claims = JSON.parse(Buffer.from(t.split('.')[1], 'base64').toString());",
+         "pm.test(\"audience includes scm-warehouse-outbound-service\", () => pm.expect([].concat(claims.aud)).to.include(\"scm-warehouse-outbound-service\"));",
+         "pm.test(\"roles include warehouse-supervisor\", () => pm.expect(claims.roles).to.include(\"warehouse-supervisor\"));",
+         "pm.test(\"tenant_id claim\", () => pm.expect(claims.tenant_id).to.eql(\"7c9e6679-7425-40de-944b-e07fc1f90ae7\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
      "name": "Token: inventory associate (reads stock)",
      "request": {
       "method": "POST",
@@ -5656,6 +5712,168 @@
          "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
          "const j = pm.response.json();",
          "pm.test(\"no longer active\", () => pm.expect(j.status !== \"ACTIVE\").to.be.true);"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Clean up: SO-{{runId}}-A waits at the warehouse",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tWarehouse}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{outboundUrl}}/api/v1/outbound-orders?q=SO-{{runId}}-A"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "const done = (j.content.length === 1);",
+         "const n = Number(pm.collectionVariables.get('polls') || 0);",
+         "if (!done && n < 20) { pm.collectionVariables.set('polls', n + 1); const until = Date.now() + 1000; while (Date.now() < until) {} pm.execution.setNextRequest(pm.info.requestName); return; }",
+         "pm.collectionVariables.set('polls', 0);",
+         "pm.test(\"reached: j.content.length === 1\", () => pm.expect(done).to.be.true);",
+         "pm.test(\"one outbound order\", () => pm.expect(j.content.length === 1).to.be.true);",
+         "pm.collectionVariables.set(\"obA\", j.content[0].outboundNumber);"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Clean up: the warehouse cancels it before picking",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tWarehouse}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{outboundUrl}}/api/v1/outbound-orders/{{obA}}/cancel",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"reasonCode\": \"OTHER\",\n  \"comment\": \"end of a test\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Clean up: its lines wait for stock again",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tOrders}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/orders/SO-{{runId}}-A"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "const done = (j.status === \"BACKORDERED\");",
+         "const n = Number(pm.collectionVariables.get('polls') || 0);",
+         "if (!done && n < 20) { pm.collectionVariables.set('polls', n + 1); const until = Date.now() + 1000; while (Date.now() < until) {} pm.execution.setNextRequest(pm.info.requestName); return; }",
+         "pm.collectionVariables.set('polls', 0);",
+         "pm.test(\"reached: j.status === \\\"BACKORDERED\\\"\", () => pm.expect(done).to.be.true);",
+         "pm.test(\"j.status = BACKORDERED\", () => pm.expect(j.status).to.eql(\"BACKORDERED\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Clean up: SO-{{runId}}-A is cancelled",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tOrders}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/orders/SO-{{runId}}-A/cancel",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"reasonCode\": \"CUSTOMER_REQUEST\",\n  \"comment\": \"end of a test\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "pm.test(\"j.status = CANCELLED\", () => pm.expect(j.status).to.eql(\"CANCELLED\"));"
         ]
        }
       }

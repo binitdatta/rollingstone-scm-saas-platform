@@ -21,11 +21,12 @@
                 </li>
                 <li class="nav-item dropdown">
                     <a class="nav-link dropdown-toggle" href="#" role="button" data-bs-toggle="dropdown" aria-expanded="false"
-                       th:classappend="${currentPath != null and (#strings.startsWith(currentPath, '/ui/outbound') or #strings.startsWith(currentPath, '/ui/failed'))} ? 'active'">
+                       th:classappend="${currentPath != null and (#strings.startsWith(currentPath, '/ui/outbound') or #strings.startsWith(currentPath, '/ui/waves') or #strings.startsWith(currentPath, '/ui/failed'))} ? 'active'">
                         <i class="bi bi-box-arrow-up me-1"></i>Outbound</a>
                     <ul class="dropdown-menu tc-menu">
                         <li><a class="dropdown-item" th:href="@{/ui/outbound}"><i class="bi bi-box-seam"></i>Outbound orders</a></li>
                         <li><a class="dropdown-item" th:href="@{/ui/outbound(status='RECEIVED')}"><i class="bi bi-inbox"></i>Waiting for release</a></li>
+                        <li><a class="dropdown-item" th:href="@{/ui/waves}"><i class="bi bi-collection"></i>Waves</a></li>
                         <li><a class="dropdown-item" th:href="@{/ui/outbound(status='STAGED')}"><i class="bi bi-truck"></i>Staged, at shipping</a></li>
                         <li><a class="dropdown-item" th:href="@{/ui/failed}"><i class="bi bi-exclamation-octagon"></i>Failed inventory commands</a></li>
                     </ul>
