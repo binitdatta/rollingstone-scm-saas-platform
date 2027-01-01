@@ -10,12 +10,14 @@ import asyncio, json, os, sys, time, urllib.request
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [HERE, os.path.join(HERE, "..", "api-testing")]
 from person_driver import fill, go, main, nav, there
-from wave_orders import WaveOrders, strangers
+from wave_orders import WaveOrders, http, must, strangers, token
 
 if json.load(urllib.request.urlopen("http://localhost:7119/actuator/info"))["providerMode"] != "SIMULATED" and os.environ.get("SCM_SPEND") != "yes":
     sys.exit("llm-gateway is LIVE: this would cost money")
 if others := strangers():
     sys.exit("urgent orders wait at DC-CHI that no test made: " + ", ".join(others))
+if must("cases", http("GET", "http://localhost:7122/api/v1/workers/wave-planner/cases?status=ALL_OPEN", token("scm-test-aiworkers-acme-supervisor")))["totalElements"]:
+    sys.exit("Quinn has an open case already: decide or close it first")
 PREFIX = "SO-QUI-" + time.strftime("%m%d%H%M%S")
 ORDER = PREFIX + "-01"
 
@@ -49,7 +51,14 @@ async def steps(h):
     await h.tab(wo); await nav(h, "Waves"); await h.see("RELEASED"); await h.click("WV-*"); await h.see(ORDER); await h.shot("h-wave"); ok("the wave is in the warehouse")
 
 
-code = asyncio.run(main(steps))
-WaveOrders(PREFIX).find().clean()
-print(" ok  the order is cancelled")
+URL, governor = "http://localhost:7122/api/v1/workers/wave-planner", lambda: token("scm-test-aiworkers-acme-governor")
+before = {k: v for k, v in must("settings", http("GET", URL, governor()))["settings"].items() if k in ("automatic", "minUnits", "dailyTaskLimit")}
+must("settings", http("PUT", URL + "/settings", governor(), {**before, "dailyTaskLimit": 100}))      # earlier tests count against the limit
+try:
+    code = asyncio.run(main(steps))
+finally:
+    must("settings", http("PUT", URL + "/settings", governor(), before))
+    print(" ok  the settings are back")
+    WaveOrders(PREFIX).find().clean()
+    print(" ok  the order is cancelled")
 sys.exit(code)

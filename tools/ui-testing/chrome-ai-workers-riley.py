@@ -126,7 +126,8 @@ async def main():
         await p.user("acme.ai.governor", B)
         await p.go(B + "/ui/watch?worker=buyer")
         await p.shows("What Riley watches")
-        assert await p.js("[...document.querySelectorAll('.scm-workers a')].length") == 2, "the governor cannot switch between Kai and Riley"
+        names = await p.js("[...document.querySelectorAll('.scm-workers a')].map(a => a.innerText).join(' | ')")
+        assert all(n in names for n in ("Kai", "Riley", "Morgan", "Quinn")), "the governor cannot switch between the workers: " + names
         await p.fits(B + "/ui/watch?worker=buyer", "watch-governor")
         await p.fill(dailyTaskLimit="99")
         await p.click("Save")
