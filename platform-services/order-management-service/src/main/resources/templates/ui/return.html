@@ -92,7 +92,8 @@
                     <td><input class="form-control form-control-sm" style="min-width:9rem" th:name="'location_' + ${i}" th:value="${usualLocation}" placeholder="location" th:aria-label="'Location of line ' + ${i}"></td>
                     <td><input class="form-control form-control-sm" style="min-width:8rem" th:if="${c.lotControlled()}" th:name="'lot_' + ${i}" placeholder="from the label" th:aria-label="'Lot of line ' + ${i}">
                         <div class="small text-secondary" th:if="${shippedLots.get(i) != null}" th:text="|shipped: ${#strings.listJoin(shippedLots.get(i), ', ')}|">shipped: LOT</div><span class="small text-secondary" th:unless="${c.lotControlled()}">-</span></td>
-                    <td><input class="form-control form-control-sm" style="min-width:10rem" th:if="${c.serialControlled()}" th:name="'serials_' + ${i}" placeholder="one after the other" th:aria-label="'Serial numbers of line ' + ${i}"><span class="small text-secondary" th:unless="${c.serialControlled()}">-</span></td>
+                    <td><input class="form-control form-control-sm" style="min-width:10rem" th:if="${c.serialControlled()}" th:name="'serials_' + ${i}" placeholder="one after the other" th:aria-label="'Serial numbers of line ' + ${i}">
+                        <div class="small text-secondary text-break" th:if="${!#lists.isEmpty(l['shippedSerialNumbers'])}" th:text="|shipped: ${#strings.listJoin(l['shippedSerialNumbers'], ', ')}|">shipped: SN</div><span class="small text-secondary" th:unless="${c.serialControlled()}">-</span></td>
                 </tr></tbody></table></div>
             <div class="card-body border-top d-flex gap-3 align-items-center"><button class="btn btn-sm btn-primary" type="submit">Record arrival</button>
                 <span class="small text-secondary">Inventory books it in status RETURNED: nobody can sell it until it is graded.</span></div>

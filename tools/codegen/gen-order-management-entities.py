@@ -142,6 +142,14 @@ gen("order", "ReservationEvent", "reservation_event", """ * What inventory confi
         boolean existsByTenantIdAndEventId(String tenantId, byte[] eventId);
 """)
 
+gen("order", "OrderLineSerial", "order_line_serial", """ * A serial-numbered unit that left for an order line (append-only), as the warehouse reported it when it was picked.""",
+    [("order_line_id", "long", "nf"), ("fulfillment_line_id", "long", "nf"), ("item_ref", "str:64", "nf"), ("serial_number", "str:200", "nf"), ("picked_at", "instant", "nf")],
+    ["order_line_id", "fulfillment_line_id", "item_ref", "serial_number", "picked_at"],
+    repo="""        List<OrderLineSerial> findByTenantIdAndOrderLineIdInOrderById(String tenantId, Collection<Long> orderLineIds);
+
+        boolean existsByTenantIdAndFulfillmentLineIdAndSerialNumber(String tenantId, Long fulfillmentLineId, String serialNumber);
+""")
+
 gen("order", "FulfillmentOrder", "fulfillment_order", """ * What one facility is asked to ship for an order: the reserved quantities of one delivery group, released to the
  * warehouse. Until warehouse-outbound exists a warehouse user confirms the shipment here (stand-in).""",
     [("order_id", "long", "nf"), ("fulfillment_number", "str:64", "nf"), ("facility_ref", "str:64", "nf"), ("fulfillment_method", "str:64", "nf"),

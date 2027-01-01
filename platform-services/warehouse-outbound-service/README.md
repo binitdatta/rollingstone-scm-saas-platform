@@ -75,10 +75,19 @@ Events: `WavePlanned`, `WaveOrderRemoved`, `WaveReleased`, `WaveCancelled`. Hist
 | Step | Who | What happens |
 |---|---|---|
 | claim | associate (own), supervisor (anyone's, may assign a worker) | ASSIGNED to the worker (Keycloak username, else the token subject); someone else's work: `WORK_ASSIGNED_TO_OTHER`; assigning another worker: `SUPERVISOR_ONLY` |
-| confirm | the worker or a supervisor; Idempotency-Key | at most what is open (`OVER_PICK`), the lot and LPN scanned must match when given (`WRONG_LOT`, `WRONG_LPN`); into a container by barcode (upper case; one run per open container: `CONTAINER_IN_OTHER_RUN`); a pick confirmation and an **ISSUE** command for that balance |
+| confirm | the worker or a supervisor; Idempotency-Key | at most what is open (`OVER_PICK`), the lot and LPN scanned must match when given (`WRONG_LOT`, `WRONG_LPN`); into a container by barcode (upper case; one run per open container: `CONTAINER_IN_OTHER_RUN`); goods with serial numbers: one per unit (next section); a pick confirmation and an **ISSUE** command for that balance |
+| correct serial numbers | supervisor | of a pick inventory refused because of them: names the units in the tote, sends it again (`PICK_NOT_FAILED` once booked, `PICK_NOT_REFUSED_FOR_SERIALS`) |
 | short | the worker or a supervisor | at most what is open (`SHORT_MORE_THAN_OPEN`), a reason (NOT_FOUND, DAMAGED, QUALITY, WRONG_ITEM, OTHER); a short pick, a shortage and a **RELEASE** command for that balance only |
 | unassign | supervisor | back to OPEN; not once COMPLETED |
 | hand off | associate | an OPEN container with picks (`CONTAINER_EMPTY`) to a usable location of the facility (default: the strategy's staging location; `NO_STAGING_LOCATION`) |
+
+**Serial numbers** (`engine/PickSerials`). At release inventory says which reserved stock is kept by serial number (`serialRequired` on the
+pick line). Such a pick names every unit. The units are compared with what inventory has on that location at that moment, so a wrong one is
+refused while the picker still holds it: `SERIALS_REQUIRED`, `SERIAL_COUNT_MISMATCH`, `SERIAL_NOT_HERE`, `DUPLICATE_SERIAL`,
+`SERIALIZED_QUANTITY_NOT_WHOLE`; goods without serial numbers take none (`NOT_SERIALIZED`). Two pickers cannot take the same unit
+(`SERIAL_ALREADY_PICKED`, kept by a unique key in `pick_serial`). Inventory does not answer: `503`, nothing is taken on trust; other goods are
+picked all the same. The ISSUE command names the units, so inventory books out exactly these, and `OutboundPicked` carries them to order
+management, which compares a later return with them.
 
 Order status, recomputed after every step: RECEIVED → RELEASED → PICKING → PICKED → STAGED (every container with picks
 handed off) → SHIPPED; SHORTED when nothing at all was picked; CANCELLED. A STAGED order is shipping-service's: it
@@ -101,7 +110,7 @@ and the order becomes SHIPPED. Inbox dedupe on the event id; a shipment already 
 
 | Command | inventory-service call | Then |
 |---|---|---|
-| ISSUE | `POST /api/v1/allocations/{key}/issue` `{quantity, balanceId}` | pick confirmation ISSUED; `OutboundPicked` |
+| ISSUE | `POST /api/v1/allocations/{key}/issue` `{quantity, balanceId, serialNumbers}` | pick confirmation ISSUED; `OutboundPicked` |
 | RELEASE (short pick) | `POST /api/v1/allocations/{key}/release` `{quantity, reasonCode SHORT_PICK, balanceId}` | short pick RELEASED, shortage REPORTED; `OutboundShorted` kind SHORT_PICK |
 | RELEASE (cancel) | the same without a balance, reason OUTBOUND_CANCELLED | cancellation RELEASED; `OutboundShorted` kind CANCELLED |
 
@@ -135,7 +144,7 @@ of a short pick, inventory's `release` takes an optional `balanceId` (added with
 | SETUP_APPROVE | approve / reject / reactivate them (not your own edit) | warehouse-manager, mdm-approver |
 | RELEASE | holds, cancel before release, release to picking | warehouse-supervisor, warehouse-manager |
 | PICK | claim, confirm, short, hand off | warehouse-associate, warehouse-supervisor, warehouse-manager |
-| SUPERVISE | others' work, assign, unassign, resend failed commands | warehouse-supervisor, warehouse-manager |
+| SUPERVISE | others' work, assign, unassign, resend failed commands, correct serial numbers | warehouse-supervisor, warehouse-manager |
 
 ## POC shortcuts (documented on purpose)
 
@@ -143,7 +152,7 @@ of a short pick, inventory's `release` takes an optional `balanceId` (added with
   `work_projection`), packing (`packing_projection`), instructions and service requirements (`outbound_instruction`,
   `outbound_line_instruction`, `outbound_service_requirement`), exceptions and reconciliation (`outbound_exception`,
   `outbound_reconciliation`, `outbound_reconciliation_line`), and in picking destinations, RF sessions and scans
-  (`pick_destination`, `pick_session`, `pick_scan`), serials, weights, verification (`pick_serial`, `pick_weight`,
+  (`pick_destination`, `pick_session`, `pick_scan`), weights, verification (`pick_weight`,
   `pick_verification`), reallocation, reversals and metrics (`pick_reallocation`, `pick_reversal`, `pick_metric`).
   They exist for later and are not used.
 - **DISCRETE only**: one order per run, one batch per run. A wave releases orders together; it does not pick them in one walk.
@@ -152,6 +161,8 @@ of a short pick, inventory's `release` takes an optional `balanceId` (added with
   staged order and applies `ShipmentShipped`.
 - **Stock is issued at pick**, not at ship; a short pick gives back that balance only. Nothing is re-allocated here: order
   management backorders the shortfall and an order manager reallocates.
+- **A tote with a refused pick can still be staged and shipped**: inventory's refusal is an open exception for the supervisor, it does not stop
+  the truck. The serial numbers can be corrected afterwards too.
 - **Cancel only before release.** Once picking started, a line is short-picked instead.
 
 ## Code map
@@ -160,7 +171,7 @@ of a short pick, inventory's `release` takes an optional `balanceId` (added with
 catalog/      MasterType (PICK_STRATEGY), FieldSpec, Requests, TypeHandler, handlers/PickStrategyHandler
 change/       MasterDataService (setup life cycle), ChangeRecorder (business_audit + outbox)
 engine/       CommandRunner (tenant, permission, idempotency), OutboundIntake (Kafka), OutboundService (holds, cancel,
-              release + plan), ShipmentFeedback (Kafka from shipping-service), PickingService (claim, confirm, short, hand-off), CommandLog + InventoryDispatcher
+              release + plan), ShipmentFeedback (Kafka from shipping-service), PickingService (claim, confirm, short, hand-off), PickSerials, CommandLog + InventoryDispatcher
               (command log), OutboundState (line, pick line, work and order status, OutboundStaged), OutboundQueries, OutboundJournal,
               OutboundRequests, BodyCheck, Numbers
 outbound/     outbound orders, lines, addresses, holds, cancellations, shortages, release eligibility / requests /
@@ -173,7 +184,7 @@ tenant/       TenantContext, TenantSyncListener, TemplateProvisioner, TemplateRe
 outbox/       OutboxRelay (domain event + audit envelope), AuditEnvelopes
 api/          OutboundController, MasterDataController (setup), FunctionsController, PlatformController
 ui/           SetupUiController (overview, setup, approvals, tenants), OutboundUiController (outbound, picking, failed)
-db/picking    V1 schema (= database/scm_picking_db.sql), V2 template pick strategy, V3 append-only history (migrated first)
+db/picking    V1 schema (= database/scm_picking_db.sql), V2 template pick strategy, V3 append-only history, V4 serial numbers (migrated first)
 db/migration  V1 schema (= database/scm_warehouse_outbound_order_db.sql), V2 platform template, V3 append-only history
 db/seed-dev   ACME and GLOBEX registered in both databases, the template strategy, ACME's DC-CHI-DISCRETE
 ```

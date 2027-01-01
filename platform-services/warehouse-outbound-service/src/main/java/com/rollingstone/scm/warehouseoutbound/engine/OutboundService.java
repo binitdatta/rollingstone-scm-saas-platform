@@ -479,6 +479,7 @@ public class OutboundService {
                 PickLine p = new PickLine(ctx.tenantId(), w.getId(), s.line().getId(), o.getId(), s.line().getOrderLineNumber(), s.line().getAllocationKey(),
                         s.balance().balanceId(), s.line().getItemRef(), o.getOwnerRef(), e.getKey(), s.balance().lotCode(), s.balance().lpn(),
                         s.line().getBaseUom(), s.qty());
+                p.setSerialRequired(s.balance().serialized());
                 p.setPickedQty(BigDecimal.ZERO);
                 p.setShortQty(BigDecimal.ZERO);
                 p.setStatus(PickLine.Status.OPEN);

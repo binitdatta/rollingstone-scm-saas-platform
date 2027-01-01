@@ -66,6 +66,7 @@ public class OutboundQueries {
     private final PickLine.Repository pickLines;
     private final PickContainer.Repository containers;
     private final PickConfirmation.Repository confirmations;
+    private final PickSerials serials;
     private final ShortPick.Repository shorts;
     private final PickHandoff.Repository handoffs;
     private final PickException.Repository exceptions;
@@ -78,7 +79,7 @@ public class OutboundQueries {
                            AllocationProjection.Repository projections, ShipmentProjection.Repository shipments,
                            ShipmentLineProjection.Repository shipmentLines, PickStrategy.Repository strategies, PickRun.Repository runs,
                            PickBatch.Repository batches, PickWork.Repository works, PickLine.Repository pickLines, PickContainer.Repository containers,
-                           PickConfirmation.Repository confirmations, ShortPick.Repository shorts, PickHandoff.Repository handoffs,
+                           PickConfirmation.Repository confirmations, PickSerials serials, ShortPick.Repository shorts, PickHandoff.Repository handoffs,
                            PickException.Repository exceptions, PickStatusHistory.Repository workHistory, PickInventoryCommand.Repository commands) {
         this.tenants = tenants;
         this.orders = orders;
@@ -99,6 +100,7 @@ public class OutboundQueries {
         this.pickLines = pickLines;
         this.containers = containers;
         this.confirmations = confirmations;
+        this.serials = serials;
         this.shorts = shorts;
         this.handoffs = handoffs;
         this.exceptions = exceptions;
@@ -167,6 +169,14 @@ public class OutboundQueries {
         Map<Long, List<AllocationProjection>> alloc = projections.findByTenantIdAndLineIdInOrderById(t, lineIds).stream()
                 .collect(Collectors.groupingBy(AllocationProjection::getLineId));
         Map<Long, Integer> lineNo = new HashMap<>();
+        Map<Long, Long> lineOfPick = new HashMap<>();
+        pickLines.findByTenantIdAndOutboundOrderRefOrderById(t, o.getId()).stream().filter(PickLine::isSerialRequired).forEach(p -> lineOfPick.put(p.getId(), p.getOutboundLineRef()));
+        Map<Long, List<String>> unitsByLine = new HashMap<>();
+        if (!lineOfPick.isEmpty()) {
+            List<PickConfirmation> picks = confirmations.findByTenantIdAndPickLineIdInOrderById(t, lineOfPick.keySet());
+            Map<Long, List<String>> units = serials.byConfirmation(t, picks.stream().map(PickConfirmation::getId).toList());
+            picks.forEach(c -> unitsByLine.computeIfAbsent(lineOfPick.get(c.getPickLineId()), k -> new ArrayList<>()).addAll(units.getOrDefault(c.getId(), List.of())));
+        }
         List<Map<String, Object>> lv = new ArrayList<>();
         for (OutboundLine l : ls) {
             lineNo.put(l.getId(), l.getLineNumber());
@@ -183,6 +193,7 @@ public class OutboundQueries {
             m.put("cancelled", OutboundState.norm(l.getCancelledQty()));
             m.put("shipped", OutboundState.norm(l.getShippedQty()));
             m.put("open", OutboundState.norm(OutboundState.open(l)));
+            m.put("serialNumbers", unitsByLine.getOrDefault(l.getId(), List.of()));
             m.put("orderUom", l.getUomCode());
             m.put("baseUnitsPerUom", OutboundState.norm(l.getBaseUnitsPerUom()));
             m.put("requestedInOrderUnits", OutboundState.toOrderUnits(l, l.getRequestedQty()));
@@ -378,6 +389,7 @@ public class OutboundQueries {
             m.put("location", p.getLocationRef());
             m.put("lotCode", p.getLotCode());
             m.put("lpn", p.getLpn());
+            m.put("serialRequired", p.isSerialRequired());
             m.put("uom", p.getUom());
             m.put("expected", OutboundState.norm(p.getExpectedQty()));
             m.put("picked", OutboundState.norm(p.getPickedQty()));
@@ -388,8 +400,14 @@ public class OutboundQueries {
             m.put("allocationKey", p.getAllocationKey());
             return m;
         }).toList());
-        v.put("confirmations", ids.isEmpty() ? List.of() : confirmations.findByTenantIdAndPickLineIdInOrderById(t, ids).stream().map(c -> {
+        List<PickConfirmation> picks = ids.isEmpty() ? List.of() : confirmations.findByTenantIdAndPickLineIdInOrderById(t, ids);
+        Map<Long, List<String>> units = serials.byConfirmation(t, picks.stream().map(PickConfirmation::getId).toList());
+        v.put("confirmations", picks.stream().map(c -> {
             Map<String, Object> m = new LinkedHashMap<>();
+            m.put("id", c.getId());
+            m.put("serialNumbers", units.getOrDefault(c.getId(), List.of()));
+            m.put("serialsRefused", c.getStatus() == PickConfirmation.Status.FAILED
+                    && commands.findByTenantIdAndConfirmationId(t, c.getId()).map(PickSerials::refused).orElse(false));
             m.put("pickLineId", c.getPickLineId());
             m.put("quantity", OutboundState.norm(c.getQty()));
             m.put("container", boxes.get(c.getContainerId()));

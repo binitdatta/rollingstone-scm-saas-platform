@@ -75,8 +75,8 @@ public class RemoteServices {
     public record WaveTemplateInfo(String code, String warehouseCode, String fulfillmentType, Integer maxOrders, Integer maxOrderLines) {
     }
 
-    /** One reserved stock balance of an allocation: where it is, which lot / LPN, and how much is still reserved there. */
-    public record Reserved(long balanceId, String locationCode, String lotCode, String lpn, BigDecimal open) {
+    /** One reserved stock balance of an allocation: where it is, which lot / LPN, how much is still reserved there, and whether it is kept by serial number. */
+    public record Reserved(long balanceId, String locationCode, String lotCode, String lpn, BigDecimal open, boolean serialized) {
     }
 
     /** What inventory holds for an allocation (GET /allocations/{key}): totals and the balances still reserved. */
@@ -222,6 +222,16 @@ public class RemoteServices {
         return allocationInfo(a);
     }
 
+    /** The serial numbers in stock on a balance now: GET /api/v1/stock-balances/{id}. 503 when inventory cannot answer. */
+    public List<String> serialsOn(String tenantId, long balanceId) {
+        JsonNode b = getOrNull(Owner.INVENTORY, tenantId, "/api/v1/stock-balances/" + balanceId);
+        List<String> out = new ArrayList<>();
+        if (b != null) {
+            b.path("serialNumbers").forEach(s -> out.add(s.asString()));
+        }
+        return out;
+    }
+
     /** Reads inventory's allocation view (the answer to GET, issue and release alike). */
     public static AllocationInfo allocationInfo(JsonNode a) {
         List<Reserved> balances = new ArrayList<>();
@@ -232,7 +242,7 @@ public class RemoteServices {
                 continue;
             }
             balances.add(new Reserved(b.path("id").asLong(), text(b, "locationCode", "location"), text(b, "lotCode", "lot"),
-                    text(b, "lpn", "huCode"), open));
+                    text(b, "lpn", "huCode"), open, line.path("serialized").asBoolean(false)));
         }
         return new AllocationInfo(a.path("allocationKey").asString(null), a.path("id").asLong(0), a.path("status").asString(null),
                 a.path("facilityCode").asString(null), a.path("ownerCode").asString(null), a.path("itemCode").asString(null),

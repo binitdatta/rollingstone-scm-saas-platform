@@ -512,6 +512,7 @@ public class StockQueries {
                 m.put("issued", StockViews.q(d.getConsumedQty()));
                 m.put("released", StockViews.q(d.getReleasedQty()));
                 m.put("open", StockViews.q(d.open()));
+                m.put("serialized", serials.countByTenantIdAndBalanceId(a.getTenantId(), d.getBalanceId()) > 0);
                 return m;
             }).toList());
         }

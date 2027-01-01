@@ -30,6 +30,7 @@ import com.rollingstone.scm.ordermanagement.order.OrderHeader;
 import com.rollingstone.scm.ordermanagement.order.OrderHold;
 import com.rollingstone.scm.ordermanagement.order.OrderLine;
 import com.rollingstone.scm.ordermanagement.order.OrderLineDelivery;
+import com.rollingstone.scm.ordermanagement.order.OrderLineSerial;
 import com.rollingstone.scm.ordermanagement.order.OrderRevision;
 import com.rollingstone.scm.ordermanagement.order.OrderStatusHistory;
 import com.rollingstone.scm.ordermanagement.tenant.TenantContext;
@@ -46,6 +47,7 @@ public class OrderQueries {
     private final SalesChannel.Repository channels;
     private final OrderHeader.Repository orders;
     private final OrderLine.Repository lines;
+    private final OrderLineSerial.Repository lineSerials;
     private final OrderAddress.Repository addresses;
     private final OrderDeliveryGroup.Repository groups;
     private final OrderLineDelivery.Repository deliveries;
@@ -60,7 +62,7 @@ public class OrderQueries {
     private final FulfillmentLine.Repository fulfillmentLines;
     private final FulfillmentDispatch.Repository dispatches;
 
-    public OrderQueries(TenantContext tenants, OrderState state, SalesChannel.Repository channels, OrderHeader.Repository orders, OrderLine.Repository lines,
+    public OrderQueries(TenantContext tenants, OrderState state, SalesChannel.Repository channels, OrderHeader.Repository orders, OrderLine.Repository lines, OrderLineSerial.Repository lineSerials,
                         OrderAddress.Repository addresses, OrderDeliveryGroup.Repository groups, OrderLineDelivery.Repository deliveries,
                         OrderStatusHistory.Repository history, OrderRevision.Repository revisions, OrderHold.Repository holds,
                         OrderCancellation.Repository cancellations, NetworkReservation.Repository reservations,
@@ -71,6 +73,7 @@ public class OrderQueries {
         this.channels = channels;
         this.orders = orders;
         this.lines = lines;
+        this.lineSerials = lineSerials;
         this.addresses = addresses;
         this.groups = groups;
         this.deliveries = deliveries;
@@ -207,6 +210,11 @@ public class OrderQueries {
                 boByLine.computeIfAbsent(b.getOrderLineId(), k -> new ArrayList<>()).add(m);
             }
         }
+        Map<Long, List<String>> units = new HashMap<>();
+        if (!lineIds.isEmpty()) {
+            lineSerials.findByTenantIdAndOrderLineIdInOrderById(t, lineIds)
+                    .forEach(x -> units.computeIfAbsent(x.getOrderLineId(), k -> new ArrayList<>()).add(x.getSerialNumber()));
+        }
         Map<Long, OrderState.LineFigures> fig = o.getStatus() == OrderHeader.Status.DRAFT ? Map.of() : figures(o, ls);
         List<Map<String, Object>> lv = new ArrayList<>();
         for (OrderLine l : ls) {
@@ -224,6 +232,7 @@ public class OrderQueries {
             m.put("cancelledQty", l.getCancelledQty());
             m.put("shippedQty", l.getFulfilledQty());
             m.put("openQty", OrderState.open(l));
+            m.put("serialNumbers", units.getOrDefault(l.getId(), List.of()));
             OrderState.LineFigures f = fig.get(l.getId());
             if (f != null) {
                 m.put("allocatedQty", f.held());

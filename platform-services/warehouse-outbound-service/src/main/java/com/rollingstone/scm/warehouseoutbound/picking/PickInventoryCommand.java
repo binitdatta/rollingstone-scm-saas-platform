@@ -147,6 +147,8 @@ public class PickInventoryCommand extends GovernedEntity {
 
         List<PickInventoryCommand> findByTenantIdAndOutboundOrderRefAndStatus(String tenantId, Long outboundOrderRef, Status status);
 
+        java.util.Optional<PickInventoryCommand> findByTenantIdAndConfirmationId(String tenantId, Long confirmationId);
+
         long countByTenantIdAndStatus(String tenantId, Status status);
 
         Page<PickInventoryCommand> findByTenantIdAndStatus(String tenantId, Status status, Pageable pageable);

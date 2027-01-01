@@ -111,6 +111,7 @@
                     <td class="tc-num" th:text="${l['lineNumber']}">1</td>
                     <td class="tc-num" th:text="${l['orderLineNumber']}">1</td>
                     <td><span class="fw-semibold" th:text="${l['itemCode']}">ITEM</span>
+                        <div class="small text-secondary text-break" th:if="${!#lists.isEmpty(l['serialNumbers'])}" th:text="|serial ${#strings.listJoin(l['serialNumbers'], ', ')}|">serial</div>
                         <div class="small text-secondary" th:if="${l['orderUom'] != l['baseUom']}"
                              th:text="|ordered as ${l['requestedInOrderUnits']} ${l['orderUom']} (1 = ${l['baseUnitsPerUom']} ${l['baseUom']})|">CS24</div></td>
                     <td><span th:replace="~{fragments/components :: status(${l['status']})}"></span></td>

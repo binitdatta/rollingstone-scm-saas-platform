@@ -3021,6 +3021,54 @@
      ]
     },
     {
+     "name": "NEG a serial number for goods without one",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Idempotency-Key",
+        "value": "wo-x6-{{runId}}"
+       },
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tAssoc}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/pick-work/{{wS}}/confirm",
+      "body": {
+       "mode": "raw",
+       "raw": "{\"pickLineId\": {{plS}}, \"quantity\": 1, \"containerBarcode\": \"T{{runId}}\", \"serialNumbers\": [\"X-1\"]}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 422\", () => pm.response.to.have.status(422));",
+         "pm.test(\"errorCode NOT_SERIALIZED\", () => pm.expect(pm.response.json().errorCode).to.eql(\"NOT_SERIALIZED\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
      "name": "NEG scanned the wrong lot",
      "request": {
       "method": "POST",
@@ -3567,6 +3615,126 @@
          "pm.test(\"one RELEASE (the short pick)\", () => pm.expect(j.inventoryCommands.filter(c => c.type === \"RELEASE\").length === 1).to.be.true);",
          "pm.test(\"every ISSUE names its balance\", () => pm.expect(j.inventoryCommands.filter(c => c.type === \"ISSUE\").every(c => c.balanceId)).to.be.true);",
          "pm.test(\"every work COMPLETED\", () => pm.expect(j.pickRuns[0].work.every(w => w.status === \"COMPLETED\")).to.be.true);"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "The last pick, for the next two requests",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tSup}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/pick-work/{{curWork}}"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+         "const j = pm.response.json();",
+         "pm.test(\"cola has no serial numbers\", () => pm.expect(j.pickLines.every(p => p.serialRequired === false)).to.be.true);",
+         "pm.collectionVariables.set(\"pickS\", j.confirmations[0].id);"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "NEG an associate cannot correct the serial numbers of a pick",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tAssoc}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/pick-work/{{curWork}}/picks/{{pickS}}/serials",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"serialNumbers\": [\n    \"X-1\"\n  ]\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 403\", () => pm.response.to.have.status(403));",
+         "pm.test(\"errorCode SUPERVISE_ROLE_REQUIRED\", () => pm.expect(pm.response.json().errorCode).to.eql(\"SUPERVISE_ROLE_REQUIRED\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "NEG a pick inventory booked keeps its serial numbers",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{tSup}}",
+         "type": "string"
+        }
+       ]
+      },
+      "url": "{{baseUrl}}/api/v1/pick-work/{{curWork}}/picks/{{pickS}}/serials",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"serialNumbers\": [\n    \"X-1\"\n  ]\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"HTTP 409\", () => pm.response.to.have.status(409));",
+         "pm.test(\"errorCode PICK_NOT_FAILED\", () => pm.expect(pm.response.json().errorCode).to.eql(\"PICK_NOT_FAILED\"));"
         ]
        }
       }

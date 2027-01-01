@@ -32,6 +32,7 @@ import com.rollingstone.scm.ordermanagement.order.FulfillmentLine;
 import com.rollingstone.scm.ordermanagement.order.FulfillmentOrder;
 import com.rollingstone.scm.ordermanagement.order.OrderHeader;
 import com.rollingstone.scm.ordermanagement.order.OrderLine;
+import com.rollingstone.scm.ordermanagement.order.OrderLineSerial;
 import com.rollingstone.scm.ordermanagement.remote.RemoteServices;
 import com.rollingstone.scm.ordermanagement.returns.ReturnAuthorization.Status;
 import com.rollingstone.scm.ordermanagement.returns.ReturnRequests.ChangeDispositionBody;
@@ -84,6 +85,7 @@ public class ReturnService {
     private final ReturnReceipt.Repository receipts;
     private final ReturnReceiptLine.Repository receiptLines;
     private final ReturnSerial.Repository serials;
+    private final OrderLineSerial.Repository shippedUnits;
     private final ReturnInspection.Repository inspections;
     private final ReturnDisposition.Repository dispositions;
     private final ReturnCommand.Repository commands;
@@ -99,7 +101,7 @@ public class ReturnService {
                          ReturnTransport.Repository transports, ReturnReceipt.Repository receipts, ReturnReceiptLine.Repository receiptLines,
                          ReturnSerial.Repository serials, ReturnInspection.Repository inspections, ReturnDisposition.Repository dispositions,
                          ReturnCommand.Repository commands, RefundRequest.Repository refunds, RefundLine.Repository refundLines,
-                         RefundResult.Repository refundResults) {
+                         RefundResult.Repository refundResults, OrderLineSerial.Repository shippedUnits) {
         this.runner = runner;
         this.ledger = ledger;
         this.dispatcher = dispatcher;
@@ -129,6 +131,7 @@ public class ReturnService {
         this.refunds = refunds;
         this.refundLines = refundLines;
         this.refundResults = refundResults;
+        this.shippedUnits = shippedUnits;
     }
 
     // ------------------------------------------------------------------ 1 the request
@@ -456,6 +459,7 @@ public class ReturnService {
                 List<String> sn = clean(x.serialNumbers());
                 String lot = trim(x.lotCode());
                 controls(t, l, x.quantity(), lot, sn, where);
+                sn = ours(t, l, sn, -1L, where);
                 ReturnReceiptLine rl = new ReturnReceiptLine(t, receipt.getId(), l.getId(), x.quantity());
                 rl.setGradedQty(BigDecimal.ZERO);
                 rl.setLotRef(lot);
@@ -506,6 +510,39 @@ public class ReturnService {
         }
     }
 
+    /** The units must be ones that left on this order line, and each comes back once. Returns them as they were written when they left. */
+    private List<String> ours(String t, ReturnLine l, List<String> sn, Long receiptLineId, String where) {
+        if (sn.isEmpty()) {
+            return sn;
+        }
+        List<String> left = shippedUnits.findByTenantIdAndOrderLineIdInOrderById(t, List.of(l.getOrderLineId())).stream().map(OrderLineSerial::getSerialNumber).toList();
+        OrderLine ol = orderLines.findByTenantIdAndId(t, l.getOrderLineId()).orElseThrow();
+        boolean complete = OrderState.toBase(ol, ol.getFulfilledQty()).compareTo(BigDecimal.valueOf(left.size())) <= 0;
+        List<String> out = match(sn, left, complete, where + l.getItemRef());
+        List<String> again = serials.cameBack(t, l.getOrderLineId(), receiptLineId, out);
+        if (!again.isEmpty()) {
+            throw new ApiException.BusinessRule("SERIAL_ALREADY_RETURNED", where + l.getItemRef() + " " + again.get(0) + " came back on this order already");
+        }
+        return out;
+    }
+
+    /** complete: every unit that left is known. Goods that left before serial numbers were recorded cannot be compared. */
+    static List<String> match(List<String> given, List<String> left, boolean complete, String what) {
+        List<String> out = new ArrayList<>();
+        for (String s : given) {
+            String known = left.stream().filter(s::equalsIgnoreCase).findFirst().orElse(null);
+            if (known == null && complete) {
+                throw new ApiException.BusinessRule("SERIAL_NOT_SHIPPED", what + " " + s + " did not leave on this order; these did: "
+                        + String.join(", ", left.subList(0, Math.min(20, left.size()))) + (left.size() > 20 ? " ..." : ""));
+            }
+            if (out.contains(known == null ? s : known)) {
+                throw new ApiException.BusinessRule("DUPLICATE_SERIAL", "serialNumbers: " + s + " is listed twice");
+            }
+            out.add(known == null ? s : known);
+        }
+        return out;
+    }
+
     private void serials(CommandRunner.Ctx ctx, ReturnReceiptLine rl, ReturnLine l, List<String> sn) {
         for (String s : sn) {
             ReturnSerial x = new ReturnSerial(ctx.tenantId(), rl.getId(), l.getItemRef(), s);
@@ -525,6 +562,7 @@ public class ReturnService {
             List<String> sn = b.serialNumbers() == null || clean(b.serialNumbers()).isEmpty() ? old.stream().map(ReturnSerial::getSerialNumber).toList() : clean(b.serialNumbers());
             String lot = trim(b.lotCode());
             controls(ctx.tenantId(), l, rl.getReceivedQty(), lot, sn, "line " + l.getLineNumber() + ": ");
+            sn = ours(ctx.tenantId(), l, sn, rl.getId(), "line " + l.getLineNumber() + ": ");
             serials.deleteAll(old);
             serials.flush();
             serials(ctx, rl, l, sn);

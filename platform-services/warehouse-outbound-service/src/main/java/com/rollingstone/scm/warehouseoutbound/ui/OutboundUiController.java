@@ -277,17 +277,34 @@ public class OutboundUiController {
     @PostMapping("/ui/pick-work/{workNumber}/confirm")
     public String confirm(@PathVariable String workNumber, @RequestParam Long pickLineId, @RequestParam String quantity,
                           @RequestParam String containerBarcode, @RequestParam(required = false) String lotCode,
-                          @RequestParam(required = false) String lpn, @RequestParam String formKey, HttpSession session, RedirectAttributes redirect) {
-        return command(redirect, "/ui/pick-work/" + workNumber, () -> {
+                          @RequestParam(required = false) String lpn, @RequestParam(required = false) String serialNumbers, @RequestParam String formKey, HttpSession session, RedirectAttributes redirect) {
+        boolean[] done = new boolean[1];
+        String page = command(redirect, "/ui/pick-work/" + workNumber, () -> {
             BigDecimal q = decimalOrNull(quantity, "quantity");
             if (q == null) {
                 throw new ApiException.BadRequest("MISSING_PARAMETER", "Enter the quantity picked");
             }
             CommandRunner.Result r = picking.confirm(tenant(session), workNumber,
-                    new ConfirmBody(pickLineId, q, upper(text(containerBarcode)), text(lotCode), text(lpn)), formKey, "UI");
+                    new ConfirmBody(pickLineId, q, upper(text(containerBarcode)), text(lotCode), text(lpn), scans(serialNumbers)), formKey, "UI");
+            done[0] = true;
             return r.replayed() ? "That pick was already confirmed (same form sent again) - counted once"
                     : "Picked " + q.stripTrailingZeros().toPlainString() + " into " + containerBarcode.trim().toUpperCase(Locale.ROOT)
                     + "; inventory issues it from the location";
+        });
+        if (!done[0]) { // refused: what was scanned stays in the form
+            redirect.addFlashAttribute("typedSerials", serialNumbers);
+            redirect.addFlashAttribute("typedQuantity", quantity);
+            redirect.addFlashAttribute("typedLine", pickLineId);
+        }
+        return page;
+    }
+
+    @PostMapping("/ui/pick-work/{workNumber}/picks/{pickId}/serials")
+    public String correctSerials(@PathVariable String workNumber, @PathVariable long pickId, @RequestParam String serialNumbers, HttpSession session,
+                                 RedirectAttributes redirect) {
+        return command(redirect, "/ui/pick-work/" + workNumber, () -> {
+            picking.correctSerials(tenant(session), workNumber, pickId, new com.rollingstone.scm.warehouseoutbound.engine.OutboundRequests.SerialsBody(scans(serialNumbers)));
+            return "Serial numbers corrected; the pick was sent to inventory again";
         });
     }
 
@@ -311,6 +328,11 @@ public class OutboundUiController {
     }
 
     // ------------------------------------------------------------------ helpers
+
+    /** Serial numbers typed or scanned into one box: separated by spaces, commas or line ends. */
+    private static java.util.List<String> scans(String s) {
+        return s == null ? java.util.List.of() : java.util.Arrays.stream(s.split("[\\s,;]+")).filter(x -> !x.isBlank()).toList();
+    }
 
     interface Action {
         String run();

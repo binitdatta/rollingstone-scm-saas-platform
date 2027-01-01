@@ -225,7 +225,7 @@ gen("picking", "PickLine", "pick_line" + PICK, """ * Take expected_qty (base uni
  * picked) or SHORT (done, nothing picked); CANCELLED.""",
     [("work_id", "long", "nf"), ("outbound_line_ref", "long", "nf"), ("outbound_order_ref", "long", "nf"), ("order_line_number", "int", "nf"),
      ("allocation_key", "str:64", "nf"), ("balance_ref", "long", "nf"), ("item_ref", "str:64", "nf"), ("owner_ref", "str:64", "nf"),
-     ("location_ref", "str:64", "nf"), ("lot_code", "str:64", "f"), ("lpn", "str:64", "f"), ("uom", "str:64", "nf"), ("expected_qty", "dec", "nf"),
+     ("location_ref", "str:64", "nf"), ("lot_code", "str:64", "f"), ("lpn", "str:64", "f"), ("serial_required", "bool", "n"), ("uom", "str:64", "nf"), ("expected_qty", "dec", "nf"),
      ("picked_qty", "dec", "n"), ("short_qty", "dec", "n"), ("status", "enum:Status", "n")],
     ["work_id", "outbound_line_ref", "outbound_order_ref", "order_line_number", "allocation_key", "balance_ref", "item_ref", "owner_ref",
      "location_ref", "lot_code", "lpn", "uom", "expected_qty"],
@@ -266,6 +266,18 @@ gen("picking", "PickConfirmation", "pick_confirmation" + PICK, """ * A quantity 
         List<PickConfirmation> findByTenantIdAndContainerIdOrderById(String tenantId, Long containerId);
 
         Optional<PickConfirmation> findByTenantIdAndId(String tenantId, Long id);
+""")
+
+gen("picking", "PickSerial", "pick_serial" + PICK, """ * One serial-numbered unit of a pick. PICKED while it is in the tote and inventory has not booked it out yet (the database
+ * lets a unit be PICKED once only), ISSUED afterwards.""",
+    [("confirmation_id", "long", "nf"), ("item_ref", "str:64", "nf"), ("owner_ref", "str:64", "nf"), ("serial_number", "str:255", "nf"), ("status", "enum:Status", "n")],
+    ["confirmation_id", "item_ref", "owner_ref", "serial_number"], enums={"Status": ["PICKED", "ISSUED"]},
+    repo="""        List<PickSerial> findByTenantIdAndConfirmationIdOrderById(String tenantId, Long confirmationId);
+
+        List<PickSerial> findByTenantIdAndConfirmationIdInOrderById(String tenantId, Collection<Long> confirmationIds);
+
+        List<PickSerial> findByTenantIdAndOwnerRefAndItemRefAndStatusAndSerialNumberIn(String tenantId, String ownerRef, String itemRef, Status status,
+                                                                                       Collection<String> serialNumbers);
 """)
 
 gen("picking", "ShortPick", "short_pick" + PICK, """ * Quantity of a pick line that is not there (reason: NOT_FOUND, DAMAGED, NOT_RESERVED ...). PENDING_RELEASE until
@@ -323,6 +335,8 @@ gen("picking", "PickInventoryCommand", "pick_inventory_command" + PICK, """ * Th
     repo="""        List<PickInventoryCommand> findByTenantIdAndOutboundOrderRefOrderById(String tenantId, Long outboundOrderRef);
 
         List<PickInventoryCommand> findByTenantIdAndOutboundOrderRefAndStatus(String tenantId, Long outboundOrderRef, Status status);
+
+        java.util.Optional<PickInventoryCommand> findByTenantIdAndConfirmationId(String tenantId, Long confirmationId);
 
         long countByTenantIdAndStatus(String tenantId, Status status);
 

@@ -27,6 +27,7 @@ import com.rollingstone.scm.ordermanagement.order.FulfillmentOrder;
 import com.rollingstone.scm.ordermanagement.order.NetworkReservation;
 import com.rollingstone.scm.ordermanagement.order.OrderHeader;
 import com.rollingstone.scm.ordermanagement.order.OrderLine;
+import com.rollingstone.scm.ordermanagement.order.OrderLineSerial;
 import com.rollingstone.scm.ordermanagement.order.ReservationEvent;
 import com.rollingstone.scm.ordermanagement.tenant.InboxEvent;
 
@@ -65,6 +66,7 @@ public class OutboundEvents {
     private final NetworkReservation.Repository reservations;
     private final ReservationEvent.Repository reservationEvents;
     private final Backorder.Repository backorders;
+    private final OrderLineSerial.Repository serials;
     private final OrderState state;
     private final OrderJournal journal;
     private final JsonSupport json;
@@ -72,8 +74,8 @@ public class OutboundEvents {
     public OutboundEvents(CommandRunner runner, InboxEvent.Repository inbox, OrderHeader.Repository orders, OrderLine.Repository lines,
                           FulfillmentOrder.Repository fulfillments, FulfillmentLine.Repository fulfillmentLines,
                           FulfillmentDispatch.Repository dispatches, FulfillmentEvent.Repository events, NetworkReservation.Repository reservations,
-                          ReservationEvent.Repository reservationEvents, Backorder.Repository backorders, OrderState state, OrderJournal journal,
-                          JsonSupport json) {
+                          ReservationEvent.Repository reservationEvents, Backorder.Repository backorders, OrderLineSerial.Repository serials,
+                          OrderState state, OrderJournal journal, JsonSupport json) {
         this.runner = runner;
         this.inbox = inbox;
         this.orders = orders;
@@ -85,6 +87,7 @@ public class OutboundEvents {
         this.reservations = reservations;
         this.reservationEvents = reservationEvents;
         this.backorders = backorders;
+        this.serials = serials;
         this.state = state;
         this.journal = journal;
         this.json = json;
@@ -181,6 +184,7 @@ public class OutboundEvents {
             mirror(ctx, t.reservation(), x.path("allocation"), sourceId(d, eventId, i), "ISSUED");
             BigDecimal q = OrderState.toLineUnits(t.line(), base);
             fulfillmentEvent(ctx, f, t.fulfillmentLine(), sourceId(d, eventId, i++), "PICKED", q);
+            units(ctx, t, x.path("serialNumbers"));
             lv.add(Map.of("lineNumber", t.line().getLineNumber(), "quantity", OrderJournal.plain(q), "uomCode", t.line().getUomCode()));
         }
         if (lv.isEmpty()) {
@@ -191,6 +195,20 @@ public class OutboundEvents {
         journal.event(ctx.tenantId(), "FulfillmentOrder", f.getId(), f.version(), f.getFulfillmentNumber(), "FulfillmentPicked",
                 BusinessAudit.Operation.UPDATE, "picked", f.getStatus().name(), null,
                 Map.of("fulfillmentNumber", f.getFulfillmentNumber(), "orderNumber", o.getOrderNumber(), "lines", lv));
+    }
+
+    /** Which serial-numbered units leave for the order line: a return is compared with them later. */
+    private void units(CommandRunner.Ctx ctx, Target t, JsonNode list) {
+        for (JsonNode n : list) {
+            String s = n.asString("").trim();
+            Long fl = t.fulfillmentLine().getId();
+            if (s.isEmpty() || serials.existsByTenantIdAndFulfillmentLineIdAndSerialNumber(ctx.tenantId(), fl, s)) {
+                continue;
+            }
+            OrderLineSerial u = new OrderLineSerial(ctx.tenantId(), t.line().getId(), fl, t.line().getItemRef(), s, ctx.now());
+            u.initialize(GovernedEntity.Lifecycle.ACTIVE, ctx.who(), ctx.now());
+            serials.save(u);
+        }
     }
 
     // ------------------------------------------------------------------ shorted

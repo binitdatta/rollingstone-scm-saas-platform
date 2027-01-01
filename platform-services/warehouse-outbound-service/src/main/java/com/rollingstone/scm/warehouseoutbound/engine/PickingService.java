@@ -14,6 +14,7 @@ import com.rollingstone.scm.warehouseoutbound.common.security.Permission;
 import com.rollingstone.scm.warehouseoutbound.engine.OutboundRequests.ClaimBody;
 import com.rollingstone.scm.warehouseoutbound.engine.OutboundRequests.ConfirmBody;
 import com.rollingstone.scm.warehouseoutbound.engine.OutboundRequests.HandoffBody;
+import com.rollingstone.scm.warehouseoutbound.engine.OutboundRequests.SerialsBody;
 import com.rollingstone.scm.warehouseoutbound.engine.OutboundRequests.ShortBody;
 import com.rollingstone.scm.warehouseoutbound.model.GovernedEntity;
 import com.rollingstone.scm.warehouseoutbound.model.PickStrategy;
@@ -26,6 +27,7 @@ import com.rollingstone.scm.warehouseoutbound.picking.PickConfirmation;
 import com.rollingstone.scm.warehouseoutbound.picking.PickContainer;
 import com.rollingstone.scm.warehouseoutbound.picking.PickHandoff;
 import com.rollingstone.scm.warehouseoutbound.picking.PickHandoffLine;
+import com.rollingstone.scm.warehouseoutbound.picking.PickInventoryCommand;
 import com.rollingstone.scm.warehouseoutbound.picking.PickLine;
 import com.rollingstone.scm.warehouseoutbound.picking.PickRun;
 import com.rollingstone.scm.warehouseoutbound.picking.PickWork;
@@ -63,13 +65,16 @@ public class PickingService {
     private final ShortPick.Repository shorts;
     private final PickHandoff.Repository handoffs;
     private final PickHandoffLine.Repository handoffLines;
+    private final PickSerials serials;
+    private final PickInventoryCommand.Repository commands;
 
     public PickingService(CommandRunner runner, com.rollingstone.scm.warehouseoutbound.tenant.TenantContext tenants, RemoteServices remote, OutboundState state, OutboundJournal journal, CommandLog log,
                           InventoryDispatcher dispatcher, BodyCheck check, OutboundOrder.Repository orders, OutboundLine.Repository lines,
                           OutboundHold.Repository holds, OutboundShortage.Repository shortages, PickStrategy.Repository strategies,
                           PickRun.Repository runs, PickBatch.Repository batches, PickWork.Repository works, PickLine.Repository pickLines,
                           PickContainer.Repository containers, PickConfirmation.Repository confirmations, ShortPick.Repository shorts,
-                          PickHandoff.Repository handoffs, PickHandoffLine.Repository handoffLines) {
+                          PickHandoff.Repository handoffs, PickHandoffLine.Repository handoffLines, PickSerials serials,
+                          PickInventoryCommand.Repository commands) {
         this.runner = runner;
         this.tenants = tenants;
         this.remote = remote;
@@ -92,6 +97,8 @@ public class PickingService {
         this.shorts = shorts;
         this.handoffs = handoffs;
         this.handoffLines = handoffLines;
+        this.serials = serials;
+        this.commands = commands;
     }
 
     /** The work's run (by its batch). */
@@ -218,8 +225,10 @@ public class PickingService {
      */
     public CommandRunner.Result confirm(String tenant, String workNumber, ConfirmBody b0, String key, String source) {
         // a scan left empty (no lot, no LPN on the label) means "not scanned", not an invalid code
-        ConfirmBody b = new ConfirmBody(b0.pickLineId(), b0.quantity(), b0.containerBarcode(), emptyToNull(b0.lotCode()), emptyToNull(b0.lpn()));
+        ConfirmBody b = new ConfirmBody(b0.pickLineId(), b0.quantity(), b0.containerBarcode(), emptyToNull(b0.lotCode()), emptyToNull(b0.lpn()),
+                b0.serialNumbers() == null || b0.serialNumbers().isEmpty() ? null : b0.serialNumbers());
         check.valid(b);
+        PickSerials.Shelf shelf = shelf(tenantOf(tenant), b.pickLineId(), false);
         CommandRunner.Result r = runner.run(tenant, Permission.PICK, "pick-confirm:" + workNumber, key, source, workNumber, b, ctx -> {
             Locked k = lock(ctx, workNumber);
             OutboundOrder o = k.order();
@@ -240,12 +249,14 @@ public class PickingService {
             if (b.lpn() != null && p.getLpn() != null && !b.lpn().equalsIgnoreCase(p.getLpn())) {
                 throw new ApiException.BusinessRule("WRONG_LPN", "lpn: this pick is from " + p.getLpn() + ", not " + b.lpn());
             }
+            List<String> units = PickSerials.check(p, b.quantity(), b.serialNumbers(), shelf);
             PickContainer c = container(ctx, k.run(), o, b.containerBarcode().trim().toUpperCase(Locale.ROOT));
             PickConfirmation pc = new PickConfirmation(ctx.tenantId(), p.getId(), null, c.getId(), OutboundJournal.bytes(UUID.randomUUID()), b.quantity(),
                     p.getLpn(), p.getLotCode(), ctx.now());
             pc.setStatus(PickConfirmation.Status.PENDING_ISSUE);
             pc.initialize(GovernedEntity.Lifecycle.ACTIVE, ctx.who(), ctx.now());
             confirmations.saveAndFlush(pc);
+            serials.keep(ctx, p, pc, units);
             p.setPickedQty(p.getPickedQty().add(b.quantity()));
             p.touch(ctx.who(), ctx.now());
             pickLines.saveAndFlush(p);
@@ -262,12 +273,71 @@ public class PickingService {
                     BusinessAudit.Operation.UPDATE, "pick.confirm", w.getStatus().name(), null,
                     Map.of("workNumber", workNumber, "outboundNumber", o.getOutboundNumber(), "pickLineId", p.getId(), "itemCode", p.getItemRef(),
                             "location", p.getLocationRef(), "quantity", OutboundJournal.plain(b.quantity()), "uom", p.getUom(),
-                            "container", c.getBarcode()));
+                            "container", c.getBarcode(), "serialNumbers", units));
             state.refresh(ctx, o, "PICKED", null);
             return w.getId();
         });
         dispatcher.sendOrder(runOf(works.findById(r.id()).orElseThrow()).getOutboundOrderRef());
         return r;
+    }
+
+    /** What inventory has where this line is picked; asked only when it matters, and with no transaction open. */
+    private PickSerials.Shelf shelf(String tenantId, Long pickLineId, boolean always) {
+        return pickLines.findByTenantIdAndId(tenantId, pickLineId).filter(p -> always || p.isSerialRequired())
+                .map(p -> serials.look(tenantId, p.getBalanceRef())).orElse(PickSerials.Shelf.NOT_ASKED);
+    }
+
+    /**
+     * Inventory refused a pick because of its serial numbers (the unit was moved or booked out in the meantime, or nobody
+     * named it): a supervisor says which units are in the tote, and the pick is sent to inventory again.
+     */
+    public long correctSerials(String tenant, String workNumber, long confirmationId, SerialsBody b) {
+        check.valid(b);
+        String t = tenants.operate(tenant, Permission.SUPERVISE).tenantId();
+        PickConfirmation seen = confirmations.findByTenantIdAndId(t, confirmationId).orElseThrow(() -> new ApiException.NotFound("Pick", String.valueOf(confirmationId)));
+        PickSerials.Shelf shelf = shelf(t, seen.getPickLineId(), true);
+        long[] orderId = new long[1];
+        long id = runner.decide(tenant, Permission.SUPERVISE, workNumber, b, ctx -> {
+            Locked k = lock(ctx, workNumber);
+            orderId[0] = k.order().getId();
+            PickLine p = lineOf(ctx, k.work(), seen.getPickLineId());
+            PickInventoryCommand c = commands.findByTenantIdAndConfirmationId(ctx.tenantId(), confirmationId).map(x -> commands.lockById(x.getId())).orElseThrow();
+            if (c.getStatus() != PickInventoryCommand.Status.FAILED) {
+                throw new ApiException.Conflict("PICK_NOT_FAILED", "Inventory did not refuse this pick (" + c.getStatus() + "): its serial numbers stand");
+            }
+            if (!PickSerials.refused(c)) {
+                throw new ApiException.Conflict("PICK_NOT_REFUSED_FOR_SERIALS", "Inventory refused this pick for another reason: put that right, then send it again from the outbound order");
+            }
+            if (shelf.unavailable() != null) {
+                throw shelf.unavailable();
+            }
+            if (!p.isSerialRequired() && !shelf.serials().isEmpty()) {
+                p.setSerialRequired(true); // released before serial numbers were asked for
+                p.touch(ctx.who(), ctx.now());
+                pickLines.saveAndFlush(p);
+            }
+            PickConfirmation pc = confirmations.findByTenantIdAndId(ctx.tenantId(), confirmationId).orElseThrow();
+            List<String> units = PickSerials.check(p, pc.getQty(), b.serialNumbers(), shelf);
+            List<String> before = serials.of(ctx.tenantId(), confirmationId);
+            serials.replace(ctx, p, pc, units);
+            pc.setStatus(PickConfirmation.Status.PENDING_ISSUE);
+            pc.touch(ctx.who(), ctx.now());
+            confirmations.saveAndFlush(pc);
+            c.setStatus(PickInventoryCommand.Status.PENDING);
+            c.setAttempts(0);
+            c.setNextAttemptAt(ctx.now());
+            c.touch(ctx.who(), ctx.now());
+            commands.saveAndFlush(c);
+            PickWork w = k.work();
+            w.touch(ctx.who(), ctx.now());
+            works.saveAndFlush(w);
+            journal.event(ctx.tenantId(), "PickWork", w.getId(), w.version(), workNumber, "PickSerialsCorrected", BusinessAudit.Operation.UPDATE,
+                    "pick.correct-serials", w.getStatus().name(), null, Map.of("workNumber", workNumber, "outboundNumber", k.order().getOutboundNumber(),
+                            "itemCode", p.getItemRef(), "before", before, "serialNumbers", units));
+            return w.getId();
+        });
+        dispatcher.sendOrder(orderId[0]);
+        return id;
     }
 
     /** The run's container with this barcode, opened on first scan. A tote still OPEN in another run is in use. */

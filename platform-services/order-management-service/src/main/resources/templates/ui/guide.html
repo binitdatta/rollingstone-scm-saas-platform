@@ -115,7 +115,7 @@
             <ol><li>As <span class="dg-user">acme.agent</span> open an order that shipped, <em>Return goods</em>: 2 of a line, <em>Damaged</em>. Within the
                     policy (<em>Setup → Return policies</em>) it is AUTHORIZED at once. Ask for more than 500 USD and it waits for an order manager.</li>
                 <li>As <span class="dg-user">acme.associate</span> record the arrival at <code>WH-CHI-QA-QA-01</code>, lot as on the label. Inventory books it in
-                    status RETURNED: nobody can sell it. Try the location <code>NOWHERE</code>: the refusal is shown, correct it.</li>
+                    status RETURNED: nobody can sell it. Goods with serial numbers must be units that left on this order. Try the location <code>NOWHERE</code>: the refusal is shown, correct it.</li>
                 <li>As <span class="dg-user">acme.quality</span> grade it: C may not go back on sale, and who received goods may not scrap them. When everything that
                     arrived is graded, the refund is worked out: the share of price, discount and tax; freight only when the fault is ours.</li>
                 <li>As <span class="dg-user">acme.orders</span> pay it. The return closes itself. The payment provider is simulated.</li></ol>

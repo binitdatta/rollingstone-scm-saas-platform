@@ -42,7 +42,7 @@ import com.rollingstone.scm.warehouseoutbound.remote.RemoteServices.Owner;
  * Idempotency-Key, so a resend after a lost answer is counted once.
  *
  * <ul>
- *   <li>ISSUE -> POST /api/v1/allocations/{key}/issue {quantity, balanceId}: the confirmation becomes ISSUED and
+ *   <li>ISSUE -> POST /api/v1/allocations/{key}/issue {quantity, balanceId, serialNumbers?}: the confirmation becomes ISSUED and
  *       order-management hears OutboundPicked.</li>
  *   <li>RELEASE -> POST /api/v1/allocations/{key}/release {quantity, balanceId?, reasonCode}: the short pick or the
  *       cancellation becomes RELEASED and order-management hears OutboundShorted (it backorders the quantity).
@@ -79,12 +79,14 @@ public class InventoryDispatcher {
     private final OutboundShortage.Repository shortages;
     private final OutboundCancellation.Repository cancellations;
     private final AllocationProjection.Repository projections;
+    private final PickSerials serials;
 
     public InventoryDispatcher(ScmOutboundProperties properties, RemoteServices remote, CommandRunner runner, OutboundJournal journal,
                                PlatformTransactionManager txm, Clock clock, PickInventoryCommand.Repository commands, OutboundOrder.Repository orders,
                                OutboundLine.Repository lines, PickConfirmation.Repository confirmations, ShortPick.Repository shorts,
                                PickLine.Repository pickLines, PickException.Repository exceptions, OutboundShortage.Repository shortages,
-                               OutboundCancellation.Repository cancellations, AllocationProjection.Repository projections) {
+                               OutboundCancellation.Repository cancellations, AllocationProjection.Repository projections,
+                               PickSerials serials) {
         this.config = properties.dispatch();
         this.remote = remote;
         this.runner = runner;
@@ -101,6 +103,7 @@ public class InventoryDispatcher {
         this.shortages = shortages;
         this.cancellations = cancellations;
         this.projections = projections;
+        this.serials = serials;
     }
 
     // ------------------------------------------------------------------ scheduling
@@ -163,7 +166,13 @@ public class InventoryDispatcher {
             b.put("balanceId", c.getBalanceRef());
         }
         String path = switch (c.getCommandType()) {
-            case ISSUE -> "/api/v1/allocations/" + c.getAllocationKey() + "/issue";
+            case ISSUE -> {
+                List<String> units = serials.of(c.getTenantId(), c.getConfirmationId());
+                if (!units.isEmpty()) {
+                    b.put("serialNumbers", units);
+                }
+                yield "/api/v1/allocations/" + c.getAllocationKey() + "/issue";
+            }
             case RELEASE -> {
                 b.put("reasonCode", c.getShortPickId() != null ? "SHORT_PICK" : "OUTBOUND_CANCELLED");
                 yield "/api/v1/allocations/" + c.getAllocationKey() + "/release";
@@ -219,7 +228,9 @@ public class InventoryDispatcher {
         String kind = null;
         String reason = null;
         Long pickLineId = null;
+        List<String> units = List.of();
         if (c.getConfirmationId() != null) {
+            units = serials.issued(ctx, c.getConfirmationId());
             PickConfirmation pc = confirmations.findByTenantIdAndId(ctx.tenantId(), c.getConfirmationId()).orElseThrow();
             pc.setStatus(PickConfirmation.Status.ISSUED);
             pc.touch(ctx.who(), ctx.now());
@@ -266,7 +277,11 @@ public class InventoryDispatcher {
             data.put("reasonCode", reason);
         }
         data.put("commandId", OutboundJournal.uuid(c.getCommandUuid()).toString());
-        data.put("lines", List.of(lineEntry(line, c.getQuantity(), info)));
+        Map<String, Object> entry = lineEntry(line, c.getQuantity(), info);
+        if (!units.isEmpty()) {
+            entry.put("serialNumbers", units); // order-management keeps them with the order line
+        }
+        data.put("lines", List.of(entry));
         journal.event(ctx.tenantId(), "OutboundOrder", o.getId(), o.version(), o.getOutboundNumber(), eventType, BusinessAudit.Operation.UPDATE,
                 eventType.equals("OutboundPicked") ? "picked" : "shorted", o.getStatus().name(), null, data);
     }

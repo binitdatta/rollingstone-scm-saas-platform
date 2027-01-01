@@ -234,7 +234,13 @@ E = {
         ('receiptLineId', 'id', 'r'), ('itemRef', 'str:64', 'r'), ('serialNumber', 'str:200', 'r'), ('dispositionId', 'id', 'n')], '''
         List<ReturnSerial> findByTenantIdAndReceiptLineIdOrderById(String tenantId, Long receiptLineId);
 
-        List<ReturnSerial> findByTenantIdAndDispositionIdOrderById(String tenantId, Long dispositionId);'''),
+        List<ReturnSerial> findByTenantIdAndDispositionIdOrderById(String tenantId, Long dispositionId);
+
+        /** Which of these units came back on this order line already, on another arrival than {@code except}. */
+        @Query("select s.serialNumber from ReturnSerial s, ReturnReceiptLine r, ReturnLine l where s.tenantId = :tenantId and r.id = s.receiptLineId"
+                + " and l.id = r.lineId and l.orderLineId = :orderLine and r.status <> com.rollingstone.scm.ordermanagement.returns.ReturnReceiptLine.Status.WITHDRAWN"
+                + " and r.id <> :except and s.serialNumber in :units")
+        List<String> cameBack(@Param("tenantId") String tenantId, @Param("orderLine") Long orderLine, @Param("except") Long except, @Param("units") List<String> units);'''),
     'ReturnInspection': ('return_inspection', 'Somebody looked at returned goods and gave them a grade (A as new ... D unusable). Append-only.', [
         ('receiptLineId', 'id', 'r'), ('inspectionUuid', 'uuid', 'r'), ('inspectedAt', 'at', 'r'), ('inspector', 'str:255', 'r'), ('grade', 'str:64', 'r'), ('quantity', 'qty', 'r'),
         ('comment', 'str:1000', 'rn'), ('status', 'str:64', 'r')], '''

@@ -100,8 +100,8 @@ The collection drives order-management-service (7114) and shipping-service (7116
 `tools/api-testing/builders/build-warehouse-outbound-service-collection.py`, not the JSON, then run
 `tools/api-testing/builders/add-waves-to-warehouse-outbound-collection.py`, which writes folder 7b.
 
-**Coverage** (`postman/warehouse-outbound-service`; run on 2026-12-31 with shipping-service: 212 requests executed with polls
-and the pick loop, 498 assertions, 0 failed):
+**Coverage** (`postman/warehouse-outbound-service`; run on 2027-01-01 with shipping-service: 215 requests executed with polls
+and the pick loop, 505 assertions, 0 failed):
 - tokens for 14 test clients, the order-management order manager, an inventory associate, shipping's associate and
   supervisor, and the audit reader;
 - scope and roles: no token, `me` per role, the dashboard, GLOBEX sees none of ACME's orders;
@@ -138,6 +138,14 @@ The report is `tools/api-testing/reports/warehouse-outbound-service.html`; for t
 2 EA short and given back) and gives order B's 3 EA back. Which balances hold the reservation changes as stock is used,
 so the run reads the pick lines of the order instead of assuming them.
 
+**Serial numbers** have their own test, because it ships and returns real goods (order-management, shipping, carrier-master and MySQL must run;
+inventory-service is paused for some seconds):
+
+```bash
+python3 tools/api-testing/test-serial-numbers.py     # wrong scans, one unit for two pickers, inventory silent, a correction, returns
+uv run --no-project --with websockets python tools/ui-testing/chrome-serial-numbers.py   # the same by clicks in real Chrome
+```
+
 ## 5. UI check
 
 ```bash
@@ -171,6 +179,8 @@ crawl cancels before closing the order; acme.viewer sees no forms.
 | `409 WORK_ASSIGNED_TO_OTHER` | someone else claimed the work; a supervisor can unassign or pick on it |
 | `409 CONTAINER_IN_OTHER_RUN` | that barcode is an open container of another order's run: use another tote |
 | `422 WRONG_LOT` / `WRONG_LPN` | the scanned label is not the one the pick line names (lot and LPN of the reserved balance) |
+| `422 SERIAL_NOT_HERE` | inventory does not have that unit at the location of the pick line: scan again; if the label is right, find it in inventory (*Where is it?*) |
+| A pick FAILED with `SERIALS_REQUIRED` or another serial number reason | a supervisor opens the pick work, types the serial numbers in the tote and clicks *Correct and send* |
 | `409 ON_HOLD` | lift the hold first (supervisor) |
 | `403 <PERMISSION>_ROLE_REQUIRED` | the role table in the README; `GET /api/v1/me` lists your capabilities |
 | `SIGNAL 45000 ... append-only` in the log | something tried to UPDATE or DELETE status history |

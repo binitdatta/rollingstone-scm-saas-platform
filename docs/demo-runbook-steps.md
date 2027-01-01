@@ -295,3 +295,48 @@ Do section A first: its order `UID-<n>` comes back here.
 188. Switch user to `acme.orders`.
 189. **Returns** → **Refunds to decide** → open the return at the top. Read how the refund is made up.
 190. Click **Pay refund**. It says **PAID**, and the return says **CLOSED**.
+
+## J. Goods with serial numbers
+
+### Inventory: http://localhost:7111
+191. Sign in as `acme.associate`.
+192. Open http://localhost:7111/ui/stock?facility=DC-CHI&item=POWERBANK-10K
+193. Under **Receive goods**: facility `DC-CHI`, owner `ACME-US`, item `POWERBANK-10K`, location barcode `WH-CHI-PICK-A-A02-01-A`, quantity `2`.
+194. Serial numbers: `PB-<n>-1` and, on the next line, `PB-<n>-2` → click **Receive**.
+
+### Order management: http://localhost:7114
+195. Sign in as `acme.agent`.
+196. **Orders** → **New order**.
+197. Order `UIS-<n>`, channel `WEB`, customer `MW-100045`, legal entity `ACME-US`, currency `USD`.
+198. Ship to: `Midwest Grocers DC`, `2400 Channahon Rd`, `Joliet`, `US-IL`, `60436`, `US`.
+199. Line 1: `POWERBANK-10K`, `1`, `EA`, price `39.90`.
+200. Click **Save draft** → click **Place order**. Refresh once.
+201. Switch user to `acme.orders`.
+202. **Orders** → **Customer orders** → open `UIS-<n>` → click **Release to warehouse**.
+
+### Warehouse outbound: http://localhost:7115
+203. Sign in as `acme.supervisor`.
+204. **Outbound** → **Waiting for release** → open the order of `UIS-<n>-F1` → click **Release to picking**.
+205. Switch user to `acme.associate`.
+206. **Picking** → **Open pick work (take one)** → **Take**. The item says **scan the serial number of each unit**.
+207. Quantity `1`, tote `TS<n>`, serial numbers `PB-<n>-9` → click **Confirm pick**. It is refused: this unit is not there.
+208. Tote `TS<n>`, serial numbers `PB-<n>-1` → click **Confirm pick**. It is picked.
+209. Open the outbound order → **Hand off** `TS<n>` (staging location empty).
+
+### Shipping: http://localhost:7116
+210. Sign in as `acme.associate`.
+211. **Shipments** → **To weigh and book** → open the new shipment.
+212. Carrier `SBX`, service `GROUND` → click **Use this service**.
+213. **Weigh** `TS<n>`: `0.4` KG.
+214. Click **Book and print labels** → click **Put on the carrier's manifest**.
+215. Switch user to `acme.supervisor`.
+216. Click **Manifests** → open the open SBX manifest → click **Close and ship**.
+
+### Order management: http://localhost:7114
+217. Switch user to `acme.agent`.
+218. **Orders** → **Customer orders** → open `UIS-<n>`. The line shows **serial PB-<n>-1**: this unit went to the customer.
+219. Click **Return goods** → quantity `1`, reason `Defective (our fault)` → click **Request return**.
+220. Switch user to `acme.associate`.
+221. **Returns** → **On their way** → open the return at the top.
+222. **Put down at** `WH-CHI-QA-QA-01`, serial numbers `PB-<n>-2` → click **Record arrival**. It is refused: this unit did not leave on this order.
+223. **Put down at** `WH-CHI-QA-QA-01`, serial numbers `PB-<n>-1` → click **Record arrival**. It says **RECEIVED**.

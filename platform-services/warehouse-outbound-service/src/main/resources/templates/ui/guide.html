@@ -80,7 +80,9 @@
                     <code>TOTE-0001</code>: the work is IN_PROGRESS and an ISSUE command is CONFIRMED by inventory (the balance's on-hand dropped by 20).</li>
                 <li>Sign in as <span class="dg-user">acme.picker2</span> and open the same work: it shows acme.associate as the worker and offers
                     no <em>Take</em>, pick or short form (the API answers <code>WORK_ASSIGNED_TO_OTHER</code>).
-                    Press the browser's back button as acme.associate and send the same confirm form again: counted once.</li></ol>
+                    Press the browser's back button as acme.associate and send the same confirm form again: counted once.</li>
+                <li>Goods with serial numbers (an order for <code>POWERBANK-10K</code>): scan one per unit. Try one that is not on the shelf: it is refused
+                    (<code>SERIAL_NOT_HERE</code>). Inventory books out exactly the units you scanned, and the sales order shows them.</li></ol>
         </div></div>
 
         <div class="dg-step"><span class="dg-step-no">4</span><div>

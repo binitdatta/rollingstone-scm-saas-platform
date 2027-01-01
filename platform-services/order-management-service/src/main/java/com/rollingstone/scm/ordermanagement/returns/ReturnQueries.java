@@ -20,6 +20,7 @@ import com.rollingstone.scm.ordermanagement.common.web.Paging;
 import com.rollingstone.scm.ordermanagement.engine.OrderJournal;
 import com.rollingstone.scm.ordermanagement.order.NetworkReservation;
 import com.rollingstone.scm.ordermanagement.order.OrderHeader;
+import com.rollingstone.scm.ordermanagement.order.OrderLineSerial;
 import com.rollingstone.scm.ordermanagement.remote.RemoteServices;
 import com.rollingstone.scm.ordermanagement.tenant.TenantContext;
 
@@ -45,6 +46,7 @@ public class ReturnQueries {
     private final ReturnReceipt.Repository receipts;
     private final ReturnReceiptLine.Repository receiptLines;
     private final ReturnSerial.Repository serials;
+    private final OrderLineSerial.Repository shippedUnits;
     private final ReturnInspection.Repository inspections;
     private final ReturnDisposition.Repository dispositions;
     private final ReturnCommand.Repository commands;
@@ -58,7 +60,8 @@ public class ReturnQueries {
                          ReturnApproval.Repository approvals, ReturnTransport.Repository transports, ReturnReceipt.Repository receipts,
                          ReturnReceiptLine.Repository receiptLines, ReturnSerial.Repository serials, ReturnInspection.Repository inspections,
                          ReturnDisposition.Repository dispositions, ReturnCommand.Repository commands, RefundRequest.Repository refunds,
-                         RefundLine.Repository refundLines, RefundResult.Repository refundResults, ReturnStatusHistory.Repository history) {
+                         RefundLine.Repository refundLines, RefundResult.Repository refundResults, ReturnStatusHistory.Repository history,
+                         OrderLineSerial.Repository shippedUnits) {
         this.tenants = tenants;
         this.remote = remote;
         this.reservations = reservations;
@@ -73,6 +76,7 @@ public class ReturnQueries {
         this.receipts = receipts;
         this.receiptLines = receiptLines;
         this.serials = serials;
+        this.shippedUnits = shippedUnits;
         this.inspections = inspections;
         this.dispositions = dispositions;
         this.commands = commands;
@@ -248,6 +252,7 @@ public class ReturnQueries {
             m.put("lineNumber", l.getLineNumber());
             m.put("orderLineNumber", l.getOrderLineNumber());
             m.put("itemCode", l.getItemRef());
+            m.put("shippedSerialNumbers", shippedUnits.findByTenantIdAndOrderLineIdInOrderById(t, List.of(l.getOrderLineId())).stream().map(OrderLineSerial::getSerialNumber).toList());
             m.put("uomCode", l.getUom());
             m.put("requested", num(l.getRequestedQty()));
             m.put("authorized", num(l.getAuthorizedQty()));

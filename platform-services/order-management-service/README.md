@@ -107,7 +107,7 @@ event (`inbox_event`), matching by fulfillment number and allocation key:
 | Event | Effect here |
 |---|---|
 | OutboundAccepted | hand-off ACCEPTED, with the outbound order's id; `FulfillmentAccepted` |
-| OutboundPicked | the reservation takes inventory's totals (issued); a PICKED fulfillment event; `FulfillmentPicked` |
+| OutboundPicked | the reservation takes inventory's totals (issued); a PICKED fulfillment event; the serial numbers of the units (`order_line_serial`, append-only, shown on the order); `FulfillmentPicked` |
 | OutboundShorted (SHORT_PICK, CANCELLED, NOT_RESERVED) | the fulfillment line shrinks by the quantity (CANCELLED at zero), the reservation takes inventory's totals (released), a **backorder** opens for the order line; `FulfillmentShorted` |
 | OutboundShipped | fulfillment and order lines count it shipped; the fulfillment order SHIPPED / PARTIALLY_SHIPPED; `FulfillmentShipped` |
 
@@ -121,7 +121,7 @@ A return (`RMA-<date>-<code>`) brings back goods that shipped on **one order**. 
 |---|---|---|
 | request | customer service, order manager | within the policy: AUTHORIZED at once. Too late, above the value limit (all returns of the order count together) or another currency: REQUESTED |
 | decide | order manager, **not the requester** | AUTHORIZED or REJECTED |
-| arrival | dock (associate, supervisor, warehouse manager) | inventory books the goods in status RETURNED: nobody can sell them. The form shows the lots that left |
+| arrival | dock (associate, supervisor, warehouse manager) | inventory books the goods in status RETURNED: nobody can sell them. The form shows the lots and serial numbers that left. A unit with a serial number must be one that left on this order line (`SERIAL_NOT_SHIPPED`) and comes back once (`SERIAL_ALREADY_RETURNED`) |
 | grade | quality inspector, supervisor, warehouse manager | A or B may go back on sale (RESTOCK); also REPAIR (DAMAGED), RETURN_TO_VENDOR (QUARANTINE), SCRAP (off hand; **not by who received them**) |
 | refund | order manager, finance analyst, **not the requester** | worked out when everything of an arrival is graded; paid in full, paid less with a reason, or rejected |
 | close | nobody | by itself, when nothing is left to do. `finish` ends a return of which no more will come |
@@ -190,8 +190,8 @@ Picking and shipping are warehouse-outbound's permissions (PICK, SHIP there).
 - **Credit is customer-master's word**: no credit exposure is computed here.
 - **Refunds are paid by a simulated provider** (`SimulatedPaymentProvider`, references `SIM-...`): no money moves. A real one
   implements `PaymentProvider`.
-- **Returned lots and serial numbers are taken from the label**, not compared with what left. The form shows the lots that left;
-  serial numbers are not recorded when goods are picked. Inventory refuses a serial number that is in stock already.
+- **A returned lot is taken from the label**, not compared with what left; the form shows the lots that left. Serial numbers are compared,
+  except for goods that shipped before serial numbers were recorded (V4, 2027-01-01): of those nobody knows which units left.
 - **Not built for returns**: labels, returns in a store, exchanges, repair orders, shipping goods back to the vendor, liquidation,
   fraud scoring. Their tables in `scm_returns_db` exist for later.
 
@@ -218,7 +218,7 @@ outbox/       OutboxRelay (domain event + audit envelope), AuditEnvelopes
 api/          OrderController, MasterDataController (setup), FunctionsController, PlatformController
 ui/           OrderSetupUiController (overview, setup, approvals, tenants), OrderUiController (orders to shipment)
 db/migration  V1 schema (= database/scm_order_management_db.sql), V2 template sales channels, V3 append-only history (status history, revisions,
-              reservation and fulfillment events)
+              reservation and fulfillment events), V4 serial numbers that left
 db/returns    scm_returns_db: V1 schema (= database/scm_returns_db.sql), V2 template policies, V3 append-only history, V4 customer terms
 db/seed-dev   ACME and GLOBEX registered, with the template channels (WEB ships from DC-CHI for ACME)
 ```

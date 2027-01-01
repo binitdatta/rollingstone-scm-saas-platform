@@ -60,13 +60,19 @@ public final class OutboundRequests {
     /**
      * Picked {@code quantity} of a pick line into the container scanned (a tote barcode: the first scan opens it for this
      * pick run). lotCode / lpn, when given, must match what the pick line says (the scan of the lot or pallet label).
+     * serialNumbers: one per unit when the pick line says serialRequired, none otherwise.
      */
     public record ConfirmBody(
             @NotNull Long pickLineId,
             @NotNull @DecimalMin(value = "0.000001") @Digits(integer = 14, fraction = 6) BigDecimal quantity,
             @NotBlank @Pattern(regexp = EXTERNAL, message = EXTERNAL_MESSAGE) String containerBarcode,
             @Pattern(regexp = EXTERNAL, message = EXTERNAL_MESSAGE) String lotCode,
-            @Pattern(regexp = EXTERNAL, message = EXTERNAL_MESSAGE) String lpn) {
+            @Pattern(regexp = EXTERNAL, message = EXTERNAL_MESSAGE) String lpn,
+            @Size(max = 1000) List<@NotBlank @Size(max = 200) String> serialNumbers) {
+    }
+
+    /** The units really in the tote, for a pick inventory refused. One serial number per unit. */
+    public record SerialsBody(@NotNull @Size(min = 1, max = 1000) List<@NotBlank @Size(max = 200) String> serialNumbers) {
     }
 
     /** Not there: {@code quantity} (empty = everything still open on the line) of a pick line is short, and why. */

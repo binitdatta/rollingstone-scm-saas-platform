@@ -110,6 +110,7 @@
                 <tr th:each="l : ${o['lines']}">
                     <td class="tc-num" th:text="${l['lineNumber']}">1</td>
                     <td><span class="fw-semibold" th:text="${l['itemCode']}">ITEM</span>
+                        <div class="small text-secondary text-break" th:if="${!#lists.isEmpty(l['serialNumbers'])}" th:text="|serial ${#strings.listJoin(l['serialNumbers'], ', ')}|">serial</div>
                         <div class="small text-secondary" th:if="${l['uomCode'] != l['baseUomCode']}" th:text="|1 ${l['uomCode']} = ${l['baseUnitsPerUom']} ${l['baseUomCode']}|">1 CS24 = 24 EA</div></td>
                     <td class="tc-num text-end" th:text="|${l['quantity']} ${l['uomCode']}|">2 CS24</td>
                     <td class="tc-num text-end" th:text="${l['unitPrice']}">0</td>

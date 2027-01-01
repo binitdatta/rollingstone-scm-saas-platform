@@ -110,6 +110,7 @@ refused("another tenant reads the return", http("GET", f"{OM}/returns/{RA}", T.g
 refused("customer service receives goods", receive(RA, [(2, 1, QA)], T.agent), 403, "RETURN_RECEIVE_ROLE_REQUIRED")
 refused("a lot item without its lot", receive(RA, [(1, 4, QA)]), 422, "LOT_REQUIRED")
 refused("a serial item without its serial number", receive(RA, [(3, 1, QA)]), 422, "SERIALS_REQUIRED")
+refused("a serial number that did not leave on this order", receive(RA, [(3, 1, QA, {"serialNumbers": ["PB-NOPE"]})]), 422, "SERIAL_NOT_SHIPPED")
 refused("a lot for an item without lots", receive(RA, [(2, 2, QA, {"lotCode": "X"})]), 422, "ITEM_NOT_LOT_CONTROLLED")
 refused("more than authorized arrives", receive(RA, [(2, 3, QA)]), 422, "MORE_THAN_AUTHORIZED")
 before = {(i, st): stock(i, st) for i in (COLA, CLOTH, BANK) for st in ("RETURNED", "AVAILABLE")}

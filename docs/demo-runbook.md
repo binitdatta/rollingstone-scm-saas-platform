@@ -311,6 +311,20 @@ The steps, click by click, are section I of `demo-runbook-steps.md`. Payments ar
 
 ---
 
+## 9. Goods with serial numbers
+
+**The story.** A customer orders a power bank. Every unit has its own serial number, and the system knows which one went to whom:
+
+| Where | What happens | What to point out |
+|---|---|---|
+| Warehouse outbound <http://localhost:7115> | the picker scans the serial number | a wrong unit is refused while the picker still holds it |
+| Order management <http://localhost:7114> | the order shows the unit that left | a recall or a complaint can name the customer |
+| Order management, **Returns** | another unit comes back than the one sold | it is refused: no refund for goods we did not sell on this order |
+
+The steps, click by click, are section J of `demo-runbook-steps.md`.
+
+---
+
 ## If something looks wrong
 
 | You see | Do this |

@@ -24,8 +24,8 @@ class ReleasePlanTest {
     @Test
     void oneStopPerLocationInLocationOrderAndOneLinePerBalance() {
         OutboundLine l = line(10, 1, "K1", "48", "24");
-        AllocationInfo a = alloc("K1", new Reserved(7, "WH-CHI-PICK-A-A02-01-A", "L2", null, d("20")),
-                new Reserved(5, "WH-CHI-PICK-A-A01-01-A", "L1", "LPN-1", d("28")));
+        AllocationInfo a = alloc("K1", new Reserved(7, "WH-CHI-PICK-A-A02-01-A", "L2", null, d("20"), false),
+                new Reserved(5, "WH-CHI-PICK-A-A01-01-A", "L1", "LPN-1", d("28"), false));
         OutboundService.Plan p = OutboundService.plan(List.of(l), Map.of("K1", a));
         assertThat(p.stops().keySet()).containsExactly("WH-CHI-PICK-A-A01-01-A", "WH-CHI-PICK-A-A02-01-A");
         assertThat(p.stops().get("WH-CHI-PICK-A-A01-01-A").get(0).qty()).isEqualByComparingTo("28");
@@ -37,7 +37,7 @@ class ReleasePlanTest {
     @Test
     void whatInventoryNoLongerHoldsIsNotPlanned() {
         OutboundLine l = line(10, 1, "K1", "48", "24");
-        OutboundService.Plan p = OutboundService.plan(List.of(l), Map.of("K1", alloc("K1", new Reserved(5, "A", null, null, d("30")))));
+        OutboundService.Plan p = OutboundService.plan(List.of(l), Map.of("K1", alloc("K1", new Reserved(5, "A", null, null, d("30"), false))));
         assertThat(p.toPick().get(10L)).isEqualByComparingTo("30"); // 18 become NOT_RESERVED short
         OutboundService.Plan none = OutboundService.plan(List.of(l), Map.of("K1", alloc("K1")));
         assertThat(none.stops()).isEmpty();
@@ -49,7 +49,7 @@ class ReleasePlanTest {
         OutboundLine first = line(10, 1, "K", "10", "1");
         OutboundLine second = line(11, 2, "K", "10", "1");
         first.setPickedQty(d("4")); // 6 still open
-        OutboundService.Plan p = OutboundService.plan(List.of(second, first), Map.of("K", alloc("K", new Reserved(5, "A", null, null, d("12")))));
+        OutboundService.Plan p = OutboundService.plan(List.of(second, first), Map.of("K", alloc("K", new Reserved(5, "A", null, null, d("12"), false))));
         assertThat(p.toPick().get(10L)).isEqualByComparingTo("6");
         assertThat(p.toPick().get(11L)).isEqualByComparingTo("6");
         assertThat(p.stops().get("A")).hasSize(2);
@@ -60,9 +60,9 @@ class ReleasePlanTest {
         // seen in the API run: line 1 holds 24 EA on balance 3, line 2 holds 3 EA on balance 3 and 3 EA on balance 4
         OutboundLine first = line(10, 1, "K1", "24", "24");
         OutboundLine second = line(11, 2, "K2", "6", "1");
-        AllocationInfo a1 = alloc("K1", new Reserved(3, "WH-CHI-RES-A-R01-01-1", "L-COLA", "LPN-1", d("24")));
-        AllocationInfo a2 = alloc("K2", new Reserved(3, "WH-CHI-RES-A-R01-01-1", "L-COLA", "LPN-1", d("3")),
-                new Reserved(4, "WH-CHI-PICK-A-A01-01-A", "L-COLA", null, d("3")));
+        AllocationInfo a1 = alloc("K1", new Reserved(3, "WH-CHI-RES-A-R01-01-1", "L-COLA", "LPN-1", d("24"), false));
+        AllocationInfo a2 = alloc("K2", new Reserved(3, "WH-CHI-RES-A-R01-01-1", "L-COLA", "LPN-1", d("3"), false),
+                new Reserved(4, "WH-CHI-PICK-A-A01-01-A", "L-COLA", null, d("3"), false));
         OutboundService.Plan p = OutboundService.plan(List.of(first, second), Map.of("K1", a1, "K2", a2));
         assertThat(p.toPick().get(10L)).isEqualByComparingTo("24");
         assertThat(p.toPick().get(11L)).isEqualByComparingTo("6"); // nothing NOT_RESERVED

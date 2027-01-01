@@ -180,6 +180,14 @@ public class OutboundController {
                 .eTag(ETags.of(((Number) v.get("version")).longValue())).body(v);
     }
 
+    @PostMapping("/pick-work/{workNumber}/picks/{pickId}/serials")
+    @Operation(summary = "Inventory refused a pick because of its serial numbers: say which units are in the tote; it is sent to inventory again (SUPERVISE)")
+    public ResponseEntity<Map<String, Object>> correctSerials(@PathVariable String workNumber, @PathVariable long pickId,
+                                                              @RequestBody com.rollingstone.scm.warehouseoutbound.engine.OutboundRequests.SerialsBody body,
+                                                              @RequestHeader(value = TENANT, required = false) String tenant) {
+        return withVersion(queries.workById(picking.correctSerials(tenant, workNumber, pickId, body)));
+    }
+
     @PostMapping("/pick-work/{workNumber}/short")
     @Operation(summary = "Report a pick line (part) short: NOT_FOUND, DAMAGED, QUALITY, WRONG_ITEM, OTHER; inventory releases it, order management backorders it (PICK)")
     public ResponseEntity<Map<String, Object>> shortPick(@PathVariable String workNumber, @Valid @RequestBody ShortBody body,

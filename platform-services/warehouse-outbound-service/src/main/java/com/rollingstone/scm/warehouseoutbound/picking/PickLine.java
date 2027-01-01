@@ -63,6 +63,9 @@ public class PickLine extends GovernedEntity {
     @Column(name = "lpn", updatable = false, length = 64)
     private String lpn;
 
+    @Column(name = "serial_required", nullable = false, columnDefinition = "tinyint unsigned")
+    private boolean serialRequired;
+
     @Column(name = "uom", nullable = false, updatable = false, length = 64)
     private String uom;
 
@@ -111,6 +114,8 @@ public class PickLine extends GovernedEntity {
     public String getLocationRef() { return locationRef; }
     public String getLotCode() { return lotCode; }
     public String getLpn() { return lpn; }
+    public boolean isSerialRequired() { return serialRequired; }
+    public void setSerialRequired(boolean serialRequired) { this.serialRequired = serialRequired; }
     public String getUom() { return uom; }
     public BigDecimal getExpectedQty() { return expectedQty; }
     public BigDecimal getPickedQty() { return pickedQty; }

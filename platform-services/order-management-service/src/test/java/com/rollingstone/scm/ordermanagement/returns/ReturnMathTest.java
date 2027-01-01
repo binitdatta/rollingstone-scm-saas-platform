@@ -88,4 +88,14 @@ class ReturnMathTest {
         ReturnService.judge(p, p.getReturnDays(), currency, d(value), shipped, now, codes, new ArrayList<>());
         return codes;
     }
+
+    @Test
+    void onlyUnitsThatLeftOnTheOrderComeBack() {
+        List<String> left = List.of("PB-1001", "PB-1002");
+        org.assertj.core.api.Assertions.assertThat(ReturnService.match(List.of("pb-1002"), left, true, "PB")).containsExactly("PB-1002");
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> ReturnService.match(List.of("PB-7"), left, true, "PB")).hasMessageContaining("did not leave on this order");
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> ReturnService.match(List.of("PB-1001", "pb-1001"), left, true, "PB")).hasMessageContaining("twice");
+        // left before serial numbers were recorded: nothing to compare with
+        org.assertj.core.api.Assertions.assertThat(ReturnService.match(List.of("PB-7"), List.of(), false, "PB")).containsExactly("PB-7");
+    }
 }

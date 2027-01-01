@@ -51,7 +51,8 @@
                         <tbody>
                         <tr th:each="p : ${w['pickLines']}">
                             <td class="tc-num" th:text="${p['id']}">1</td>
-                            <td><span class="fw-semibold" th:text="${p['itemCode']}">ITEM</span> <span class="small text-secondary" th:text="|order line ${p['orderLineNumber']}|">l</span></td>
+                            <td><span class="fw-semibold" th:text="${p['itemCode']}">ITEM</span> <span class="small text-secondary" th:text="|order line ${p['orderLineNumber']}|">l</span>
+                                <div class="small text-secondary" th:if="${p['serialRequired']}"><i class="bi bi-upc-scan me-1"></i>scan the serial number of each unit</div></td>
                             <td class="small" th:text="|${p['lotCode'] ?: '-'} / ${p['lpn'] ?: '-'}|">-</td>
                             <td class="tc-num text-end" th:text="|${p['expected']} ${p['uom']}|">12 EA</td>
                             <td class="tc-num text-end" th:text="${p['picked']}">0</td>
@@ -75,10 +76,10 @@
                         <input type="hidden" name="formKey" th:value="${formKey}">
                         <div class="col-sm-4"><label class="form-label small" for="pickLineId">Pick line</label>
                             <select class="form-select form-select-sm" id="pickLineId" name="pickLineId">
-                                <option th:each="p : ${w['pickLines'].?[#this['open'].signum() > 0]}" th:value="${p['id']}"
+                                <option th:each="p : ${w['pickLines'].?[#this['open'].signum() > 0]}" th:value="${p['id']}" th:selected="${p['id'] == typedLine}"
                                         th:text="|${p['id']}: ${p['itemCode']} (${p['open']} ${p['uom']} open)|">1</option></select></div>
                         <div class="col-sm-2"><label class="form-label small" for="quantity">Quantity</label>
-                            <input class="form-control form-control-sm" id="quantity" name="quantity" required inputmode="decimal"></div>
+                            <input class="form-control form-control-sm" id="quantity" name="quantity" required inputmode="decimal" th:value="${typedQuantity}"></div>
                         <div class="col-sm-3"><label class="form-label small" for="containerBarcode">Tote barcode</label>
                             <input class="form-control form-control-sm" id="containerBarcode" name="containerBarcode" required
                                    th:value="${#lists.isEmpty(w['openContainers']) ? '' : w['openContainers'][0]}" placeholder="TOTE-0001"></div>
@@ -88,6 +89,9 @@
                             <input class="form-control form-control-sm" id="lotCode" name="lotCode"></div>
                         <div class="col-sm-3"><label class="form-label small" for="lpn">LPN scanned (optional)</label>
                             <input class="form-control form-control-sm" id="lpn" name="lpn"></div>
+                        <div class="col-sm-6" th:if="${!#lists.isEmpty(w['pickLines'].?[#this['open'].signum() > 0 and #this['serialRequired']])}">
+                            <label class="form-label small" for="serialNumbers">Serial numbers, one per unit</label>
+                            <textarea class="form-control form-control-sm" id="serialNumbers" name="serialNumbers" rows="2" placeholder="scan one after the other" th:text="${typedSerials}"></textarea></div>
                     </form>
                 </div>
             </div>
@@ -126,7 +130,12 @@
                             <td class="small"><span th:replace="~{fragments/components :: ts(${c['at']})}"></span></td>
                             <td class="tc-num" th:text="${c['pickLineId']}">1</td><td>Picked</td>
                             <td class="tc-num text-end" th:text="${c['quantity']}">1</td>
-                            <td class="small" th:text="${c['container']}">T</td>
+                            <td class="small"><span th:text="${c['container']}">T</span>
+                                <div class="text-secondary text-break" th:if="${!#lists.isEmpty(c['serialNumbers'])}" th:text="|serial ${#strings.listJoin(c['serialNumbers'], ', ')}|">serial</div>
+                                <form th:if="${canSupervise and c['serialsRefused']}" method="post" class="mt-1" style="min-width: 13rem"
+                                      th:action="@{/ui/pick-work/{w}/picks/{p}/serials(w=${wn},p=${c['id']})}">
+                                    <textarea class="form-control form-control-sm" name="serialNumbers" rows="1" placeholder="serial numbers in the tote" aria-label="Serial numbers in the tote" required></textarea>
+                                    <button class="btn btn-sm btn-outline-primary text-nowrap mt-1" type="submit">Correct and send</button></form></td>
                             <td><span th:replace="~{fragments/components :: status(${c['status']})}"></span></td>
                         </tr>
                         <tr th:each="s : ${w['shortPicks']}">

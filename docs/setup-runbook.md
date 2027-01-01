@@ -364,7 +364,9 @@ python3 tools/api-testing/test-waves-together.py     # several people plan and r
 uv run --no-project --with websockets python tools/ui-testing/chrome-waves.py   # the wave pages by clicks in real Chrome
 tools/api-testing/run-returns.sh                     # customer returns: ships an order, then returns it
 python3 tools/api-testing/test-returns.py            # returns from the shipped order to the refund, and many at once
-python3 tools/api-testing/test-returns-failures.py   # the same with inventory and customer-master stopped for a moment
+python3 tools/api-testing/test-serial-numbers.py     # serial numbers from the pick to the return; pauses inventory for some seconds
+uv run --no-project --with websockets python tools/ui-testing/chrome-serial-numbers.py   # the same by clicks in real Chrome
+python3 tools/api-testing/test-returns-failures.py   # returns with inventory and customer-master stopped for a moment
 uv run --no-project --with websockets python tools/ui-testing/chrome-returns.py   # the return pages by clicks in real Chrome
 python3 tools/api-testing/test-load-and-failure.py   # many at once; stops inventory, orders and Kafka, so only when nobody works
 U="uv run --no-project --with websockets python tools/ui-testing"

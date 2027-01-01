@@ -15,33 +15,26 @@ TO = {"name": "Midwest Grocers DC", "line1": "2400 Channahon Rd", "city": "Jolie
 
 
 SERIAL_ITEM = "POWERBANK-10K"
+PICK_AT = "WH-CHI-PICK-A-A02-01-A"
 
 
-def name_serials(order, quantity):
-    """Picking does not ask for serial numbers yet, so inventory refuses to book out a serialised item until somebody names them there.
-    This does what an inventory supervisor does then. Returns the serial numbers that left."""
-    sup = token("scm-test-inventory-acme-supervisor")
-    a = must("reservation", http("GET", f"{INV}/allocations?item={SERIAL_ITEM}&size=100", sup))["content"]
-    key = next(x["allocationKey"] for x in a if x["demandRef"] == order and x["open"] > 0)
-    b = must("reservation", http("GET", f"{INV}/allocations/{key}", sup))["lines"][0]["balance"]["id"]
-    have = must("balance", http("GET", f"{INV}/stock-balances/{b}", sup))["serialNumbers"]
-    serials = sorted(x["serialNumber"] if isinstance(x, dict) else x for x in have)[:int(quantity)]
-    must("issue", http("POST", f"{INV}/allocations/{key}/issue", sup, {"quantity": quantity, "balanceId": b, "serialNumbers": serials}))
-    return serials
+def serials_at(balance, who=None):
+    """The serial numbers inventory has on a balance now."""
+    return must("balance", http("GET", f"{INV}/stock-balances/{balance}", who or token("scm-test-inventory-acme-viewer")))["serialNumbers"]
 
 
 def enough(item, quantity):
     """Tests scrap and damage a few each time. When fewer than `quantity` are left to sell at DC-CHI, an ordinary receipt brings 200 more."""
     sup = token("scm-test-inventory-acme-supervisor")
     rows = must("stock", http("GET", f"{INV}/stock-balances?facility=DC-CHI&owner=ACME-US&item={item}&status=AVAILABLE&size=100", sup))["content"]
-    if sum(b["available"] for b in rows if b["locationCode"] == "WH-CHI-PICK-A-A02-01-A") < quantity:
+    if sum(b["available"] for b in rows if b["locationCode"] == PICK_AT) < quantity:
         must("more " + item, http("POST", INV + "/receipts", sup, {"facilityCode": "DC-CHI", "ownerCode": "ACME-US", "itemCode": item,
-             "locationCode": "WH-CHI-PICK-A-A02-01-A", "quantity": 200, "reference": "test stock"}))
+             "locationCode": PICK_AT, "quantity": 200, "reference": "test stock"}))
 
 
-def ship(number, lines, channel="WEB", **money):
-    """lines: (item, quantity, price[, unit]). Returns {line number: [(lot, serial numbers)]} of what was picked."""
-    om, sup, assoc = token("scm-test-om-acme-orders"), token("scm-test-wo-acme-supervisor"), token("scm-test-wo-acme-associate")
+def to_picking(number, lines, channel="WEB", **money):
+    """An order, placed, reserved, and released to the pickers at DC-CHI. Returns (outbound number, [(work number, pick line)])."""
+    om, sup = token("scm-test-om-acme-orders"), token("scm-test-wo-acme-supervisor")
     for l in lines:
         if l[0] == "CLOTH-MICROFIBER-3PK":
             enough(l[0], 150)
@@ -51,17 +44,28 @@ def ship(number, lines, channel="WEB", **money):
         "lines": [{"lineNumber": i, "itemCode": l[0], "quantity": l[1], "uomCode": l[3] if len(l) > 3 else "EA", "unitPrice": l[2]} for i, l in enumerate(lines, 1)]}))
     must("place", http("POST", f"{OM}/orders/{number}/place", om))
     wait(number + " has its stock", lambda: must("order", http("GET", f"{OM}/orders/{number}", om))["status"] == "ALLOCATED")
-    f = must("release", http("POST", f"{OM}/orders/{number}/release", om, {}))
+    must("release", http("POST", f"{OM}/orders/{number}/release", om, {}))
     ob = wait(number + " at the warehouse", lambda: next((o for o in must("outbound", http("GET", f"{WO}/outbound-orders?q={number}", sup))["content"] if o["orderNumber"] == number), None))["outboundNumber"]
     must("release to picking", http("POST", f"{WO}/outbound-orders/{ob}/release", sup, {}))
-    box, picked = "T" + number.replace("-", "")[-18:], {}
-    for run in must("picks", http("GET", f"{WO}/outbound-orders/{ob}", assoc))["pickRuns"]:
-        for w in run["work"]:
-            url = f"{WO}/pick-work/{w['workNumber']}"
-            for p in must("work", http("GET", url, assoc))["pickLines"]:
-                body = {"pickLineId": p["id"], "quantity": p["open"], "containerBarcode": box}
-                must("pick", http("POST", url + "/confirm", assoc, body))
-                picked.setdefault(p["itemCode"], []).append((p.get("lotCode"), name_serials(number, p["open"]) if p["itemCode"] == SERIAL_ITEM else []))
+    work = [w["workNumber"] for run in must("picks", http("GET", f"{WO}/outbound-orders/{ob}", sup))["pickRuns"] for w in run["work"]]
+    return ob, [(w, p) for w in work for p in must("work", http("GET", f"{WO}/pick-work/{w}", sup))["pickLines"]]
+
+
+def pick(work, line, box, who=None, serials=None, quantity=None, key=None):
+    """One pick, as the picker's scanner sends it. Returns (HTTP status, answer)."""
+    body = {"pickLineId": line["id"], "quantity": line["open"] if quantity is None else quantity, "containerBarcode": box}
+    if serials is not None:
+        body["serialNumbers"] = serials
+    return http("POST", f"{WO}/pick-work/{work}/confirm", who or token("scm-test-wo-acme-associate"), body, key=key)
+
+
+def box_of(number):
+    return "T" + number.replace("-", "")[-18:]
+
+
+def leave(number, ob):
+    """Everything is picked into the box of this order: staged, labelled, on the manifest, collected by the carrier."""
+    om, assoc, box = token("scm-test-om-acme-orders"), token("scm-test-wo-acme-associate"), box_of(number)
     wait(number + " picks booked", lambda: must("outbound", http("GET", f"{WO}/outbound-orders/{ob}", assoc))["status"] == "PICKED")
     must("hand off", http("POST", f"{WO}/containers/{box}/handoff", assoc, {}))
     sa, ss = token("scm-test-ship-acme-associate"), token("scm-test-ship-acme-supervisor")
@@ -75,17 +79,28 @@ def ship(number, lines, channel="WEB", **money):
     if a[0] not in (200, 409):  # 409: another order of the same test closed the shared manifest
         must("close the manifest", a)
     wait(number + " is shipped", lambda: must("order", http("GET", f"{OM}/orders/{number}", om))["status"] == "SHIPPED")
+
+
+def ship(number, lines, channel="WEB", **money):
+    """lines: (item, quantity, price[, unit]). Returns {item: [(lot, serial numbers)]} of what was picked."""
+    ob, work = to_picking(number, lines, channel, **money)
+    picked = {}
+    for w, p in work:
+        units = sorted(serials_at(p["balanceId"]))[:int(p["open"])] if p["serialRequired"] else None
+        must("pick", pick(w, p, box_of(number), serials=units))
+        picked.setdefault(p["itemCode"], []).append((p.get("lotCode"), units or []))
+    leave(number, ob)
     return picked
 
 
-def put_away(item, location="WH-CHI-QA-QA-01", to="WH-CHI-PICK-A-A02-01-A"):
+def put_away(item, location="WH-CHI-QA-QA-01", to=PICK_AT):
     """Goods graded fit for sale stand in the returns area until the warehouse moves them to a pick location; only then are they promised to orders."""
     sup = token("scm-test-inventory-acme-supervisor")
     for b in must("stock", http("GET", f"{INV}/stock-balances?facility=DC-CHI&owner=ACME-US&item={item}&status=AVAILABLE&size=100", sup))["content"]:
         if b["locationCode"] == location and b["available"] > 0:
             body = {"balanceId": b["id"], "toLocationCode": to, "quantity": b["available"], "confirm": True}
             if item == SERIAL_ITEM:
-                body["serialNumbers"] = [x["serialNumber"] if isinstance(x, dict) else x for x in must("balance", http("GET", f"{INV}/stock-balances/{b['id']}", sup))["serialNumbers"]]
+                body["serialNumbers"] = serials_at(b["id"], sup)
             must("put away " + item, http("POST", INV + "/movements", sup, body))
 
 
