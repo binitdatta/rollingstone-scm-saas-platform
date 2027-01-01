@@ -16,13 +16,17 @@ import com.rollingstone.scm.inventory.common.security.Actor;
 import com.rollingstone.scm.inventory.common.security.Permission;
 import com.rollingstone.scm.inventory.engine.StockRequests.HoldReleaseRequest;
 import com.rollingstone.scm.inventory.engine.StockRequests.HoldRequest;
+import com.rollingstone.scm.inventory.engine.StockRequests.ScrapReturnedRequest;
 import com.rollingstone.scm.inventory.engine.StockRequests.StatusChangeRequest;
 import com.rollingstone.scm.inventory.model.GovernedEntity;
 import com.rollingstone.scm.inventory.model.StockStatus;
 import com.rollingstone.scm.inventory.stock.HoldRelease;
 import com.rollingstone.scm.inventory.stock.InventoryCommand;
 import com.rollingstone.scm.inventory.stock.InventoryHold;
+import com.rollingstone.scm.inventory.model.InventoryLot;
 import com.rollingstone.scm.inventory.stock.InventoryTransaction;
+import com.rollingstone.scm.inventory.stock.RecallCase;
+import com.rollingstone.scm.inventory.stock.SerialStock;
 import com.rollingstone.scm.inventory.stock.StockBalance;
 
 /**
@@ -30,9 +34,16 @@ import com.rollingstone.scm.inventory.stock.StockBalance;
  * it back. Quality and recall holds are released by a second person - not the one who placed them. Recall holds are
  * placed and lifted only through a recall. A status change re-grades free stock into another status (a new balance
  * with the same identity and the new status).
+ *
+ * <p>Customer returns arrive in status {@value #RETURNED}. order-management-service grades them over the trusted path:
+ * into another status, or off hand when they are scrapped. It may touch no other stock, and returned goods become
+ * sellable again only when their lot has not expired and is not recalled.</p>
  */
 @Service
 public class QualityService {
+
+    /** Stock status of goods a customer sent back, until somebody has graded them. */
+    public static final String RETURNED = "RETURNED";
 
     private final CommandRunner runner;
     private final StockLedger ledger;
@@ -44,10 +55,16 @@ public class QualityService {
     private final HoldRelease.Repository releases;
     private final StockBalance.Repository balances;
     private final ChangeRecorder recorder;
+    private final InventoryLot.Repository lots;
+    private final RecallCase.Repository recalls;
+    private final UnitTracker unitTracker;
 
     public QualityService(CommandRunner runner, StockLedger ledger, StockViews views, InventoryRefs refs, SerialRules serials, Numbers numbers,
                           InventoryHold.Repository holds, HoldRelease.Repository releases, StockBalance.Repository balances,
-                          ChangeRecorder recorder) {
+                          ChangeRecorder recorder, InventoryLot.Repository lots, RecallCase.Repository recalls, UnitTracker unitTracker) {
+        this.lots = lots;
+        this.recalls = recalls;
+        this.unitTracker = unitTracker;
         this.runner = runner;
         this.ledger = ledger;
         this.views = views;
@@ -153,6 +170,11 @@ public class QualityService {
             if (peek.getStatusId().equals(to.getId())) {
                 throw new ApiException.BusinessRule("SAME_STATUS", "toStatusCode: the stock is already " + to.getStatusCode());
             }
+            boolean returned = RETURNED.equals(views.names().status(peek.getStatusId()));
+            requireReturnedForTrustedService(ctx, returned, peek);
+            if (returned && to.isAllocatable()) {
+                requireSellable(t, peek);
+            }
             Long dstId = ledger.balanceId(t, MovementService.key(peek).withStatus(to.getId()), peek.getBaseUom());
             Map<Long, StockBalance> locked = new LinkedHashMap<>();
             ledger.lock(t, List.of(peek.getId(), dstId)).forEach(b -> locked.put(b.getId(), b));
@@ -172,6 +194,65 @@ public class QualityService {
                     views.posting(p, Map.of("fromStatus", from, "toStatus", to.getStatusCode())));
             return tx.getId();
         });
+    }
+
+    /**
+     * Returned goods that cannot be used any more leave the stock. Only order-management-service calls this, for a
+     * disposition a person made there; people correct on hand with an adjustment, which a second person approves.
+     * Returns the ADJUST transaction's id.
+     */
+    public CommandRunner.Result scrapReturned(String tenant, ScrapReturnedRequest r, String idempotencyKey, String source) {
+        return runner.run(tenant, Permission.HOLD, "scrap-returned", idempotencyKey, source, r.reference(), r, ctx -> {
+            if (!ctx.actor().isIntegration()) {
+                throw new ApiException.Forbidden("RETURNS_ONLY", "Returned goods are scrapped by grading them on their return in order management");
+            }
+            String t = ctx.tenantId();
+            StockBalance peek = balances.findByTenantIdAndId(t, r.balanceId()).orElseThrow(() -> new ApiException.NotFound("Stock balance", r.balanceId()));
+            requireReturnedForTrustedService(ctx, RETURNED.equals(views.names().status(peek.getStatusId())), peek);
+            StockBalance b = ledger.lock(t, peek.getId());
+            MovementService.requireFree(b, r.quantity());
+            InventoryCommand command = ctx.command("ADJUST");
+            StockLedger.Posting p = ledger.post(command, InventoryTransaction.Type.ADJUST, "RETURN_SCRAPPED", null,
+                    List.of(StockLedger.Line.onHand(b, r.quantity().negate())));
+            serials.transfer(b, null, r.quantity(), r.serialNumbers(), SerialStock.ADJUSTED_OUT, ctx.who(), ctx.now());
+            unitTracker.refresh(t, b.getHuId(), ctx.who(), ctx.now());
+            InventoryTransaction tx = p.transaction();
+            Map<String, Object> context = new LinkedHashMap<>();
+            context.put("reference", r.reference());
+            recorder.recordStock(t, "INVENTORY_TRANSACTION", tx.getId(), tx.getTransactionNumber(), "InventoryTransaction", 0, tx.type().event(),
+                    BusinessAudit.Operation.CREATE, "scrap-returned", "POSTED", Map.of("scrapped", StockViews.q(r.quantity())), null,
+                    views.posting(p, context));
+            return tx.getId();
+        });
+    }
+
+    private static void requireReturnedForTrustedService(CommandRunner.Ctx ctx, boolean returned, StockBalance b) {
+        if (ctx.actor().isIntegration() && !returned) {
+            throw new ApiException.Forbidden("INTEGRATION_NOT_ALLOWED", "A trusted service may grade " + RETURNED + " stock only; balance #" + b.getId()
+                    + " is in another status");
+        }
+    }
+
+    /** Returned goods go back on sale only when a customer may still get them: lot not expired, no open recall. */
+    private void requireSellable(String t, StockBalance b) {
+        InventoryLot lot = b.getLotId() == null ? null : lots.findById(b.getLotId()).orElseThrow();
+        if (lot != null && lot.getExpiresOn() != null && lot.getExpiresOn().isBefore(java.time.LocalDate.now(java.time.ZoneOffset.UTC))) {
+            throw new ApiException.BusinessRule("LOT_EXPIRED", "Lot " + lot.getLotCode() + " expired on " + lot.getExpiresOn()
+                    + ": it cannot go back on sale");
+        }
+        for (RecallCase rc : recalls.findByTenantIdAndOwnerIdAndItemRefAndStatus(t, b.getOwnerId(), b.getItemRef(), RecallCase.Status.OPEN)) {
+            if (rc.getLotId() == null || rc.getLotId().equals(b.getLotId())) {
+                throw new ApiException.BusinessRule("RECALLED_STOCK", "Recall " + rc.getRecallNumber() + " is open for " + b.getItemRef()
+                        + ": it cannot go back on sale");
+            }
+        }
+        // a closed recall took out what was in stock then; what customers send back later is just as bad (LIFTED was a false alarm)
+        for (RecallCase rc : recalls.findByTenantIdAndOwnerIdAndItemRefAndStatus(t, b.getOwnerId(), b.getItemRef(), RecallCase.Status.CLOSED)) {
+            if (lot != null && (rc.getLotId() == null ? lot.getCreatedAt().isBefore(rc.getCreatedAt()) : rc.getLotId().equals(lot.getId()))) {
+                throw new ApiException.BusinessRule("RECALLED_STOCK", "Lot " + lot.getLotCode() + " was recalled (" + rc.getRecallNumber()
+                        + "): it cannot go back on sale");
+            }
+        }
     }
 
     private InventoryHold hold(String tenantId, String number) {

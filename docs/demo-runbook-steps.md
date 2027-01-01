@@ -267,3 +267,31 @@ If a case says that Riley got the most tasks you allow: AI workers as `acme.ai.g
 
 ### Warehouse outbound: http://localhost:7115
 172. **Outbound** → **Waves** → open the wave at the top. It shows its orders and how far the pickers are.
+
+## I. A customer sends goods back
+
+Do section A first: its order `UID-<n>` comes back here.
+
+### Order management: http://localhost:7114
+173. Switch user to `acme.agent`.
+174. **Orders** → **Customer orders** → open `UID-<n>` → click **Return goods**.
+175. Line 1: quantity `2`, reason `Damaged (our fault)`. Line 2: quantity `3`, reason `No longer needed`.
+176. Click **Request return**. It says **AUTHORIZED**: the return policy allows it, nobody has to be asked.
+177. Switch user to `acme.associate`.
+178. **Returns** → **On their way** → open the return at the top.
+179. For both lines: **Put down at** `WH-CHI-QA-QA-01`, **Lot** as shown below the field after `shipped:`.
+180. Click **Record arrival**. It says **RECEIVED**.
+
+### Inventory: http://localhost:7111
+181. Sign in as `acme.associate`.
+182. Open http://localhost:7111/ui/stock?facility=DC-CHI&item=COLA-ZERO-330-CAN&status=RETURNED
+183. The 5 cans are in stock with status **RETURNED**. Nobody can sell them.
+
+### Order management: http://localhost:7114
+184. Switch user to `acme.quality`.
+185. **Returns** → **To grade** → open the return at the top.
+186. First arrival: grade `D - unusable`, what happens `SCRAP`, scrap how `RECYCLE` → click **Save grade**.
+187. Second arrival: grade `A - as new`, what happens `RESTOCK` → click **Save grade**. The refund appears and says **PROPOSED**.
+188. Switch user to `acme.orders`.
+189. **Returns** → **Refunds to decide** → open the return at the top. Read how the refund is made up.
+190. Click **Pay refund**. It says **PAID**, and the return says **CLOSED**.

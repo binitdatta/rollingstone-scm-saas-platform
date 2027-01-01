@@ -176,6 +176,22 @@ public class CustomerFunctions {
         return readiness(customers.findById(a.getCustomerId()).orElseThrow(), a, shipTo);
     }
 
+    /** The return terms agreed with this account that are in force today; policyCode null when nothing is agreed. */
+    public Map<String, Object> returnTerms(String tenant, String accountNumber) {
+        String t = tenants.read(tenant).tenantId();
+        CustomerAccount a = account(t, accountNumber);
+        LocalDate today = LocalDate.now(clock);
+        CustomerReturnPolicy p = returnPolicies.findByTenantIdAndAccountId(t, a.getId()).stream()
+                .filter(x -> x.isActive() && Rules.covers(x.getValidFrom(), x.getValidTo(), today)).findFirst().orElse(null);
+        Map<String, Object> v = new LinkedHashMap<>();
+        v.put("accountNumber", a.getAccountNumber());
+        v.put("policyCode", p == null ? null : p.getPolicyCode());
+        v.put("returnDays", p == null ? null : p.getReturnDays());
+        v.put("authorizationRequired", p == null ? null : p.isAuthorizationRequired());
+        v.put("validTo", p == null ? null : p.getValidTo());
+        return v;
+    }
+
     private Map<String, Object> readiness(Customer c, CustomerAccount a, String shipTo) {
         String t = c.getTenantId();
         LocalDate today = LocalDate.now(clock);

@@ -37,6 +37,29 @@
                 <div class="scm-count tc-num mt-1" th:text="${orders['fulfillmentOrders']['RELEASED'] + orders['fulfillmentOrders']['PARTIALLY_SHIPPED']}">0</div>
                 <div class="small text-secondary">fulfillment orders open</div></a></div>
         </div>
+        <h2 class="h6 text-uppercase text-secondary fw-bold mb-2 mt-3">Returns</h2>
+        <div class="row g-2 mb-2">
+            <div class="col-6 col-md-4 col-xl-2"><a class="scm-type-tile" th:href="@{/ui/returns(work='APPROVE')}">
+                <div class="small fw-semibold"><i class="bi bi-question-circle me-1"></i>To decide</div>
+                <div class="scm-count tc-num mt-1" th:text="${returns['REQUESTED']}">0</div>
+                <div class="small text-secondary">outside the policy</div></a></div>
+            <div class="col-6 col-md-4 col-xl-2"><a class="scm-type-tile" th:href="@{/ui/returns(work='RECEIVE')}">
+                <div class="small fw-semibold"><i class="bi bi-truck me-1"></i>On their way</div>
+                <div class="scm-count tc-num mt-1" th:text="${returns['AUTHORIZED'] + returns['RECEIVING']}">0</div>
+                <div class="small text-secondary">not all arrived yet</div></a></div>
+            <div class="col-6 col-md-4 col-xl-2"><a class="scm-type-tile" th:href="@{/ui/returns(work='GRADE')}">
+                <div class="small fw-semibold"><i class="bi bi-search me-1"></i>To grade</div>
+                <div class="scm-count tc-num mt-1" th:text="${returns['toGrade']}">0</div>
+                <div class="small text-secondary">not sellable until then</div></a></div>
+            <div class="col-6 col-md-4 col-xl-2"><a class="scm-type-tile" th:href="@{/ui/returns(work='REFUND')}">
+                <div class="small fw-semibold"><i class="bi bi-cash-coin me-1"></i>Refunds</div>
+                <div class="scm-count tc-num mt-1" th:text="${returns['refundsToDecide']}">0</div>
+                <div class="small text-secondary">wait for a decision</div></a></div>
+            <div class="col-6 col-md-4 col-xl-2"><a class="scm-type-tile" th:href="@{/ui/returns(work='FAILED')}">
+                <div class="small fw-semibold"><i class="bi bi-exclamation-octagon me-1"></i>Refused</div>
+                <div class="scm-count tc-num mt-1" th:text="${returns['failed']}">0</div>
+                <div class="small text-secondary">by inventory</div></a></div>
+        </div>
         <h2 class="h6 text-uppercase text-secondary fw-bold mb-2 mt-3">Orders</h2>
         <div class="row g-2">
             <div class="col-6 col-md-3 col-xl-2" th:each="e : ${orders['orders']}">

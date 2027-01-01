@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org" xmlns:layout="http://www.ultraq.net.nz/thymeleaf/layout"
+      layout:decorate="~{layout/main}">
+<head><title>Returns</title></head>
+<body>
+<header layout:fragment="band" th:replace="~{fragments/components :: band('Returns', 'bi-arrow-return-left', 'Goods customers send back: who has to decide, what is on its way, what waits for grading or for its refund.')}"></header>
+<div layout:fragment="content">
+    <div th:replace="~{fragments/components :: scope}"></div>
+    <div class="d-flex flex-wrap gap-2 mb-3 align-items-center">
+        <a class="btn btn-sm" th:each="w : ${ {'' , 'APPROVE', 'RECEIVE', 'GRADE', 'REFUND', 'FAILED'} }"
+           th:classappend="${(work ?: '') == w} ? 'btn-primary' : 'btn-outline-primary'" th:href="@{/ui/returns(work=${w})}"
+           th:text="${w == '' ? 'All returns' : w == 'APPROVE' ? 'To decide' : w == 'RECEIVE' ? 'On their way' : w == 'GRADE' ? 'To grade' : w == 'REFUND' ? 'Refunds to decide' : 'Refused by inventory'}">All</a>
+        <a class="btn btn-sm btn-primary ms-auto" th:if="${canReturn}" th:href="@{/ui/returns/new}"><i class="bi bi-plus-lg me-1"></i>New return</a>
+    </div>
+    <div class="card mb-3">
+        <div class="card-body">
+            <form class="row g-2 align-items-end scm-filter" method="get" th:action="@{/ui/returns}">
+                <input type="hidden" name="work" th:value="${work}">
+                <div class="col-md-3"><label class="form-label" for="status">Status</label>
+                    <select class="form-select form-select-sm" id="status" name="status">
+                        <option value="">Any</option>
+                        <option th:each="s : ${statuses}" th:value="${s}" th:text="${s}" th:selected="${s.name() == status}">REQUESTED</option></select></div>
+                <div class="col-md-2"><label class="form-label" for="facility">Facility</label>
+                    <input class="form-control form-control-sm" id="facility" name="facility" th:value="${facility}"></div>
+                <div class="col-md-5"><label class="form-label" for="q">Return, order, customer or tracking number contains</label>
+                    <input class="form-control form-control-sm" id="q" name="q" th:value="${q}"></div>
+                <div class="col-md-2"><button class="btn btn-sm btn-primary" type="submit"><i class="bi bi-funnel me-1"></i>Filter</button></div>
+            </form>
+        </div>
+    </div>
+    <div class="card">
+        <div class="tc-table-wrap">
+            <table class="table table-tc align-middle">
+                <thead><tr><th>Return</th><th>Status</th><th>Order</th><th>Customer account</th><th>Arrives at</th><th class="text-end">Value</th><th>Requested (UTC)</th><th>By</th></tr></thead>
+                <tbody>
+                <tr th:each="r : ${page.content()}">
+                    <td><a class="fw-semibold" th:href="@{/ui/returns/{n}(n=${r['rmaNumber']})}" th:text="${r['rmaNumber']}">RMA</a></td>
+                    <td><span th:replace="~{fragments/components :: status(${r['status']})}"></span></td>
+                    <td class="small"><a th:href="@{/ui/orders/{n}(n=${r['orderNumber']})}" th:text="${r['orderNumber']}">SO</a></td>
+                    <td class="small" th:text="${r['customerAccountNumber']}">acct</td>
+                    <td class="small" th:text="${r['facilityCode']}">DC-CHI</td>
+                    <td class="tc-num text-end" th:text="|${r['value']} ${r['currencyCode']}|">0</td>
+                    <td class="small"><span th:replace="~{fragments/components :: ts(${r['requestedAt']})}"></span></td>
+                    <td class="small" th:text="${r['requestedBy']}">who</td>
+                </tr>
+                <tr th:if="${#lists.isEmpty(page.content())}"><td colspan="8" class="scm-empty">No returns here.</td></tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+    <div th:replace="~{fragments/components :: apager(${page}, ${'/ui/returns?status=' + (status ?: '') + '&work=' + (work ?: '') + '&facility=' + (facility ?: '') + '&q=' + (q ?: '')})}"></div>
+</div>
+</body>
+</html>

@@ -32,6 +32,7 @@ import com.rollingstone.scm.inventory.engine.RecallService;
 import com.rollingstone.scm.inventory.engine.StockQueries;
 import com.rollingstone.scm.inventory.engine.StockRequests.AdjustmentRequestBody;
 import com.rollingstone.scm.inventory.engine.StockRequests.AllocationRequest;
+import com.rollingstone.scm.inventory.engine.StockRequests.ScrapReturnedRequest;
 import com.rollingstone.scm.inventory.engine.StockRequests.ConfirmRequest;
 import com.rollingstone.scm.inventory.engine.StockRequests.CountPlanRequest;
 import com.rollingstone.scm.inventory.engine.StockRequests.DecisionRequest;
@@ -351,6 +352,17 @@ public class StockController {
                                                             @RequestHeader(value = SOURCE, required = false) String source,
                                                             @RequestHeader(value = TENANT, required = false) String tenant) {
         CommandRunner.Result r = quality.changeStatus(tenant, body, key, source);
+        Map<String, Object> v = queries.transactionById(tenant, r.id());
+        return created("/api/v1/transactions/" + v.get("transactionNumber"), r, v);
+    }
+
+    @PostMapping("/returned-stock/scrap")
+    @Operation(summary = "Take RETURNED stock off hand (order-management-service only: people grade a return there). Idempotency-Key")
+    public ResponseEntity<Map<String, Object>> scrapReturned(@Valid @RequestBody ScrapReturnedRequest body,
+                                                             @RequestHeader(value = KEY, required = false) String key,
+                                                             @RequestHeader(value = SOURCE, required = false) String source,
+                                                             @RequestHeader(value = TENANT, required = false) String tenant) {
+        CommandRunner.Result r = quality.scrapReturned(tenant, body, key, source);
         Map<String, Object> v = queries.transactionById(tenant, r.id());
         return created("/api/v1/transactions/" + v.get("transactionNumber"), r, v);
     }

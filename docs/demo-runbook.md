@@ -13,6 +13,7 @@ that work in it. Every step names the person who does it, the page, what to clic
 | 5. The numbers | Every Claude call, tool call, approval and audit record, with their cost and time | 5-10 min |
 | 6. Live Claude reasoning | The same employees deciding by themselves | after the setup in part 6 |
 | 7. The AI employees find their own work | Kai, Riley, Morgan and Quinn each find a case, advise, and follow it to its result | 5-10 min each |
+| 8. A customer sends goods back | return, arrival, grading, refund | 5 min |
 
 Parts 1 and 3 can be shown on their own. Part 1 is about the business; part 3 is about Agentic AI.
 
@@ -28,7 +29,7 @@ step: ask Claude Code to start the demo services and check that they are up. The
 | purchase-order | <http://localhost:7112> | 1, 3 |
 | inbound | <http://localhost:7113> | 1 |
 | inventory | <http://localhost:7111> | 1 |
-| order-management | <http://localhost:7114> | 1 |
+| order-management | <http://localhost:7114> | 1, 8 |
 | warehouse-outbound | <http://localhost:7115> | 1 |
 | shipping | <http://localhost:7116> | 1 |
 | audit | <http://localhost:7102> | 1, 5 |
@@ -57,6 +58,7 @@ Keep one tab per service. The people:
 | `acme.supervisor` | Grace Okafor | warehouse supervisor |
 | `acme.agent` | Avery Agent | customer service agent: takes customer orders |
 | `acme.orders` | Priya Nair | order manager |
+| `acme.quality` | Marco Bianchi | quality inspector: grades what customers send back |
 | `acme.ai.operator` | Omar Haddad | AI operator: gives the AI employees their tasks |
 | `acme.ai.governor` | Grace Okafor | AI governance: pauses employees, watches cost |
 | `acme.auditor` | Priya Nair | auditor: reads the audit trail |
@@ -291,6 +293,21 @@ cases at no cost; Claude is asked only to judge one; a person decides; the case 
 | Quinn | orders wait at the warehouse to be picked | `acme.supervisor` | section H |
 
 The steps, click by click, are in `demo-runbook-steps.md` and in section 5 of the System Guide.
+
+---
+
+## 8. A customer sends goods back
+
+**The story.** The customer of part 1 returns 5 cans: 2 damaged, 3 not needed any more. In **order-management** <http://localhost:7114>:
+
+| Who | What | What to point out |
+|---|---|---|
+| `acme.agent` | asks for the return | within the return policy nobody has to be asked; above 500 USD or after the agreed days an order manager decides |
+| `acme.associate` | records the arrival | the goods are in stock again, but nobody can sell them yet |
+| `acme.quality` | grades them | damaged goods cannot go back on sale; who received goods cannot scrap them |
+| `acme.orders` | pays the refund | freight comes back only for what was our fault; who asked for the return cannot pay it |
+
+The steps, click by click, are section I of `demo-runbook-steps.md`. Payments are simulated: no money moves.
 
 ---
 

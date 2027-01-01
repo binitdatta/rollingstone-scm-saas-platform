@@ -10,6 +10,7 @@ import java.util.Map;
 import java.util.TreeSet;
 import java.util.UUID;
 
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 
 import tools.jackson.databind.JsonNode;
@@ -329,6 +330,19 @@ public class ShippingService {
 
     /** Put a BOOKED shipment's packages on its carrier's OPEN manifest at the facility (opened when there is none). */
     public long manifest(String tenant, String number) {
+        for (int again = 5; ; again--) {
+            try {
+                return putOnManifest(tenant, number);
+            } catch (DataIntegrityViolationException sameMoment) {
+                // somebody opened this carrier's manifest at the same moment: this shipment joins that one
+                if (again == 0) {
+                    throw sameMoment;
+                }
+            }
+        }
+    }
+
+    private long putOnManifest(String tenant, String number) {
         return runner.decide(tenant, Permission.SHIP, number, number, ctx -> {
             Shipment s0 = shipments.findByTenantIdAndShipmentNumber(ctx.tenantId(), number).orElseThrow(() -> new ApiException.NotFound("Shipment", number));
             if (s0.getStatus() != Shipment.Status.BOOKED) {
@@ -370,16 +384,14 @@ public class ShippingService {
 
     /** The OPEN manifest of a carrier at a facility, locked; a new one when there is none. */
     private CarrierManifest openManifest(CommandRunner.Ctx ctx, String facility, String carrierCode) {
-        CarrierManifest found = manifests.findFirstByTenantIdAndFacilityRefAndCarrierRefAndStatus(ctx.tenantId(), facility, carrierCode,
-                CarrierManifest.Status.OPEN).orElse(null);
-        if (found != null) {
-            CarrierManifest m = manifests.lockById(found.getId());
+        for (Long id : manifests.openIds(ctx.tenantId(), facility, carrierCode)) {
+            CarrierManifest m = manifests.lockById(id);
             if (m.getStatus() == CarrierManifest.Status.OPEN) {
                 return m;
             }
         }
         // the database allows one OPEN manifest per facility and carrier: a manifest opened at the same moment by
-        // someone else makes this insert fail (409), and the next try finds that one
+        // someone else makes this insert fail, and manifest() tries again and finds that one
         CarrierManifest m = new CarrierManifest(ctx.tenantId(), facility, carrierCode, numbers.next("MF-" + carrierCode));
         m.setStatus(CarrierManifest.Status.OPEN);
         m.initialize(GovernedEntity.Lifecycle.ACTIVE, ctx.who(), ctx.now());

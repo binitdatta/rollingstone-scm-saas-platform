@@ -117,7 +117,7 @@ public class TenantContext {
                     "The platform template holds stock statuses only; stock lives in a tenant (sign in as a tenant user)");
         }
         if (a.isIntegration()) {
-            requireIntegrationOperation(permission, operation);
+            requireIntegrationOperation(a, permission, operation);
         } else {
             requireTenantUser(a);
             if (!permission.allows(a)) {
@@ -135,14 +135,21 @@ public class TenantContext {
      * order-management-service reserves stock for order lines, gives it back and issues it when shipped. Nothing else.
      * The list is shared by every scm-integration client.
      */
-    static final java.util.Set<Permission> INTEGRATION_PERMISSIONS = java.util.EnumSet.of(Permission.HANDLE_STOCK, Permission.ALLOCATE);
+    static final java.util.Set<Permission> INTEGRATION_PERMISSIONS = java.util.EnumSet.of(Permission.HANDLE_STOCK, Permission.ALLOCATE, Permission.HOLD);
     /** Command names; one ending in ":" is a prefix (the command carries the record number). */
     static final java.util.List<String> INTEGRATION_OPERATIONS = java.util.List.of("receive", "move", "move-confirm:", "move-unit:",
             "allocate", "release:", "issue:");
+    /**
+     * Operations on customer returns, for order-management-service alone (it runs the returns): grading puts RETURNED
+     * stock into another status or takes it off hand. QualityService refuses them on any other stock.
+     */
+    static final String RETURNS_CLIENT = "scm-order-management-service";
+    static final java.util.List<String> RETURNS_OPERATIONS = java.util.List.of("status-change", "scrap-returned");
 
-    private static void requireIntegrationOperation(Permission permission, String operation) {
+    private static void requireIntegrationOperation(Actor a, Permission permission, String operation) {
         boolean allowed = operation != null && INTEGRATION_PERMISSIONS.contains(permission)
-                && INTEGRATION_OPERATIONS.stream().anyMatch(o -> o.endsWith(":") ? operation.startsWith(o) : operation.equals(o));
+                && (INTEGRATION_OPERATIONS.stream().anyMatch(o -> o.endsWith(":") ? operation.startsWith(o) : operation.equals(o))
+                || RETURNS_CLIENT.equals(a.clientId()) && RETURNS_OPERATIONS.contains(operation));
         if (!allowed) {
             throw new ApiException.Forbidden("INTEGRATION_NOT_ALLOWED",
                     "A trusted service account may only run " + INTEGRATION_OPERATIONS + " here; everything else needs a tenant user");

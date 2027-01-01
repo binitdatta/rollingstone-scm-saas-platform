@@ -148,6 +148,15 @@ class TenantContextTest {
         assertThat(code(() -> tenants.operate(ACME, com.rollingstone.scm.inventory.common.security.Permission.HANDLE_STOCK, "issue:OM-1"))).isEqualTo("OK");
         assertThat(code(() -> tenants.operate(ACME, com.rollingstone.scm.inventory.common.security.Permission.ALLOCATE, "expire"))).isEqualTo("INTEGRATION_NOT_ALLOWED");
         assertThat(code(() -> tenants.operate(ACME, com.rollingstone.scm.inventory.common.security.Permission.SUPERVISE, "allocate"))).isEqualTo("INTEGRATION_NOT_ALLOWED");
+        // grading customer returns is for order-management-service alone: another trusted service is refused
+        assertThat(code(() -> tenants.operate(ACME, Permission.HOLD, "status-change"))).isEqualTo("INTEGRATION_NOT_ALLOWED");
+        assertThat(code(() -> tenants.operate(ACME, Permission.HOLD, "scrap-returned"))).isEqualTo("INTEGRATION_NOT_ALLOWED");
+        when(current.get()).thenReturn(new Actor("iss", "svc-3", "service-account-scm-order-management-service", "scm-order-management-service",
+                Actor.ActorType.SERVICE, java.util.Set.of("SCM_INTEGRATION", "PLATFORM_SUPPORT"), null));
+        assertThat(code(() -> tenants.operate(ACME, Permission.HOLD, "status-change"))).isEqualTo("OK");
+        assertThat(code(() -> tenants.operate(ACME, Permission.HOLD, "scrap-returned"))).isEqualTo("OK");
+        assertThat(code(() -> tenants.operate(ACME, Permission.HOLD, "hold"))).isEqualTo("INTEGRATION_NOT_ALLOWED");
+        assertThat(code(() -> tenants.operate(ACME, Permission.APPROVE_ADJUSTMENT, "status-change"))).isEqualTo("INTEGRATION_NOT_ALLOWED");
         // a service account without scm-integration is still refused
         when(current.get()).thenReturn(new Actor("iss", "svc-2", "service-account-other", "other",
                 Actor.ActorType.SERVICE, java.util.Set.of("PLATFORM_SUPPORT"), null));

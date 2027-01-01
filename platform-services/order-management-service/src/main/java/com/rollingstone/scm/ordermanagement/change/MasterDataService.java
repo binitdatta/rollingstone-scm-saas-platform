@@ -125,7 +125,7 @@ public class MasterDataService {
     public Created create(MasterType type, String tenant, JsonNode body, String idempotencyKey) {
         TenantContext.Scope scope = tenants.write(tenant, handlers.get(type).editPermission());
         if (scope.template() && !type.templated()) {
-            throw new ApiException.BusinessRule("NOT_A_TEMPLATE_TYPE", "The platform template holds sales channels only; a " + type.label().toLowerCase(java.util.Locale.ROOT) + " belongs to a tenant (send X-Tenant-Id as a tenant user)");
+            throw new ApiException.BusinessRule("NOT_A_TEMPLATE_TYPE", "The platform template holds sales channels and return policies only; a " + type.label().toLowerCase(java.util.Locale.ROOT) + " belongs to a tenant (send X-Tenant-Id as a tenant user)");
         }
         TypeHandler<GovernedEntity, Object> h = handlers.get(type);
         Object request = convert(h, body);

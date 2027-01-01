@@ -34,6 +34,7 @@ import com.rollingstone.scm.ordermanagement.model.GovernedEntity;
 import com.rollingstone.scm.ordermanagement.model.SalesChannel;
 import com.rollingstone.scm.ordermanagement.order.FulfillmentOrder;
 import com.rollingstone.scm.ordermanagement.order.OrderHeader;
+import com.rollingstone.scm.ordermanagement.returns.ReturnQueries;
 import com.rollingstone.scm.ordermanagement.tenant.TenantContext;
 import com.rollingstone.scm.ordermanagement.ui.UiSupport.Flash;
 
@@ -55,9 +56,11 @@ public class OrderUiController {
     private final FulfillmentService fulfillment;
     private final InventoryDispatcher dispatcher;
     private final SalesChannel.Repository channels;
+    private final ReturnQueries returnQueries;
 
     public OrderUiController(OrderSetupUiController setup, OrderQueries queries, OrderService orders, FulfillmentService fulfillment,
-                             InventoryDispatcher dispatcher, SalesChannel.Repository channels) {
+                             InventoryDispatcher dispatcher, SalesChannel.Repository channels, ReturnQueries returnQueries) {
+        this.returnQueries = returnQueries;
         this.setup = setup;
         this.queries = queries;
         this.orders = orders;
@@ -146,6 +149,7 @@ public class OrderUiController {
     public String detail(@PathVariable String number, HttpSession session, Model model) {
         String tenant = setup.scope(session, model);
         model.addAttribute("o", queries.order(tenant, number));
+        model.addAttribute("returns", returnQueries.ofOrder(tenant, number));
         model.addAttribute("formKey", UUID.randomUUID().toString());
         model.addAttribute("holdTypes", OrderRequests.HOLD_TYPES);
         return "ui/order";

@@ -116,6 +116,7 @@ the template (`NOT_A_TEMPLATE_TYPE`).
 |---|---|
 | `GET /customers/{code}/profile` | addresses, contacts, channels, documents, hierarchy, current consents, privacy requests; every account with its addresses, windows, service, shipping, tax, returns, credit reviews, holds, item codes and order readiness |
 | `GET /customer-accounts/by-number/{n}/order-readiness?shipTo=` | may the account order now, every blocker (customer or account not ACTIVE, BLOCKED, on hold, credit not approved, no ship-to / bill-to) and warning (no tax or service profile); the ship-to, bill-to, credit, tax and service in force |
+| `GET /customer-accounts/by-number/{n}/return-terms` | the return policy agreed with the account that is in force today, for returns in order-management; `policyCode` null when nothing is agreed |
 | `GET /customer-accounts/by-number/{n}/delivery-promise?shipTo=&from=` | delivery days counted in working days (Mon-Fri) in the ship-to's time zone, then the first delivery window on or after that day, in local time and UTC |
 | `GET /customer-accounts/by-number/{n}/items/{customerItemCode}` | our item and the unit the customer orders in |
 | `GET /customers/{code}/consents/{purpose}` | GRANTED, WITHDRAWN or NONE, with when and under which policy |

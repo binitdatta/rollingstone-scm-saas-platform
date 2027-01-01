@@ -58,6 +58,9 @@ service's files exactly. The realm script was not re-run (it would add secrets t
 inventory-service already had the trusted service path, so `allocate`, `release:` and `issue:` were added by hand to
 `INTEGRATION_OPERATIONS` (and `ALLOCATE` to `INTEGRATION_PERMISSIONS`) in its `tenant/TenantContext`.
 
+**Returns** (`scm_returns_db`, same service): `gen-returns.py` edits `database/scm_returns_db.sql` once, and writes `db/returns` V1 to V4 and the
+entities of package `returns`. Run it again after `git checkout database/scm_returns_db.sql`: `python3 tools/codegen/gen-returns.py`.
+
 ## warehouse-outbound-service (7115)
 
 Run in this order. Checked on 2026-12-21 in a scratch copy of the repository: on the files as they are now, the

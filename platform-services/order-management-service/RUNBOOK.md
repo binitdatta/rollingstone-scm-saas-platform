@@ -88,9 +88,11 @@ Open <http://localhost:7114> and sign in.
 - **Fulfillment**: fulfillment orders with their hand-off (WAITING / ACCEPTED, *Send hand-off again* while WAITING), and
   what warehouse-outbound picked, shorted and shipped.
 - **Backorders** and **Failed commands**: the order manager's work lists.
-- **Setup**: sales channels (governed, *Approvals*).
-- **Intern guide**: six exercises (take an order, place it and follow the reservations, hold and release, picked and
-  shipped by warehouse-outbound then closed, order more than there is, credit).
+- **Returns**: what has to be decided, is on its way, waits for grading or for its refund. *New return* (or *Return goods* on an order
+  that shipped), and one return with every step it can take next, for whoever may take it.
+- **Setup**: sales channels and return policies (governed, *Approvals*).
+- **Intern guide**: seven exercises (take an order, place it and follow the reservations, hold and release, picked and
+  shipped by warehouse-outbound then closed, order more than there is, credit, goods come back).
 
 ## 4. API tests
 
@@ -137,6 +139,19 @@ to the warehouse with its stock reserved (warehouse-outbound picks it when asked
 leaves orders behind with PENDING commands: they go through once the service is back, so cancel them as an order
 manager to give their stock back.
 
+**Returns** have their own collection (48 requests, 106 assertions, `postman/returns`) and tests. They ship real orders first, so
+warehouse-outbound, shipping and carrier-master must run as well:
+
+```bash
+cd tools/api-testing && ./run-returns.sh && cd ../..
+python3 tools/api-testing/test-returns.py            # the whole path, every refusal, refunds to the cent, many at once
+python3 tools/api-testing/test-returns-failures.py   # stops inventory, customer-master and this service on the way; expired and recalled lots
+uv run --no-project --with websockets python tools/ui-testing/chrome-returns.py   # the pages by clicks in real Chrome
+```
+
+Each run scraps or repairs a few CLOTH-MICROFIBER-3PK at DC-CHI and puts the rest away again. After a run that was broken off,
+`python3 tools/api-testing/shipped_orders.py --bring-back <order>` returns what it shipped.
+
 ## 5. UI check
 
 ```bash
@@ -157,6 +172,8 @@ is WAITING acme.orders sends it again); acme.viewer then sees no forms. Shipping
 |---|---|
 | `401 AUTHENTICATION_REQUIRED` with a valid token | the token lacks audience `scm-order-management-service`: import step 1, use an `scm-test-om-*` client |
 | `503 *_SERVICE_UNAVAILABLE` on a draft or place | reference-, enterprise-, item- or customer-master-service is down, or `scm-order-management-service` is not in Keycloak; the log says which |
+| A return says "Inventory refused something" | the reason stands below it: correct the arrival, decide again, or *Send again* once the cause is gone |
+| `503` when a return is requested | start customer-master-service: it knows the days agreed with the customer |
 | Commands stay PENDING, `last_error` "inventory-service answered 503 ... warehouse-config-service" | start warehouse-config-service; the next try goes through |
 | Commands stay PENDING | inventory is down (retried with back-off) or `SCM_DISPATCH_ENABLED=false`; see `attempts`, `last_error`, `next_attempt_at` |
 | Command FAILED with `403 INTEGRATION_NOT_ALLOWED` | inventory runs a build without `allocate` / `release:` / `issue:` on its scm-integration allowlist |

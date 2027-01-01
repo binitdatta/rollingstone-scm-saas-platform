@@ -72,7 +72,7 @@ public class ReceivingService {
             String facility = InventoryRefs.norm(r.facilityCode());
             String item = InventoryRefs.norm(r.itemCode());
             remote.requireActive(t, List.of(Ref.facility(facility, "facilityCode")));
-            RemoteServices.ItemInfo info = remote.item(t, item);
+            RemoteServices.ItemInfo info = remote.item(t, item, QualityService.RETURNED.equals(status.getStatusCode()));
             RemoteServices.LocationInfo loc = remote.location(t, facility, r.locationCode().trim(), true, "locationCode");
             String uom = baseUom(info, r.uom());
 

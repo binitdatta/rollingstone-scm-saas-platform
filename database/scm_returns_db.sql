@@ -1,5 +1,11 @@
 -- Rollingstone SCM SaaS | 40 | scm_returns_db
 -- Return authorization, receipt, inspection, disposition and refund coordination.
+-- Edited 2027-01-01 for order-management-service (7114), which owns this database next to scm_order_management_db:
+-- order_ref and original_order_line_ref are ids there; every other reference holds the code of its owner. Quantities are in the
+-- item's base unit. In use now: return_policy, return_authorization, return_line, return_eligibility, return_approval,
+-- return_transport, return_receipt, return_receipt_line, return_serial, return_inspection, return_disposition, return_command,
+-- disposal_record, refund_request, refund_line, refund_result, return_status_history. The other tables are kept for later
+-- (check lists, repair orders, vendor returns, liquidation, exchanges, risk reviews, exceptions, reconciliation).
 -- MySQL 8.0.16+ / 8.4; run once on empty schema. UTC; external references are logical.
 CREATE DATABASE IF NOT EXISTS `scm_returns_db` CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;
 USE `scm_returns_db`;
@@ -18,13 +24,13 @@ CREATE TABLE tenant_registry (
 CREATE TABLE `return_policy` (
   tenant_id VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
   id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
-  `policy_code` VARCHAR(100) NOT NULL,
-  `version` INT UNSIGNED NOT NULL,
-  `channel` VARCHAR(64) NOT NULL,
+  `policy_code` VARCHAR(64) NOT NULL,
+  `policy_name` VARCHAR(200) NOT NULL,
+  `channel` VARCHAR(64) NULL,
   `return_days` INT UNSIGNED NOT NULL,
-  `rules` JSON NOT NULL,
-  `effective_from` DATETIME(6) NOT NULL,
-  `effective_to` DATETIME(6) NULL,
+  `auto_approve_limit` DECIMAL(20,6) NOT NULL,
+  `limit_currency` CHAR(3) NOT NULL,
+  `restocking_fee_pct` DECIMAL(5,2) NOT NULL,
   lifecycle_status ENUM('ACTIVE','INACTIVE','DRAFT','ARCHIVED') NOT NULL DEFAULT 'ACTIVE',
   row_version BIGINT UNSIGNED NOT NULL DEFAULT 0,
   created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
@@ -35,21 +41,30 @@ CREATE TABLE `return_policy` (
   UNIQUE KEY (id),
   KEY ix_tenant_lifecycle (tenant_id, lifecycle_status, id),
   FOREIGN KEY (tenant_id) REFERENCES tenant_registry(tenant_id),
-  UNIQUE KEY (tenant_id, `policy_code`, `version`),
-  CHECK (effective_to IS NULL OR effective_to > effective_from)
+  UNIQUE KEY (tenant_id, `policy_code`),
+  CHECK (return_days BETWEEN 1 AND 3650 AND auto_approve_limit >= 0 AND restocking_fee_pct BETWEEN 0 AND 100)
 ) ENGINE=InnoDB;
 
 CREATE TABLE `return_authorization` (
   tenant_id VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
   id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
-  `rma_number` VARCHAR(100) NOT NULL,
-  `order_ref` BIGINT UNSIGNED NULL,
-  `customer_ref` BIGINT UNSIGNED NULL,
-  `store_ref` BIGINT UNSIGNED NULL,
+  `rma_number` VARCHAR(64) NOT NULL,
+  `order_ref` BIGINT UNSIGNED NOT NULL,
+  `order_number` VARCHAR(64) NOT NULL,
+  `customer_ref` VARCHAR(64) NULL,
+  `store_ref` VARCHAR(64) NULL,
   `policy_id` BIGINT UNSIGNED NULL,
   `return_type` VARCHAR(64) NOT NULL,
   `status` VARCHAR(64) NOT NULL,
   `requested_at` DATETIME(6) NOT NULL,
+  `facility_ref` VARCHAR(64) NOT NULL,
+  `owner_ref` VARCHAR(64) NOT NULL,
+  `currency_code` CHAR(3) NOT NULL,
+  `value_amount` DECIMAL(20,6) NOT NULL,
+  `return_days` INT UNSIGNED NOT NULL,
+  `restocking_fee_pct` DECIMAL(5,2) NOT NULL,
+  `comment` VARCHAR(1000) NULL,
+  `closed_at` DATETIME(6) NULL,
   lifecycle_status ENUM('ACTIVE','INACTIVE','DRAFT','ARCHIVED') NOT NULL DEFAULT 'ACTIVE',
   row_version BIGINT UNSIGNED NOT NULL DEFAULT 0,
   created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
@@ -70,12 +85,16 @@ CREATE TABLE `return_line` (
   id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
   `authorization_id` BIGINT UNSIGNED NOT NULL,
   `line_number` INT UNSIGNED NOT NULL,
-  `original_order_line_ref` BIGINT UNSIGNED NULL,
-  `item_ref` BIGINT UNSIGNED NOT NULL,
+  `original_order_line_ref` BIGINT UNSIGNED NOT NULL,
+  `order_line_number` INT UNSIGNED NOT NULL,
+  `item_ref` VARCHAR(64) NOT NULL,
   `requested_qty` DECIMAL(20,6) NOT NULL,
   `authorized_qty` DECIMAL(20,6) NOT NULL,
+  `received_qty` DECIMAL(20,6) NOT NULL DEFAULT 0,
+  `graded_qty` DECIMAL(20,6) NOT NULL DEFAULT 0,
   `uom` VARCHAR(64) NOT NULL,
   `reason_code` VARCHAR(64) NOT NULL,
+  `comment` VARCHAR(1000) NULL,
   lifecycle_status ENUM('ACTIVE','INACTIVE','DRAFT','ARCHIVED') NOT NULL DEFAULT 'ACTIVE',
   row_version BIGINT UNSIGNED NOT NULL DEFAULT 0,
   created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
@@ -88,7 +107,9 @@ CREATE TABLE `return_line` (
   FOREIGN KEY (tenant_id) REFERENCES tenant_registry(tenant_id),
   FOREIGN KEY (tenant_id, `authorization_id`) REFERENCES `return_authorization` (tenant_id, id),
   UNIQUE KEY (tenant_id, `authorization_id`, `line_number`),
-  CHECK (requested_qty > 0 AND authorized_qty BETWEEN 0 AND requested_qty)
+  KEY (tenant_id, `original_order_line_ref`),
+  CHECK (requested_qty > 0 AND authorized_qty BETWEEN 0 AND requested_qty
+         AND received_qty BETWEEN 0 AND authorized_qty AND graded_qty BETWEEN 0 AND received_qty)
 ) ENGINE=InnoDB;
 
 CREATE TABLE `return_eligibility` (
@@ -98,6 +119,7 @@ CREATE TABLE `return_eligibility` (
   `evaluation_uuid` BINARY(16) NOT NULL,
   `result` VARCHAR(64) NOT NULL,
   `reason_code` VARCHAR(64) NOT NULL,
+  `detail` VARCHAR(1000) NULL,
   `evaluated_at` DATETIME(6) NOT NULL,
   lifecycle_status ENUM('ACTIVE','INACTIVE','DRAFT','ARCHIVED') NOT NULL DEFAULT 'ACTIVE',
   row_version BIGINT UNSIGNED NOT NULL DEFAULT 0,
@@ -121,6 +143,7 @@ CREATE TABLE `return_approval` (
   `decision` VARCHAR(64) NOT NULL,
   `approver` VARCHAR(255) NOT NULL,
   `decided_at` DATETIME(6) NOT NULL,
+  `comment` VARCHAR(1000) NULL,
   lifecycle_status ENUM('ACTIVE','INACTIVE','DRAFT','ARCHIVED') NOT NULL DEFAULT 'ACTIVE',
   row_version BIGINT UNSIGNED NOT NULL DEFAULT 0,
   created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
@@ -139,8 +162,8 @@ CREATE TABLE `return_transport` (
   tenant_id VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
   id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
   `authorization_id` BIGINT UNSIGNED NOT NULL,
-  `shipment_ref` BIGINT UNSIGNED NULL,
-  `carrier_ref` BIGINT UNSIGNED NULL,
+  `shipment_ref` VARCHAR(64) NULL,
+  `carrier_ref` VARCHAR(64) NULL,
   `tracking_number` VARCHAR(100) NULL,
   `label_object` VARCHAR(255) NULL,
   `status` VARCHAR(64) NOT NULL,
@@ -163,7 +186,8 @@ CREATE TABLE `return_receipt` (
   id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
   `authorization_id` BIGINT UNSIGNED NOT NULL,
   `receipt_uuid` BINARY(16) NOT NULL,
-  `facility_ref` BIGINT UNSIGNED NOT NULL,
+  `receipt_number` VARCHAR(64) NOT NULL,
+  `facility_ref` VARCHAR(64) NOT NULL,
   `received_at` DATETIME(6) NOT NULL,
   `status` VARCHAR(64) NOT NULL,
   lifecycle_status ENUM('ACTIVE','INACTIVE','DRAFT','ARCHIVED') NOT NULL DEFAULT 'ACTIVE',
@@ -177,7 +201,8 @@ CREATE TABLE `return_receipt` (
   KEY ix_tenant_lifecycle (tenant_id, lifecycle_status, id),
   FOREIGN KEY (tenant_id) REFERENCES tenant_registry(tenant_id),
   FOREIGN KEY (tenant_id, `authorization_id`) REFERENCES `return_authorization` (tenant_id, id),
-  UNIQUE KEY (tenant_id, `receipt_uuid`)
+  UNIQUE KEY (tenant_id, `receipt_uuid`),
+  UNIQUE KEY (tenant_id, `receipt_number`)
 ) ENGINE=InnoDB;
 
 CREATE TABLE `return_receipt_line` (
@@ -186,9 +211,11 @@ CREATE TABLE `return_receipt_line` (
   `receipt_id` BIGINT UNSIGNED NOT NULL,
   `line_id` BIGINT UNSIGNED NOT NULL,
   `received_qty` DECIMAL(20,6) NOT NULL,
-  `lot_ref` BIGINT UNSIGNED NULL,
-  `handling_unit_ref` BIGINT UNSIGNED NULL,
-  `inventory_command_uuid` BINARY(16) NULL,
+  `lot_ref` VARCHAR(64) NULL,
+  `handling_unit_ref` VARCHAR(64) NULL,
+  `location_ref` VARCHAR(64) NOT NULL,
+  `graded_qty` DECIMAL(20,6) NOT NULL DEFAULT 0,
+  `inventory_balance_ref` BIGINT UNSIGNED NULL,
   `status` VARCHAR(64) NOT NULL,
   lifecycle_status ENUM('ACTIVE','INACTIVE','DRAFT','ARCHIVED') NOT NULL DEFAULT 'ACTIVE',
   row_version BIGINT UNSIGNED NOT NULL DEFAULT 0,
@@ -202,16 +229,17 @@ CREATE TABLE `return_receipt_line` (
   FOREIGN KEY (tenant_id) REFERENCES tenant_registry(tenant_id),
   FOREIGN KEY (tenant_id, `receipt_id`) REFERENCES `return_receipt` (tenant_id, id),
   FOREIGN KEY (tenant_id, `line_id`) REFERENCES `return_line` (tenant_id, id),
-  UNIQUE KEY (tenant_id, `inventory_command_uuid`),
-  CHECK (received_qty > 0)
+  KEY (tenant_id, `status`),
+  CHECK (received_qty > 0 AND graded_qty BETWEEN 0 AND received_qty)
 ) ENGINE=InnoDB;
 
 CREATE TABLE `return_serial` (
   tenant_id VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
   id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
   `receipt_line_id` BIGINT UNSIGNED NOT NULL,
-  `item_ref` BIGINT UNSIGNED NOT NULL,
-  `serial_number` VARCHAR(100) NOT NULL,
+  `item_ref` VARCHAR(64) NOT NULL,
+  `serial_number` VARCHAR(200) NOT NULL,
+  `disposition_id` BIGINT UNSIGNED NULL,
   lifecycle_status ENUM('ACTIVE','INACTIVE','DRAFT','ARCHIVED') NOT NULL DEFAULT 'ACTIVE',
   row_version BIGINT UNSIGNED NOT NULL DEFAULT 0,
   created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
@@ -234,6 +262,8 @@ CREATE TABLE `return_inspection` (
   `inspected_at` DATETIME(6) NOT NULL,
   `inspector` VARCHAR(255) NOT NULL,
   `grade` VARCHAR(64) NOT NULL,
+  `quantity` DECIMAL(20,6) NOT NULL,
+  `comment` VARCHAR(1000) NULL,
   `status` VARCHAR(64) NOT NULL,
   lifecycle_status ENUM('ACTIVE','INACTIVE','DRAFT','ARCHIVED') NOT NULL DEFAULT 'ACTIVE',
   row_version BIGINT UNSIGNED NOT NULL DEFAULT 0,
@@ -277,6 +307,8 @@ CREATE TABLE `return_disposition` (
   `inspection_id` BIGINT UNSIGNED NULL,
   `disposition_uuid` BINARY(16) NOT NULL,
   `disposition_type` VARCHAR(64) NOT NULL,
+  `disposal_method` VARCHAR(64) NULL,
+  `evidence_ref` VARCHAR(255) NULL,
   `quantity` DECIMAL(20,6) NOT NULL,
   `status` VARCHAR(64) NOT NULL,
   lifecycle_status ENUM('ACTIVE','INACTIVE','DRAFT','ARCHIVED') NOT NULL DEFAULT 'ACTIVE',
@@ -295,15 +327,24 @@ CREATE TABLE `return_disposition` (
   CHECK (quantity > 0)
 ) ENGINE=InnoDB;
 
-CREATE TABLE `disposition_command` (
+CREATE TABLE `return_command` (
   tenant_id VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
   id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
-  `disposition_id` BIGINT UNSIGNED NOT NULL,
+  `authorization_id` BIGINT UNSIGNED NOT NULL,
+  `receipt_line_id` BIGINT UNSIGNED NOT NULL,
+  `disposition_id` BIGINT UNSIGNED NULL,
   `command_uuid` BINARY(16) NOT NULL,
   `target_domain` VARCHAR(64) NOT NULL,
   `operation` VARCHAR(64) NOT NULL,
   `status` VARCHAR(64) NOT NULL,
-  `result_ref` BIGINT UNSIGNED NULL,
+  `quantity` DECIMAL(20,6) NOT NULL,
+  `result_ref` VARCHAR(64) NULL,
+  `on_behalf_of` VARCHAR(255) NULL,
+  `submitted_at` DATETIME(6) NOT NULL,
+  `confirmed_at` DATETIME(6) NULL,
+  `attempts` INT UNSIGNED NOT NULL DEFAULT 0,
+  `last_error` VARCHAR(1000) NULL,
+  `next_attempt_at` DATETIME(6) NULL,
   lifecycle_status ENUM('ACTIVE','INACTIVE','DRAFT','ARCHIVED') NOT NULL DEFAULT 'ACTIVE',
   row_version BIGINT UNSIGNED NOT NULL DEFAULT 0,
   created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
@@ -314,6 +355,9 @@ CREATE TABLE `disposition_command` (
   UNIQUE KEY (id),
   KEY ix_tenant_lifecycle (tenant_id, lifecycle_status, id),
   FOREIGN KEY (tenant_id) REFERENCES tenant_registry(tenant_id),
+  FOREIGN KEY (tenant_id, `authorization_id`) REFERENCES `return_authorization` (tenant_id, id),
+  FOREIGN KEY (tenant_id, `receipt_line_id`) REFERENCES `return_receipt_line` (tenant_id, id),
+  KEY (`status`, `next_attempt_at`),
   FOREIGN KEY (tenant_id, `disposition_id`) REFERENCES `return_disposition` (tenant_id, id),
   UNIQUE KEY (tenant_id, `command_uuid`),
   KEY (tenant_id, `disposition_id`, `status`)
@@ -324,7 +368,7 @@ CREATE TABLE `refurbishment_order` (
   id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
   `disposition_id` BIGINT UNSIGNED NOT NULL,
   `work_number` VARCHAR(100) NOT NULL,
-  `facility_ref` BIGINT UNSIGNED NOT NULL,
+  `facility_ref` VARCHAR(64) NOT NULL,
   `status` VARCHAR(64) NOT NULL,
   `estimated_cost` DECIMAL(20,6) NOT NULL,
   `currency` CHAR(3) NOT NULL,
@@ -368,10 +412,10 @@ CREATE TABLE `refurbishment_step` (
 CREATE TABLE `vendor_return` (
   tenant_id VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
   id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
-  `supplier_ref` BIGINT UNSIGNED NOT NULL,
+  `supplier_ref` VARCHAR(64) NOT NULL,
   `vendor_rma` VARCHAR(100) NULL,
   `return_number` VARCHAR(100) NOT NULL,
-  `facility_ref` BIGINT UNSIGNED NOT NULL,
+  `facility_ref` VARCHAR(64) NOT NULL,
   `status` VARCHAR(64) NOT NULL,
   lifecycle_status ENUM('ACTIVE','INACTIVE','DRAFT','ARCHIVED') NOT NULL DEFAULT 'ACTIVE',
   row_version BIGINT UNSIGNED NOT NULL DEFAULT 0,
@@ -391,7 +435,7 @@ CREATE TABLE `vendor_return_line` (
   id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
   `vendor_return_id` BIGINT UNSIGNED NOT NULL,
   `disposition_id` BIGINT UNSIGNED NOT NULL,
-  `item_ref` BIGINT UNSIGNED NOT NULL,
+  `item_ref` VARCHAR(64) NOT NULL,
   `quantity` DECIMAL(20,6) NOT NULL,
   lifecycle_status ENUM('ACTIVE','INACTIVE','DRAFT','ARCHIVED') NOT NULL DEFAULT 'ACTIVE',
   row_version BIGINT UNSIGNED NOT NULL DEFAULT 0,
@@ -413,7 +457,7 @@ CREATE TABLE `liquidation_batch` (
   tenant_id VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
   id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
   `batch_number` VARCHAR(100) NOT NULL,
-  `buyer_ref` BIGINT UNSIGNED NULL,
+  `buyer_ref` VARCHAR(64) NULL,
   `status` VARCHAR(64) NOT NULL,
   `currency` CHAR(3) NOT NULL,
   `expected_recovery` DECIMAL(20,6) NOT NULL,
@@ -462,7 +506,7 @@ CREATE TABLE `disposal_record` (
   `method` VARCHAR(64) NOT NULL,
   `evidence_ref` VARCHAR(255) NULL,
   `quantity` DECIMAL(20,6) NOT NULL,
-  `disposed_at` DATETIME(6) NULL,
+  `disposed_at` DATETIME(6) NOT NULL,
   lifecycle_status ENUM('ACTIVE','INACTIVE','DRAFT','ARCHIVED') NOT NULL DEFAULT 'ACTIVE',
   row_version BIGINT UNSIGNED NOT NULL DEFAULT 0,
   created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
@@ -483,9 +527,15 @@ CREATE TABLE `refund_request` (
   id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
   `authorization_id` BIGINT UNSIGNED NOT NULL,
   `refund_uuid` BINARY(16) NOT NULL,
-  `payment_ref` VARCHAR(255) NOT NULL,
+  `refund_number` VARCHAR(64) NOT NULL,
+  `receipt_id` BIGINT UNSIGNED NOT NULL,
+  `payment_ref` VARCHAR(255) NULL,
   `currency` CHAR(3) NOT NULL,
+  `calculated_amount` DECIMAL(20,6) NOT NULL,
   `amount` DECIMAL(20,6) NOT NULL,
+  `decided_by` VARCHAR(255) NULL,
+  `decided_at` DATETIME(6) NULL,
+  `comment` VARCHAR(1000) NULL,
   `status` VARCHAR(64) NOT NULL,
   lifecycle_status ENUM('ACTIVE','INACTIVE','DRAFT','ARCHIVED') NOT NULL DEFAULT 'ACTIVE',
   row_version BIGINT UNSIGNED NOT NULL DEFAULT 0,
@@ -498,8 +548,12 @@ CREATE TABLE `refund_request` (
   KEY ix_tenant_lifecycle (tenant_id, lifecycle_status, id),
   FOREIGN KEY (tenant_id) REFERENCES tenant_registry(tenant_id),
   FOREIGN KEY (tenant_id, `authorization_id`) REFERENCES `return_authorization` (tenant_id, id),
+  FOREIGN KEY (tenant_id, `receipt_id`) REFERENCES `return_receipt` (tenant_id, id),
   UNIQUE KEY (tenant_id, `refund_uuid`),
-  CHECK (amount > 0)
+  UNIQUE KEY (tenant_id, `refund_number`),
+  UNIQUE KEY (tenant_id, `receipt_id`),
+  KEY (tenant_id, `status`),
+  CHECK (calculated_amount > 0 AND amount BETWEEN 0 AND calculated_amount)
 ) ENGINE=InnoDB;
 
 CREATE TABLE `refund_line` (
@@ -510,6 +564,8 @@ CREATE TABLE `refund_line` (
   `quantity` DECIMAL(20,6) NOT NULL,
   `amount` DECIMAL(20,6) NOT NULL,
   `tax_amount` DECIMAL(20,6) NOT NULL,
+  `freight_amount` DECIMAL(20,6) NOT NULL,
+  `fee_amount` DECIMAL(20,6) NOT NULL,
   lifecycle_status ENUM('ACTIVE','INACTIVE','DRAFT','ARCHIVED') NOT NULL DEFAULT 'ACTIVE',
   row_version BIGINT UNSIGNED NOT NULL DEFAULT 0,
   created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
@@ -523,7 +579,7 @@ CREATE TABLE `refund_line` (
   FOREIGN KEY (tenant_id, `refund_id`) REFERENCES `refund_request` (tenant_id, id),
   FOREIGN KEY (tenant_id, `line_id`) REFERENCES `return_line` (tenant_id, id),
   UNIQUE KEY (tenant_id, `refund_id`, `line_id`),
-  CHECK (quantity > 0 AND amount >= 0 AND tax_amount >= 0)
+  CHECK (quantity > 0 AND amount >= 0 AND tax_amount >= 0 AND freight_amount >= 0 AND fee_amount >= 0)
 ) ENGINE=InnoDB;
 
 CREATE TABLE `refund_result` (
@@ -553,9 +609,9 @@ CREATE TABLE `exchange_request` (
   id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
   `line_id` BIGINT UNSIGNED NOT NULL,
   `exchange_uuid` BINARY(16) NOT NULL,
-  `replacement_item_ref` BIGINT UNSIGNED NOT NULL,
+  `replacement_item_ref` VARCHAR(64) NOT NULL,
   `quantity` DECIMAL(20,6) NOT NULL,
-  `replacement_order_ref` BIGINT UNSIGNED NULL,
+  `replacement_order_ref` VARCHAR(64) NULL,
   `status` VARCHAR(64) NOT NULL,
   lifecycle_status ENUM('ACTIVE','INACTIVE','DRAFT','ARCHIVED') NOT NULL DEFAULT 'ACTIVE',
   row_version BIGINT UNSIGNED NOT NULL DEFAULT 0,
@@ -603,6 +659,8 @@ CREATE TABLE `return_status_history` (
   `from_status` VARCHAR(64) NULL,
   `to_status` VARCHAR(64) NOT NULL,
   `occurred_at` DATETIME(6) NOT NULL,
+  `reason_code` VARCHAR(64) NULL,
+  `comment` VARCHAR(1000) NULL,
   lifecycle_status ENUM('ACTIVE','INACTIVE','DRAFT','ARCHIVED') NOT NULL DEFAULT 'ACTIVE',
   row_version BIGINT UNSIGNED NOT NULL DEFAULT 0,
   created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),

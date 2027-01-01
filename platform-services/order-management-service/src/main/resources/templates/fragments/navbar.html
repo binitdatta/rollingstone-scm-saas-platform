@@ -40,10 +40,24 @@
                 </li>
                 <li class="nav-item dropdown">
                     <a class="nav-link dropdown-toggle" href="#" role="button" data-bs-toggle="dropdown" aria-expanded="false"
+                       th:classappend="${currentPath != null and #strings.startsWith(currentPath, '/ui/returns')} ? 'active'">
+                        <i class="bi bi-arrow-return-left me-1"></i>Returns</a>
+                    <ul class="dropdown-menu tc-menu">
+                        <li><a class="dropdown-item" th:href="@{/ui/returns}"><i class="bi bi-arrow-return-left"></i>All returns</a></li>
+                        <li><a class="dropdown-item" th:href="@{/ui/returns/new}"><i class="bi bi-plus-lg"></i>New return</a></li>
+                        <li><a class="dropdown-item" th:href="@{/ui/returns(work='APPROVE')}"><i class="bi bi-question-circle"></i>To decide</a></li>
+                        <li><a class="dropdown-item" th:href="@{/ui/returns(work='RECEIVE')}"><i class="bi bi-truck"></i>On their way</a></li>
+                        <li><a class="dropdown-item" th:href="@{/ui/returns(work='GRADE')}"><i class="bi bi-search"></i>To grade</a></li>
+                        <li><a class="dropdown-item" th:href="@{/ui/returns(work='REFUND')}"><i class="bi bi-cash-coin"></i>Refunds to decide</a></li>
+                    </ul>
+                </li>
+                <li class="nav-item dropdown">
+                    <a class="nav-link dropdown-toggle" href="#" role="button" data-bs-toggle="dropdown" aria-expanded="false"
                        th:classappend="${currentPath != null and #strings.startsWith(currentPath, '/ui/ref/')} ? 'active'">
                         <i class="bi bi-collection me-1"></i>Setup</a>
                     <ul class="dropdown-menu tc-menu">
                         <li><a class="dropdown-item" th:href="@{/ui/ref/sales-channels}"><i class="bi bi-shop"></i>Sales channels</a></li>
+                        <li><a class="dropdown-item" th:href="@{/ui/ref/return-policies}"><i class="bi bi-arrow-return-left"></i>Return policies</a></li>
                     </ul>
                 </li>
                 <li class="nav-item">

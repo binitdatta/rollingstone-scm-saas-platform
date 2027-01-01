@@ -61,6 +61,12 @@ public class FunctionsController {
         return functions.orderReadiness(tenant, accountNumber, shipTo);
     }
 
+    @GetMapping("/customer-accounts/by-number/{accountNumber}/return-terms")
+    @Operation(summary = "The return terms agreed with the account that are in force today (used by returns in order-management); policyCode is null when nothing is agreed")
+    public Map<String, Object> returnTerms(@PathVariable String accountNumber, @RequestHeader(value = TenantContext.HEADER, required = false) String tenant) {
+        return functions.returnTerms(tenant, accountNumber);
+    }
+
     @GetMapping("/customer-accounts/by-number/{accountNumber}/delivery-promise")
     @Operation(summary = "When an order placed at 'from' (default now) arrives at a ship-to: the service profile's delivery days in working "
             + "days, then the first delivery window, in the ship-to's time zone and in UTC")

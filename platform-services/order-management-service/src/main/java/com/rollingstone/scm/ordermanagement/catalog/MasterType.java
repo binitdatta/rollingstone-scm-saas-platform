@@ -10,7 +10,8 @@ import java.util.Optional;
  * addressed by code, the others by numeric id.
  */
 public enum MasterType {
-    SALES_CHANNEL("sales-channels", "SalesChannel", "Sales channels", "Setup", "bi-shop", true);
+    SALES_CHANNEL("sales-channels", "SalesChannel", "Sales channels", "Setup", "bi-shop", true),
+    RETURN_POLICY("return-policies", "ReturnPolicy", "Return policies", "Setup", "bi-arrow-return-left", true);
 
     private final String path;
     private final String aggregate;
@@ -35,9 +36,9 @@ public enum MasterType {
     public String icon() { return icon; }
     public boolean coded() { return coded; }
 
-    /** Types the platform template holds (pseudo-tenant PLATFORM) and copies into every new tenant: the channels. */
+    /** Types the platform template holds (pseudo-tenant PLATFORM) and copies into every new tenant: channels and return policies. */
     public boolean templated() {
-        return this == SALES_CHANNEL;
+        return this == SALES_CHANNEL || this == RETURN_POLICY;
     }
 
     public static Optional<MasterType> byPath(String path) {

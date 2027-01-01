@@ -66,6 +66,8 @@
                             <input class="form-control form-control-sm" name="comment" placeholder="Why cancel the whole order? (required)" required aria-label="Why cancel">
                             <button class="btn btn-sm btn-outline-danger text-nowrap" type="submit">Cancel order</button></form>
                     </div>
+                    <a class="btn btn-sm btn-outline-primary mt-3" th:if="${canReturn and (st == 'PARTIALLY_SHIPPED' or st == 'SHIPPED' or st == 'CLOSED')}"
+                       th:href="@{/ui/returns/new(order=${n})}"><i class="bi bi-arrow-return-left me-1"></i>Return goods</a>
                     <form class="d-flex gap-2 mt-3" th:if="${st == 'SHIPPED' and canManage}" th:action="@{/ui/orders/{n}/close(n=${n})}" method="post">
                         <input class="form-control form-control-sm" name="comment" placeholder="Comment (optional)" aria-label="Comment">
                         <button class="btn btn-sm btn-primary text-nowrap" type="submit"><i class="bi bi-archive me-1"></i>Close order</button></form>
@@ -203,6 +205,21 @@
                     </form>
                 </div>
             </div>
+        </div>
+    </div>
+
+    <div class="card mb-3" th:if="${!#lists.isEmpty(returns)}">
+        <div class="card-header"><i class="bi bi-arrow-return-left me-1"></i>Returns</div>
+        <div class="tc-table-wrap">
+            <table class="table table-tc align-middle">
+                <thead><tr><th>Return</th><th>Status</th><th class="text-end">Value</th><th>Requested (UTC)</th></tr></thead>
+                <tbody><tr th:each="x : ${returns}">
+                    <td><a class="fw-semibold" th:href="@{/ui/returns/{x}(x=${x['rmaNumber']})}" th:text="${x['rmaNumber']}">RMA</a></td>
+                    <td><span th:replace="~{fragments/components :: status(${x['status']})}"></span></td>
+                    <td class="tc-num text-end" th:text="|${x['value']} ${x['currencyCode']}|">0</td>
+                    <td class="small"><span th:replace="~{fragments/components :: ts(${x['requestedAt']})}"></span></td>
+                </tr></tbody>
+            </table>
         </div>
     </div>
 

@@ -78,6 +78,10 @@ public class RemoteServices {
     public record ItemUnit(String itemCode, String name, String uom, String baseUom, BigDecimal baseUnitsPerUom, boolean checked) {
     }
 
+    /** What an item needs when it is put on stock: a lot, serial numbers. */
+    public record ItemControls(boolean lotControlled, boolean serialControlled, boolean checked) {
+    }
+
     /** What customer-master-service says about an account placing an order now. */
     public record Readiness(String accountNumber, String customerCode, boolean ready, List<String> blockers, List<String> blockerCodes,
                             List<String> warnings, String creditStatus, boolean checked) {
@@ -198,6 +202,16 @@ public class RemoteServices {
         return u;
     }
 
+    /** Lot and serial control of an item whatever its status: what was sold may come back after it left the range. */
+    public ItemControls itemControls(String tenantId, String itemCode) {
+        if (!config.validationEnabled()) {
+            return new ItemControls(false, false, false);
+        }
+        JsonNode i = getOrNull(Owner.ITEM, tenantId, "/api/v1/items/" + enc(itemCode));
+        return i == null ? new ItemControls(false, false, false)
+                : new ItemControls(i.path("lotControlled").asBoolean(false), i.path("serialControlled").asBoolean(false), true);
+    }
+
     // ------------------------------------------------------------------ customers
 
     /**
@@ -224,11 +238,52 @@ public class RemoteServices {
                 blockers, codes, warnings, r.path("credit").path("status").asString(null), true);
     }
 
+    /** Return terms agreed with one customer account; they win over the days of the channel's policy. code null = nothing agreed. */
+    public record ReturnTerms(String code, int days) {
+        public static final ReturnTerms NONE = new ReturnTerms(null, 0);
+    }
+
+    /** What is agreed with the account today (customer-master GET .../return-terms); fails closed like every read: 503. */
+    public ReturnTerms returnTerms(String tenantId, String accountNumber) {
+        if (!config.validationEnabled() || accountNumber == null) {
+            return ReturnTerms.NONE;
+        }
+        JsonNode r = getOrNull(Owner.CUSTOMER, tenantId, "/api/v1/customer-accounts/by-number/" + enc(accountNumber) + "/return-terms");
+        String code = r == null ? null : r.path("policyCode").asString(null);
+        return code == null ? ReturnTerms.NONE : new ReturnTerms(code, r.path("returnDays").asInt(0));
+    }
+
     // ------------------------------------------------------------------ inventory (read)
+
+    /** The lots picked from a reservation (GET /allocations/{key} on inventory-service); empty when the item has no lots. */
+    public List<String> issuedLots(String tenantId, String key) {
+        JsonNode a = getOrNull(Owner.INVENTORY, tenantId, "/api/v1/allocations/" + enc(key));
+        List<String> lots = new ArrayList<>();
+        if (a != null) {
+            a.path("lines").forEach(l -> {
+                String lot = l.path("balance").path("lotCode").asString(null);
+                if (lot != null && l.path("issued").decimalValue().signum() > 0) {
+                    lots.add(lot);
+                }
+            });
+        }
+        return lots;
+    }
 
     /** Sellable stock of an owner's item in a facility (GET /availability on inventory-service), for the order screen. */
     public JsonNode availability(String tenantId, String facility, String owner, String item) {
         return getOrNull(Owner.INVENTORY, tenantId, "/api/v1/availability?facility=" + enc(facility) + "&owner=" + enc(owner) + "&item=" + enc(item));
+    }
+
+    /** Stock balances of an owner's item in a facility with one status (and lot), for finding returned goods that were moved. */
+    public List<JsonNode> stock(String tenantId, String facility, String owner, String item, String lot, String status) {
+        JsonNode p = getOrNull(Owner.INVENTORY, tenantId, "/api/v1/stock-balances?size=100&facility=" + enc(facility) + "&owner=" + enc(owner)
+                + "&item=" + enc(item) + "&status=" + enc(status) + (lot == null ? "" : "&lot=" + enc(lot)));
+        List<JsonNode> out = new ArrayList<>();
+        if (p != null) {
+            p.path("content").forEach(out::add);
+        }
+        return out;
     }
 
     // ------------------------------------------------------------------ commands

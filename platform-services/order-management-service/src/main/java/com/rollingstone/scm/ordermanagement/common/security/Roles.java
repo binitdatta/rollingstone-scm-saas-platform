@@ -28,10 +28,12 @@ public final class Roles {
     public static final String WAREHOUSE_MANAGER = "WAREHOUSE_MANAGER";
     public static final String WAREHOUSE_SUPERVISOR = "WAREHOUSE_SUPERVISOR";
     public static final String WAREHOUSE_ASSOCIATE = "WAREHOUSE_ASSOCIATE";
+    public static final String QUALITY_INSPECTOR = "QUALITY_INSPECTOR";
 
     /** Roles that may send a write request at all (the URL layer); Permission and TenantContext decide the rest. */
     public static final String[] WRITERS = {PLATFORM_ADMIN, TENANT_ADMIN, MDM_DATA_STEWARD, MDM_APPROVER, ORDER_MANAGER,
-            CUSTOMER_SERVICE_AGENT, FINANCE_ANALYST, WAREHOUSE_MANAGER, WAREHOUSE_SUPERVISOR, WAREHOUSE_ASSOCIATE};
+            CUSTOMER_SERVICE_AGENT, FINANCE_ANALYST, WAREHOUSE_MANAGER, WAREHOUSE_SUPERVISOR, WAREHOUSE_ASSOCIATE,
+            QUALITY_INSPECTOR};
 
     private Roles() {
     }

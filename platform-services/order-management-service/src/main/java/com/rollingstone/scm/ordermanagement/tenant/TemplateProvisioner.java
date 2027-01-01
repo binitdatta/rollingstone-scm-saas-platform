@@ -15,7 +15,7 @@ import com.rollingstone.scm.ordermanagement.change.ChangeRecorder;
 import com.rollingstone.scm.ordermanagement.common.error.ApiException;
 
 /**
- * Copies the platform template (every ACTIVE sales channel of the PLATFORM pseudo-tenant) into a tenant, in one
+ * Copies the platform template (every ACTIVE sales channel and return policy of the PLATFORM pseudo-tenant) into a tenant, in one
  * transaction, so a new tenant can take orders at once. Orders and everything on them are never in the
  * template: every tenant has its own.
  *
@@ -42,13 +42,25 @@ public class TemplateProvisioner {
                 SELECT :t, s.channel_code, s.channel_name, s.channel_type, NULL, 'OPEN', 'ACTIVE', :by, :by FROM `sales_channel` s
                  WHERE s.tenant_id = :p AND s.lifecycle_status = 'ACTIVE'
                    AND NOT EXISTS (SELECT 1 FROM `sales_channel` x WHERE x.tenant_id = :t AND x.channel_code = s.channel_code)""");
+        // a tenant that already has an active policy for the same channel under another code keeps its own
+        STATEMENTS.put("return_policy", """
+                INSERT INTO scm_returns_db.return_policy (tenant_id, policy_code, policy_name, channel, return_days, auto_approve_limit,
+                       limit_currency, restocking_fee_pct, lifecycle_status, created_by, updated_by)
+                SELECT :t, s.policy_code, s.policy_name, s.channel, s.return_days, s.auto_approve_limit, s.limit_currency,
+                       s.restocking_fee_pct, 'ACTIVE', :by, :by FROM scm_returns_db.return_policy s
+                 WHERE s.tenant_id = :p AND s.lifecycle_status = 'ACTIVE'
+                   AND NOT EXISTS (SELECT 1 FROM scm_returns_db.return_policy x WHERE x.tenant_id = :t
+                        AND (x.policy_code = s.policy_code OR x.lifecycle_status = 'ACTIVE' AND x.channel <=> s.channel))""");
     }
 
     private final NamedParameterJdbcTemplate jdbc;
     private final TenantRegistry.Repository registry;
     private final ChangeRecorder recorder;
+    private final ReturnsTenantMirror mirror;
 
-    public TemplateProvisioner(NamedParameterJdbcTemplate jdbc, TenantRegistry.Repository registry, ChangeRecorder recorder) {
+    public TemplateProvisioner(NamedParameterJdbcTemplate jdbc, TenantRegistry.Repository registry, ChangeRecorder recorder,
+                               ReturnsTenantMirror mirror) {
+        this.mirror = mirror;
         this.jdbc = jdbc;
         this.registry = registry;
         this.recorder = recorder;
@@ -64,6 +76,7 @@ public class TemplateProvisioner {
         if (tenant.getStatus() != TenantRegistry.Status.ACTIVE) {
             throw new ApiException.BusinessRule("TENANT_NOT_ACTIVE", "Tenant " + tenant.getTenantCode() + " is " + tenant.getStatus());
         }
+        mirror.syncAll();
         MapSqlParameterSource params = new MapSqlParameterSource()
                 .addValue("t", tenantId).addValue("p", TenantRegistry.PLATFORM).addValue("by", BY);
         Map<String, Integer> counts = new LinkedHashMap<>();

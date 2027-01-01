@@ -362,6 +362,10 @@ python3 tools/api-testing/check-bad-requests.py # thousands of wrong requests: e
 python3 tools/api-testing/test-same-request-together.py  # the same request eight times at once: one record
 python3 tools/api-testing/test-waves-together.py     # several people plan and release waves at once; stops inventory for a moment
 uv run --no-project --with websockets python tools/ui-testing/chrome-waves.py   # the wave pages by clicks in real Chrome
+tools/api-testing/run-returns.sh                     # customer returns: ships an order, then returns it
+python3 tools/api-testing/test-returns.py            # returns from the shipped order to the refund, and many at once
+python3 tools/api-testing/test-returns-failures.py   # the same with inventory and customer-master stopped for a moment
+uv run --no-project --with websockets python tools/ui-testing/chrome-returns.py   # the return pages by clicks in real Chrome
 python3 tools/api-testing/test-load-and-failure.py   # many at once; stops inventory, orders and Kafka, so only when nobody works
 U="uv run --no-project --with websockets python tools/ui-testing"
 $U/check-sign-out.py                            # signed out once, signed out everywhere

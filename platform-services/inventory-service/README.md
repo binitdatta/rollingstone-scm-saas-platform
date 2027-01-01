@@ -68,6 +68,10 @@ on create, `If-Match` on change, four eyes on approval, history and events.
   reported into zero counts; a variance is accepted (an adjustment someone else approves) or rejected (count again).
 - **Recalls** (`RecallService`): hold every free unit of the item or lot; what is already reserved is listed so the
   orders can be stopped.
+- **Returned goods** come in with status RETURNED, also for an item that has left the range. Only order-management-service may re-grade
+  them (`status-change`) or take them off hand (`POST /api/v1/returned-stock/scrap`), on behalf of the person who graded them.
+  They never become sellable when the lot has expired (`LOT_EXPIRED`) or was recalled (`RECALLED_STOCK`), also after the recall is closed; a recall
+  that was LIFTED does not count.
 - **ExpiryJob** releases allocations and holds past their `expiresAt` (every `scm.engine.expiry-interval`, 60 s).
 
 ### Read models (`engine/StockQueries`)

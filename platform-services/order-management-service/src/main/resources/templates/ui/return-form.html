@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org" xmlns:layout="http://www.ultraq.net.nz/thymeleaf/layout"
+      layout:decorate="~{layout/main}">
+<head><title>New return</title></head>
+<body>
+<header layout:fragment="band" th:replace="~{fragments/components :: band('New return', 'bi-arrow-return-left', 'The customer wants to send something back. Within the return policy it is authorized at once; otherwise an order manager decides.')}"></header>
+<div layout:fragment="content">
+    <div th:replace="~{fragments/components :: scope}"></div>
+    <div class="card mb-3">
+        <div class="card-body">
+            <form class="row g-2 align-items-end" method="get" th:action="@{/ui/returns/new}">
+                <div class="col-md-4"><label class="form-label small" for="order">Order number</label>
+                    <input class="form-control form-control-sm" id="order" name="order" th:value="${order}" required></div>
+                <div class="col-md-2"><button class="btn btn-sm btn-outline-primary" type="submit">Look up</button></div>
+            </form>
+        </div>
+    </div>
+    <th:block th:if="${r != null}">
+        <div class="alert alert-warning" th:if="${r['policy'] == null}">There is no active return policy for this order's channel. <a th:href="@{/ui/ref/return-policies}">Return policies</a></div>
+        <div class="alert alert-secondary small" th:if="${r['policy'] != null}" th:with="p=${r['policy']}">
+            <i class="bi bi-info-circle me-1"></i>Policy <b th:text="${p['code']}">STANDARD</b>: <span th:text="|${p['returnDays']} days from shipping${p['customerPolicyCode'] != null ? ' (agreed with this customer: ' + p['customerPolicyCode'] + ')' : ''}, authorized automatically up to ${p['autoApproveLimit']} ${p['limitCurrency']}, restocking fee ${p['restockingFeePct']} % when the customer changed their mind|">terms</span></div>
+        <div class="card" th:if="${!r['anyReturnable']}"><div class="card-body scm-empty">Nothing of this order can come back: it has not shipped, or everything is already returned.</div></div>
+        <form class="card" th:if="${r['anyReturnable'] and canReturn}" method="post" th:action="@{/ui/returns}">
+            <input type="hidden" name="formKey" th:value="${formKey}">
+            <input type="hidden" name="orderNumber" th:value="${r['orderNumber']}">
+            <div class="card-header">What comes back of order <a th:href="@{/ui/orders/{n}(n=${r['orderNumber']})}" th:text="${r['orderNumber']}">SO</a></div>
+            <div class="tc-table-wrap">
+                <table class="table table-tc align-middle">
+                    <thead><tr><th>#</th><th>Item</th><th class="text-end">Shipped</th><th class="text-end">Can come back</th><th>Until (UTC)</th><th>Quantity</th><th>Reason</th><th>Comment</th></tr></thead>
+                    <tbody>
+                    <tr th:each="l : ${r['lines']}" th:with="n=${l['orderLineNumber']}, open=${l['returnable'] > 0}">
+                        <td class="tc-num" th:text="${n}">1</td>
+                        <td class="fw-semibold" th:text="${l['itemCode']}">ITEM</td>
+                        <td class="tc-num text-end" th:text="|${l['shipped']} ${l['uomCode']}|">0</td>
+                        <td class="tc-num text-end" th:text="|${l['returnable']} ${l['uomCode']}|">0</td>
+                        <td class="small"><span th:replace="~{fragments/components :: ts(${l['returnUntil']})}"></span></td>
+                        <td><input class="form-control form-control-sm" style="min-width:5rem" th:if="${open}" th:name="'qty_' + ${n}" th:value="${values['qty_' + n]}" inputmode="decimal" th:aria-label="'Quantity of line ' + ${n}"></td>
+                        <td><select class="form-select form-select-sm" style="min-width:12rem" th:if="${open}" th:name="'reason_' + ${n}" th:aria-label="'Reason for line ' + ${n}">
+                            <option value="">Choose ...</option>
+                            <option th:each="x : ${reasons}" th:value="${x.key}" th:text="${#strings.capitalize(#strings.toLowerCase(#strings.replace(x.key, '_', ' '))) + (x.value ? ' (our fault)' : '')}"
+                                    th:selected="${values['reason_' + n] == x.key}">Damaged</option></select></td>
+                        <td><input class="form-control form-control-sm" style="min-width:9rem" th:if="${open}" th:name="'comment_' + ${n}" th:value="${values['comment_' + n]}" maxlength="1000" th:aria-label="'Comment for line ' + ${n}"></td>
+                    </tr>
+                    </tbody>
+                </table>
+            </div>
+            <div class="card-body border-top row g-2 align-items-end">
+                <div class="col-md-2"><label class="form-label small" for="facilityCode">Arrives at</label>
+                    <input class="form-control form-control-sm" id="facilityCode" name="facilityCode" th:value="${values['facilityCode']}" placeholder="where it shipped from"></div>
+                <div class="col-md-2"><label class="form-label small" for="carrierCode">Carrier</label>
+                    <input class="form-control form-control-sm" id="carrierCode" name="carrierCode" th:value="${values['carrierCode']}" placeholder="if known"></div>
+                <div class="col-md-3"><label class="form-label small" for="trackingNumber">Tracking number</label>
+                    <input class="form-control form-control-sm" id="trackingNumber" name="trackingNumber" th:value="${values['trackingNumber']}" placeholder="if known"></div>
+                <div class="col-md-3"><label class="form-label small" for="comment">Comment</label>
+                    <input class="form-control form-control-sm" id="comment" name="comment" th:value="${values['comment']}" maxlength="1000"></div>
+                <div class="col-md-2"><button class="btn btn-sm btn-primary w-100" type="submit">Request return</button></div>
+            </div>
+        </form>
+        <div class="alert alert-secondary" th:if="${r['anyReturnable'] and !canReturn}">Returns are requested by customer service or an order manager.</div>
+    </th:block>
+</div>
+</body>
+</html>

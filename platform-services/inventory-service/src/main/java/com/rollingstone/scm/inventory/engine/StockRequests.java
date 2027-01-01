@@ -127,6 +127,14 @@ public final class StockRequests {
             @Size(max = 1000) List<@NotBlank @Size(max = 200) String> serialNumbers) {
     }
 
+    /** Take returned goods that cannot be used any more off hand (order-management-service only). */
+    public record ScrapReturnedRequest(
+            @NotNull Long balanceId,
+            @NotNull @DecimalMin(value = "0.000001") @Digits(integer = 14, fraction = 6) BigDecimal quantity,
+            @Size(max = 1000) List<@NotBlank @Size(max = 200) String> serialNumbers,
+            @Size(max = 200) String reference) {
+    }
+
     /** Ask for a correction of on hand; it happens when someone else approves it. */
     public record AdjustmentRequestBody(
             @NotNull Long balanceId,

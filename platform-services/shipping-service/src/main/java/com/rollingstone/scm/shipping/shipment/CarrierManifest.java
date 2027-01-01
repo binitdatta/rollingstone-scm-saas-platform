@@ -67,8 +67,9 @@ public class CarrierManifest extends GovernedEntity {
     public interface Repository extends GovernedRepository<CarrierManifest> {
         Optional<CarrierManifest> findByTenantIdAndManifestNumber(String tenantId, String manifestNumber);
 
-        Optional<CarrierManifest> findFirstByTenantIdAndFacilityRefAndCarrierRefAndStatus(String tenantId, String facilityRef, String carrierRef,
-                                                                                          Status status);
+        /** Only the ids: a manifest read before it is locked is stale when somebody else adds a shipment in between. */
+        @Query("select e.id from CarrierManifest e where e.tenantId = :tenantId and e.facilityRef = :facility and e.carrierRef = :carrier and e.status = com.rollingstone.scm.shipping.shipment.CarrierManifest.Status.OPEN")
+        java.util.List<Long> openIds(@Param("tenantId") String tenantId, @Param("facility") String facility, @Param("carrier") String carrier);
 
         Optional<CarrierManifest> findByTenantIdAndId(String tenantId, Long id);
 

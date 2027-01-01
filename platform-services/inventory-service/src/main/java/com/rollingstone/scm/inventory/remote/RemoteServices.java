@@ -165,6 +165,11 @@ public class RemoteServices {
      * it cannot hold stock. When validation is off: an unchecked item that is neither lot nor serial controlled.
      */
     public ItemInfo item(String tenantId, String itemCode) {
+        return item(tenantId, itemCode, false);
+    }
+
+    /** {@code anyStatus}: also an item that left the range - customers still send back what they bought. */
+    public ItemInfo item(String tenantId, String itemCode, boolean anyStatus) {
         if (!config.validationEnabled()) {
             return new ItemInfo(itemCode, null, null, false, false, null, null, null, false);
         }
@@ -178,13 +183,16 @@ public class RemoteServices {
             throw new ApiException.BusinessRule("UNKNOWN_ITEM", "itemCode: item '" + itemCode + "' does not exist in the item master");
         }
         String status = i.path("status").asString("");
-        if (!"ACTIVE".equals(status)) {
+        if (!"ACTIVE".equals(status) && !anyStatus) {
             throw new ApiException.BusinessRule("ITEM_NOT_ACTIVE", "itemCode: item '" + itemCode + "' is " + status + " in the item master");
         }
         ItemInfo info = new ItemInfo(i.path("code").asString(itemCode), i.path("name").asString(null), i.path("baseUomCode").asString(null),
                 i.path("lotControlled").asBoolean(false), i.path("serialControlled").asBoolean(false),
                 i.path("rotationMethod").asString(null), i.path("shelfLifeDays").isNumber() ? i.path("shelfLifeDays").asInt() : null,
                 i.path("minRemainingDays").isNumber() ? i.path("minRemainingDays").asInt() : null, true);
+        if (!"ACTIVE".equals(status)) {
+            return info; // not remembered: everybody else must still be refused
+        }
         items.put(key, new Cached<>(info, Instant.now().plus(ITEM_TTL)));
         return info;
     }

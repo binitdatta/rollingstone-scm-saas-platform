@@ -41,6 +41,7 @@ import com.rollingstone.scm.ordermanagement.engine.OrderQueries;
 import com.rollingstone.scm.ordermanagement.model.GovernedEntity;
 import com.rollingstone.scm.ordermanagement.outbox.OutboxEvent;
 import com.rollingstone.scm.ordermanagement.outbox.OutboxEventRepository;
+import com.rollingstone.scm.ordermanagement.returns.ReturnQueries;
 import com.rollingstone.scm.ordermanagement.tenant.TenantContext;
 import com.rollingstone.scm.ordermanagement.tenant.TenantRegistry;
 import com.rollingstone.scm.ordermanagement.ui.UiSupport.Flash;
@@ -68,11 +69,12 @@ public class OrderSetupUiController {
     private final OrderQueries queries;
     private final ExternalIdService externalIds;
     private final CurrentActor currentActor;
+    private final ReturnQueries returnQueries;
     private final JsonSupport json;
 
     public OrderSetupUiController(HandlerRegistry handlers, MasterDataService references, TenantContext tenants, TenantRegistry.Repository registry,
                                  BusinessAudit.Repository audits, OutboxEventRepository outbox, PlatformController platform,
-                                 OrderQueries queries,
+                                 OrderQueries queries, ReturnQueries returnQueries,
                                  ExternalIdService externalIds, CurrentActor currentActor, JsonSupport json) {
         this.handlers = handlers;
         this.references = references;
@@ -82,6 +84,7 @@ public class OrderSetupUiController {
         this.outbox = outbox;
         this.platform = platform;
         this.queries = queries;
+        this.returnQueries = returnQueries;
         this.externalIds = externalIds;
         this.currentActor = currentActor;
         this.json = json;
@@ -133,6 +136,12 @@ public class OrderSetupUiController {
         model.addAttribute("canTakeOrder", live && caps.contains("TAKE_ORDER"));
         model.addAttribute("canManage", live && caps.contains("MANAGE"));
         model.addAttribute("canHold", live && caps.contains("HOLD"));
+        model.addAttribute("canReturn", live && caps.contains("RETURN_REQUEST"));
+        model.addAttribute("canApproveReturn", live && caps.contains("RETURN_APPROVE"));
+        model.addAttribute("canReceive", live && caps.contains("RETURN_RECEIVE"));
+        model.addAttribute("canGrade", live && caps.contains("RETURN_GRADE"));
+        model.addAttribute("canResend", live && caps.contains("RETURN_RESEND"));
+        model.addAttribute("canRefund", live && caps.contains("REFUND_APPROVE"));
         model.addAttribute("canSwitch", tenants.canSeeAllTenants());
         if (tenants.canSeeAllTenants()) {
             model.addAttribute("scopes", registry.findAllByOrderByTenantCode());
@@ -171,6 +180,7 @@ public class OrderSetupUiController {
         model.addAttribute("drafts", drafts);
         model.addAttribute("recent", audits.findByTenantIdOrderByOccurredAtDescAuditIdDesc(s.tenantId(), PageRequest.of(0, 12)));
         model.addAttribute("orders", s.template() ? null : queries.dashboard(tenant));
+        model.addAttribute("returns", s.template() ? null : returnQueries.dashboard(tenant));
         if (tenants.canSeeAllTenants()) {
             Map<String, Long> ob = new LinkedHashMap<>();
             for (OutboxEvent.Status st : OutboxEvent.Status.values()) {
