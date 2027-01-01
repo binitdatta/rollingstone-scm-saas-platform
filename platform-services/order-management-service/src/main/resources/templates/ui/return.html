@@ -50,7 +50,7 @@
                 </dl>
                 <div class="d-flex flex-column gap-2 mt-3" th:if="${canReturn and (st == 'REQUESTED' or st == 'AUTHORIZED' or st == 'RECEIVING')}">
                     <form class="d-flex gap-2" method="post" th:action="@{/ui/returns/{n}/transport(n=${n})}">
-                        <input class="form-control form-control-sm" style="max-width:8rem" name="carrierCode" placeholder="Carrier" aria-label="Carrier">
+                        <input class="form-control form-control-sm scm-maxw-8" name="carrierCode" placeholder="Carrier" aria-label="Carrier">
                         <input class="form-control form-control-sm" name="trackingNumber" placeholder="Tracking number" required aria-label="Tracking number">
                         <button class="btn btn-sm btn-outline-primary text-nowrap" type="submit">Save tracking</button></form>
                     <form class="d-flex gap-2" th:if="${st != 'RECEIVING'}" method="post" th:action="@{/ui/returns/{n}/cancel(n=${n})}">
@@ -88,18 +88,18 @@
                 <tbody><tr th:each="l : ${r['lines']}" th:if="${l['expected'] > 0}" th:with="i=${l['lineNumber']}, c=${controls[l['itemCode']]}">
                     <td class="tc-num" th:text="${i}">1</td><td class="fw-semibold" th:text="${l['itemCode']}">ITEM</td>
                     <td class="tc-num text-end" th:text="|${l['expected']} ${l['uomCode']}|">0</td>
-                    <td><input class="form-control form-control-sm" style="min-width:5rem" th:name="'qty_' + ${i}" th:value="${l['expected']}" inputmode="decimal" th:aria-label="'Arrived of line ' + ${i}"></td>
-                    <td><input class="form-control form-control-sm" style="min-width:9rem" th:name="'location_' + ${i}" th:value="${usualLocation}" placeholder="location" th:aria-label="'Location of line ' + ${i}"></td>
-                    <td><input class="form-control form-control-sm" style="min-width:8rem" th:if="${c.lotControlled()}" th:name="'lot_' + ${i}" placeholder="from the label" th:aria-label="'Lot of line ' + ${i}">
+                    <td><input class="form-control form-control-sm scm-minw-5" th:name="'qty_' + ${i}" th:value="${l['expected']}" inputmode="decimal" th:aria-label="'Arrived of line ' + ${i}"></td>
+                    <td><input class="form-control form-control-sm scm-minw-9" th:name="'location_' + ${i}" th:value="${usualLocation}" placeholder="location" th:aria-label="'Location of line ' + ${i}"></td>
+                    <td><input class="form-control form-control-sm scm-minw-8" th:if="${c.lotControlled()}" th:name="'lot_' + ${i}" placeholder="from the label" th:aria-label="'Lot of line ' + ${i}">
                         <div class="small text-secondary" th:if="${shippedLots.get(i) != null}" th:text="|shipped: ${#strings.listJoin(shippedLots.get(i), ', ')}|">shipped: LOT</div><span class="small text-secondary" th:unless="${c.lotControlled()}">-</span></td>
-                    <td><input class="form-control form-control-sm" style="min-width:10rem" th:if="${c.serialControlled()}" th:name="'serials_' + ${i}" placeholder="one after the other" th:aria-label="'Serial numbers of line ' + ${i}">
+                    <td><input class="form-control form-control-sm scm-minw-10" th:if="${c.serialControlled()}" th:name="'serials_' + ${i}" placeholder="one after the other" th:aria-label="'Serial numbers of line ' + ${i}">
                         <div class="small text-secondary text-break" th:if="${!#lists.isEmpty(l['shippedSerialNumbers'])}" th:text="|shipped: ${#strings.listJoin(l['shippedSerialNumbers'], ', ')}|">shipped: SN</div><span class="small text-secondary" th:unless="${c.serialControlled()}">-</span></td>
                 </tr></tbody></table></div>
             <div class="card-body border-top d-flex gap-3 align-items-center"><button class="btn btn-sm btn-primary" type="submit">Record arrival</button>
                 <span class="small text-secondary">Inventory books it in status RETURNED: nobody can sell it until it is graded.</span></div>
         </form>
         <form class="card-body border-top d-flex gap-2" th:if="${st == 'RECEIVING' and canApproveReturn}" method="post" th:action="@{/ui/returns/{n}/finish(n=${n})}">
-            <input class="form-control form-control-sm" style="max-width:26rem" name="comment" placeholder="Why is nothing more coming? (required)" required aria-label="Why is nothing more coming">
+            <input class="form-control form-control-sm scm-maxw-26" name="comment" placeholder="Why is nothing more coming? (required)" required aria-label="Why is nothing more coming">
             <button class="btn btn-sm btn-outline-primary text-nowrap" type="submit">Nothing more is coming</button></form>
     </div>
 
@@ -176,7 +176,7 @@
             <div class="small text-secondary" th:if="${f['status'] == 'PROPOSED' and canRefund and mine}">You asked for this return: somebody else decides about its refund.</div>
             <div class="d-flex flex-wrap gap-3" th:if="${f['status'] == 'PROPOSED' and canRefund and !mine}">
                 <form class="d-flex gap-2" method="post" th:action="@{/ui/returns/{n}/refunds/{f}/pay(n=${n}, f=${f['refundNumber']})}">
-                    <input class="form-control form-control-sm" style="max-width:8rem" name="amount" th:value="${f['calculated']}" inputmode="decimal" aria-label="Amount to pay">
+                    <input class="form-control form-control-sm scm-maxw-8" name="amount" th:value="${f['calculated']}" inputmode="decimal" aria-label="Amount to pay">
                     <input class="form-control form-control-sm" name="comment" placeholder="Comment (required if less)" aria-label="Comment">
                     <button class="btn btn-sm btn-primary text-nowrap" type="submit">Pay refund</button></form>
                 <form class="d-flex gap-2" method="post" th:action="@{/ui/returns/{n}/refunds/{f}/reject(n=${n}, f=${f['refundNumber']})}">
@@ -193,7 +193,7 @@
                 <thead><tr><th>Step</th><th class="text-end">Quantity</th><th>Status</th><th>Transaction</th><th>Tries</th><th>Answer</th></tr></thead>
                 <tbody><tr th:each="c : ${r['inventoryCommands']}"><td class="small" th:text="${c['operation']}">RECEIVE</td><td class="tc-num text-end" th:text="${c['quantity']}">0</td>
                     <td><span th:replace="~{fragments/components :: status(${c['status']})}"></span></td><td class="small" th:text="${c['transactionNumber'] ?: '-'}">TX</td><td class="tc-num" th:text="${c['attempts']}">1</td>
-                    <td class="small text-break" style="max-width:20rem" th:text="${c['lastError'] ?: '-'}">-</td></tr>
+                    <td class="small text-break scm-maxw-20" th:text="${c['lastError'] ?: '-'}">-</td></tr>
                 <tr th:if="${#lists.isEmpty(r['inventoryCommands'])}"><td colspan="6" class="scm-empty">Nothing yet: no goods have arrived.</td></tr></tbody></table></div>
         </div></div>
         <div class="col-lg-5"><div class="card h-100">

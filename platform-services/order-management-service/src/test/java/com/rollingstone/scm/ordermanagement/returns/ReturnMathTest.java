@@ -79,13 +79,13 @@ class ReturnMathTest {
         assertThat(ReturnService.days(p, new com.rollingstone.scm.ordermanagement.remote.RemoteServices.ReturnTerms("LONG_60", 60))).isEqualTo(60);
         List<String> codes = new ArrayList<>();
         Instant now = Instant.parse("2027-01-31T12:00:00Z");
-        ReturnService.judge(p, 0, "USD", d("1"), now, now, codes, new ArrayList<>());
+        ReturnService.judge(p, 0, "USD", d("1"), now, false, now, codes, new ArrayList<>());
         assertThat(codes).containsExactly("OUTSIDE_WINDOW");
     }
 
     private static List<String> judge(ReturnPolicy p, String currency, String value, Instant shipped, Instant now) {
         List<String> codes = new ArrayList<>();
-        ReturnService.judge(p, p.getReturnDays(), currency, d(value), shipped, now, codes, new ArrayList<>());
+        ReturnService.judge(p, p.getReturnDays(), currency, d(value), shipped, false, now, codes, new ArrayList<>());
         return codes;
     }
 

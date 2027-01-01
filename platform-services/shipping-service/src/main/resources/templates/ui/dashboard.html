@@ -14,13 +14,13 @@
     <div th:if="${shipping != null}" class="mb-4">
         <h2 class="h6 text-uppercase text-secondary fw-bold mb-2">Needs attention</h2>
         <div class="row g-2 mb-2">
-            <div class="col-6 col-md-4 col-xl-3"><a class="scm-type-tile" th:href="@{/ui/shipments(status='OPEN')}">
+            <div class="col-6 col-md-4 col-xl-3"><a class="scm-type-tile" th:href="@{/ui/shipments(status='OPEN',mode='PARCEL')}">
                 <div class="small fw-semibold"><i class="bi bi-box-seam me-1"></i>To weigh and book</div>
-                <div class="scm-count tc-num mt-1" th:text="${shipping['shipments']['OPEN']}">0</div>
+                <div class="scm-count tc-num mt-1" th:text="${shipping['parcelsToBook']}">0</div>
                 <div class="small text-secondary">staged, no labels yet</div></a></div>
-            <div class="col-6 col-md-4 col-xl-3"><a class="scm-type-tile" th:href="@{/ui/shipments(status='BOOKED')}">
+            <div class="col-6 col-md-4 col-xl-3"><a class="scm-type-tile" th:href="@{/ui/shipments(status='BOOKED',mode='PARCEL')}">
                 <div class="small fw-semibold"><i class="bi bi-upc-scan me-1"></i>To manifest</div>
-                <div class="scm-count tc-num mt-1" th:text="${shipping['shipments']['BOOKED']}">0</div>
+                <div class="scm-count tc-num mt-1" th:text="${shipping['parcelsToManifest']}">0</div>
                 <div class="small text-secondary">labelled, not on a manifest</div></a></div>
             <div class="col-6 col-md-4 col-xl-3"><a class="scm-type-tile" th:href="@{/ui/manifests(status='OPEN')}">
                 <div class="small fw-semibold"><i class="bi bi-clipboard-check me-1"></i>Open manifests</div>
@@ -30,6 +30,29 @@
                 <div class="small fw-semibold"><i class="bi bi-exclamation-octagon me-1"></i>Open exceptions</div>
                 <div class="scm-count tc-num mt-1" th:text="${shipping['openExceptions']}">0</div>
                 <div class="small text-secondary">carrier refusals</div></a></div>
+        </div>
+        <h2 class="h6 text-uppercase text-secondary fw-bold mb-2 mt-3">Truck loads</h2>
+        <div class="row g-2 mb-2" th:with="t=${shipping['transport']}">
+            <div class="col-6 col-md-4 col-xl-3"><a class="scm-type-tile" th:href="@{/ui/loads(status='PLANNED')}">
+                <div class="small fw-semibold"><i class="bi bi-cash-coin me-1"></i>To offer</div>
+                <div class="scm-count tc-num mt-1" th:text="${t['loads']['PLANNED']}">0</div>
+                <div class="small text-secondary">planned, no carrier</div></a></div>
+            <div class="col-6 col-md-4 col-xl-3"><a class="scm-type-tile" th:href="@{/ui/loads(status='TENDERED')}">
+                <div class="small fw-semibold"><i class="bi bi-hourglass-split me-1"></i>Waiting for an answer</div>
+                <div class="scm-count tc-num mt-1" th:text="${t['loads']['TENDERED']}">0</div>
+                <div class="small text-secondary">offered to a carrier</div></a></div>
+            <div class="col-6 col-md-4 col-xl-3"><a class="scm-type-tile" th:href="@{/ui/loads(status='IN_TRANSIT')}">
+                <div class="small fw-semibold"><i class="bi bi-truck me-1"></i>On the road</div>
+                <div class="scm-count tc-num mt-1" th:text="${t['loads']['IN_TRANSIT']}">0</div>
+                <div class="small text-secondary" th:text="|${t['late']} late|">late</div></a></div>
+            <div class="col-6 col-md-4 col-xl-3"><a class="scm-type-tile" th:href="@{/ui/loads(work='PROBLEMS')}">
+                <div class="small fw-semibold"><i class="bi bi-exclamation-octagon me-1"></i>Delivery problems</div>
+                <div class="scm-count tc-num mt-1" th:text="${t['openProblems']}">0</div>
+                <div class="small text-secondary">damaged, refused, missing</div></a></div>
+            <div class="col-6 col-md-4 col-xl-3"><a class="scm-type-tile" th:href="@{/ui/loads(work='INVOICE')}">
+                <div class="small fw-semibold"><i class="bi bi-receipt-cutoff me-1"></i>Invoices to decide</div>
+                <div class="scm-count tc-num mt-1" th:text="${t['invoicesToDecide']}">0</div>
+                <div class="small text-secondary">above the agreed price</div></a></div>
         </div>
         <h2 class="h6 text-uppercase text-secondary fw-bold mb-2 mt-3">Shipments</h2>
         <div class="row g-2">

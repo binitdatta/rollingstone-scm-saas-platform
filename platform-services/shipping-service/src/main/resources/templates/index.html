@@ -8,10 +8,11 @@
         <div class="row g-4 align-items-center">
             <div class="col-lg-8">
                 <div class="tc-eyebrow tc-eyebrow-light">Rollingstone SCM · shipping service</div>
-                <h1>Book, label, manifest and ship</h1>
+                <h1>Parcels and truck loads</h1>
                 <p class="lead mb-3">Every outbound order the warehouse stages becomes a shipment, one package per tote. The pack bench weighs
                     each package, picks a parcel carrier service from carrier-master, books it (labels with tracking numbers), puts it on that
-                    carrier's manifest - and closing the manifest when the truck leaves confirms every shipment on it as shipped.</p>
+                    carrier's manifest - and closing the manifest when the truck leaves confirms every shipment on it as shipped. Heavy shipments go by truck: a load is planned, priced from the contracts,
+                    offered to a carrier, loaded, followed to the signed delivery and checked against the invoice.</p>
                 <a sec:authorize="!isAuthenticated()" class="btn btn-light btn-lg" th:href="@{/oauth2/authorization/keycloak}">
                     <i class="bi bi-shield-lock me-1"></i>Sign in with Keycloak</a>
                 <a sec:authorize="isAuthenticated()" class="btn btn-light btn-lg" th:href="@{/ui/dashboard}">

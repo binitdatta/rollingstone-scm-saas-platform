@@ -325,6 +325,24 @@ The steps, click by click, are section J of `demo-runbook-steps.md`.
 
 ---
 
+## 10. An order that goes by truck
+
+**The story.** 240 cans for Columbus are too heavy for the parcel carrier. They go on a truck, and the money is checked to the end. In **shipping** <http://localhost:7116>:
+
+| Who | What | What to point out |
+|---|---|---|
+| `acme.manager` | plans a load, compares prices, offers it to a carrier | prices come from the contracts, nobody types one; a suspended carrier cannot be chosen |
+| `acme.associate`, `acme.supervisor` | load the truck and let it leave | the truck cannot leave while a package is still on the dock |
+| `acme.supervisor` | records the signed delivery | one package is damaged: somebody has to say how that was settled |
+| `acme.admin`, `acme.finance` | enter and decide the carrier's invoice | 120 instead of 95 USD: it waits; who entered it cannot approve it |
+| `acme.agent`, in order management <http://localhost:7114> | opens the order | the order says who signed, when, and what was damaged |
+
+What the carrier answers and reports is typed in by people: there is no data link to carriers yet.
+
+The steps, click by click, are section K of `demo-runbook-steps.md`.
+
+---
+
 ## If something looks wrong
 
 | You see | Do this |

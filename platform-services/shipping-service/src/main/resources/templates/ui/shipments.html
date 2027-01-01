@@ -12,6 +12,12 @@
                 <option value="">Any</option>
                 <option th:each="st : ${statuses}" th:value="${st}" th:text="${st}" th:selected="${st.name() == status}">OPEN</option>
             </select></div>
+        <div class="col-sm-3 col-lg-2"><label class="form-label small" for="mode">Goes as</label>
+            <select class="form-select form-select-sm" id="mode" name="mode">
+                <option value="">Any</option>
+                <option value="PARCEL" th:selected="${mode == 'PARCEL'}">Parcel</option>
+                <option value="FREIGHT" th:selected="${mode == 'FREIGHT'}">On a truck load</option>
+            </select></div>
         <div class="col-sm-3 col-lg-2"><label class="form-label small" for="carrier">Carrier</label>
             <input class="form-control form-control-sm" id="carrier" name="carrier" th:value="${carrier}" placeholder="SBX"></div>
         <div class="col-sm-4 col-lg-3"><label class="form-label small" for="q">Search</label>
@@ -39,7 +45,7 @@
             </table>
         </div>
     </div>
-    <nav th:replace="~{fragments/components :: apager(${page}, ${'/ui/shipments?status=' + (status ?: '') + '&carrier=' + (carrier ?: '') + '&q=' + (q ?: '')})}"></nav>
+    <nav th:replace="~{fragments/components :: apager(${page}, ${'/ui/shipments?status=' + (status ?: '') + '&mode=' + (mode ?: '') + '&carrier=' + (carrier ?: '') + '&q=' + (q ?: '')})}"></nav>
 </div>
 </body>
 </html>

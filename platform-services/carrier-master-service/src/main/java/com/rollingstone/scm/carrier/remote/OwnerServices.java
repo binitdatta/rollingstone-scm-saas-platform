@@ -112,6 +112,45 @@ public class OwnerServices {
         }
     }
 
+    /** Where a facility of the tenant is, as COUNTRY:POSTALCODE of its PHYSICAL address; 422 when it is unknown, not ACTIVE or has none, 503 when nobody can say. */
+    public String facilityLocation(String tenantId, String code, String field) {
+        if (code.isEmpty() || !code.matches("[A-Z0-9][A-Z0-9._-]{0,63}")) {
+            throw new ApiException.BadRequest("INVALID_LOCATION", field + " must be FACILITY:CODE, e.g. FACILITY:DC-CHI");
+        }
+        if (!config.validationEnabled()) {
+            throw unavailable(Owner.ENTERPRISE, "remote calls are switched off (scm.remote.validation-enabled=false)");
+        }
+        requireActive(tenantId, List.of(Ref.facility(code, field)));
+        JsonNode f;
+        try {
+            f = profile(tenantId, code, false);
+        } catch (RestClientResponseException e) {
+            throw unavailable(Owner.ENTERPRISE, "enterprise-service answered " + e.getStatusCode().value());
+        } catch (RestClientException e) {
+            throw unavailable(Owner.ENTERPRISE, "enterprise-service cannot be reached (" + e.getMostSpecificCause().getMessage() + ")");
+        }
+        for (JsonNode a : f.path("addresses")) {
+            if ("PHYSICAL".equals(a.path("addressType").asString("")) && "ACTIVE".equals(a.path("status").asString("")) && !a.path("postalCode").asString("").isBlank()) {
+                return a.path("countryCode").asString("") + ":" + a.path("postalCode").asString("");
+            }
+        }
+        throw new ApiException.BusinessRule("FACILITY_WITHOUT_ADDRESS", field + ": facility " + code + " has no ACTIVE physical address with a postal code in enterprise data");
+    }
+
+    private JsonNode profile(String tenantId, String code, boolean freshToken) {
+        try {
+            return http.get().uri(URI.create(base(Owner.ENTERPRISE) + "/api/v1/facilities/" + code + "/profile"))
+                    .header("Authorization", "Bearer " + token(Owner.ENTERPRISE, freshToken)).header("X-Tenant-Id", tenantId)
+                    .header(CorrelationIdFilter.HEADER, Objects.requireNonNullElseGet(CorrelationIdFilter.current(), () -> UUID.randomUUID().toString()))
+                    .retrieve().body(JsonNode.class);
+        } catch (RestClientResponseException e) {
+            if (e.getStatusCode().value() == 401 && !freshToken) {
+                return profile(tenantId, code, true);
+            }
+            throw e;
+        }
+    }
+
     /** Names of ACTIVE codes, for display (empty map when a code is unknown or the owner is down: display only). */
     public Map<String, String> names(String tenantId, List<Ref> refs) {
         Map<String, String> names = new LinkedHashMap<>();

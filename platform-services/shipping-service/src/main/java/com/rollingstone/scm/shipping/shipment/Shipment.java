@@ -116,10 +116,12 @@ public class Shipment extends GovernedEntity {
 
         long countByTenantIdAndStatus(String tenantId, Status status);
 
+        long countByTenantIdAndStatusAndMode(String tenantId, Status status, String mode);
+
         @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
         @Query("select e from Shipment e where e.id = :id")
         Shipment lockById(@Param("id") Long id);
-        @Query("select e from Shipment e where e.tenantId = :tenantId and (:status is null or e.status = :status) and (:facility is null or e.facilityRef = :facility) and (:carrier is null or e.carrierRef = :carrier) and (:q is null or lower(e.shipmentNumber) like :q or lower(e.destinationRef) like :q)")
-        Page<Shipment> search(@Param("tenantId") String tenantId, @Param("status") Status status, @Param("facility") String facility, @Param("carrier") String carrier, @Param("q") String q, Pageable pageable);
+        @Query("select e from Shipment e where e.tenantId = :tenantId and (:status is null or e.status = :status) and (:mode is null or e.mode = :mode) and (:facility is null or e.facilityRef = :facility) and (:carrier is null or e.carrierRef = :carrier) and (:q is null or lower(e.shipmentNumber) like :q or lower(e.destinationRef) like :q)")
+        Page<Shipment> search(@Param("tenantId") String tenantId, @Param("status") Status status, @Param("mode") String mode, @Param("facility") String facility, @Param("carrier") String carrier, @Param("q") String q, Pageable pageable);
     }
 }

@@ -340,3 +340,49 @@ Do section A first: its order `UID-<n>` comes back here.
 221. **Returns** → **On their way** → open the return at the top.
 222. **Put down at** `WH-CHI-QA-QA-01`, serial numbers `PB-<n>-2` → click **Record arrival**. It is refused: this unit did not leave on this order.
 223. **Put down at** `WH-CHI-QA-QA-01`, serial numbers `PB-<n>-1` → click **Record arrival**. It says **RECEIVED**.
+
+## K. An order that goes by truck
+
+### Order management: http://localhost:7114
+224. Sign in as `acme.agent`.
+225. **Orders** → **New order**.
+226. Order `TRK-<n>`, channel `WEB`, customer `MW-100045`, legal entity `ACME-US`, currency `USD`.
+227. Ship to: `Buckeye Stores`, `100 W Goodale St`, `Columbus`, `US-OH`, `43215`, `US`.
+228. Line 1: `COLA-330-CAN`, `240`, `EA`, price `0.65`.
+229. Click **Save draft** → click **Place order**. Refresh once.
+230. Switch user to `acme.orders`.
+231. **Orders** → **Customer orders** → open `TRK-<n>` → click **Release to warehouse**.
+
+### Warehouse outbound: http://localhost:7115
+232. Sign in as `acme.supervisor`.
+233. **Outbound** → **Waiting for release** → open the order of `TRK-<n>-F1` → click **Release to picking**.
+234. Switch user to `acme.associate`.
+235. **Picking** → **Open pick work (take one)** → **Take**.
+236. Quantity `240`, tote `TT<n>` → click **Confirm pick**. If the page shows a smaller open quantity, pick that, then take the next pick work of this order into the same tote.
+237. Open the outbound order → **Hand off** `TT<n>` (staging location empty).
+
+### Shipping: http://localhost:7116
+238. Sign in as `acme.associate`.
+239. **Shipments** → **To weigh and book** → open the new shipment.
+240. **Weigh** `TT<n>`: `95` KG.
+241. Switch user to `acme.manager`.
+242. **Transport** → **Plan a load** → tick the shipment of `TRK-<n>` → click **Plan one load**.
+243. Read the prices. They come from the carriers' contracts; `HWY` is suspended and cannot be chosen.
+244. At `GLF / LTL-STD` click **Offer**.
+245. Carrier's reference `PRO-<n>` → click **Accepted**. The load says **BOOKED**.
+246. Switch user to `acme.associate`.
+247. **Transport** → **All loads** → open the load at the top → scan `TT<n>` → click **On the truck**.
+248. Switch user to `acme.supervisor`.
+249. **Transport** → **All loads** → open the load at the top → trailer `TR-5521`, seal `SL-90017` → click **Truck leaves**.
+250. Where: `Indianapolis` → click **Record**.
+251. At the stop: of them damaged `1`, signed by `J. Miller` → click **Record delivery**. The load says **DELIVERED** and shows a problem: **DAMAGED**.
+252. At the problem: `Claim sent to the carrier` → click **Settle**.
+253. Switch user to `acme.admin`.
+254. **Transport** → **All loads** → open the load at the top → invoice number `GLF-<n>`, amount `120` → click **Enter invoice**. It is above the agreed price and waits: **TO_DECIDE**.
+255. Why: `fine` → click **Approve payment**. It is refused: who entered the invoice may not decide about it.
+256. Switch user to `acme.finance`.
+257. **Transport** → **Invoices to decide** → open the load → why: `Waiting time at the dock` → click **Approve payment**. The load says **CLOSED**.
+
+### Order management: http://localhost:7114
+258. Switch user to `acme.agent`.
+259. **Orders** → **Customer orders** → open `TRK-<n>`. Under **Fulfillment orders** it says who signed, on which day, and that 1 package was damaged.

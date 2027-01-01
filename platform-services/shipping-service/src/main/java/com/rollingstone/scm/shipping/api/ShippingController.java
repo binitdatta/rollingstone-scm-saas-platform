@@ -64,12 +64,13 @@ public class ShippingController {
     // ------------------------------------------------------------------ shipments
 
     @GetMapping("/shipments")
-    @Operation(summary = "Shipments, newest first. status: OPEN, BOOKED, MANIFESTED, SHIPPED; q = shipment number or customer")
-    public PageResponse<Map<String, Object>> shipments(@RequestParam(required = false) String status, @RequestParam(required = false) String facility,
+    @Operation(summary = "Shipments, newest first. status: OPEN, BOOKED, MANIFESTED, SHIPPED; mode: PARCEL, FREIGHT (on a truck load); q = shipment number or customer")
+    public PageResponse<Map<String, Object>> shipments(@RequestParam(required = false) String status, @RequestParam(required = false) String mode,
+                                                       @RequestParam(required = false) String facility,
                                                        @RequestParam(required = false) String carrier, @RequestParam(required = false) String q,
                                                        @RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "25") int size,
                                                        @RequestHeader(value = TENANT, required = false) String tenant) {
-        return queries.shipments(tenant, status, facility, carrier, q, page, size);
+        return queries.shipments(tenant, status, mode, facility, carrier, q, page, size);
     }
 
     @GetMapping("/shipments/{number}")

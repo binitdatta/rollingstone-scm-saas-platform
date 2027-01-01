@@ -376,6 +376,9 @@ public class OrderQueries {
         v.put("groupNumber", groupNumber.get(f.getGroupId()));
         v.put("releasedAt", f.getReleaseAt());
         v.put("promiseAt", f.getPromiseAt());
+        v.put("deliveredOn", f.getDeliveredOn());
+        v.put("receivedBy", f.getReceivedBy());
+        v.put("deliveryNote", f.getDeliveryNote());
         Map<Long, OrderLine> ol = new HashMap<>();
         List<Map<String, Object>> lv = new ArrayList<>();
         for (FulfillmentLine l : fulfillmentLines.findByTenantIdAndFulfillmentIdOrderById(t, f.getId())) {

@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org" xmlns:layout="http://www.ultraq.net.nz/thymeleaf/layout"
+      layout:decorate="~{layout/main}">
+<head><title th:text="${l['loadNumber']}">Load</title></head>
+<body>
+<header layout:fragment="band" th:replace="~{fragments/components :: band(${l['loadNumber']}, 'bi-truck', ${'From ' + l['facilityCode'] + ' to ' + l['destinationZone'] + ', ' + l['shipmentCount'] + ' shipment(s), ' + l['weightKg'] + ' kg'})}"></header>
+<div layout:fragment="content" th:with="st=${l['status']}, n=${l['loadNumber']}, dock=${l['status'] == 'BOOKED' or l['status'] == 'LOADING'}">
+    <div th:replace="~{fragments/components :: scope}"></div>
+
+    <div class="alert alert-danger d-flex gap-2 align-items-center" th:if="${l['daysLate'] != null and l['daysLate'] > 0}"><i class="bi bi-alarm"></i>
+        <div th:text="|${l['daysLate']} day(s) after the day agreed with the carrier (${l['plannedDelivery']})|">late</div></div>
+
+    <div class="row g-3 mb-3">
+        <div class="col-lg-5">
+            <div class="card h-100">
+                <div class="card-header d-flex align-items-center gap-2">Load <span th:replace="~{fragments/components :: status(${st})}"></span>
+                    <a class="ms-auto small" th:href="@{/api/v1/loads/{n}(n=${n})}" target="_blank">JSON</a></div>
+                <div class="card-body">
+                    <dl class="row mb-0 small">
+                        <dt class="col-sm-5">Carrier / service</dt><dd class="col-sm-7 fw-semibold" th:text="${l['carrierCode'] == null ? 'none yet' : l['carrierCode'] + ' / ' + l['serviceCode'] + ' (' + l['mode'] + ')'}">GLF</dd>
+                        <dt class="col-sm-5">Carrier's reference</dt><dd class="col-sm-7"><code th:text="${l['carrierReference'] ?: '-'}">PRO</code></dd>
+                        <dt class="col-sm-5">Agreed price</dt><dd class="col-sm-7" th:text="${l['agreedCost'] == null ? '-' : #numbers.formatDecimal(l['agreedCost'],1,2) + ' ' + l['currencyCode']}">279</dd>
+                        <dt class="col-sm-5">Pallets</dt><dd class="col-sm-7" th:text="${l['pallets'] ?: '-'}">2</dd>
+                        <dt class="col-sm-5">Pick-up day</dt><dd class="col-sm-7" th:text="${l['plannedPickup']}">day</dd>
+                        <dt class="col-sm-5">Delivery agreed</dt><dd class="col-sm-7" th:text="${l['plannedDelivery'] ?: '-'}">day</dd>
+                        <dt class="col-sm-5" th:if="${l['deliveredOn'] == null}">Delivery expected</dt><dd class="col-sm-7" th:if="${l['deliveredOn'] == null}" th:text="${l['expectedDelivery'] ?: '-'}">day</dd>
+                        <dt class="col-sm-5" th:if="${l['deliveredOn'] != null}">Delivered</dt><dd class="col-sm-7" th:if="${l['deliveredOn'] != null}" th:text="${l['deliveredOn']}">day</dd>
+                        <dt class="col-sm-5">Trailer / seal</dt><dd class="col-sm-7" th:text="${l['trailerNumber'] == null ? '-' : l['trailerNumber'] + ' / ' + l['sealNumber']}">T / S</dd>
+                        <dt class="col-sm-5">Left (UTC)</dt><dd class="col-sm-7"><span th:replace="~{fragments/components :: ts(${l['departedAt']})}"></span></dd>
+                        <dt class="col-sm-5">Planned by</dt><dd class="col-sm-7" th:text="${l['createdBy']}">who</dd>
+                    </dl>
+                    <form th:if="${canPlan and st == 'PLANNED'}" th:action="@{/ui/loads/{n}/pickup(n=${n})}" method="post" class="d-flex flex-wrap gap-2 mt-3">
+                        <input class="form-control form-control-sm scm-maxw-10" type="date" name="pickupDate" th:value="${l['plannedPickup']}" required aria-label="Pick-up day">
+                        <input class="form-control form-control-sm scm-maxw-6" type="number" min="1" max="60" name="pallets" th:value="${l['pallets']}" placeholder="Pallets" aria-label="Pallets">
+                        <button class="btn btn-sm btn-outline-secondary" type="submit">Change plan</button></form>
+                    <form th:if="${canPlan and (st == 'PLANNED' or st == 'TENDERED' or dock)}" th:action="@{/ui/loads/{n}/cancel(n=${n})}" method="post" class="d-flex gap-2 mt-2">
+                        <input class="form-control form-control-sm" name="comment" placeholder="Why cancel the load?" required maxlength="1000" aria-label="Why cancel">
+                        <button class="btn btn-sm btn-outline-danger text-nowrap" type="submit">Cancel load</button></form>
+                </div>
+            </div>
+        </div>
+        <div class="col-lg-7">
+            <div class="card h-100" th:if="${dock}">
+                <div class="card-header"><i class="bi bi-box-arrow-in-right me-1"></i>At the dock: <span th:text="|${l['loadedCount']} of ${l['packageCount']} packages on the truck|">0 of 2</span></div>
+                <div class="card-body">
+                    <form th:if="${canShip and l['loadedCount'] < l['packageCount']}" th:action="@{/ui/loads/{n}/packages(n=${n})}" method="post" class="d-flex gap-2 mb-3">
+                        <input class="form-control form-control-sm" name="packageCode" placeholder="Scan a package" required maxlength="100" autofocus aria-label="Package">
+                        <button class="btn btn-sm btn-primary text-nowrap" type="submit"><i class="bi bi-upc-scan me-1"></i>On the truck</button></form>
+                    <form th:if="${canSupervise}" th:action="@{/ui/loads/{n}/depart(n=${n})}" method="post" class="d-flex flex-wrap gap-2">
+                        <input class="form-control form-control-sm scm-maxw-11" name="trailerNumber" placeholder="Trailer number" required maxlength="64" aria-label="Trailer number">
+                        <input class="form-control form-control-sm scm-maxw-11" name="sealNumber" placeholder="Seal number" required maxlength="64" aria-label="Seal number">
+                        <button class="btn btn-sm btn-primary text-nowrap" type="submit" th:disabled="${l['loadedCount'] < l['packageCount']}"><i class="bi bi-truck me-1"></i>Truck leaves</button>
+                        <span class="small text-secondary align-self-center" th:if="${l['loadedCount'] < l['packageCount']}">when every package is on it</span></form>
+                </div>
+            </div>
+            <div class="card h-100" th:if="${st == 'PLANNED'}">
+                <div class="card-header d-flex flex-wrap align-items-center gap-2"><span><i class="bi bi-cash-coin me-1"></i>Contract prices, cheapest first</span>
+                    <form th:action="@{/ui/loads/{n}(n=${n})}" method="get" class="ms-auto d-flex gap-1">
+                        <input class="form-control form-control-sm scm-maxw-8" name="fuelIndex" th:value="${fuelIndex}" placeholder="Diesel price" aria-label="Diesel price">
+                        <button class="btn btn-sm btn-outline-secondary text-nowrap" type="submit">With fuel</button></form></div>
+                <div class="card-body text-danger small" th:if="${quotesError != null}" th:text="${quotesError}">no prices</div>
+                <div class="tc-table-wrap" th:if="${quotes != null}">
+                    <table class="table table-tc align-middle">
+                        <thead><tr><th>Carrier / service</th><th>Price</th><th>Delivery</th><th></th></tr></thead>
+                        <tbody>
+                        <tr th:each="o : ${quotes}">
+                            <td class="small"><b th:text="|${o['carrierCode']} / ${o['serviceCode']}|">GLF</b> <span th:text="${o['mode']}">LTL</span>
+                                <div class="text-danger" th:each="r : ${o['reasons']}" th:text="${r}">reason</div></td>
+                            <td class="small text-nowrap"><span th:if="${o['total'] != null}"><b th:text="|${#numbers.formatDecimal(o['total'],1,2)} ${o['currencyCode']}|">279 USD</b>
+                                <span class="d-block text-secondary" th:if="${o['fuel'] != null and o['fuel'] > 0}" th:text="|fuel ${#numbers.formatDecimal(o['fuel'],1,2)}|">fuel</span></span></td>
+                            <td class="small text-nowrap" th:text="${o['deliveryDate']}">day</td>
+                            <td class="text-end"><form th:if="${canPlan and o['eligible']}" th:action="@{/ui/loads/{n}/tender(n=${n})}" method="post">
+                                <input type="hidden" name="carrierCode" th:value="${o['carrierCode']}"><input type="hidden" name="serviceCode" th:value="${o['serviceCode']}">
+                                <input type="hidden" name="fuelIndex" th:value="${fuelIndex}">
+                                <button class="btn btn-sm btn-primary text-nowrap" type="submit" th:attr="data-offer=${o['carrierCode'] + '/' + o['serviceCode']}">Offer</button></form></td>
+                        </tr>
+                        <tr th:if="${#lists.isEmpty(quotes)}"><td colspan="4" class="scm-empty">No freight carrier has a contract for this lane in carrier-master.</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+            <div class="card h-100" th:if="${st == 'IN_TRANSIT'}">
+                <div class="card-header"><i class="bi bi-broadcast me-1"></i>What the carrier reports</div>
+                <div class="card-body">
+                    <form th:if="${canFollow}" th:action="@{/ui/loads/{n}/tracking(n=${n})}" method="post" class="row g-2">
+                        <div class="col-sm-4"><select class="form-select form-select-sm" name="eventType" aria-label="Report">
+                            <option value="PROGRESS">On its way</option><option value="DELAYED">Delayed</option></select></div>
+                        <div class="col-sm-4"><input class="form-control form-control-sm" name="place" placeholder="Where" maxlength="200" aria-label="Where"></div>
+                        <div class="col-sm-4"><input class="form-control form-control-sm" type="date" name="expectedDelivery" aria-label="New day of delivery" title="New day of delivery (delay only)"></div>
+                        <div class="col-sm-8"><input class="form-control form-control-sm" name="comment" placeholder="What happened" maxlength="1000" aria-label="What happened"></div>
+                        <div class="col-sm-4"><button class="btn btn-sm btn-outline-primary" type="submit">Record</button></div>
+                    </form>
+                </div>
+            </div>
+            <div class="card h-100" th:if="${st == 'DELIVERED' or st == 'CLOSED'}">
+                <div class="card-header"><i class="bi bi-receipt-cutoff me-1"></i>Carrier's invoice</div>
+                <div class="card-body small" th:with="live=${#lists.size(l['invoices'].?[#this['status'] != 'DISPUTED'])}">
+                    <div class="border-bottom pb-2 mb-2" th:each="i : ${l['invoices']}">
+                        <div class="d-flex flex-wrap gap-2 align-items-center"><b th:text="${i['invoiceNumber']}">INV</b> <span th:replace="~{fragments/components :: status(${i['status']})}"></span>
+                            <span th:text="|${#numbers.formatDecimal(i['amount'],1,2)} ${i['currencyCode']}, agreed ${#numbers.formatDecimal(i['agreedAmount'],1,2)}|">279</span></div>
+                        <div class="text-secondary" th:text="${i['reason']}">why</div>
+                        <div class="text-secondary" th:text="|entered by ${i['enteredBy']}${i['decidedBy'] == null ? '' : ', decided by ' + i['decidedBy']}${i['comment'] == null ? '' : ': ' + i['comment']}|">who</div>
+                        <form th:if="${canDecideInvoice and i['status'] == 'TO_DECIDE'}" th:action="@{/ui/loads/{n}/invoices/decide(n=${n})}" method="post" class="d-flex flex-wrap gap-2 mt-2">
+                            <input type="hidden" name="invoiceNumber" th:value="${i['invoiceNumber']}">
+                            <input class="form-control form-control-sm scm-maxw-16" name="comment" placeholder="Why" required maxlength="1000" aria-label="Why">
+                            <button class="btn btn-sm btn-primary" type="submit" name="decision" value="approve">Approve payment</button>
+                            <button class="btn btn-sm btn-outline-danger" type="submit" name="decision" value="dispute">Dispute</button></form>
+                    </div>
+                    <form th:if="${canInvoice and st == 'DELIVERED' and live == 0}" th:action="@{/ui/loads/{n}/invoices(n=${n})}" method="post" class="d-flex flex-wrap gap-2">
+                        <input class="form-control form-control-sm scm-maxw-11" name="invoiceNumber" placeholder="Invoice number" required maxlength="64" aria-label="Invoice number">
+                        <input class="form-control form-control-sm scm-maxw-7" name="amount" placeholder="Amount" required aria-label="Amount">
+                        <input class="form-control form-control-sm scm-maxw-5" name="currencyCode" th:value="${l['currencyCode']}" required maxlength="3" aria-label="Currency">
+                        <button class="btn btn-sm btn-primary" type="submit">Enter invoice</button></form>
+                    <div class="text-secondary" th:if="${#lists.isEmpty(l['invoices']) and !canInvoice}">None yet.</div>
+                </div>
+            </div>
+            <div class="card h-100" th:if="${st == 'TENDERED'}">
+                <div class="card-header"><i class="bi bi-hourglass-split me-1"></i>Waiting for the carrier's answer</div>
+                <div class="card-body" th:each="x : ${l['tenders'].?[#this['status'] == 'OFFERED']}">
+                    <p class="small mb-2"><b th:text="|${x['carrierCode']} / ${x['serviceCode']}|">GLF</b> at <b th:text="|${#numbers.formatDecimal(x['price'],1,2)} ${x['currencyCode']}|">279</b>, answer due
+                        <span th:replace="~{fragments/components :: ts(${x['responseDue']})}"></span> UTC
+                        <span class="badge text-bg-danger" th:if="${x['overdue']}">overdue</span></p>
+                    <div th:if="${canPlan}" class="d-flex flex-column gap-2">
+                        <form th:action="@{/ui/loads/{n}/tenders/{t}/accept(n=${n},t=${x['tenderNumber']})}" method="post" class="d-flex gap-2">
+                            <input class="form-control form-control-sm" name="carrierReference" placeholder="Carrier's reference (PRO number)" required maxlength="100" aria-label="Carrier's reference">
+                            <button class="btn btn-sm btn-primary text-nowrap" type="submit">Accepted</button></form>
+                        <form th:action="@{/ui/loads/{n}/tenders/{t}/decline(n=${n},t=${x['tenderNumber']})}" method="post" class="d-flex gap-2">
+                            <input class="form-control form-control-sm" name="reason" placeholder="Why it declined" required maxlength="1000" aria-label="Why it declined">
+                            <button class="btn btn-sm btn-outline-danger text-nowrap" type="submit">Declined</button></form>
+                        <form th:action="@{/ui/loads/{n}/tenders/{t}/withdraw(n=${n},t=${x['tenderNumber']})}" method="post">
+                            <button class="btn btn-sm btn-outline-secondary" type="submit">Take the offer back</button></form>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="card mb-3" th:each="s : ${l['stops']}" th:with="a=${s['address']}" th:if="${s['status'] != 'CANCELLED'}">
+        <div class="card-header d-flex flex-wrap gap-2 align-items-center"><i class="bi bi-geo-alt"></i>
+            <span th:text="|Stop ${s['stopNumber']}: ${a['name'] ?: ''}, ${a['line1'] ?: ''}, ${a['postalCode'] ?: ''} ${a['city'] ?: ''}|">Stop 1</span>
+            <span th:replace="~{fragments/components :: status(${s['status']})}"></span>
+            <span class="small text-secondary" th:if="${s['receivedBy'] != null}" th:text="|signed by ${s['receivedBy']} on ${s['deliveredOn']}${s['comment'] == null ? '' : ': ' + s['comment']}|">signed</span></div>
+        <div class="tc-table-wrap">
+            <table class="table table-tc align-middle">
+                <thead><tr><th>Shipment</th><th>Order</th><th>Weight (kg)</th><th>Freight share</th><th>Packages</th><th th:if="${s['receivedBy'] != null}">Received</th><th th:if="${canPlan and (st == 'PLANNED' or dock)}"></th></tr></thead>
+                <tbody>
+                <tr th:each="x : ${s['shipments']}">
+                    <td class="fw-semibold"><a th:href="@{/ui/shipments/{n}(n=${x['shipmentNumber']})}" th:text="${x['shipmentNumber']}">SH</a></td>
+                    <td class="small" th:text="${x['orderNumber']}">SO</td>
+                    <td class="tc-num" th:text="${x['weightKg']}">450</td>
+                    <td class="tc-num" th:text="${x['freightShare'] == null ? '-' : #numbers.formatDecimal(x['freightShare'],1,2) + ' ' + l['currencyCode']}">139.50</td>
+                    <td class="small"><span class="d-inline-block me-2" th:each="p : ${x['packages']}"><i class="bi" th:classappend="${p['loaded']} ? 'bi-check-square text-success' : 'bi-square text-secondary'"></i>
+                        <code th:text="${p['packageCode']}">T</code></span></td>
+                    <td class="small" th:if="${s['receivedBy'] != null}" th:text="|${x['received']} of ${x['packageCount']}${x['damaged'] > 0 ? ', damaged ' + x['damaged'] : ''}${x['refused'] > 0 ? ', refused ' + x['refused'] : ''}${x['missing'] > 0 ? ', missing ' + x['missing'] : ''}|">1 of 1</td>
+                    <td class="text-end" th:if="${canPlan and (st == 'PLANNED' or dock)}"><form th:if="${l['shipmentCount'] > 1}" th:action="@{/ui/loads/{n}/remove(n=${n})}" method="post" class="d-flex gap-1 justify-content-end">
+                        <input type="hidden" name="shipmentNumber" th:value="${x['shipmentNumber']}">
+                        <input class="form-control form-control-sm scm-maxw-9" name="comment" placeholder="Why" required maxlength="1000" aria-label="Why it stays behind">
+                        <button class="btn btn-sm btn-outline-secondary text-nowrap" type="submit">Leave behind</button></form></td>
+                </tr>
+                </tbody>
+            </table>
+        </div>
+        <form class="card-body border-top" th:if="${canFollow and st == 'IN_TRANSIT' and s['status'] == 'PLANNED'}" th:action="@{/ui/loads/{n}/stops/{k}/delivery(n=${n},k=${s['stopNumber']})}" method="post">
+            <div class="d-flex flex-wrap gap-2 align-items-center mb-2 small" th:each="x : ${s['shipments']}">
+                <input type="hidden" name="shipmentNumber" th:value="${x['shipmentNumber']}"><b th:text="${x['shipmentNumber']}">SH</b>
+                <label>received <input class="form-control form-control-sm d-inline-block scm-w-5" type="number" min="0" name="received" th:value="${x['packageCount']}" required></label>
+                <label>of them damaged <input class="form-control form-control-sm d-inline-block scm-w-5" type="number" min="0" name="damaged" value="0" required></label>
+                <label>refused <input class="form-control form-control-sm d-inline-block scm-w-5" type="number" min="0" name="refused" value="0" required></label>
+                <span class="text-secondary" th:text="|of ${x['packageCount']}|">of 1</span>
+            </div>
+            <div class="d-flex flex-wrap gap-2">
+                <input class="form-control form-control-sm scm-maxw-10" type="date" name="deliveredOn" th:value="${today}" required aria-label="Day of delivery">
+                <input class="form-control form-control-sm scm-maxw-13" name="receivedBy" placeholder="Signed by" required maxlength="200" aria-label="Signed by">
+                <input class="form-control form-control-sm scm-maxw-16" name="comment" placeholder="Remark" maxlength="1000" aria-label="Remark">
+                <button class="btn btn-sm btn-primary text-nowrap" type="submit"><i class="bi bi-pen me-1"></i>Record delivery</button></div>
+        </form>
+    </div>
+
+    <div class="card mb-3" th:if="${!#lists.isEmpty(l['problems'])}">
+        <div class="card-header"><i class="bi bi-exclamation-octagon me-1"></i>Delivery problems</div>
+        <div class="tc-table-wrap"><table class="table table-tc align-middle">
+            <thead><tr><th>Shipment</th><th>What</th><th>Packages</th><th>Status</th><th>How it was settled</th></tr></thead>
+            <tbody><tr th:each="p : ${l['problems']}">
+                <td class="small" th:text="${p['shipmentNumber']}">SH</td><td><b class="small" th:text="${p['type']}">DAMAGED</b></td><td class="tc-num" th:text="${p['packages']}">1</td>
+                <td><span th:replace="~{fragments/components :: status(${p['status']})}"></span></td>
+                <td class="small"><span th:if="${p['resolution'] != null}" th:text="|${p['resolution']} (${p['by']})|">how</span>
+                    <form th:if="${canFollow and p['status'] == 'OPEN'}" th:action="@{/ui/loads/{n}/problems/{i}/settle(n=${n},i=${p['id']})}" method="post" class="d-flex gap-1">
+                        <input class="form-control form-control-sm" name="comment" placeholder="Returned, claim sent ..." required maxlength="1000" aria-label="How it was settled">
+                        <button class="btn btn-sm btn-outline-primary" type="submit">Settle</button></form></td></tr></tbody>
+        </table></div>
+    </div>
+
+    <div class="row g-3">
+        <div class="col-lg-6"><div class="card h-100">
+            <div class="card-header"><i class="bi bi-send me-1"></i>Offers to carriers</div>
+            <div class="tc-table-wrap"><table class="table table-tc align-middle">
+                <thead><tr><th>No.</th><th>Carrier</th><th>Price</th><th>Status</th><th>Answer</th></tr></thead>
+                <tbody><tr th:each="x : ${l['tenders']}">
+                    <td class="tc-num" th:text="${x['tenderNumber']}">1</td><td class="small" th:text="|${x['carrierCode']} / ${x['serviceCode']}|">GLF</td>
+                    <td class="small text-nowrap" th:text="|${#numbers.formatDecimal(x['price'],1,2)} ${x['currencyCode']}|">279</td><td><span th:replace="~{fragments/components :: status(${x['status']})}"></span></td>
+                    <td class="small"><code th:if="${x['carrierReference'] != null}" th:text="${x['carrierReference']}">PRO</code> <span th:text="${x['reason']}">why</span></td></tr>
+                <tr th:if="${#lists.isEmpty(l['tenders'])}"><td colspan="5" class="scm-empty">Not offered yet.</td></tr></tbody>
+            </table></div></div></div>
+        <div class="col-lg-6"><div class="card h-100">
+            <div class="card-header"><i class="bi bi-clock-history me-1"></i>What happened</div>
+            <div class="tc-table-wrap"><table class="table table-tc align-middle">
+                <thead><tr><th>When (UTC)</th><th>What</th><th>By</th></tr></thead>
+                <tbody><tr th:each="h : ${l['history']}">
+                    <td class="small"><span th:replace="~{fragments/components :: ts(${h['at']})}"></span></td>
+                    <td class="small"><b th:text="${h['reason']}">PLANNED</b> <span class="text-secondary" th:text="${h['comment']}">c</span></td><td class="small" th:text="${h['by']}">who</td></tr>
+                <tr th:each="e : ${l['tracking']}" th:if="${e['place'] != null}"><td class="small"><span th:replace="~{fragments/components :: ts(${e['at']})}"></span></td>
+                    <td class="small"><b>PLACE</b> <span class="text-secondary" th:text="${e['place']}">where</span></td><td class="small" th:text="${e['by']}">who</td></tr></tbody>
+            </table></div></div></div>
+    </div>
+</div>
+</body>
+</html>

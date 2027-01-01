@@ -120,7 +120,7 @@
                     </form>
                     <div th:if="${explosionError != null}" class="small text-secondary" th:text="${explosionError}">e</div>
                     <th:block th:if="${explosion != null}">
-                        <div class="small" th:each="l : ${explosion['lines']}" th:style="|padding-left: ${(l['level'] - 1) * 1.2}rem|">
+                        <div class="small" th:each="l : ${explosion['lines']}" th:classappend="|scm-level-${l['level'] > 8 ? 8 : l['level']}|">
                             <i class="bi" th:classappend="${l['subKit']} ? 'bi-puzzle' : 'bi-box'"></i>
                             <span class="tc-num" th:text="|${l['quantity']} ${l['uom']}|">2</span> <span th:text="${l['itemCode']}">SKU</span></div>
                         <div class="small fw-semibold mt-2">To pick:

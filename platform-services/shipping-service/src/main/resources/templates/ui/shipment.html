@@ -15,8 +15,15 @@
     </div>
     <div class="alert alert-success d-flex gap-2 align-items-center" th:if="${st == 'SHIPPED'}">
         <i class="bi bi-truck"></i>
-        <div>Shipped with manifest <a th:href="@{/ui/manifests/{m}(m=${s['manifestNumber']})}" th:text="${s['manifestNumber']}">MF</a>
+        <div th:if="${s['loadNumber'] != null}">Left on load <a th:href="@{/ui/loads/{l}(l=${s['loadNumber']})}" th:text="${s['loadNumber']}">TL</a>
             at <span th:replace="~{fragments/components :: ts(${s['shippedAt']})}"></span>; the warehouse and order management were told.</div>
+        <div th:if="${s['loadNumber'] == null}">Shipped with manifest <a th:href="@{/ui/manifests/{m}(m=${s['manifestNumber']})}" th:text="${s['manifestNumber']}">MF</a>
+            at <span th:replace="~{fragments/components :: ts(${s['shippedAt']})}"></span>; the warehouse and order management were told.</div>
+    </div>
+
+    <div class="alert alert-info d-flex gap-2 align-items-center" th:if="${s['mode'] == 'FREIGHT' and st != 'SHIPPED'}">
+        <i class="bi bi-truck"></i>
+        <div>This shipment goes by truck on load <a th:href="@{/ui/loads/{l}(l=${s['loadNumber']})}" th:text="${s['loadNumber']}">TL</a>: everything else happens there.</div>
     </div>
 
     <div class="row g-3 mb-3">
@@ -42,10 +49,10 @@
                         <dt class="col-sm-5">Arrived</dt><dd class="col-sm-7"><span th:replace="~{fragments/components :: ts(${s['createdAt']})}"></span></dd>
                     </dl>
 
-                    <div th:if="${st == 'OPEN' and canShip}" class="mt-3">
+                    <div th:if="${st == 'OPEN' and canShip and s['mode'] != 'FREIGHT'}" class="mt-3">
                         <form th:action="@{/ui/shipments/{n}/carrier(n=${n})}" method="post" class="d-flex gap-2">
-                            <input class="form-control form-control-sm" name="carrierCode" th:value="${s['carrierCode']}" placeholder="Carrier (SBX)" required aria-label="Carrier" style="max-width: 8rem">
-                            <input class="form-control form-control-sm" name="serviceCode" th:value="${s['serviceCode']}" placeholder="Service (GROUND)" required aria-label="Service" style="max-width: 10rem">
+                            <input class="form-control form-control-sm scm-maxw-8" name="carrierCode" th:value="${s['carrierCode']}" placeholder="Carrier (SBX)" required aria-label="Carrier">
+                            <input class="form-control form-control-sm scm-maxw-10" name="serviceCode" th:value="${s['serviceCode']}" placeholder="Service (GROUND)" required aria-label="Service">
                             <button class="btn btn-sm btn-outline-primary text-nowrap" type="submit"><i class="bi bi-truck-front me-1"></i>Use this service</button></form>
                         <div class="small text-secondary mt-1">Checked with carrier-master: only an ACTIVE parcel service of an ACTIVE carrier.</div>
                         <form th:action="@{/ui/shipments/{n}/book(n=${n})}" method="post" class="mt-2">
@@ -55,7 +62,7 @@
                             <span class="small text-secondary ms-2" th:if="${s['carrierCode'] != null and unweighed > 0}" th:text="|weigh ${unweighed} more package(s) first|">weigh</span>
                         </form>
                     </div>
-                    <div th:if="${st == 'BOOKED'}" class="d-flex flex-column gap-2 mt-3">
+                    <div th:if="${st == 'BOOKED' and s['mode'] != 'FREIGHT'}" class="d-flex flex-column gap-2 mt-3">
                         <form th:if="${canShip}" th:action="@{/ui/shipments/{n}/manifest(n=${n})}" method="post">
                             <button class="btn btn-sm btn-primary" type="submit"><i class="bi bi-clipboard-plus me-1"></i>Put on the carrier's manifest</button></form>
                         <form th:if="${canSupervise}" th:action="@{/ui/shipments/{n}/void(n=${n})}" method="post" class="d-flex gap-2">
@@ -67,7 +74,7 @@
         </div>
         <div class="col-lg-7">
             <div class="card h-100">
-                <div class="card-header"><i class="bi bi-geo-alt me-1"></i>Ship to and carrier services</div>
+                <div class="card-header"><i class="bi bi-geo-alt me-1"></i><span th:text="${s['mode'] == 'FREIGHT' ? 'Ship to' : 'Ship to and carrier services'}">Ship to</span></div>
                 <div class="card-body small">
                     <div class="mb-3" th:with="a=${s['shipTo']}" th:if="${s['shipTo'] != null}">
                         <b th:text="${a['name']}">name</b><br>
@@ -76,7 +83,7 @@
                     </div>
                     <div class="mb-3 text-danger" th:if="${s['shipTo'] == null}">No ship-to address came with this order: a carrier cannot book it.</div>
                     <div th:if="${servicesError != null}" class="text-danger" th:text="${servicesError}">carrier-master unavailable</div>
-                    <div th:if="${services != null}">
+                    <div th:if="${services != null and s['mode'] != 'FREIGHT'}">
                         <div class="fw-semibold mb-1" th:text="|Services of ${services['carrierCode']} (${services['status']}) in carrier-master|">Services</div>
                         <table class="table table-sm mb-0">
                             <thead><tr><th>Service</th><th>Mode</th><th>Status</th><th>Max kg</th><th>Transit days</th><th>Bookable here</th></tr></thead>
@@ -92,7 +99,7 @@
                             </tbody>
                         </table>
                     </div>
-                    <div th:if="${s['carrierCode'] == null}" class="text-secondary">Choose a carrier to see its services; parcel carriers of ACME: SBX (GROUND, EXPRESS).</div>
+                    <div th:if="${s['carrierCode'] == null and s['mode'] != 'FREIGHT'}" class="text-secondary">Choose a carrier to see its services; parcel carriers of ACME: SBX (GROUND, EXPRESS).</div>
                 </div>
             </div>
         </div>
@@ -110,10 +117,10 @@
                     <td class="small"><div th:each="c : ${p['contents']}" th:text="|L${c['lineNumber']} ${c['itemCode']} × ${c['quantity']} ${c['uom']}|">L1 item</div></td>
                     <td class="small">
                         <span th:if="${p['weight'] != null}" class="tc-num" th:text="|${p['weight']} ${p['weightUom']}|">12 KG</span>
-                        <form th:if="${st == 'OPEN' and canShip}" th:action="@{/ui/shipments/{n}/weigh(n=${n})}" method="post" class="d-flex gap-1 mt-1">
+                        <form th:if="${st == 'OPEN' and canShip and s['mode'] != 'FREIGHT'}" th:action="@{/ui/shipments/{n}/weigh(n=${n})}" method="post" class="d-flex gap-1 mt-1">
                             <input type="hidden" name="packageCode" th:value="${p['packageCode']}">
-                            <input class="form-control form-control-sm" name="weight" th:value="${p['weight']}" placeholder="Weight" required aria-label="Weight" style="max-width: 6rem">
-                            <select class="form-select form-select-sm" name="weightUom" aria-label="Unit" style="max-width: 5rem">
+                            <input class="form-control form-control-sm scm-maxw-6" name="weight" th:value="${p['weight']}" placeholder="Weight" required aria-label="Weight">
+                            <select class="form-select form-select-sm scm-maxw-5" name="weightUom" aria-label="Unit">
                                 <option value="KG" th:selected="${p['weightUom'] != 'LB'}">KG</option>
                                 <option value="LB" th:selected="${p['weightUom'] == 'LB'}">LB</option>
                             </select>
@@ -171,7 +178,7 @@
                                 <span th:if="${b['reasonCode'] != null}"><b th:text="${b['reasonCode']}">R</b> <span class="text-secondary" th:text="${b['detail']}">d</span></span></td>
                             <td class="small" th:text="${b['by']}">who</td>
                         </tr>
-                        <tr th:if="${#lists.isEmpty(s['bookings'])}"><td colspan="5" class="scm-empty">Not booked yet.</td></tr>
+                        <tr th:if="${#lists.isEmpty(s['bookings'])}"><td colspan="5" class="scm-empty" th:text="${s['mode'] == 'FREIGHT' ? 'Booked with the load.' : 'Not booked yet.'}">Not booked yet.</td></tr>
                         </tbody>
                     </table>
                 </div>
@@ -198,7 +205,7 @@
                             <td><span th:replace="~{fragments/components :: status(${x['status']})}"></span></td>
                             <td class="text-end">
                                 <form th:if="${x['status'] == 'OPEN' and canSupervise}" th:action="@{/ui/shipments/{n}/exceptions/{id}/resolve(n=${n},id=${x['id']})}" method="post" class="d-flex gap-1">
-                                    <input class="form-control form-control-sm" name="comment" placeholder="Comment" aria-label="Comment" style="max-width: 10rem">
+                                    <input class="form-control form-control-sm scm-maxw-10" name="comment" placeholder="Comment" aria-label="Comment">
                                     <button class="btn btn-sm btn-outline-secondary text-nowrap" type="submit">Resolve</button></form>
                             </td>
                         </tr>

@@ -1,5 +1,9 @@
 -- Rollingstone SCM SaaS | 35 | scm_transportation_execution_db
 -- Transportation load execution, tenders, tracking, delivery and freight evidence.
+-- Edited 2027-01-01 for shipping-service (7116), which owns this database next to scm_shipping_db: shipment_ref and
+-- package_ref are ids there; every other reference holds the code of its owner. Days agreed with carriers and receivers are DATEs
+-- (local days). In use now: transport_load, load_stop, transport_shipment, load_package, tender, tracking_event,
+-- proof_of_delivery, pod_shipment, transport_discrepancy, freight_invoice, load_status_history. The other tables are kept for later.
 -- MySQL 8.0.16+ / 8.4; run once on empty schema. UTC; external references are logical.
 CREATE DATABASE IF NOT EXISTS `scm_transportation_execution_db` CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;
 USE `scm_transportation_execution_db`;
@@ -18,14 +22,26 @@ CREATE TABLE tenant_registry (
 CREATE TABLE `transport_load` (
   tenant_id VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
   id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
-  `planning_load_ref` BIGINT UNSIGNED NOT NULL,
-  `load_number` VARCHAR(100) NOT NULL,
-  `facility_ref` BIGINT UNSIGNED NOT NULL,
-  `mode` VARCHAR(64) NOT NULL,
-  `carrier_ref` BIGINT UNSIGNED NULL,
+  `planning_load_ref` BIGINT UNSIGNED NULL,
+  `load_number` VARCHAR(64) NOT NULL,
+  `facility_ref` VARCHAR(64) NOT NULL,
+  `destination_zone` VARCHAR(64) NOT NULL,
+  `mode` VARCHAR(64) NULL,
+  `carrier_ref` VARCHAR(64) NULL,
+  `carrier_service_ref` VARCHAR(64) NULL,
+  `carrier_reference` VARCHAR(100) NULL,
+  `agreed_cost` DECIMAL(20,6) NULL,
+  `currency` CHAR(3) NULL,
   `status` VARCHAR(64) NOT NULL,
-  `planned_pickup` DATETIME(6) NOT NULL,
-  `planned_delivery` DATETIME(6) NOT NULL,
+  `weight_kg` DECIMAL(20,6) NOT NULL,
+  `pallet_count` INT UNSIGNED NULL,
+  `planned_pickup` DATE NOT NULL,
+  `planned_delivery` DATE NULL,
+  `expected_delivery` DATE NULL,
+  `delivered_on` DATE NULL,
+  `departed_at` DATETIME(6) NULL,
+  `trailer_number` VARCHAR(64) NULL,
+  `seal_number` VARCHAR(64) NULL,
   lifecycle_status ENUM('ACTIVE','INACTIVE','DRAFT','ARCHIVED') NOT NULL DEFAULT 'ACTIVE',
   row_version BIGINT UNSIGNED NOT NULL DEFAULT 0,
   created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
@@ -39,7 +55,8 @@ CREATE TABLE `transport_load` (
   UNIQUE KEY (tenant_id, `planning_load_ref`),
   UNIQUE KEY (tenant_id, `load_number`),
   KEY (tenant_id, `status`, `planned_pickup`),
-  CHECK (planned_delivery >= planned_pickup)
+  CHECK (planned_delivery IS NULL OR planned_delivery >= planned_pickup),
+  CHECK (weight_kg > 0)
 ) ENGINE=InnoDB;
 
 CREATE TABLE `load_stop` (
@@ -47,12 +64,9 @@ CREATE TABLE `load_stop` (
   id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
   `load_id` BIGINT UNSIGNED NOT NULL,
   `stop_number` INT UNSIGNED NOT NULL,
-  `facility_ref` BIGINT UNSIGNED NULL,
+  `facility_ref` VARCHAR(64) NULL,
   `address_snapshot` JSON NOT NULL,
-  `planned_arrival` DATETIME(6) NOT NULL,
-  `planned_departure` DATETIME(6) NOT NULL,
-  `actual_arrival` DATETIME(6) NULL,
-  `actual_departure` DATETIME(6) NULL,
+  `delivered_on` DATE NULL,
   `status` VARCHAR(64) NOT NULL,
   lifecycle_status ENUM('ACTIVE','INACTIVE','DRAFT','ARCHIVED') NOT NULL DEFAULT 'ACTIVE',
   row_version BIGINT UNSIGNED NOT NULL DEFAULT 0,
@@ -65,19 +79,23 @@ CREATE TABLE `load_stop` (
   KEY ix_tenant_lifecycle (tenant_id, lifecycle_status, id),
   FOREIGN KEY (tenant_id) REFERENCES tenant_registry(tenant_id),
   FOREIGN KEY (tenant_id, `load_id`) REFERENCES `transport_load` (tenant_id, id),
-  UNIQUE KEY (tenant_id, `load_id`, `stop_number`),
-  CHECK (planned_departure >= planned_arrival AND (actual_departure IS NULL OR actual_arrival IS NOT NULL AND actual_departure >= actual_arrival))
+  UNIQUE KEY (tenant_id, `load_id`, `stop_number`)
 ) ENGINE=InnoDB;
 
 CREATE TABLE `transport_shipment` (
   tenant_id VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
   id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `load_id` BIGINT UNSIGNED NOT NULL,
+  `stop_id` BIGINT UNSIGNED NOT NULL,
   `shipment_ref` BIGINT UNSIGNED NOT NULL,
+  `shipment_number` VARCHAR(64) NOT NULL,
+  `order_number` VARCHAR(64) NOT NULL,
+  `package_count` INT UNSIGNED NOT NULL,
   `source_domain` VARCHAR(64) NOT NULL,
-  `tracking_number` VARCHAR(100) NULL,
   `status` VARCHAR(64) NOT NULL,
   `weight_kg` DECIMAL(20,6) NOT NULL,
-  `volume_m3` DECIMAL(20,6) NOT NULL,
+  `volume_m3` DECIMAL(20,6) NULL,
+  `live_shipment_key` BIGINT UNSIGNED GENERATED ALWAYS AS (IF(`status` = 'REMOVED', NULL, `shipment_ref`)) STORED,
   lifecycle_status ENUM('ACTIVE','INACTIVE','DRAFT','ARCHIVED') NOT NULL DEFAULT 'ACTIVE',
   row_version BIGINT UNSIGNED NOT NULL DEFAULT 0,
   created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
@@ -88,9 +106,33 @@ CREATE TABLE `transport_shipment` (
   UNIQUE KEY (id),
   KEY ix_tenant_lifecycle (tenant_id, lifecycle_status, id),
   FOREIGN KEY (tenant_id) REFERENCES tenant_registry(tenant_id),
-  UNIQUE KEY (tenant_id, `source_domain`, `shipment_ref`),
-  KEY (tenant_id, `tracking_number`),
-  CHECK (weight_kg >= 0 AND volume_m3 >= 0)
+  FOREIGN KEY (tenant_id, `load_id`) REFERENCES `transport_load` (tenant_id, id),
+  FOREIGN KEY (tenant_id, `stop_id`) REFERENCES `load_stop` (tenant_id, id),
+  UNIQUE KEY uq_one_load_per_shipment (tenant_id, `source_domain`, `live_shipment_key`),
+  KEY (tenant_id, `shipment_ref`),
+  CHECK (weight_kg > 0 AND package_count > 0)
+) ENGINE=InnoDB;
+CREATE TABLE `load_package` (
+  tenant_id VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `load_id` BIGINT UNSIGNED NOT NULL,
+  `transport_shipment_id` BIGINT UNSIGNED NOT NULL,
+  `package_ref` BIGINT UNSIGNED NOT NULL,
+  `package_code` VARCHAR(100) NOT NULL,
+  `loaded_at` DATETIME(6) NOT NULL,
+  lifecycle_status ENUM('ACTIVE','INACTIVE','DRAFT','ARCHIVED') NOT NULL DEFAULT 'ACTIVE',
+  row_version BIGINT UNSIGNED NOT NULL DEFAULT 0,
+  created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+  created_by VARCHAR(255) NOT NULL,
+  updated_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6) ON UPDATE CURRENT_TIMESTAMP(6),
+  updated_by VARCHAR(255) NOT NULL,
+  PRIMARY KEY (tenant_id, id),
+  UNIQUE KEY (id),
+  KEY ix_tenant_lifecycle (tenant_id, lifecycle_status, id),
+  FOREIGN KEY (tenant_id) REFERENCES tenant_registry(tenant_id),
+  FOREIGN KEY (tenant_id, `load_id`) REFERENCES `transport_load` (tenant_id, id),
+  FOREIGN KEY (tenant_id, `transport_shipment_id`) REFERENCES `transport_shipment` (tenant_id, id),
+  UNIQUE KEY (tenant_id, `load_id`, `package_ref`)
 ) ENGINE=InnoDB;
 
 CREATE TABLE `shipment_leg` (
@@ -145,13 +187,22 @@ CREATE TABLE `tender` (
   tenant_id VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
   id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
   `load_id` BIGINT UNSIGNED NOT NULL,
-  `carrier_ref` BIGINT UNSIGNED NOT NULL,
+  `carrier_ref` VARCHAR(64) NOT NULL,
+  `carrier_service_ref` VARCHAR(64) NOT NULL,
+  `mode` VARCHAR(64) NOT NULL,
   `tender_number` INT UNSIGNED NOT NULL,
   `tender_uuid` BINARY(16) NOT NULL,
   `offered_cost` DECIMAL(20,6) NOT NULL,
   `currency` CHAR(3) NOT NULL,
+  `quote` JSON NOT NULL,
+  `planned_delivery` DATE NOT NULL,
   `response_due` DATETIME(6) NOT NULL,
+  `answered_at` DATETIME(6) NULL,
+  `answered_by` VARCHAR(255) NULL,
+  `carrier_reference` VARCHAR(100) NULL,
+  `reason` VARCHAR(1000) NULL,
   `status` VARCHAR(64) NOT NULL,
+  `open_load_key` BIGINT UNSIGNED GENERATED ALWAYS AS (IF(`status` IN ('OFFERED','ACCEPTED'), `load_id`, NULL)) STORED,
   lifecycle_status ENUM('ACTIVE','INACTIVE','DRAFT','ARCHIVED') NOT NULL DEFAULT 'ACTIVE',
   row_version BIGINT UNSIGNED NOT NULL DEFAULT 0,
   created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
@@ -164,6 +215,7 @@ CREATE TABLE `tender` (
   FOREIGN KEY (tenant_id) REFERENCES tenant_registry(tenant_id),
   FOREIGN KEY (tenant_id, `load_id`) REFERENCES `transport_load` (tenant_id, id),
   UNIQUE KEY (tenant_id, `tender_uuid`),
+  UNIQUE KEY uq_one_open_tender (tenant_id, `open_load_key`),
   UNIQUE KEY (tenant_id, `load_id`, `tender_number`),
   KEY (tenant_id, `status`, `response_due`),
   CHECK (offered_cost >= 0)
@@ -272,6 +324,9 @@ CREATE TABLE `tracking_event` (
   `latitude` DECIMAL(9,6) NULL,
   `longitude` DECIMAL(9,6) NULL,
   `payload` JSON NULL,
+  `place` VARCHAR(200) NULL,
+  `expected_delivery` DATE NULL,
+  `comment` VARCHAR(1000) NULL,
   lifecycle_status ENUM('ACTIVE','INACTIVE','DRAFT','ARCHIVED') NOT NULL DEFAULT 'ACTIVE',
   row_version BIGINT UNSIGNED NOT NULL DEFAULT 0,
   created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
@@ -367,8 +422,9 @@ CREATE TABLE `proof_of_delivery` (
   id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
   `stop_id` BIGINT UNSIGNED NOT NULL,
   `pod_uuid` BINARY(16) NOT NULL,
-  `received_at` DATETIME(6) NOT NULL,
-  `recipient_ref` VARCHAR(100) NULL,
+  `received_on` DATE NOT NULL,
+  `received_by` VARCHAR(200) NOT NULL,
+  `comment` VARCHAR(1000) NULL,
   `evidence_object` VARCHAR(255) NULL,
   `evidence_hash` BINARY(32) NULL,
   `status` VARCHAR(64) NOT NULL,
@@ -383,17 +439,19 @@ CREATE TABLE `proof_of_delivery` (
   KEY ix_tenant_lifecycle (tenant_id, lifecycle_status, id),
   FOREIGN KEY (tenant_id) REFERENCES tenant_registry(tenant_id),
   FOREIGN KEY (tenant_id, `stop_id`) REFERENCES `load_stop` (tenant_id, id),
-  UNIQUE KEY (tenant_id, `pod_uuid`)
+  UNIQUE KEY (tenant_id, `pod_uuid`),
+  UNIQUE KEY (tenant_id, `stop_id`)
 ) ENGINE=InnoDB;
 
 CREATE TABLE `pod_shipment` (
   tenant_id VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
   id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
   `pod_id` BIGINT UNSIGNED NOT NULL,
-  `leg_id` BIGINT UNSIGNED NOT NULL,
+  `transport_shipment_id` BIGINT UNSIGNED NOT NULL,
   `received_packages` INT UNSIGNED NOT NULL,
   `damaged_packages` INT UNSIGNED NOT NULL,
   `refused_packages` INT UNSIGNED NOT NULL,
+  `missing_packages` INT UNSIGNED NOT NULL,
   lifecycle_status ENUM('ACTIVE','INACTIVE','DRAFT','ARCHIVED') NOT NULL DEFAULT 'ACTIVE',
   row_version BIGINT UNSIGNED NOT NULL DEFAULT 0,
   created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
@@ -405,21 +463,22 @@ CREATE TABLE `pod_shipment` (
   KEY ix_tenant_lifecycle (tenant_id, lifecycle_status, id),
   FOREIGN KEY (tenant_id) REFERENCES tenant_registry(tenant_id),
   FOREIGN KEY (tenant_id, `pod_id`) REFERENCES `proof_of_delivery` (tenant_id, id),
-  FOREIGN KEY (tenant_id, `leg_id`) REFERENCES `shipment_leg` (tenant_id, id),
-  UNIQUE KEY (tenant_id, `pod_id`, `leg_id`),
+  FOREIGN KEY (tenant_id, `transport_shipment_id`) REFERENCES `transport_shipment` (tenant_id, id),
+  UNIQUE KEY (tenant_id, `transport_shipment_id`),
   CHECK (damaged_packages <= received_packages)
 ) ENGINE=InnoDB;
 
 CREATE TABLE `transport_discrepancy` (
   tenant_id VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
   id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
-  `leg_id` BIGINT UNSIGNED NOT NULL,
-  `pod_id` BIGINT UNSIGNED NULL,
+  `load_id` BIGINT UNSIGNED NOT NULL,
+  `transport_shipment_id` BIGINT UNSIGNED NOT NULL,
+  `pod_id` BIGINT UNSIGNED NOT NULL,
   `discrepancy_type` VARCHAR(64) NOT NULL,
-  `quantity` DECIMAL(20,6) NOT NULL,
-  `uom` VARCHAR(64) NOT NULL,
-  `detail` VARCHAR(1000) NOT NULL,
+  `packages` INT UNSIGNED NOT NULL,
   `status` VARCHAR(64) NOT NULL,
+  `resolution` VARCHAR(1000) NULL,
+  `resolved_at` DATETIME(6) NULL,
   lifecycle_status ENUM('ACTIVE','INACTIVE','DRAFT','ARCHIVED') NOT NULL DEFAULT 'ACTIVE',
   row_version BIGINT UNSIGNED NOT NULL DEFAULT 0,
   created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
@@ -430,10 +489,11 @@ CREATE TABLE `transport_discrepancy` (
   UNIQUE KEY (id),
   KEY ix_tenant_lifecycle (tenant_id, lifecycle_status, id),
   FOREIGN KEY (tenant_id) REFERENCES tenant_registry(tenant_id),
-  FOREIGN KEY (tenant_id, `leg_id`) REFERENCES `shipment_leg` (tenant_id, id),
+  FOREIGN KEY (tenant_id, `load_id`) REFERENCES `transport_load` (tenant_id, id),
+  FOREIGN KEY (tenant_id, `transport_shipment_id`) REFERENCES `transport_shipment` (tenant_id, id),
   FOREIGN KEY (tenant_id, `pod_id`) REFERENCES `proof_of_delivery` (tenant_id, id),
-  KEY (tenant_id, `leg_id`, `status`),
-  CHECK (quantity > 0)
+  KEY (tenant_id, `load_id`, `status`),
+  CHECK (packages > 0)
 ) ENGINE=InnoDB;
 
 CREATE TABLE `transport_exception` (
@@ -471,6 +531,7 @@ CREATE TABLE `load_status_history` (
   `next_status` VARCHAR(64) NOT NULL,
   `occurred_at` DATETIME(6) NOT NULL,
   `reason` VARCHAR(64) NULL,
+  `comment` VARCHAR(1000) NULL,
   lifecycle_status ENUM('ACTIVE','INACTIVE','DRAFT','ARCHIVED') NOT NULL DEFAULT 'ACTIVE',
   row_version BIGINT UNSIGNED NOT NULL DEFAULT 0,
   created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
@@ -531,15 +592,21 @@ CREATE TABLE `actual_charge` (
   UNIQUE KEY (tenant_id, `load_id`, `charge_code`, `source_ref`)
 ) ENGINE=InnoDB;
 
-CREATE TABLE `freight_invoice_projection` (
+CREATE TABLE `freight_invoice` (
   tenant_id VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
   id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
   `load_id` BIGINT UNSIGNED NOT NULL,
-  `invoice_ref` BIGINT UNSIGNED NOT NULL,
+  `carrier_ref` VARCHAR(64) NOT NULL,
+  `invoice_number` VARCHAR(64) NOT NULL,
   `amount` DECIMAL(20,6) NOT NULL,
   `currency` CHAR(3) NOT NULL,
   `status` VARCHAR(64) NOT NULL,
-  `source_version` BIGINT UNSIGNED NOT NULL,
+  `agreed_amount` DECIMAL(20,6) NOT NULL,
+  `reason` VARCHAR(1000) NOT NULL,
+  `decided_by` VARCHAR(255) NULL,
+  `decided_at` DATETIME(6) NULL,
+  `comment` VARCHAR(1000) NULL,
+  `live_load_key` BIGINT UNSIGNED GENERATED ALWAYS AS (IF(`status` = 'DISPUTED', NULL, `load_id`)) STORED,
   lifecycle_status ENUM('ACTIVE','INACTIVE','DRAFT','ARCHIVED') NOT NULL DEFAULT 'ACTIVE',
   row_version BIGINT UNSIGNED NOT NULL DEFAULT 0,
   created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
@@ -551,7 +618,9 @@ CREATE TABLE `freight_invoice_projection` (
   KEY ix_tenant_lifecycle (tenant_id, lifecycle_status, id),
   FOREIGN KEY (tenant_id) REFERENCES tenant_registry(tenant_id),
   FOREIGN KEY (tenant_id, `load_id`) REFERENCES `transport_load` (tenant_id, id),
-  UNIQUE KEY (tenant_id, `load_id`, `invoice_ref`)
+  UNIQUE KEY uq_invoice_once (tenant_id, `carrier_ref`, `invoice_number`),
+  UNIQUE KEY uq_one_live_invoice (tenant_id, `live_load_key`),
+  CHECK (amount > 0)
 ) ENGINE=InnoDB;
 
 CREATE TABLE `carrier_claim` (

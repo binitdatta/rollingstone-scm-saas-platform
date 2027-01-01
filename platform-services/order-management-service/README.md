@@ -1,7 +1,7 @@
 # order-management-service
 
 Port **7114** · databases **scm_order_management_db** and **scm_returns_db** (one datasource, one transaction) · Kafka **scm.order.events.v1** (owner), consumes
-**scm.platform.events.v1** and **scm.warehouse-outbound.events.v1**, publishes audit envelopes to **scm.audit.events.v1** · reads from **reference-data-service**
+**scm.platform.events.v1**, **scm.warehouse-outbound.events.v1** and **scm.shipping.events.v1** (signed deliveries), publishes audit envelopes to **scm.audit.events.v1** · reads from **reference-data-service**
 (7103), **enterprise-service** (7104), **item-service** (7105) and **customer-master-service** (7108) · sends reservations,
 and give-backs to **inventory-service** (7111) through a command log · hands fulfillment orders to
 **warehouse-outbound-service** (7115), which picks, ships and reports back. It also owns **customer returns**, from the request to the refund.
@@ -101,6 +101,9 @@ Every change writes its status history, `business_audit` and an outbox event in 
 
 ### What the warehouse reports (`engine/OutboundEvents`)
 
+`ShipmentDelivered` of shipping-service (group `order-management-shipping-events`, exactly once) puts the day, who signed and what was damaged,
+refused or missing on the fulfillment order, and publishes `FulfillmentDelivered`.
+
 A Kafka listener (group `order-management-outbound-events`) on `scm.warehouse-outbound.events.v1`, exactly once per
 event (`inbox_event`), matching by fulfillment number and allocation key:
 
@@ -126,6 +129,7 @@ A return (`RMA-<date>-<code>`) brings back goods that shipped on **one order**. 
 | refund | order manager, finance analyst, **not the requester** | worked out when everything of an arrival is graded; paid in full, paid less with a reason, or rejected |
 | close | nobody | by itself, when nothing is left to do. `finish` ends a return of which no more will come |
 
+- **From when**: goods that went by truck count from the end of the signed day of delivery, others from shipping.
 - **Days**: the return terms agreed with the customer in customer-master win over those of the channel policy. Customer-master
   down: `503`, no return on a guess.
 - **Refund**: each line's share of price, discount and tax, by running totals, so that all refunds of an order add up to what

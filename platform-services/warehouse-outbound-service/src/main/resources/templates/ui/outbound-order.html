@@ -47,7 +47,7 @@
                             <button class="btn btn-sm btn-primary text-nowrap" type="submit" th:disabled="${o['onHold']}">
                                 <i class="bi bi-play-circle me-1"></i>Release to picking</button></form>
                         <form th:action="@{/ui/outbound/{n}/cancel(n=${n})}" method="post" class="d-flex gap-2">
-                            <input class="form-control form-control-sm" name="reasonCode" value="WAREHOUSE_CANCEL" aria-label="Reason" style="max-width: 11rem">
+                            <input class="form-control form-control-sm scm-maxw-11" name="reasonCode" value="WAREHOUSE_CANCEL" aria-label="Reason">
                             <input class="form-control form-control-sm" name="comment" placeholder="Why cancel everything? (required)" required aria-label="Why cancel">
                             <button class="btn btn-sm btn-outline-danger text-nowrap" type="submit">Cancel order</button></form>
                     </div>
@@ -186,9 +186,9 @@
                 </div>
                 <form th:if="${canPick and !#lists.isEmpty(r['containers'].?[#this['status'] == 'OPEN' and #this['picks'] > 0])}" method="post"
                       th:action="@{/ui/outbound/{n}/handoff(n=${n})}" class="d-flex flex-wrap gap-2 p-2 border-top">
-                    <select class="form-select form-select-sm" name="barcode" aria-label="Container" style="max-width: 10rem">
+                    <select class="form-select form-select-sm scm-maxw-10" name="barcode" aria-label="Container">
                         <option th:each="c : ${r['containers'].?[#this['status'] == 'OPEN' and #this['picks'] > 0]}" th:value="${c['barcode']}" th:text="${c['barcode']}">TOTE</option></select>
-                    <input class="form-control form-control-sm" name="location" placeholder="Staging location (default: strategy's)" aria-label="Staging location" style="max-width: 16rem">
+                    <input class="form-control form-control-sm scm-maxw-16" name="location" placeholder="Staging location (default: strategy's)" aria-label="Staging location">
                     <button class="btn btn-sm btn-outline-primary text-nowrap" type="submit"><i class="bi bi-box-arrow-right me-1"></i>Hand off</button>
                 </form>
             </div>

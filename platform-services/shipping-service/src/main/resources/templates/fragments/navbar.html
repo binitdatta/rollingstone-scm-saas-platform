@@ -25,14 +25,27 @@
                         <i class="bi bi-box2 me-1"></i>Shipments</a>
                     <ul class="dropdown-menu tc-menu">
                         <li><a class="dropdown-item" th:href="@{/ui/shipments}"><i class="bi bi-list-ul"></i>All shipments</a></li>
-                        <li><a class="dropdown-item" th:href="@{/ui/shipments(status='OPEN')}"><i class="bi bi-box-seam"></i>To weigh and book</a></li>
-                        <li><a class="dropdown-item" th:href="@{/ui/shipments(status='BOOKED')}"><i class="bi bi-upc-scan"></i>Booked, not on a manifest</a></li>
+                        <li><a class="dropdown-item" th:href="@{/ui/shipments(status='OPEN',mode='PARCEL')}"><i class="bi bi-box-seam"></i>To weigh and book</a></li>
+                        <li><a class="dropdown-item" th:href="@{/ui/shipments(status='BOOKED',mode='PARCEL')}"><i class="bi bi-upc-scan"></i>Booked, not on a manifest</a></li>
                         <li><a class="dropdown-item" th:href="@{/ui/shipments(status='SHIPPED')}"><i class="bi bi-truck"></i>Shipped</a></li>
                     </ul>
                 </li>
                 <li class="nav-item">
                     <a class="nav-link" th:href="@{/ui/manifests}" th:classappend="${currentPath != null and #strings.startsWith(currentPath, '/ui/manifests')} ? 'active'">
                         <i class="bi bi-clipboard-check me-1"></i>Manifests</a>
+                </li>
+                <li class="nav-item dropdown">
+                    <a class="nav-link dropdown-toggle" href="#" role="button" data-bs-toggle="dropdown" aria-expanded="false"
+                       th:classappend="${currentPath != null and #strings.startsWith(currentPath, '/ui/loads')} ? 'active'">
+                        <i class="bi bi-truck me-1"></i>Transport</a>
+                    <ul class="dropdown-menu tc-menu">
+                        <li><a class="dropdown-item" th:href="@{/ui/loads/plan}"><i class="bi bi-signpost-2"></i>Plan a load</a></li>
+                        <li><a class="dropdown-item" th:href="@{/ui/loads}"><i class="bi bi-list-ul"></i>All loads</a></li>
+                        <li><a class="dropdown-item" th:href="@{/ui/loads(status='IN_TRANSIT')}"><i class="bi bi-truck"></i>On the road</a></li>
+                        <li><a class="dropdown-item" th:href="@{/ui/loads(work='LATE')}"><i class="bi bi-alarm"></i>Late</a></li>
+                        <li><a class="dropdown-item" th:href="@{/ui/loads(work='PROBLEMS')}"><i class="bi bi-exclamation-octagon"></i>Delivery problems</a></li>
+                        <li><a class="dropdown-item" th:href="@{/ui/loads(work='INVOICE')}"><i class="bi bi-receipt-cutoff"></i>Invoices to decide</a></li>
+                    </ul>
                 </li>
                 <li class="nav-item">
                     <a class="nav-link" th:href="@{/ui/exceptions}" th:classappend="${currentPath == '/ui/exceptions'} ? 'active'">

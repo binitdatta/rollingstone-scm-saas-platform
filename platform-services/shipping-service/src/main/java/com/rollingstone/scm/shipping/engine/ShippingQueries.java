@@ -33,6 +33,7 @@ import com.rollingstone.scm.shipping.shipment.ShipmentPackageLine;
 import com.rollingstone.scm.shipping.shipment.ShipmentStatusHistory;
 import com.rollingstone.scm.shipping.shipment.ShippingException;
 import com.rollingstone.scm.shipping.tenant.TenantContext;
+import com.rollingstone.scm.shipping.transport.LoadQueries;
 
 /** Every read of the shipping API and UI: shipments, manifests, open shipping exceptions, a carrier's parcel services, the dashboard. */
 @Service
@@ -57,12 +58,15 @@ public class ShippingQueries {
     private final ShipmentStatusHistory.Repository history;
     private final ShippingException.Repository exceptions;
     private final JsonSupport json;
+    private final LoadQueries loads;
 
     public ShippingQueries(TenantContext tenants, RemoteServices remote, Shipment.Repository shipments, ShipmentOrder.Repository orders,
                            ShipmentLine.Repository lines, ShipmentAddress.Repository addresses, ShipmentPackage.Repository packages,
                            ShipmentPackageLine.Repository packageLines, CarrierBooking.Repository bookings, CarrierLabel.Repository labels,
                            CarrierManifest.Repository manifests, ManifestPackage.Repository manifestPackages, ShipConfirmation.Repository confirmations,
-                           ShipmentStatusHistory.Repository history, ShippingException.Repository exceptions, JsonSupport json) {
+                           ShipmentStatusHistory.Repository history, ShippingException.Repository exceptions, JsonSupport json,
+                           LoadQueries loads) {
+        this.loads = loads;
         this.tenants = tenants;
         this.remote = remote;
         this.shipments = shipments;
@@ -83,9 +87,9 @@ public class ShippingQueries {
 
     // ------------------------------------------------------------------ shipments
 
-    public PageResponse<Map<String, Object>> shipments(String tenant, String status, String facility, String carrier, String q, int page, int size) {
+    public PageResponse<Map<String, Object>> shipments(String tenant, String status, String mode, String facility, String carrier, String q, int page, int size) {
         String t = tenants.read(tenant).tenantId();
-        return PageResponse.of(shipments.search(t, parse(Shipment.Status.class, status, "status"), upper(facility), upper(carrier), like(q),
+        return PageResponse.of(shipments.search(t, parse(Shipment.Status.class, status, "status"), upper(mode), upper(facility), upper(carrier), like(q),
                 Paging.of(page, size, NEWEST)), this::summary);
     }
 
@@ -137,6 +141,8 @@ public class ShippingQueries {
         String t = s.getTenantId();
         Map<String, Object> v = summary(s);
         v.put("comment", s.getComment());
+        Map<String, Object> load = loads.loadOf(t, s.getId());
+        v.put("loadNumber", load == null ? null : load.get("loadNumber"));
         for (ShipmentAddress a : addresses.findByTenantIdAndShipmentIdOrderById(t, s.getId())) {
             if ("SHIP_TO".equals(a.getAddressType()) && a.getAddressSnapshot() != null) {
                 v.put("shipTo", json.mapper().convertValue(json.read(a.getAddressSnapshot()), Map.class));
@@ -223,6 +229,9 @@ public class ShippingQueries {
         }).toList());
         v.put("bookingReference", bookings.findFirstByTenantIdAndShipmentIdAndStatusOrderByIdDesc(t, s.getId(), CarrierBooking.Status.BOOKED)
                 .map(CarrierBooking::getBookingReference).orElse(null));
+        if (load != null) {
+            v.put("bookingReference", load.get("carrierReference")); // the trucker's reference, not one of ours
+        }
         confirmations.findByTenantIdAndShipmentId(t, s.getId()).ifPresent(c -> {
             Map<String, Object> m = new LinkedHashMap<>();
             m.put("confirmationId", ShippingJournal.uuid(c.getConfirmationUuid()).toString());
@@ -378,6 +387,10 @@ public class ShippingQueries {
             s.put(st.name(), shipments.countByTenantIdAndStatus(t, st));
         }
         v.put("shipments", s);
+        // parcels only: a shipment on a truck load is worked on its load
+        v.put("parcelsToBook", shipments.countByTenantIdAndStatusAndMode(t, Shipment.Status.OPEN, "PARCEL"));
+        v.put("parcelsToManifest", shipments.countByTenantIdAndStatusAndMode(t, Shipment.Status.BOOKED, "PARCEL"));
+        v.put("transport", loads.dashboard(tenant));
         v.put("openManifests", manifests.countByTenantIdAndStatus(t, CarrierManifest.Status.OPEN));
         v.put("closedManifests", manifests.countByTenantIdAndStatus(t, CarrierManifest.Status.CLOSED));
         v.put("openExceptions", exceptions.countByTenantIdAndStatus(t, ShippingException.Status.OPEN));

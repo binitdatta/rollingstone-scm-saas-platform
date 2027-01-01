@@ -132,7 +132,7 @@
                             <td class="tc-num text-end" th:text="${c['quantity']}">1</td>
                             <td class="small"><span th:text="${c['container']}">T</span>
                                 <div class="text-secondary text-break" th:if="${!#lists.isEmpty(c['serialNumbers'])}" th:text="|serial ${#strings.listJoin(c['serialNumbers'], ', ')}|">serial</div>
-                                <form th:if="${canSupervise and c['serialsRefused']}" method="post" class="mt-1" style="min-width: 13rem"
+                                <form th:if="${canSupervise and c['serialsRefused']}" method="post" class="mt-1 scm-minw-13"
                                       th:action="@{/ui/pick-work/{w}/picks/{p}/serials(w=${wn},p=${c['id']})}">
                                     <textarea class="form-control form-control-sm" name="serialNumbers" rows="1" placeholder="serial numbers in the tote" aria-label="Serial numbers in the tote" required></textarea>
                                     <button class="btn btn-sm btn-outline-primary text-nowrap mt-1" type="submit">Correct and send</button></form></td>

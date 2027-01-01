@@ -143,7 +143,7 @@ public class CarrierSimulator {
         return s.length() > 2000 ? s.substring(0, 2000) : s;
     }
 
-    static BigDecimal toKg(BigDecimal weight, String uom) {
+    public static BigDecimal toKg(BigDecimal weight, String uom) {
         return "LB".equals(uom) ? weight.multiply(KG_PER_LB) : weight;
     }
 

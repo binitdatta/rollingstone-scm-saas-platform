@@ -29,7 +29,7 @@ import com.rollingstone.scm.warehouseoutbound.tenant.TenantRegistry;
 /**
  * Follows the shipment shipping-service makes of a staged outbound order ({@code scm.shipping.events.v1}).
  * ShipmentCreated, ShipmentBooked, ShipmentBookingVoided and ShipmentManifested move the shipment shown on the order
- * (shipment_projection: status, carrier, tracking number). {@code ShipmentShipped} (its manifest was closed) ships
+ * (shipment_projection: status, carrier, tracking number). {@code ShipmentShipped} (its manifest was closed, or its truck left) ships
  * the order: the shipped quantity of every line, a shipment line per line, {@code OutboundShipped} for order
  * management (the same payload as before shipping-service existed, so order management is unchanged) and the order SHIPPED.
  *
@@ -216,10 +216,11 @@ public class ShipmentFeedback {
         data.put("trackingNumber", s.getTrackingNumber());
         data.put("bookingReference", text(d, "bookingReference"));
         data.put("manifestNumber", text(d, "manifestNumber"));
+        data.put("loadNumber", text(d, "loadNumber"));
         data.put("shippedAt", at.toString());
         data.put("lines", lv);
         journal.event(ctx.tenantId(), "OutboundOrder", o.getId(), o.version(), o.getOutboundNumber(), "OutboundShipped", BusinessAudit.Operation.UPDATE,
-                "ship", "SHIPPED", "manifest " + text(d, "manifestNumber") + " closed in shipping-service", data);
+                "ship", "SHIPPED", (text(d, "loadNumber") == null ? "manifest " + text(d, "manifestNumber") + " closed" : "load " + text(d, "loadNumber") + " left") + " in shipping-service", data);
         state.refresh(ctx, o, "SHIPPED", "shipment " + shipment);
     }
 

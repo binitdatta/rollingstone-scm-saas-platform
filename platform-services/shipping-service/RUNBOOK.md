@@ -52,7 +52,7 @@ java -jar target/shipping-service-1.0.0-SNAPSHOT.jar
 
 Start it from its folder, because it reads `../../infrastructure/.env`. The first start creates the database and logs:
 - Flyway on `scm_shipping_db`: V1 schema, V2 platform tenant, V3 append-only history and ship confirmations, then the dev
-  seed (ACME and GLOBEX registered).
+  seed (ACME and GLOBEX registered); before it, Flyway on `scm_transportation_execution_db`: V1 schema, V2 append-only history.
 - `partitions assigned` for `shipping-outbound-events` and `shipping-tenant-sync`.
 - `OutboundStaged` events already on `scm.warehouse-outbound.events.v1` are read once and become shipments.
 - `Started ShippingApplication`.
@@ -76,9 +76,11 @@ on trust (a parcel service without a weight limit), for tests without carrier-ma
   tracking number and labels, lines, bookings, the ship confirmation, exceptions and history; choose the carrier
   service, weigh, book, void, put on the manifest, resolve an exception - each shown only to the roles that may use it.
 - **Manifests**: the list and one manifest with its shipments and packages; *Close and ship* (supervisor).
+- **Transport**: plan a load of weighed shipments, compare the contract prices, offer it, load it, let it leave, record the delivery, enter and
+  decide the carrier's invoice; lists of late loads, delivery problems and invoices to decide. `acme.finance` decides invoices.
 - **Exceptions**: open carrier refusals.
-- **Intern guide**: five exercises (a staged order becomes a shipment, choose a parcel carrier service, weigh and book -
-  the carrier refuses, void and book again, manifest and ship).
+- **Intern guide**: six exercises (a staged order becomes a shipment, choose a parcel carrier service, weigh and book -
+  the carrier refuses, void and book again, manifest and ship, a truck load).
 
 ## 4. API tests
 
@@ -87,6 +89,9 @@ cd tools/api-testing && ./run-shipping-service.sh
 ```
 
 The collection drives order-management (7114), warehouse-outbound (7115) and carrier-master (7109) too: all must be up.
+Truck loads have their own: `./run-transportation.sh`, `test-transport.py`, `test-transport-failures.py` (stops services) and, in Chrome,
+`tools/ui-testing/chrome-transport.py`.
+
 It is generated: edit `tools/api-testing/builders/build-shipping-service-collection.py`, not the JSON.
 
 **Coverage** (111 requests in the collection, about 123 executed with polls and the pick loop, 316 assertions,

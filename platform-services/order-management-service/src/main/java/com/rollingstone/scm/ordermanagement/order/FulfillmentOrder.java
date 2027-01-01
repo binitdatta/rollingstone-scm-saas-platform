@@ -1,6 +1,7 @@
 package com.rollingstone.scm.ordermanagement.order;
 
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
 
@@ -56,6 +57,15 @@ public class FulfillmentOrder extends GovernedEntity {
     @Column(name = "promise_at")
     private Instant promiseAt;
 
+    @Column(name = "delivered_on")
+    private LocalDate deliveredOn;
+
+    @Column(name = "received_by", length = 200)
+    private String receivedBy;
+
+    @Column(name = "delivery_note", length = 500)
+    private String deliveryNote;
+
     protected FulfillmentOrder() {
     }
 
@@ -79,6 +89,12 @@ public class FulfillmentOrder extends GovernedEntity {
     public void setReleaseAt(Instant releaseAt) { this.releaseAt = releaseAt; }
     public Instant getPromiseAt() { return promiseAt; }
     public void setPromiseAt(Instant promiseAt) { this.promiseAt = promiseAt; }
+    public LocalDate getDeliveredOn() { return deliveredOn; }
+    public void setDeliveredOn(LocalDate deliveredOn) { this.deliveredOn = deliveredOn; }
+    public String getReceivedBy() { return receivedBy; }
+    public void setReceivedBy(String receivedBy) { this.receivedBy = receivedBy; }
+    public String getDeliveryNote() { return deliveryNote; }
+    public void setDeliveryNote(String deliveryNote) { this.deliveryNote = deliveryNote; }
 
     public interface Repository extends GovernedRepository<FulfillmentOrder> {
         Optional<FulfillmentOrder> findByTenantIdAndFulfillmentNumber(String tenantId, String fulfillmentNumber);

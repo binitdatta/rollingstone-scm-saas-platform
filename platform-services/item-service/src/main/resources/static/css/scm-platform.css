@@ -106,3 +106,12 @@
 
 /* A table wider than its frame scrolls inside the frame; it never runs over what stands beside it. */
 .tc-table-wrap { overflow-x: auto; }
+
+/* Depth in a parts list: the content security policy allows no style attributes. */
+.scm-level-2 { padding-left: 1.2rem; }
+.scm-level-3 { padding-left: 2.4rem; }
+.scm-level-4 { padding-left: 3.6rem; }
+.scm-level-5 { padding-left: 4.8rem; }
+.scm-level-6 { padding-left: 6.0rem; }
+.scm-level-7 { padding-left: 7.2rem; }
+.scm-level-8 { padding-left: 8.4rem; }

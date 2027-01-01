@@ -142,3 +142,16 @@
 .scm-status-PROPOSED { background: #fff4dd; color: #8a5a00; border-color: #f3dca8; }
 .scm-status-GRADED, .scm-status-DONE, .scm-status-PAID { background: #e3f3ea; color: #11713f; border-color: #bfe3cd; }
 .scm-status-REPLACED { background: #eceff6; color: #46506b; border-color: #d5dae8; }
+
+/* Widths of form fields: the content security policy allows no style attributes. */
+.scm-maxw-8 { max-width: 8rem; }
+.scm-maxw-11 { max-width: 11rem; }
+.scm-maxw-13 { max-width: 13rem; }
+.scm-maxw-20 { max-width: 20rem; }
+.scm-maxw-22 { max-width: 22rem; }
+.scm-maxw-26 { max-width: 26rem; }
+.scm-minw-5 { min-width: 5rem; }
+.scm-minw-8 { min-width: 8rem; }
+.scm-minw-9 { min-width: 9rem; }
+.scm-minw-10 { min-width: 10rem; }
+.scm-minw-12 { min-width: 12rem; }

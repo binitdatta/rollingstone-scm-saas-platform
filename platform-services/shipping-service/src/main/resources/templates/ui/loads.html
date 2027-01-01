@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org" xmlns:layout="http://www.ultraq.net.nz/thymeleaf/layout"
+      layout:decorate="~{layout/main}">
+<head><title>Loads</title></head>
+<body>
+<header layout:fragment="band" th:replace="~{fragments/components :: band('Loads', 'bi-truck', 'Shipments that go by truck, from the plan to the paid invoice. Newest first.')}"></header>
+<div layout:fragment="content">
+    <div th:replace="~{fragments/components :: scope}"></div>
+    <form class="row g-2 align-items-end mb-3" th:action="@{/ui/loads}" method="get">
+        <div class="col-sm-3 col-lg-2"><label class="form-label small" for="status">Status</label>
+            <select class="form-select form-select-sm" id="status" name="status">
+                <option value="">Any</option>
+                <option th:each="st : ${statuses}" th:value="${st}" th:text="${st}" th:selected="${st.name() == status}">PLANNED</option>
+            </select></div>
+        <div class="col-sm-3 col-lg-2"><label class="form-label small" for="work">Needs attention</label>
+            <select class="form-select form-select-sm" id="work" name="work">
+                <option value="">All</option>
+                <option value="LATE" th:selected="${work == 'LATE'}">Late on the road</option>
+                <option value="PROBLEMS" th:selected="${work == 'PROBLEMS'}">Delivery problems</option>
+                <option value="INVOICE" th:selected="${work == 'INVOICE'}">Invoice to decide</option>
+            </select></div>
+        <div class="col-sm-3 col-lg-2"><label class="form-label small" for="carrier">Carrier</label>
+            <input class="form-control form-control-sm" id="carrier" name="carrier" th:value="${carrier}" placeholder="GLF"></div>
+        <div class="col-sm-4 col-lg-3"><label class="form-label small" for="q">Search</label>
+            <input class="form-control form-control-sm" id="q" name="q" th:value="${q}" placeholder="Load, shipment, order, reference"></div>
+        <div class="col-auto"><button class="btn btn-sm btn-primary" type="submit"><i class="bi bi-funnel me-1"></i>Filter</button>
+            <a class="btn btn-sm btn-outline-secondary" th:href="@{/ui/loads}">Clear</a></div>
+        <div class="col-auto ms-auto" th:if="${canPlan}"><a class="btn btn-sm btn-primary" th:href="@{/ui/loads/plan}"><i class="bi bi-plus-lg me-1"></i>Plan a load</a></div>
+    </form>
+    <div class="card">
+        <div class="tc-table-wrap">
+            <table class="table table-tc align-middle">
+                <thead><tr><th>Load</th><th>Status</th><th>From → to</th><th>Shipments</th><th>Weight (kg)</th><th>Carrier</th><th>Agreed price</th><th>Pick-up</th><th>Delivery</th></tr></thead>
+                <tbody>
+                <tr th:each="x : ${page.content()}">
+                    <td class="fw-semibold"><a th:href="@{/ui/loads/{n}(n=${x['loadNumber']})}" th:text="${x['loadNumber']}">TL</a></td>
+                    <td><span th:replace="~{fragments/components :: status(${x['status']})}"></span></td>
+                    <td class="small" th:text="|${x['facilityCode']} → ${x['destinationZone']}|">DC-CHI → Z</td>
+                    <td class="tc-num" th:text="${x['shipmentCount']}">2</td>
+                    <td class="tc-num" th:text="${x['weightKg']}">900</td>
+                    <td class="small" th:text="${x['carrierCode'] == null ? '-' : x['carrierCode'] + ' / ' + x['serviceCode']}">GLF</td>
+                    <td class="tc-num" th:text="${x['agreedCost'] == null ? '-' : #numbers.formatDecimal(x['agreedCost'],1,2) + ' ' + x['currencyCode']}">279 USD</td>
+                    <td class="small text-nowrap" th:text="${x['plannedPickup']}">day</td>
+                    <td class="small text-nowrap"><span th:text="${x['deliveredOn'] ?: (x['expectedDelivery'] ?: '-')}">day</span>
+                        <span class="badge text-bg-danger" th:if="${x['daysLate'] != null and x['daysLate'] > 0}" th:text="|${x['daysLate']} day(s) late|">late</span></td>
+                </tr>
+                <tr th:if="${#lists.isEmpty(page.content())}"><td colspan="9" class="scm-empty">No loads match.</td></tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+    <nav th:replace="~{fragments/components :: apager(${page}, ${'/ui/loads?status=' + (status ?: '') + '&work=' + (work ?: '') + '&carrier=' + (carrier ?: '') + '&q=' + (q ?: '')})}"></nav>
+</div>
+</body>
+</html>

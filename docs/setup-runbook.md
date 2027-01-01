@@ -366,6 +366,10 @@ tools/api-testing/run-returns.sh                     # customer returns: ships a
 python3 tools/api-testing/test-returns.py            # returns from the shipped order to the refund, and many at once
 python3 tools/api-testing/test-serial-numbers.py     # serial numbers from the pick to the return; pauses inventory for some seconds
 uv run --no-project --with websockets python tools/ui-testing/chrome-serial-numbers.py   # the same by clicks in real Chrome
+tools/api-testing/run-transportation.sh              # truck loads, from the plan to the paid invoice
+python3 tools/api-testing/test-transport.py          # the same with two stops, damage and two planners at once
+python3 tools/api-testing/test-transport-failures.py # trucks while carrier-master, enterprise or orders are stopped for a moment
+uv run --no-project --with websockets python tools/ui-testing/chrome-transport.py   # the load pages by clicks in real Chrome
 python3 tools/api-testing/test-returns-failures.py   # returns with inventory and customer-master stopped for a moment
 uv run --no-project --with websockets python tools/ui-testing/chrome-returns.py   # the return pages by clicks in real Chrome
 python3 tools/api-testing/test-load-and-failure.py   # many at once; stops inventory, orders and Kafka, so only when nobody works

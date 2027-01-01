@@ -46,10 +46,12 @@ gen("shipment", "Shipment", "shipment", """ * What leaves one facility for one s
 
         long countByTenantIdAndStatus(String tenantId, Status status);
 
-""" + lock("Shipment") + search("Shipment", " and (:status is null or e.status = :status) and (:facility is null or e.facilityRef = :facility)"
+        long countByTenantIdAndStatusAndMode(String tenantId, Status status, String mode);
+
+""" + lock("Shipment") + search("Shipment", " and (:status is null or e.status = :status) and (:mode is null or e.mode = :mode) and (:facility is null or e.facilityRef = :facility)"
         " and (:carrier is null or e.carrierRef = :carrier)"
         " and (:q is null or lower(e.shipmentNumber) like :q or lower(e.destinationRef) like :q)",
-        '@Param("status") Status status, @Param("facility") String facility, @Param("carrier") String carrier, @Param("q") String q'))
+        '@Param("status") Status status, @Param("mode") String mode, @Param("facility") String facility, @Param("carrier") String carrier, @Param("q") String q'))
 
 gen("shipment", "ShipmentOrder", "shipment_order", """ * The outbound order a shipment carries (one per shipment in the POC): its id and number in warehouse-outbound-service
  * and the order / fulfillment numbers of order-management-service.""",

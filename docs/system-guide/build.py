@@ -29,7 +29,7 @@ def fig(name, caption, cls=""):
 
 # ---- steps ----------------------------------------------------------------------------------------------------------
 src = (DOCS / "demo-runbook-steps.md").read_text()
-parts = {m[0]: m[1] for m in re.findall(r"^## ([A-J])\. [^\n]*\n(.*?)(?=^## |\Z)", src, re.S | re.M)}
+parts = {m[0]: m[1] for m in re.findall(r"^## ([A-K])\. [^\n]*\n(.*?)(?=^## |\Z)", src, re.S | re.M)}
 B = parts["B"]
 for step, mark in ((r"66\. ", "@@run"), (r"68\. ", "@@inbox"), (r"70\. ", "@@order")):
     B, k = re.subn(rf"(?m)^({step}.*)$", rf"\1\n{mark}", B)
@@ -64,7 +64,7 @@ def steps(text):
     if open_: out.append("</ol>")
     return "\n".join(out)
 
-SA = steps(parts["A"]); SB = steps(B); SC = steps(parts["C"]); SD = steps(D); SE = steps(parts["E"]); SF = steps(parts["F"]); SG = steps(parts["G"]); SH = steps(parts["H"]); SI = steps(parts["I"]); SJ = steps(parts["J"])
+SA = steps(parts["A"]); SB = steps(B); SC = steps(parts["C"]); SD = steps(D); SE = steps(parts["E"]); SF = steps(parts["F"]); SG = steps(parts["G"]); SH = steps(parts["H"]); SI = steps(parts["I"]); SJ = steps(parts["J"]); SK = steps(parts["K"])
 
 # ---- content --------------------------------------------------------------------------------------------------------
 F = [("platform-management-service", 7101, "The control plane: tenants and their status. Every other service uses the tenant id published here."),
@@ -83,7 +83,7 @@ P1 = [("purchase-order-service", 7112, "Purchase orders: submit, approve, issue 
  ("inbound-service", 7113, "Supplier shipping notices, receipts at the dock and putaway into storage."),
  ("order-management-service", 7114, "Customer orders: draft, place with stock reserved, hold, backorder, release and close. Customer returns: request, arrival, grading and refund."),
  ("warehouse-outbound-service", 7115, "Released orders: waves, pick work, picking into totes and hand-off to shipping."),
- ("shipping-service", 7116, "Shipments: weigh, book a carrier, print labels, and ship by closing the manifest. Carriers are simulated.")]
+ ("shipping-service", 7116, "Shipments: weigh, book a carrier, print labels, and ship by closing the manifest. Truck loads: plan, price, offer, load, follow to the signed delivery, check the invoice. Carriers are simulated.")]
 P2 = [("mcp-gateway", 7117, "The only door AI employees use to reach the business services. Checks the grant and records every tool call."),
  ("approval-inbox", 7118, "Where people approve or reject what AI employees propose. Approved changes are carried out as the person who approved."),
  ("llm-gateway", 7119, "The only door to Claude. Checks budgets, picks the model and records the tokens and cost of every call."),
@@ -96,20 +96,20 @@ DBS = [("platform-management-service","scm_platform_db",20),("audit-service","sc
  ("enterprise-service","scm_enterprise_db",25),("item-service","scm_item_db",24),("supplier-service","scm_supplier_db",24),("warehouse-config-service","scm_warehouse_config_db",28),
  ("customer-master-service","scm_customer_db",26),("carrier-master-service","scm_carrier_db",29),("store-master-service","scm_store_db",27),("inventory-service","scm_inventory_db",34),
  ("purchase-order-service","scm_purchase_order_db",31),("inbound-service","scm_inbound_db",32),("inbound-service","scm_asn_db",27),("order-management-service","scm_order_management_db",35),("order-management-service","scm_returns_db",35),
- ("warehouse-outbound-service","scm_warehouse_outbound_order_db",30),("warehouse-outbound-service","scm_picking_db",29),("warehouse-outbound-service","scm_wave_db",37),("shipping-service","scm_shipping_db",36),("mcp-gateway","scm_mcp_registry_db",32),
+ ("warehouse-outbound-service","scm_warehouse_outbound_order_db",30),("warehouse-outbound-service","scm_picking_db",29),("warehouse-outbound-service","scm_wave_db",37),("shipping-service","scm_shipping_db",36),("shipping-service","scm_transportation_execution_db",34),("mcp-gateway","scm_mcp_registry_db",32),
  ("approval-inbox","scm_ai_hitl_db",32),("llm-gateway","scm_llm_gateway_db",32),("llm-gateway","scm_ai_cost_db",32),("agent-runtime","scm_ai_agent_registry_db",33),("agent-runtime","scm_ai_orchestration_db",36),("ai-audit","scm_ai_audit_db",32),
  ("ai-workers","scm_ai_inventory_db",32),("ai-workers","scm_ai_procurement_db",33),("ai-workers","scm_ai_fulfillment_db",33),("ai-workers","scm_ai_wave_db",33)]
-assert len(DBS) == 32
+assert len(DBS) == 33
 
 PAGES = json.loads((HERE / "pages.json").read_text()) if (HERE / "pages.json").exists() else {}
 toc = [("s1", "1", "Phases", 0), ("s2", "2", "Services in each phase", 0), ("s3", "3", "Architecture", 0), ("s4", "4", "Layers", 0),
  ("s4a", "4.A", "Keycloak", 1), ("s4b", "4.B", "MySQL databases", 1), ("s4c", "4.C", "Spring Boot services", 1), ("s4d", "4.D", "Python MCP servers", 1), ("s4e", "4.E", "Python agentic UI", 1), ("s4f", "4.F", "Other parts", 1),
- ("s5", "5", "Testing the whole system in the browser", 0), ("s5a", "5.A", "Procure to ship", 1), ("s5b", "5.B", "The AI employees complete tasks", 1), ("s5c", "5.C", "The numbers", 1), ("s5d", "5.D", "What the AI did, and the proof", 1), ("s5e", "5.E", "Kai and a stock difference", 1), ("s5f", "5.F", "Riley and a shortage", 1), ("s5g", "5.G", "Morgan and an order that waits for stock", 1), ("s5h", "5.H", "Quinn and the orders to pick", 1), ("s5i", "5.I", "A customer sends goods back", 1), ("s5j", "5.J", "Goods with serial numbers", 1)]
+ ("s5", "5", "Testing the whole system in the browser", 0), ("s5a", "5.A", "Procure to ship", 1), ("s5b", "5.B", "The AI employees complete tasks", 1), ("s5c", "5.C", "The numbers", 1), ("s5d", "5.D", "What the AI did, and the proof", 1), ("s5e", "5.E", "Kai and a stock difference", 1), ("s5f", "5.F", "Riley and a shortage", 1), ("s5g", "5.G", "Morgan and an order that waits for stock", 1), ("s5h", "5.H", "Quinn and the orders to pick", 1), ("s5i", "5.I", "A customer sends goods back", 1), ("s5j", "5.J", "Goods with serial numbers", 1), ("s5k", "5.K", "An order that goes by truck", 1)]
 TOC = "".join(f'<a class="toc l{l}" href="#{i}"><span>{num}</span><b>{t}</b><i></i><em>{PAGES.get(i, "")}</em></a>' for i, num, t, l in toc)
 
 BODY = f"""
 <section class="cover"><div class="brand">Rollingstone SCM</div><h1>System Guide</h1><p class="sub">Phases, services, architecture, layers, and a step-by-step test of the whole system in the browser</p>
-<div class="facts"><div><b>23</b>services</div><div><b>32</b>databases</div><div><b>4</b>AI employees</div><div><b>26</b>AI tools</div></div><p class="date">1 January 2027<br>Phases 1, 2 and 3 built, Phase 4 started</p></section>
+<div class="facts"><div><b>23</b>services</div><div><b>33</b>databases</div><div><b>4</b>AI employees</div><div><b>26</b>AI tools</div></div><p class="date">1 January 2027<br>Phases 1, 2 and 3 built, Phase 4 started</p></section>
 
 <section><h2 class="plain">Contents</h2>{TOC}</section>
 
@@ -120,8 +120,8 @@ BODY = f"""
  ("**Phase 1: Procure to ship**", "The transactions: buy, receive, store, sell, pick and ship. 5 services.", "Complete"),
  ("**Phase 2: AI workforce foundation**", "AI employees that work with Claude, propose changes, wait for a person's approval and leave evidence. 5 services.", "Complete. Signed off 29 December 2026 with live Claude."),
  ("**Phase 3: AI workers**", "The AI inventory controller, AI buyer and AI order desk clerk take on full daily work: they find their own cases and follow them to the result. 1 service.", "Complete. Signed off 31 December 2026 with live Claude."),
- ("**Phase 4: Backlog**", "AI wave planner and customer returns; then transportation, store replenishment, demand planning, cycle counting and quality, billing, EDI and portals. Ranked again every month.", "Started. The wave planner, returns and serial numbers at picking are built.")], [27, 50, 23])}
-<p>In Phase 2 three AI employees do a task when a person gives it to them. In Phase 3 they also find their own work. Phase 4 adds a fourth, Quinn, who plans the waves for the pickers, and customer returns: from the request to the refund. Goods with serial numbers are followed unit by unit, from the pick to the customer and back.</p></section>
+ ("**Phase 4: Backlog**", "AI wave planner, customer returns and transportation; then store replenishment, demand planning, cycle counting and quality, billing, EDI and portals. Ranked again every month.", "Started. The wave planner, returns, serial numbers at picking and transportation are built.")], [27, 50, 23])}
+<p>In Phase 2 three AI employees do a task when a person gives it to them. In Phase 3 they also find their own work. Phase 4 adds a fourth, Quinn, who plans the waves for the pickers, and customer returns: from the request to the refund. Goods with serial numbers are followed unit by unit, from the pick to the customer and back. Heavy orders go by truck: at the contract price, to the signed delivery, with the carrier's invoice checked.</p></section>
 
 <section id="s2"><h2><span>2</span>Services in each phase</h2>
 <h3>Foundation</h3>{svc(F)}
@@ -192,7 +192,8 @@ BODY = f"""
 <h3 id="s5g">G. Morgan and an order that waits for stock</h3>{SG}
 <h3 id="s5h">H. Quinn and the orders to pick</h3>{SH}
 <h3 id="s5i">I. A customer sends goods back</h3>{SI}
-<h3 id="s5j">J. Goods with serial numbers</h3>{SJ}</section>
+<h3 id="s5j">J. Goods with serial numbers</h3>{SJ}
+<h3 id="s5k">K. An order that goes by truck</h3>{SK}</section>
 """
 CSS = """
 @page{size:Letter;margin:19mm 17mm 18mm}@page:first{margin:0}

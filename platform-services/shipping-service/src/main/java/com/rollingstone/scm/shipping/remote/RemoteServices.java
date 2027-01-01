@@ -4,7 +4,9 @@ import java.math.BigDecimal;
 import java.net.URI;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
@@ -111,6 +113,33 @@ public class RemoteServices {
         return new CarrierInfo(text(c, "code"), text(c, "status"), services, true);
     }
 
+    /** The transport zone of an address in carrier-master, or null when none covers it. */
+    public String transportZone(String tenantId, String country, String postalCode) {
+        requireRating();
+        if (country == null || postalCode == null) {
+            return null;
+        }
+        JsonNode z = getOrNull(tenantId, "/api/v1/transport-zones/resolve?country=" + query(country) + "&postalCode=" + query(postalCode));
+        return z == null ? null : text(z, "zoneCode");
+    }
+
+    /** Every carrier service between a facility of ours and a postal code, priced from its contract; also the ones that cannot, with reasons. */
+    public Iterable<JsonNode> freightOptions(String tenantId, String facility, String country, String postalCode, BigDecimal weightKg, Integer pallets,
+                                             LocalDate shipDate, BigDecimal fuelIndex) {
+        requireRating();
+        JsonNode r = getOrNull(tenantId, "/api/v1/shipping-options?from=" + query("FACILITY:" + facility) + "&to=" + query(country + ":" + postalCode)
+                + "&weightKg=" + weightKg.stripTrailingZeros().toPlainString() + "&shipDate=" + shipDate + (pallets == null ? "" : "&pallets=" + pallets)
+                + (fuelIndex == null ? "" : "&fuelIndex=" + fuelIndex.toPlainString()));
+        return r == null ? List.of() : r.path("options");
+    }
+
+    /** Truck freight needs the contracts: there is no stand-in price when the checks are switched off. */
+    private void requireRating() {
+        if (!config.validationEnabled()) {
+            throw unavailable("the calls to carrier-master-service are switched off (scm.remote.validation-enabled=false)");
+        }
+    }
+
     // ------------------------------------------------------------------ http
 
     /** GET; null when there is no such record, 503 for anything else that is not an answer. */
@@ -130,11 +159,20 @@ public class RemoteServices {
                 if (s == 401 && attempt == 0) {
                     continue;
                 }
+                if (s == 422) { // carrier-master understood and says no: its words are for the user
+                    throw refused(e);
+                }
                 throw unavailable("carrier-master-service answered " + s + " to GET " + path);
             } catch (RestClientException e) {
                 throw unavailable("carrier-master-service at " + config.carrierUrl() + " cannot be reached (" + e.getMostSpecificCause().getMessage() + ")");
             }
         }
+    }
+
+    private static ApiException refused(RestClientResponseException e) {
+        JsonNode p = e.getResponseBodyAs(JsonNode.class);
+        return new ApiException.BusinessRule(p == null || text(p, "errorCode") == null ? "CARRIER_MASTER_REFUSED" : text(p, "errorCode"),
+                p == null || text(p, "detail") == null ? "carrier-master refused the request" : text(p, "detail"));
     }
 
     private static String correlation() {
@@ -192,6 +230,10 @@ public class RemoteServices {
         m.put("carrierUrl", config.carrierUrl());
         m.put("clientId", config.clientId());
         return m;
+    }
+
+    private static String query(String s) {
+        return org.springframework.web.util.UriUtils.encodeQueryParam(s, java.nio.charset.StandardCharsets.UTF_8).replace("+", "%2B").replace("&", "%26");
     }
 
     /** A name as part of a path or query: a scanned barcode may hold a space, a slash or an accent. */

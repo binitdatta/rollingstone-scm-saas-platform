@@ -142,8 +142,9 @@ public class ReturnQueries {
             m.put("returned", num(r.returned()));
             m.put("returnable", num(r.open()));
             m.put("shippedAt", r.shippedAt());
+            m.put("deliveredOn", r.deliveredOn());
             m.put("facilityCode", r.facility());
-            m.put("returnUntil", r.shippedAt() == null || p == null ? null : r.shippedAt().plus(java.time.Duration.ofDays(days)));
+            m.put("returnUntil", r.countsFrom() == null || p == null ? null : r.countsFrom().plus(java.time.Duration.ofDays(days)));
             ls.add(m);
         }
         v.put("lines", ls);

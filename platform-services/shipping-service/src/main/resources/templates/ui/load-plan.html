@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org" xmlns:layout="http://www.ultraq.net.nz/thymeleaf/layout"
+      layout:decorate="~{layout/main}">
+<head><title>Plan a load</title></head>
+<body>
+<header layout:fragment="band" th:replace="~{fragments/components :: band('Plan a load', 'bi-signpost-2', 'Shipments on no truck yet. Tick the ones that go together to one delivery area.')}"></header>
+<div layout:fragment="content">
+    <div th:replace="~{fragments/components :: scope}"></div>
+    <form th:action="@{/ui/loads/plan}" method="post">
+        <input type="hidden" name="formId" th:value="${formId}">
+        <div class="card mb-3">
+            <div class="tc-table-wrap">
+                <table class="table table-tc align-middle">
+                    <thead><tr><th></th><th>Shipment</th><th>Order</th><th>Leaves from</th><th>Goes to</th><th>Packages</th><th>Weight (kg)</th><th>Ship by</th></tr></thead>
+                    <tbody>
+                    <tr th:each="s : ${page.content()}" th:with="ready=${s['toWeigh'] == 0 and s['packages'] > 0}">
+                        <td><input class="form-check-input" type="checkbox" name="shipmentNumbers" th:value="${s['shipmentNumber']}" th:disabled="${!canPlan or !ready}"
+                                   th:aria-label="${'Take ' + s['shipmentNumber']}"></td>
+                        <td class="fw-semibold"><a th:href="@{/ui/shipments/{n}(n=${s['shipmentNumber']})}" th:text="${s['shipmentNumber']}">SH</a></td>
+                        <td class="small" th:text="${s['orderNumber']}">SO</td>
+                        <td class="small" th:text="${s['facilityCode']}">DC-CHI</td>
+                        <td class="small" th:text="${s['shipTo'] == null ? 'no address' : (s['shipTo']['postalCode'] ?: '') + ' ' + (s['shipTo']['city'] ?: '') + ', ' + (s['shipTo']['name'] ?: '')}">43215 Columbus</td>
+                        <td class="tc-num" th:text="${s['packages']}">1</td>
+                        <td class="tc-num"><span th:if="${ready}" th:text="${s['weightKg']}">12</span>
+                            <a th:if="${!ready}" class="small" th:href="@{/ui/shipments/{n}(n=${s['shipmentNumber']})}">weigh first</a></td>
+                        <td class="small"><span th:replace="~{fragments/components :: ts(${s['shipBy']})}"></span></td>
+                    </tr>
+                    <tr th:if="${#lists.isEmpty(page.content())}"><td colspan="8" class="scm-empty">Nothing waits. Shipments appear when the warehouse stages an order.</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+        <div class="card" th:if="${canPlan}"><div class="card-body row g-2 align-items-end">
+            <div class="col-sm-4 col-lg-3"><label class="form-label small" for="pickupDate">Pick-up day</label>
+                <input class="form-control form-control-sm" type="date" id="pickupDate" name="pickupDate" th:value="${today}" required></div>
+            <div class="col-sm-4 col-lg-3"><label class="form-label small" for="pallets">Pallets (if the carrier prices by pallet)</label>
+                <input class="form-control form-control-sm" type="number" min="1" max="60" id="pallets" name="pallets"></div>
+            <div class="col-auto"><button class="btn btn-sm btn-primary" type="submit"><i class="bi bi-truck me-1"></i>Plan one load</button></div>
+        </div></div>
+        <div class="small text-secondary" th:if="${!canPlan}">Loads are planned by transport planners, warehouse managers and tenant administrators.</div>
+    </form>
+    <nav th:replace="~{fragments/components :: apager(${page}, '/ui/loads/plan')}"></nav>
+</div>
+</body>
+</html>

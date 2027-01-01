@@ -49,13 +49,14 @@ public class ShippingUiController {
     // ------------------------------------------------------------------ shipments
 
     @GetMapping("/ui/shipments")
-    public String list(@RequestParam(required = false) String status, @RequestParam(required = false) String carrier,
-                       @RequestParam(required = false) String q, @RequestParam(defaultValue = "0") int page, HttpSession session, Model model) {
+    public String list(@RequestParam(required = false) String status, @RequestParam(required = false) String mode,
+                       @RequestParam(required = false) String carrier, @RequestParam(required = false) String q, @RequestParam(defaultValue = "0") int page, HttpSession session, Model model) {
         String tenant = home.scope(session, model);
-        model.addAttribute("page", queries.shipments(tenant, text(status), null, text(carrier), text(q), page, 25));
+        model.addAttribute("page", queries.shipments(tenant, text(status), text(mode), null, text(carrier), text(q), page, 25));
         model.addAttribute("status", status);
         model.addAttribute("carrier", carrier);
         model.addAttribute("q", q);
+        model.addAttribute("mode", mode);
         model.addAttribute("statuses", Shipment.Status.values());
         return "ui/shipments";
     }
@@ -179,19 +180,24 @@ public class ShippingUiController {
         String run();
     }
 
-    private static String command(RedirectAttributes redirect, String target, Action command) {
+    static String command(RedirectAttributes redirect, String target, Action command) {
+        return command(redirect, () -> target, command);
+    }
+
+    /** The same when the command decides where to go next (a new load opens its own page). */
+    static String command(RedirectAttributes redirect, Action target, Action command) {
         try {
             redirect.addFlashAttribute("flash", Flash.success(command.run()));
         } catch (ApiException e) {
-            return UiSupport.redirectWithError(redirect, e, target);
+            return UiSupport.redirectWithError(redirect, e, target.run());
         } catch (ConstraintViolationException e) {
             redirect.addFlashAttribute("flash", Flash.error("Please correct: " + String.join("; ", e.getConstraintViolations().stream()
                     .map(v -> v.getPropertyPath() + " " + v.getMessage()).sorted().toList()) + " [VALIDATION_FAILED]"));
         }
-        return "redirect:" + target;
+        return "redirect:" + target.run();
     }
 
-    private static String text(String s) {
+    static String text(String s) {
         return s == null || s.isBlank() ? null : s.trim();
     }
 

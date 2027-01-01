@@ -27,9 +27,14 @@ public final class Roles {
     public static final String WAREHOUSE_SUPERVISOR = "WAREHOUSE_SUPERVISOR";
     public static final String WAREHOUSE_ASSOCIATE = "WAREHOUSE_ASSOCIATE";
 
+    /** Plans truck loads and follows them. */
+    public static final String TRANSPORT_PLANNER = "TRANSPORT_PLANNER";
+    /** Decides on carriers' invoices. */
+    public static final String FINANCE_ANALYST = "FINANCE_ANALYST";
+
     /** Roles that may send a write request at all (the URL layer); Permission and TenantContext decide the rest. */
     public static final String[] WRITERS = {PLATFORM_ADMIN, TENANT_ADMIN, WAREHOUSE_MANAGER,
-            WAREHOUSE_SUPERVISOR, WAREHOUSE_ASSOCIATE};
+            WAREHOUSE_SUPERVISOR, WAREHOUSE_ASSOCIATE, TRANSPORT_PLANNER, FINANCE_ANALYST};
 
     private Roles() {
     }

@@ -97,6 +97,10 @@ public class HomeUiController {
         model.addAttribute("canOperate", live);
         model.addAttribute("canShip", live && caps.contains("SHIP"));
         model.addAttribute("canSupervise", live && caps.contains("SUPERVISE"));
+        model.addAttribute("canPlan", live && caps.contains("PLAN_TRANSPORT"));
+        model.addAttribute("canFollow", live && caps.contains("FOLLOW_TRANSPORT"));
+        model.addAttribute("canInvoice", live && caps.contains("ENTER_FREIGHT_INVOICE"));
+        model.addAttribute("canDecideInvoice", live && caps.contains("DECIDE_FREIGHT_INVOICE"));
         model.addAttribute("canSwitch", tenants.canSeeAllTenants());
         if (tenants.canSeeAllTenants()) {
             model.addAttribute("scopes", registry.findAllByOrderByTenantCode());

@@ -290,6 +290,7 @@ public class ShippingService {
         String c = blank(comment);
         return runner.decide(tenant, Permission.SUPERVISE, number, c, ctx -> {
             Shipment s = locked(ctx, number);
+            requireParcel(s);
             if (s.getStatus() != Shipment.Status.BOOKED) {
                 throw new ApiException.Conflict("INVALID_TRANSITION", "Shipment " + number + " is " + s.getStatus() + ": only a BOOKED shipment's booking is voided"
                         + (s.getStatus() == Shipment.Status.MANIFESTED ? " (it is on a manifest already)" : ""));
@@ -345,6 +346,7 @@ public class ShippingService {
     private long putOnManifest(String tenant, String number) {
         return runner.decide(tenant, Permission.SHIP, number, number, ctx -> {
             Shipment s0 = shipments.findByTenantIdAndShipmentNumber(ctx.tenantId(), number).orElseThrow(() -> new ApiException.NotFound("Shipment", number));
+            requireParcel(s0);
             if (s0.getStatus() != Shipment.Status.BOOKED) {
                 throw new ApiException.Conflict("INVALID_TRANSITION", "Shipment " + number + " is " + s0.getStatus()
                         + ": only a BOOKED shipment goes on a manifest" + (s0.getStatus() == Shipment.Status.OPEN ? " (book it first)" : ""));
@@ -352,6 +354,7 @@ public class ShippingService {
             // the manifest first (closing a manifest locks it before its shipments), then the shipment
             CarrierManifest m = openManifest(ctx, s0.getFacilityRef(), s0.getCarrierRef());
             Shipment s = shipments.lockById(s0.getId());
+            requireParcel(s);
             if (s.getStatus() != Shipment.Status.BOOKED) {
                 throw new ApiException.Conflict("INVALID_TRANSITION", "Shipment " + number + " is " + s.getStatus() + " now: only a BOOKED shipment goes on a manifest");
             }
@@ -445,8 +448,17 @@ public class ShippingService {
 
     /** One shipment of a closing manifest leaves: lines shipped in full, packages SHIPPED, a ship confirmation, SHIPPED. */
     private void ship(CommandRunner.Ctx ctx, Shipment s, CarrierManifest m, String comment) {
-        if (s.getStatus() != Shipment.Status.MANIFESTED) {
-            throw new IllegalStateException("Shipment " + s.getShipmentNumber() + " on manifest " + m.getManifestNumber() + " is " + s.getStatus());
+        leaves(ctx, s, Shipment.Status.MANIFESTED, "MANIFEST_CLOSED", comment, Map.of("manifestNumber", m.getManifestNumber()), null);
+    }
+
+    /**
+     * A locked shipment leaves the building, with a parcel manifest or on a truck ({@code how} says which): lines shipped in full,
+     * packages SHIPPED, a ship confirmation, SHIPPED, ShipmentShipped. {@code freightReference}: the trucker's reference, used as the
+     * tracking number of every package; null for parcels, which have their own.
+     */
+    public void leaves(CommandRunner.Ctx ctx, Shipment s, Shipment.Status from, String reason, String comment, Map<String, Object> how, String freightReference) {
+        if (s.getStatus() != from) {
+            throw new IllegalStateException("Shipment " + s.getShipmentNumber() + " of " + how + " is " + s.getStatus() + ", not " + from);
         }
         ShipConfirmation sc = new ShipConfirmation(ctx.tenantId(), s.getId(), ShippingJournal.bytes(UUID.randomUUID()), "COMMITTED", ctx.now(), ctx.now());
         sc.initialize(GovernedEntity.Lifecycle.ACTIVE, ctx.who(), ctx.now());
@@ -474,20 +486,24 @@ public class ShippingService {
             p.setStatus(ShipmentPackage.Status.SHIPPED);
             p.touch(ctx.who(), ctx.now());
             packages.save(p);
-            pv.add(packageEntry(p, tracking.get(p.getId())));
+            pv.add(packageEntry(p, freightReference != null ? freightReference : tracking.get(p.getId())));
         }
         String before = s.getStatus().name();
         s.setStatus(Shipment.Status.SHIPPED);
         s.setShippedAt(ctx.now());
         s.touch(ctx.who(), ctx.now());
         shipments.saveAndFlush(s);
-        journal.shipmentStatus(ctx, s, before, "MANIFEST_CLOSED", comment);
+        journal.shipmentStatus(ctx, s, before, reason, comment);
         Map<String, Object> data = header(s, so);
-        data.put("manifestNumber", m.getManifestNumber());
+        data.putAll(how);
         data.put("confirmationId", ShippingJournal.uuid(sc.getConfirmationUuid()).toString());
         data.put("shippedAt", ctx.now().toString());
-        bookings.findFirstByTenantIdAndShipmentIdAndStatusOrderByIdDesc(ctx.tenantId(), s.getId(), CarrierBooking.Status.BOOKED)
-                .ifPresent(b -> data.put("bookingReference", b.getBookingReference()));
+        if (freightReference != null) {
+            data.put("bookingReference", freightReference);
+        } else {
+            bookings.findFirstByTenantIdAndShipmentIdAndStatusOrderByIdDesc(ctx.tenantId(), s.getId(), CarrierBooking.Status.BOOKED)
+                    .ifPresent(b -> data.put("bookingReference", b.getBookingReference()));
+        }
         data.put("trackingNumber", pv.isEmpty() ? null : pv.get(0).get("trackingNumber"));
         data.put("packages", pv);
         data.put("lines", lv);
@@ -531,7 +547,15 @@ public class ShippingService {
         return shipments.lockById(s.getId());
     }
 
+    /** A shipment on a truck load follows the load: the parcel steps leave it alone. */
+    private static void requireParcel(Shipment s) {
+        if ("FREIGHT".equals(s.getMode())) {
+            throw new ApiException.Conflict("ON_A_LOAD", "Shipment " + s.getShipmentNumber() + " goes by truck: work on its load, or take it off the load first");
+        }
+    }
+
     private static void requireOpen(Shipment s, String what) {
+        requireParcel(s);
         if (s.getStatus() != Shipment.Status.OPEN) {
             throw new ApiException.Conflict("INVALID_TRANSITION", "Shipment " + s.getShipmentNumber() + " is " + s.getStatus() + ": you can " + what
                     + " only while it is OPEN" + (s.getStatus() == Shipment.Status.BOOKED ? " (a supervisor can void the booking)" : ""));
@@ -564,7 +588,7 @@ public class ShippingService {
     }
 
     /** Who and what an event is about: the shipment, its carrier service and the outbound order it carries. */
-    static Map<String, Object> header(Shipment s, ShipmentOrder so) {
+    public static Map<String, Object> header(Shipment s, ShipmentOrder so) {
         Map<String, Object> data = new LinkedHashMap<>();
         data.put("shipmentNumber", s.getShipmentNumber());
         data.put("status", s.getStatus().name());

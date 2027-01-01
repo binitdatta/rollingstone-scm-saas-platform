@@ -39,8 +39,11 @@ public class TenantSyncListener {
     private final InboxEvent.Repository inbox;
     private final JsonSupport json;
     private final Clock clock;
+    private final TransportTenantMirror mirror;
 
-    public TenantSyncListener(TenantRegistry.Repository registry, InboxEvent.Repository inbox, JsonSupport json, Clock clock) {
+    public TenantSyncListener(TenantRegistry.Repository registry, InboxEvent.Repository inbox, JsonSupport json, Clock clock,
+                              TransportTenantMirror mirror) {
+        this.mirror = mirror;
         this.registry = registry;
         this.inbox = inbox;
         this.json = json;
@@ -99,6 +102,7 @@ public class TenantSyncListener {
             existing.sync(code, after, version, clock.instant());
             registry.saveAndFlush(existing);
         }
+        mirror.syncAll();
         inbox.save(new InboxEvent(tenantId, CONSUMER, eventId, clock.instant()));
         if (before != after) {
             log.info("Tenant {} shipping status {} -> {} ({})", code, before, after, type);

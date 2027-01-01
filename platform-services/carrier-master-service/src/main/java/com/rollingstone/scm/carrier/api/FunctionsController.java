@@ -76,7 +76,8 @@ public class FunctionsController {
 
     @GetMapping("/shipping-options")
     @Operation(summary = "Rate shopping: every carrier service on the lane between the two postal codes on the ship date, priced "
-            + "(line haul, fuel surcharge, accessorials) with its delivery date; cheapest eligible first, ineligible ones with reasons")
+            + "(line haul, fuel surcharge, accessorials) with its delivery date; cheapest eligible first, ineligible ones with reasons. "
+            + "from and to are COUNTRY:POSTALCODE; from may also be FACILITY:CODE, a facility of ours")
     public Map<String, Object> shippingOptions(@RequestParam String from, @RequestParam String to,
                                                @RequestParam(required = false) BigDecimal weightKg,
                                                @RequestParam(required = false) Integer pallets,

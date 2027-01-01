@@ -46,7 +46,9 @@
             <thead><tr><th>User</th><th>Role</th><th>Tenant</th><th>What they do here</th></tr></thead>
             <tbody>
             <tr><td><span class="dg-user">acme.associate</span></td><td><code>warehouse-associate</code></td><td>ACME</td><td>Choose the carrier service, weigh, book, put on the manifest.</td></tr>
-            <tr><td><span class="dg-user">acme.supervisor</span> / <span class="dg-user">acme.manager</span></td><td><code>warehouse-supervisor</code> / <code>warehouse-manager</code></td><td>ACME</td><td>All of the above, void a booking, resolve exceptions, close a manifest.</td></tr>
+            <tr><td><span class="dg-user">acme.supervisor</span> / <span class="dg-user">acme.manager</span></td><td><code>warehouse-supervisor</code> / <code>warehouse-manager</code></td><td>ACME</td><td>All of the above, void a booking, resolve exceptions, close a manifest, let a truck leave, record its delivery.
+                    The manager (and the role <code>transport-planner</code>) also plans truck loads and offers them to carriers.</td></tr>
+            <tr><td><span class="dg-user">acme.finance</span></td><td><code>finance-analyst</code></td><td>ACME</td><td>Enters carriers' invoices and decides about those above the agreed price.</td></tr>
             <tr><td><span class="dg-user">acme.orders</span></td><td><code>order-manager</code></td><td>ACME</td><td>In order management (7114): places and releases the orders.</td></tr>
             <tr><td><span class="dg-user">acme.viewer</span> / <span class="dg-user">platform.support</span></td><td><code>tenant-viewer</code> / <code>platform-support</code></td><td>ACME / -</td><td>Read only.</td></tr>
             </tbody>
@@ -94,6 +96,19 @@
                 <li>As <span class="dg-user">acme.supervisor</span> open the manifest and <em>Close and ship</em>: the shipment is SHIPPED with a ship
                     confirmation. In warehouse outbound the order is SHIPPED with the tracking number; in order management the fulfillment order is
                     SHIPPED with 24 EA. Every step is on <code>scm.shipping.events.v1</code> and in the audit UI.</li></ol>
+        </div></div>
+
+        <div class="dg-step"><span class="dg-step-no">6</span><div>
+            <h3>A truck load</h3>
+            <ol><li>Weigh a shipment to Columbus (postal code 43215). As <span class="dg-user">acme.manager</span>: <em>Transport → Plan a load</em>, tick it,
+                    <em>Plan one load</em>. The prices come from the contracts in carrier-master; <code>HWY</code> is suspended and cannot be chosen.</li>
+                <li><em>Offer</em> it to <code>GLF</code> / <code>LTL-STD</code>, enter the carrier's reference, <em>Accepted</em>: the load and its shipments are BOOKED.
+                    The parcel steps now refuse the shipment (<code>ON_A_LOAD</code>).</li>
+                <li>As <span class="dg-user">acme.associate</span> scan the package <em>On the truck</em>; as <span class="dg-user">acme.supervisor</span> let the
+                    <em>Truck leave</em>. The shipments are SHIPPED here, in the warehouse and in order management.</li>
+                <li><em>Record delivery</em> with one damaged package: order management shows who signed. <em>Settle</em> the problem with a word on how.</li>
+                <li>As <span class="dg-user">acme.manager</span> enter an invoice above the agreed price: it waits. <span class="dg-user">acme.finance</span> approves or
+                    disputes it; who made the deal or entered the invoice cannot (<code>FOUR_EYES</code>). Approved and nothing open: CLOSED.</li></ol>
         </div></div>
     </div>
 </div>

@@ -46,6 +46,7 @@ import com.rollingstone.scm.carrier.model.GovernedEntity;
 import com.rollingstone.scm.carrier.model.TransportLane;
 import com.rollingstone.scm.carrier.model.TransportZone;
 import com.rollingstone.scm.carrier.model.TransportZoneMember;
+import com.rollingstone.scm.carrier.remote.OwnerServices;
 import com.rollingstone.scm.carrier.tenant.TenantContext;
 
 /**
@@ -89,6 +90,7 @@ public class CarrierFunctions {
     private final CarrierComplianceDocument.Repository documents;
     private final CarrierQualification qualification;
     private final Clock clock;
+    private final OwnerServices owners;
 
     public CarrierFunctions(TenantContext tenants, HandlerRegistry handlers, Carrier.Repository carriers, CarrierSite.Repository sites,
                             CarrierContact.Repository contacts, CarrierEquipment.Repository equipment,
@@ -99,7 +101,8 @@ public class CarrierFunctions {
                             AccessorialType.Repository accessorialTypes, CarrierAccessorialRate.Repository accessorialRates,
                             FuelSurchargeSchedule.Repository fuelSchedules, FuelSurchargeTier.Repository fuelTiers,
                             CarrierInsurance.Repository insurance, CarrierComplianceDocument.Repository documents,
-                            CarrierQualification qualification, Clock clock) {
+                            CarrierQualification qualification, Clock clock, OwnerServices owners) {
+        this.owners = owners;
         this.tenants = tenants;
         this.handlers = handlers;
         this.carriers = carriers;
@@ -306,7 +309,7 @@ public class CarrierFunctions {
     public Map<String, Object> shippingOptions(String tenant, Shipment s) {
         String t = tenants.read(tenant).tenantId();
         LocalDate day = s.shipDate() == null ? LocalDate.now(clock) : s.shipDate();
-        TransportZone fromZone = endpoint(t, s.from(), "from");
+        TransportZone fromZone = endpoint(t, origin(t, s.from()), "from");
         TransportZone toZone = endpoint(t, s.to(), "to");
         Set<String> wanted = new LinkedHashSet<>();
         for (String a : s.accessorials() == null ? List.<String>of() : s.accessorials()) {
@@ -535,6 +538,12 @@ public class CarrierFunctions {
                 .filter(r -> r.isActive() && Rules.covers(r.getValidFrom(), r.getValidTo(), day))
                 .filter(r -> contracts.findById(r.getContractId()).map(k -> k.isActive() && Rules.covers(k.getValidFrom(), k.getValidTo(), day)).orElse(false))
                 .findFirst();
+    }
+
+    /** "FACILITY:DC-CHI" -> where enterprise-service says that facility is, as COUNTRY:POSTALCODE; anything else unchanged. */
+    private String origin(String t, String from) {
+        String v = from == null ? "" : from.trim();
+        return v.toUpperCase(Locale.ROOT).startsWith("FACILITY:") ? owners.facilityLocation(t, v.substring(9).trim().toUpperCase(Locale.ROOT), "from") : from;
     }
 
     /** "US:60601" -> the zone of that postal code. */

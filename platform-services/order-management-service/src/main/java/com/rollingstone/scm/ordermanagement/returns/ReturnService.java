@@ -137,7 +137,8 @@ public class ReturnService {
     // ------------------------------------------------------------------ 1 the request
 
     /** One line of an order as returns see it; quantities in the base unit. */
-    public record Returnable(OrderLine line, BigDecimal shipped, BigDecimal returned, Instant shippedAt, String facility, ReturnMath.LineMoney money) {
+    public record Returnable(OrderLine line, BigDecimal shipped, BigDecimal returned, Instant shippedAt, java.time.LocalDate deliveredOn,
+                             Instant countsFrom, String facility, ReturnMath.LineMoney money) {
         public BigDecimal open() {
             return shipped.subtract(returned).max(BigDecimal.ZERO);
         }
@@ -154,6 +155,8 @@ public class ReturnService {
         List<ReturnMath.LineMoney> money = ReturnMath.shares(ls.stream().map(l -> l.getUnitPrice().multiply(l.getOrderedQty())).toList(),
                 o.getDiscountTotal(), o.getTaxTotal(), o.getFreightTotal(), ReturnMath.decimals(o.getCurrencyCode()));
         Map<Long, Instant> shippedAt = new HashMap<>();
+        Map<Long, Instant> countsFrom = new HashMap<>();
+        Map<Long, java.time.LocalDate> deliveredOn = new HashMap<>();
         Map<Long, String> facility = new HashMap<>();
         for (FulfillmentOrder f : fulfillments.findByTenantIdAndOrderIdOrderById(t, o.getId())) {
             Map<Long, Long> orderLineOf = new HashMap<>();
@@ -161,7 +164,14 @@ public class ReturnService {
             for (FulfillmentEvent e : fulfillmentEvents.findByTenantIdAndFulfillmentIdOrderById(t, f.getId())) {
                 Long line = orderLineOf.get(e.getFulfillmentLineId());
                 if ("SHIPPED".equals(e.getEventType()) && line != null) {
-                    shippedAt.merge(line, e.getOccurredAt(), (a, b) -> a.isAfter(b) ? a : b); // the last part counts
+                    // the last part counts; goods with a signed delivery count from the end of that day, wherever on Earth it was
+                    Instant from = f.getDeliveredOn() == null ? e.getOccurredAt()
+                            : f.getDeliveredOn().plusDays(1).atStartOfDay(java.time.ZoneOffset.ofHours(-12)).toInstant();
+                    shippedAt.merge(line, e.getOccurredAt(), (a, b) -> a.isAfter(b) ? a : b);
+                    countsFrom.merge(line, from, (a, b) -> a.isAfter(b) ? a : b);
+                    if (f.getDeliveredOn() != null) {
+                        deliveredOn.merge(line, f.getDeliveredOn(), (a, b) -> a.isAfter(b) ? a : b);
+                    }
                     facility.put(line, f.getFacilityRef());
                 }
             }
@@ -179,7 +189,7 @@ public class ReturnService {
         for (int i = 0; i < ls.size(); i++) {
             OrderLine l = ls.get(i);
             out.add(new Returnable(l, OrderState.toBase(l, l.getFulfilledQty()), back.getOrDefault(l.getId(), BigDecimal.ZERO), shippedAt.get(l.getId()),
-                    facility.get(l.getId()), money.get(i)));
+                    deliveredOn.get(l.getId()), countsFrom.get(l.getId()), facility.get(l.getId()), money.get(i)));
         }
         return out;
     }
@@ -276,7 +286,7 @@ public class ReturnService {
                 lines.saveAndFlush(rl);
                 List<String> codes = new ArrayList<>();
                 List<String> why = new ArrayList<>();
-                judge(p, days, o.getCurrencyCode(), together, r.shippedAt(), ctx.now(), codes, why);
+                judge(p, days, o.getCurrencyCode(), together, r.countsFrom(), r.deliveredOn() != null, ctx.now(), codes, why);
                 byPolicy &= codes.isEmpty();
                 ReturnEligibility e = new ReturnEligibility(t, rl.getId(), OrderJournal.bytes(UUID.randomUUID()), codes.isEmpty() ? "ELIGIBLE" : "NEEDS_APPROVAL",
                         codes.isEmpty() ? "WITHIN_POLICY" : codes.getFirst(),
@@ -304,10 +314,10 @@ public class ReturnService {
     }
 
     /** Why an order manager has to decide about a line; nothing added = the policy allows it. */
-    static void judge(ReturnPolicy p, int days, String currency, BigDecimal value, Instant shippedAt, Instant now, List<String> codes, List<String> why) {
-        if (days == 0 || shippedAt == null || now.isAfter(shippedAt.plus(Duration.ofDays(days)))) {
+    static void judge(ReturnPolicy p, int days, String currency, BigDecimal value, Instant from, boolean delivered, Instant now, List<String> codes, List<String> why) {
+        if (days == 0 || from == null || now.isAfter(from.plus(Duration.ofDays(days)))) {
             codes.add("OUTSIDE_WINDOW");
-            why.add(days == 0 ? "No returns are agreed" : shippedAt == null ? "It is not known when this shipped" : "Shipped " + shippedAt.toString().substring(0, 10) + ", more than "
+            why.add(days == 0 ? "No returns are agreed" : from == null ? "It is not known when this shipped" : (delivered ? "Delivered by " : "Shipped ") + from.toString().substring(0, 10) + ", more than "
                     + days + " days ago");
         }
         if (!p.getLimitCurrency().equals(currency)) {

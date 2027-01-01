@@ -93,3 +93,10 @@ INSERT INTO `sales_channel` (tenant_id, channel_code, channel_name, channel_type
     AND NOT EXISTS (SELECT 1 FROM `sales_channel` x WHERE x.tenant_id = t.tenant_id AND x.channel_code = p.channel_code);
 """)
 print('ok')
+
+open(R + 'db/migration/V5__delivery.sql', 'w').write("""-- What the receiver signed for, as shipping-service reported it with ShipmentDelivered (truck loads; parcels have no delivery report yet).
+ALTER TABLE `fulfillment_order`
+  ADD COLUMN `delivered_on` DATE NULL AFTER `promise_at`,
+  ADD COLUMN `received_by` VARCHAR(200) NULL AFTER `delivered_on`,
+  ADD COLUMN `delivery_note` VARCHAR(500) NULL AFTER `received_by`;
+""")

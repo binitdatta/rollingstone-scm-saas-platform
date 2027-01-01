@@ -58,6 +58,10 @@ service's files exactly. The realm script was not re-run (it would add secrets t
 inventory-service already had the trusted service path, so `allocate`, `release:` and `issue:` were added by hand to
 `INTEGRATION_OPERATIONS` (and `ALLOCATE` to `INTEGRATION_PERMISSIONS`) in its `tenant/TenantContext`.
 
+**Transportation** (`scm_transportation_execution_db`, in shipping-service): `gen-transportation.py` edits `database/scm_transportation_execution_db.sql`
+once, and writes `db/transport` V1 and V2 and the entities of package `transport`. Run it again after `git checkout` of that file:
+`python3 tools/codegen/gen-transportation.py`.
+
 **Returns** (`scm_returns_db`, same service): `gen-returns.py` edits `database/scm_returns_db.sql` once, and writes `db/returns` V1 to V4 and the
 entities of package `returns`. Run it again after `git checkout database/scm_returns_db.sql`: `python3 tools/codegen/gen-returns.py`.
 

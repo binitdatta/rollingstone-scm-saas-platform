@@ -14,6 +14,7 @@ public record ScmShippingProperties(
         @DefaultValue TenantSync tenantSync,
         @DefaultValue OutboundEvents outboundEvents,
         @DefaultValue Remote remote,
+        @DefaultValue Transport transport,
         @DefaultValue Ui ui) {
 
     /** Outbox relay: each row is published as a domain event AND as an audit envelope. */
@@ -54,6 +55,10 @@ public record ScmShippingProperties(
             @DefaultValue("scm-shipping-service") String clientId,
             String clientSecret,
             @DefaultValue("5s") Duration timeout) {
+    }
+
+    /** Truck loads. A carrier's invoice up to this much above the agreed price is approved without asking anyone. */
+    public record Transport(@DefaultValue("2") java.math.BigDecimal invoiceTolerancePercent) {
     }
 
     public record Ui(

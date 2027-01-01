@@ -127,6 +127,9 @@ scm:
     token-uri: ${SCM_KEYCLOAK_ISSUER:http://localhost:8080/realms/rollingstone-scm}/protocol/openid-connect/token
     client-id: scm-shipping-service
     client-secret: ${SCM_SHIPPING_SERVICE_CLIENT_SECRET:}
+  # A carrier's invoice up to this much above the agreed price is approved by the comparison itself.
+  transport:
+    invoice-tolerance-percent: ${SCM_FREIGHT_INVOICE_TOLERANCE_PERCENT:2}
   ui:
     keycloak-admin-url: http://localhost:8080/admin/rollingstone-scm/console/
     keycloak-account-url: http://localhost:8080/realms/rollingstone-scm/account
